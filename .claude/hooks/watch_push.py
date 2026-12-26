@@ -19,7 +19,7 @@ START_SECONDS = 300
 POLL_SECONDS = 30
 RETRY_SECONDS = (15, 30, 60)
 FINE = ("", "success", "skipped", "neutral", "cancelled")
-SUPERSEDED = f"{VERDICT}SUPERSEDED"
+SUPERSEDED = 3
 SHOWN_JOBS = 12
 SHOWN_TEXT = 8000
 
@@ -113,9 +113,10 @@ def verdict(root: Path, folder: Path, sha: str, ends: float) -> str | None:
             check=False,
         )
     text = report.read_text(errors="replace")
-    if SUPERSEDED in text and next_push(root, sha) is not None:
+    if done.returncode == SUPERSEDED and next_push(root, sha) is not None:
         return None
-    shown = text[text.rfind(VERDICT):][:SHOWN_TEXT] if VERDICT in text else text[-SHOWN_TEXT:]
+    start = f"\n{text}".rfind(f"\n{VERDICT}")
+    shown = text[start:][:SHOWN_TEXT] if start >= 0 else text[-SHOWN_TEXT:]
     return (
         f"judge_run.py has ended with exit status {done.returncode} for the push of {sha}. All it"
         f" printed is in {report}, and this is its end:\n{shown}"

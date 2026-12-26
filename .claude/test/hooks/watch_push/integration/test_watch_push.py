@@ -31,7 +31,13 @@ else:
 SUPERSEDING = """
 import sys
 print("VERDICT: RED" if sys.argv[1] == SHA else "VERDICT: SUPERSEDED")
+sys.exit(1 if sys.argv[1] == SHA else 3)
 """
+QUOTING = (
+    "FAILED: a job\n"
+    "    assert ['VERDICT: SUPERSEDED (runs 7)'] == ['VERDICT: RED (runs 7)']\n"
+)
+BROKEN_OFF = f"{QUOTING}{'    a line of its log\n' * 500}ERROR: it broke"
 
 
 @pytest.fixture(name="failing")
@@ -73,11 +79,11 @@ def fixture_noted(
 
 
 @pytest.fixture(name="judged")
-def fixture_judged(repository: Path, exit_code: Callable[..., Any]) -> Callable[[str], str]:
-    def judge(printed: str) -> str:
+def fixture_judged(repository: Path, exit_code: Callable[..., Any]) -> Callable[..., str]:
+    def judge(printed: str, code: int = 1) -> str:
         script = repository / ".claude/scripts/judge_run.py"
-        script.parent.mkdir(parents=True)
-        script.write_text(f"print({printed!r})\nraise SystemExit(1)\n")
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text(f"print({printed!r})\nraise SystemExit({code})\n")
         return str(exit_code(HOOK, "judge"))
 
     return judge
@@ -140,8 +146,19 @@ def test_a_watch_goes_on_from_a_push_that_a_later_one_cancelled(
     assert f"for the push of {last} has failed jobs" in exit_code(HOOK, WORKFLOW)
 
 
+@pytest.mark.parametrize("end", ["VERDICT: RED (runs 7)\nNext: mend it", "ERROR: it broke"])
+def test_a_log_that_quotes_a_superseded_verdict_silences_nothing(
+    judged: Callable[..., str], push: Callable[[], str], end: str
+) -> None:
+    judged("VERDICT: CLEAN")
+    older = push()
+    push()
+    said = judged(f"{QUOTING}{end}")
+    assert (f"for the push of {older}." in said, said.endswith(f"\n{end}\n")) == (True, True)
+
+
 def test_the_judge_goes_on_from_a_push_that_a_later_one_cancelled(
-    judged: Callable[[str], str],
+    judged: Callable[..., str],
     repository: Path,
     push: Callable[[], str],
     exit_code: Callable[..., Any],
@@ -194,14 +211,16 @@ def test_a_watch_that_cannot_ask_github_ends_in_an_error(
 
 
 @pytest.mark.parametrize(
-    ("printed", "shown"),
+    ("printed", "code", "shown"),
     [
-        ("A gap\nVERDICT: RED (runs 7)\nNext: mend it", "VERDICT: RED (runs 7)\nNext: mend it\n"),
-        ("ERROR: it broke", "ERROR: it broke\n"),
-        ("VERDICT: SUPERSEDED (runs 7)", "VERDICT: SUPERSEDED (runs 7)\n"),
+        ("A gap\nVERDICT: RED\nNext: mend it", 1, "VERDICT: RED\nNext: mend it\n"),
+        (f"{QUOTING}VERDICT: RED\nNext: mend it", 1, "VERDICT: RED\nNext: mend it\n"),
+        ("VERDICT: SUPERSEDED (runs 7)", 3, "VERDICT: SUPERSEDED (runs 7)\n"),
+        ("ERROR: it broke", 1, "ERROR: it broke\n"),
+        (BROKEN_OFF, 1, f"{BROKEN_OFF}\n"[-8000:]),
     ],
 )
-def test_the_verdict_is_told_from_its_own_line_on(
-    judged: Callable[[str], str], printed: str, shown: str
+def test_the_verdict_is_told_from_its_own_line_on_and_an_error_with_what_came_before_it(
+    judged: Callable[..., str], printed: str, code: int, shown: str
 ) -> None:
-    assert judged(printed).endswith(f"and this is its end:\n{shown}")
+    assert judged(printed, code).endswith(f"and this is its end:\n{shown}")
