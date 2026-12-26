@@ -225,6 +225,22 @@ def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
     assert (result.code, result.verdict) == (code, [verdict])
 
 
+@pytest.mark.parametrize(("ending", "code", "verdict"), [
+    ("failure", 1, "VERDICT: RED (runs 7)"),
+    (
+        "cancelled",
+        3,
+        "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's runs.",
+    ),
+])
+def test_a_job_cancelled_beside_a_failed_gate_is_judged_by_how_the_run_ended(
+    judged: Runner, ending: str, code: int, verdict: str
+) -> None:
+    jobs = [(UNIT, "failure", 3), ("lint", "cancelled", 4)]
+    result = judged(*jobs, endings=(ending,), logs={3: [IN_SIZE], 4: []})
+    assert (result.code, result.verdict) == (code, [verdict])
+
+
 @pytest.mark.parametrize(
     "wrapped",
     ["return Sum(a,", "Sum(a,", "a = Sum(a,", "if (Sum(a,", "auto b = Sum(a,", "Total b(a,"],
@@ -581,7 +597,8 @@ def fixture_then(
             {"id": number, "name": name, "status": "completed", "conclusion": ending}
             for number, (name, ending) in enumerate(jobs, 3)
         ]
-        ended = "failure" if any(ending == "failure" for _, ending in jobs) else "success"
+        endings = [ending for _, ending in jobs]
+        ended = next((told for told in ("cancelled", "failure") if told in endings), "success")
         runs = [ci_run(name=workflow, conclusion=ended)] if workflow else []
         github([runs], {7: listed, **served.pop("before", {})}, **served)
         result = judge(push({file: f"Text {len(made)}.\n"}))

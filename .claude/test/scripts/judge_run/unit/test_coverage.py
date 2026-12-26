@@ -139,10 +139,10 @@ def test_a_gap_the_gate_names_no_file_of_raises(diffed: Callable[..., judge_run.
     ([{"a": "timed_out", "b": "failure"}] * 4 + [{"a": "startup_failure", "b": "success"}], {"a"}),
     ([{"a": "failure"}] * 5 + [{"a": "success"}], {"a"}),
     ([{"a": "success"}] * 5, set()),
-    ([{"a": "failure", "b": "cancelled"}] * 5, {"a"}),
+    ([{"a": "failure", "b": "cancelled"}] * 5, set()),
     ([{"b": "cancelled"}, {}] + [{"a": "failure"}] * 5, {"a"}),
     ([{"b": "cancelled"}, {}] + [{"a": "failure"}] * 4, set()),
-    ([{"a": "cancelled", "b": "failure"}] + [{"a": "failure"}] * 5, set()),
+    ([{"a": "cancelled", "b": "failure"}] + [{"a": "failure"}] * 5, {"a"}),
 ])
 def test_a_job_already_fails_on_main_when_none_of_the_last_five_runs_passed_it(
     history: Callable[..., list[dict[str, Any]]], runs: list[dict[str, Any]], expected: set[str]

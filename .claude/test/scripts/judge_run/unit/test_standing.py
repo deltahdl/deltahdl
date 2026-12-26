@@ -48,19 +48,20 @@ def fixture_left(
 
 
 @pytest.mark.parametrize(
-    ("ending", "expected"),
+    ("ending", "whole", "expected"),
     [
-        ("success", []),
-        ("failure", []),
-        ("skipped", ["build"]),
-        ("cancelled", ["build"]),
-        ("neutral", ["build"]),
+        ("success", "failure", []),
+        ("failure", "failure", []),
+        ("cancelled", "failure", []),
+        ("cancelled", "cancelled", ["build"]),
+        ("skipped", "failure", ["build"]),
+        ("neutral", "failure", ["build"]),
     ],
 )
 def test_a_failed_job_is_held_until_it_passes_or_is_reported_afresh(
-    left: Callable[..., list[str]], ending: str, expected: list[str]
+    left: Callable[..., list[str]], ending: str, whole: str, expected: list[str]
 ) -> None:
-    assert left(failure("build"), jobs=[("build", ending)], ending="failure") == expected
+    assert left(failure("build"), jobs=[("build", ending)], ending=whole) == expected
 
 
 def test_every_test_that_failed_in_a_job_is_held_with_it(left: Callable[..., list[str]]) -> None:
@@ -121,18 +122,13 @@ def test_a_job_that_is_no_more_is_dropped_and_the_output_says_so(
     )
 
 
-@pytest.mark.parametrize("ending", ["cancelled", None])
+@pytest.mark.parametrize(
+    ("build", "ending"), [("success", "cancelled"), ("failure", "cancelled"), ("success", None)]
+)
 def test_a_run_that_did_not_end_shows_no_job_to_be_gone(
-    left: Callable[..., list[str]], ending: str | None
+    left: Callable[..., list[str]], build: str, ending: str | None
 ) -> None:
-    assert left(failure("old"), jobs=[("build", "success")], ending=ending) == ["old"]
-
-
-def test_a_run_cancelled_by_a_job_that_failed_in_it_shows_a_job_to_be_gone(
-    left: Callable[..., list[str]],
-) -> None:
-    jobs = [("build", "failure"), ("lint", "cancelled")]
-    assert left(failure("old"), failure("lint"), jobs=jobs, ending="cancelled") == ["lint"]
+    assert left(failure("old"), jobs=[("build", build)], ending=ending) == ["old"]
 
 
 @pytest.mark.parametrize(("judged", "expected"), [([UNIT], []), ([], [UNIT])])

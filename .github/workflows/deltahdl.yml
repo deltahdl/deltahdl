@@ -25,9 +25,6 @@ jobs:
       - link-libdeltahdl-for-coverage-testing
       - run-supplemental-e2e-tests-for-coverage
       - run-sv-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -86,17 +83,11 @@ jobs:
               "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-coverage-integration-tests:
     needs:
       - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage-testing
       - run-integration-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -155,17 +146,11 @@ jobs:
               build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-coverage-unit-tests:
     needs:
       - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage-testing
       - run-unit-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -225,9 +210,6 @@ jobs:
               build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-cpp-definition-is-used-in-lib-cpp-report:
     if: always()
     needs: assert-cpp-definition-is-used-in-lib-cpp-scan
@@ -483,9 +465,6 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs: build-integration-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -557,18 +536,12 @@ jobs:
             } > "$out" 2>&1
             flock "$RUNNER_TEMP/traces/print.lock" cat "$out"
             exit "$failed"' trace-integration-test
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-coverage-of-each-tier != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -582,18 +555,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-coverage-of-each-tier }}
           tests: test/scripts/assert_coverage_of_each_tier/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-assert-no-duplicate-type-definitions:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-no-duplicate-type-definitions != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -607,18 +574,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-no-duplicate-type-definitions }}
           tests: test/scripts/assert_no_duplicate_type_definitions/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-assert-python-coverage-of-each-tier:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-python-coverage-of-each-tier != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -632,18 +593,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-python-coverage-of-each-tier }}
           tests: test/scripts/assert_python_coverage_of_each_tier/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-assert-subclause-citations:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-subclause-citations != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -657,18 +612,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-subclause-citations }}
           tests: test/scripts/assert_subclause_citations/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-assert-tests-are-in-their-tier:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-tests-are-in-their-tier != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -682,18 +631,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-tests-are-in-their-tier }}
           tests: test/scripts/assert_tests_are_in_their_tier/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-lib-run-tests-common:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-run-tests-common != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -707,18 +650,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-run-tests-common }}
           tests: test/lib/python/run_tests_common/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-lib-test-utils:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-test-utils != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -732,18 +669,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-test-utils }}
           tests: test/lib/python/test_utils/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-run-supplemental-e2e-tests:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-supplemental-e2e-tests != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -757,18 +688,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-supplemental-e2e-tests }}
           tests: test/scripts/run_supplemental_e2e_tests/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-integration-tests-are-integration-tests-in-run-sv-tests:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-sv-tests != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -782,9 +707,6 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-sv-tests }}
           tests: test/scripts/run_sv_tests/integration
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
@@ -1457,9 +1379,6 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs: link-libdeltahdl-for-coverage-testing
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1503,17 +1422,11 @@ jobs:
             exit "$failed"' trace-e2e-shard || status=$?
           cat "$RUNNER_TEMP"/e2e-*.log
           exit "$status"
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1590,9 +1503,6 @@ jobs:
             } > "$out" 2>&1
             flock "$RUNNER_TEMP/traces/print.lock" cat "$out"
             exit "$failed"' trace-unit-test
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
     strategy:
       matrix:
         shard:
@@ -1606,9 +1516,6 @@ jobs:
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-coverage-of-each-tier != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1622,18 +1529,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-coverage-of-each-tier }}
           tests: test/scripts/assert_coverage_of_each_tier/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-assert-no-duplicate-type-definitions:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-no-duplicate-type-definitions != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1647,18 +1548,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-no-duplicate-type-definitions }}
           tests: test/scripts/assert_no_duplicate_type_definitions/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-assert-python-coverage-of-each-tier:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-python-coverage-of-each-tier != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1672,18 +1567,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-python-coverage-of-each-tier }}
           tests: test/scripts/assert_python_coverage_of_each_tier/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-assert-subclause-citations:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-subclause-citations != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1697,18 +1586,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-subclause-citations }}
           tests: test/scripts/assert_subclause_citations/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-assert-tests-are-in-their-tier:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-tests-are-in-their-tier != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1722,18 +1605,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-tests-are-in-their-tier }}
           tests: test/scripts/assert_tests_are_in_their_tier/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-lib-run-tests-common:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-lib-run-tests-common != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1747,18 +1624,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-lib-run-tests-common }}
           tests: test/lib/python/run_tests_common/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-run-supplemental-e2e-tests:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-supplemental-e2e-tests != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1772,18 +1643,12 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-supplemental-e2e-tests }}
           tests: test/scripts/run_supplemental_e2e_tests/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   assert-unit-tests-are-unit-tests-in-run-sv-tests:
     if: >-
       !cancelled()
       && !failure()
       && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-sv-tests != 'passed'
     needs: determine-which-python-tier-checks-to-run
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1797,9 +1662,6 @@ jobs:
         with:
           record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-sv-tests }}
           tests: test/scripts/run_sv_tests/unit
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   build-integration-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1810,9 +1672,6 @@ jobs:
     needs: link-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1910,9 +1769,6 @@ jobs:
           name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
     strategy:
       matrix:
         shard:
@@ -1928,9 +1784,6 @@ jobs:
     needs: link-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2027,9 +1880,6 @@ jobs:
           name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
     strategy:
       matrix:
         shard:
@@ -2208,9 +2058,6 @@ jobs:
     needs: cache-googletest
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2312,9 +2159,6 @@ jobs:
           name: ccache-coverage-lib-shard-${{ matrix.shard }}
           path: ccache-shard-${{ matrix.shard }}.tar
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
     strategy:
       matrix:
         shard:
@@ -2709,9 +2553,6 @@ jobs:
       - compile-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2782,9 +2623,6 @@ jobs:
             build/src/deltahdl
             build/src/libdeltahdl.so
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -3248,9 +3086,6 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs: build-integration-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3306,16 +3141,10 @@ jobs:
           name: profdata-integration
           path: integration.profdata
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   run-supplemental-e2e-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs: link-libdeltahdl-for-coverage-testing
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3362,18 +3191,12 @@ jobs:
           name: profraw-supplemental-e2e
           path: profraw/
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   run-sv-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
       - cache-sv-tests
       - link-libdeltahdl-for-coverage-testing
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3407,17 +3230,11 @@ jobs:
           name: profraw-sv-tests
           path: profraw/
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
-    permissions:
-      actions: write
-      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3486,9 +3303,6 @@ jobs:
           name: profdata-unit-shard-${{ matrix.shard }}
           path: unit-shard-${{ matrix.shard }}.profdata
           retention-days: 1
-      - if: failure()
-        name: Cancel the run
-        uses: ./.github/actions/cancel-run
     strategy:
       matrix:
         shard:

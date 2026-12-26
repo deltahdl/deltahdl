@@ -37,8 +37,9 @@ BATCH = (
     " there is a reason, which the user is told. An open issue listed beside one joins the push"
     " that closes it with Refs #N; file an issue for each problem that has none:"
 )
-CUT_SHORT = (
-    "VERDICT: CUT SHORT (runs 7, 8): {count} job(s) were cancelled when another failed: {names}"
+OUT_OF_TIME = (
+    "build was cancelled while its run went on, which GitHub does to a job that runs out of time,"
+    " so it counts as failed."
 )
 
 
@@ -105,8 +106,6 @@ def fixture_judged(
         ("build", "timed_out", "failed"),
         ("build", "startup_failure", "failed"),
         ("build", "action_required", "failed"),
-        ("build", "cancelled", "cancelled"),
-        (UNIT, "cancelled", "cancelled"),
         (DEFINITION, "failure", "failed"),
         ("old", "failure", "excused"),
         (TEST, "failure", "failed"),
@@ -119,6 +118,45 @@ def test_a_job_that_did_not_succeed_is_put_where_it_belongs(
     assert {at: names for at, names in vars(ended).items() if names and at != "failures"} == {
         place: [name]
     }
+
+
+@pytest.mark.parametrize(
+    ("jobs", "ending", "cancelled", "failed"),
+    [
+        ([("build", "cancelled"), (UNIT, "cancelled")], "cancelled", ["build", UNIT], []),
+        ([("build", "failure"), ("lint", "cancelled")], "cancelled", ["lint"], ["build"]),
+        ([("build", "cancelled")], None, [], []),
+        ([("build", "cancelled")], "failure", [], ["build"]),
+        ([(UNIT, "failure"), ("build", "cancelled")], "failure", [], ["build"]),
+        ([("lint", "failure"), ("build", "cancelled")], "failure", [], ["lint", "build"]),
+        ([("a-shard-1", "failure"), ("a-shard-2", "cancelled")], "failure", [], ["a-shard-1"]),
+        (
+            [("a-shard-1", "failure"), ("b-shard-1", "cancelled")],
+            "failure",
+            [],
+            ["a-shard-1", "b-shard-1"],
+        ),
+    ],
+)
+def test_a_cancelled_job_counts_as_failed_when_neither_its_run_nor_its_shards_explain_it(
+    watched: Callable[..., SimpleNamespace],
+    jobs: list[tuple[str, str]],
+    ending: str | None,
+    cancelled: list[str],
+    failed: list[str],
+) -> None:
+    ended = watched(*jobs, ending=ending, times=2).watch.ended
+    assert (ended.cancelled, ended.failed) == (cancelled, failed)
+
+
+def test_a_job_that_ran_out_of_time_is_told_with_what_its_log_says(
+    watched: Callable[..., SimpleNamespace], capsys: pytest.CaptureFixture[str]
+) -> None:
+    said = "##[error]The operation was canceled."
+    watched(("build", "cancelled"), ending="failure", logs={0: [said]}, times=2)
+    assert capsys.readouterr().out.splitlines() == [
+        OUT_OF_TIME, "FAILED: build (job 0, run 7)", f"    {said}"
+    ]
 
 
 def test_a_coverage_gate_that_failed_is_kept_to_be_judged_later(
@@ -286,7 +324,12 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
         "VERDICT: TESTS DID NOT PASS (runs 7, 8)",
     ),
     ([("build", "failure"), (TEST, "skipped")], {}, 1, "VERDICT: RED (runs 7, 8)"),
-    ([("build", "failure"), ("b", "cancelled")], {}, 1, "VERDICT: RED (runs 7, 8)"),
+    (
+        [("build", "failure"), ("b", "cancelled")],
+        {"ending": "cancelled"},
+        1,
+        "VERDICT: RED (runs 7, 8)",
+    ),
     (
         [(UNIT, "failure")],
         {"coverage": judge_run.Coverage(new=[GAP])},
@@ -310,7 +353,7 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ([], {"standing": [OLD], "runs": []}, 1, "VERDICT: RED (no run)"),
     (
         [("build", "cancelled"), (TEST, "cancelled")],
-        {},
+        {"ending": "cancelled"},
         3,
         "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 2 job(s); judge that push's runs.",
     ),
@@ -321,34 +364,28 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
         "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
     ),
     (
-        [(UNIT, "failure"), (TEST, "success")],
-        {"ending": "cancelled"},
-        0,
-        "VERDICT: CLEAN (runs 7, 8)",
-    ),
-    (
-        [(UNIT, "failure"), ("lint", "cancelled"), ("build", "cancelled")],
-        {},
-        6,
-        CUT_SHORT.format(count=2, names="build, lint"),
-    ),
-    (
         [(UNIT, "failure"), ("lint", "cancelled")],
-        {"coverage": judge_run.Coverage(new=[GAP])},
-        6,
-        CUT_SHORT.format(count=1, names="lint"),
+        {"ending": "cancelled", "coverage": judge_run.Coverage(new=[GAP])},
+        3,
+        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
     ),
     (
         [("old", "failure"), (TEST, "cancelled")],
-        {"known": ["old"]},
-        6,
-        CUT_SHORT.format(count=1, names=TEST),
+        {"ending": "cancelled", "known": ["old"]},
+        3,
+        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
     ),
     (
-        [("build", "failure"), (UNIT, "failure"), ("lint", "cancelled")],
-        {"coverage": judge_run.Coverage(new=[GAP])},
+        [(UNIT, "failure"), ("lint", "cancelled")],
+        {"ending": "failure"},
         1,
         "VERDICT: RED (runs 7, 8)",
+    ),
+    (
+        [("lint-shard-1", "failure"), ("lint-shard-2", "cancelled")],
+        {"ending": "failure", "known": ["lint-shard-1"]},
+        4,
+        "VERDICT: TESTS DID NOT PASS (runs 7, 8)",
     ),
 ]
 
@@ -441,7 +478,7 @@ def test_tests_that_did_not_pass_are_listed_with_what_they_waited_behind(
         1
     ].splitlines()
     assert printed[:3] == [
-        "1 test job(s) did not pass, every one listed:",
+        "1 job(s) did not pass, every one listed:",
         f"  skipped: {TEST}",
         f"Excused failures they waited behind: old, {UNIT}",
     ]
@@ -579,23 +616,6 @@ def test_a_red_verdict_puts_every_other_job_before_the_gaps(
     coverage = judge_run.Coverage(new=[GAP], carried=[LEFT_OUT], own=[OWN])
     printed = judged(*jobs, coverage=coverage)[1].splitlines()
     assert (printed[-4].startswith(step), printed[-3:]) == (True, ending)
-
-
-def test_a_run_cut_short_sends_to_the_logs_and_starts_no_batch(
-    judged: Callable[..., tuple[int, str]],
-) -> None:
-    printed = judged(
-        (UNIT, "failure"), ("lint", "cancelled"), coverage=judge_run.Coverage(new=[GAP])
-    )[1].splitlines()
-    assert printed[-1] == (
-        "Next: jobs cancel their run on purpose, so read the log of each of these jobs. A report it"
-        " printed before the end is a failure, though no list here holds it, and is fixed first."
-        " Close each issue whose own problem the run shows solved and whose every file these logs"
-        " show checked without a report; one with a file no log shows checked waits for the"
-        f" run of the next push or, while main is still at {SHA}, for gh run rerun. Begin no batch"
-        " of gaps until a run passes every other job. What failed is under stops in"
-        " judge_run.json."
-    )
 
 
 def test_a_gap_of_the_e2e_gate_comes_before_the_other_gaps() -> None:

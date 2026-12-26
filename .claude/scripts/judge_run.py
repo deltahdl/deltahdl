@@ -42,13 +42,13 @@ TEST_JOB = re.compile(
     r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)"
 )
 SCRIPT_TEST_PREFIX = "test-"
+SHARD = "-shard-"
 SCRIPT_DECIDER = "determine-which-script-tests-to-run"
 SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
 RECORD = "judge_run.json"
 LOCK = "judge_run.lock"
 SUPERSEDED = 3
-CUT_SHORT = 6
 WORKFLOWS = ".github/workflows"
 TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
@@ -220,15 +220,9 @@ def finished_jobs(slug: str, run_id: int) -> list[Job]:
     return jobs_of(slug, run_id)
 
 
-def ended_by_itself(slug: str, entry: Run) -> bool:
-    return entry["conclusion"] in WHOLE or any(
-        job["conclusion"] in FAILED for job in finished_jobs(slug, entry["databaseId"])
-    )
-
-
 def preexisting(slug: str, earlier: Iterable[Run]) -> set[str]:
-    own = (entry for entry in earlier if ended_by_itself(slug, entry))
-    last = list(itertools.islice(own, HISTORY))
+    whole = (entry for entry in earlier if entry["conclusion"] in WHOLE)
+    last = list(itertools.islice(whole, HISTORY))
     if len(last) < HISTORY:
         return set()
     failing: set[str] | None = None
@@ -489,9 +483,7 @@ class Watch:
     def judge(self, entry: Run, job: Job) -> None:
         self.reported.add(job["id"])
         workflow, name = entry["workflowName"], job["name"]
-        if job["conclusion"] == "cancelled":
-            self.ended.cancelled.append(name)
-        elif name in TIERS:
+        if name in TIERS:
             self.ended.coverage.append(job)
             say(
                 f"Coverage gate failed: {name}; judged against the lines this push added once the"
@@ -544,20 +536,27 @@ class Watch:
             for job in jobs:
                 self.note(entry["workflowName"], job)
                 finished = job["status"] == "completed" and job["id"] not in self.reported
-                if finished and (job["conclusion"] in FAILED or job["conclusion"] == "cancelled"):
+                if finished and job["conclusion"] in FAILED:
                     self.judge(entry, job)
-            self.note_run(entry, {job["conclusion"] for job in jobs})
+            self.note_run(entry, jobs)
 
-    def note_run(self, entry: Run, endings: set[str | None]) -> None:
+    def note_run(self, entry: Run, jobs: Sequence[Job]) -> None:
         workflow, ending = entry["workflowName"], entry["conclusion"]
         if entry["status"] != "completed" or (workflow, "") in self.endings:
             return
-        self.endings[(workflow, "")] = "success" if endings & FAILED else ending
-        if endings & {*FAILED, "cancelled"}:
-            return
+        failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
+        cut = [job for job in jobs if job["conclusion"] == "cancelled"]
+        self.endings[(workflow, "")] = "success" if failed else ending
         if ending == "cancelled":
-            self.ended.cancelled.append(workflow)
-        elif ending in FAILED:
+            self.ended.cancelled += [job["name"] for job in cut] or [workflow]
+            return
+        split = {name.partition(SHARD)[0] for name in failed if SHARD in name}
+        for job in cut:
+            if job["name"].partition(SHARD)[0] not in split:
+                say(f"{job['name']} was cancelled while its run went on, which GitHub does to a job"
+                    " that runs out of time, so it counts as failed.")
+                self.judge(entry, job)
+        if ending in FAILED and not failed and not cut:
             name = f"{workflow}.yml"
             said = f"its run {entry['databaseId']} ended in {ending} and lists no failed job"
             self.ended.failed.append(name)
@@ -581,7 +580,7 @@ class Watch:
         return {
             name: ending
             for (_, name), ending in self.endings.items()
-            if TEST_JOB.match(name) or name.startswith(SCRIPT_TEST_PREFIX)
+            if ending == "cancelled" or TEST_JOB.match(name) or name.startswith(SCRIPT_TEST_PREFIX)
         }
 
     def script_verdicts(self) -> dict[str, str]:
@@ -663,8 +662,7 @@ def why_gone(
     if failure.workflow not in titles:
         return f"no workflow is named {failure.workflow} any more"
     listed = {at[1]: ending for at, ending in watch.endings.items() if at[0] == failure.workflow}
-    over = ENDED if FAILED & set(listed.values()) else WHOLE
-    ended = {entry["workflowName"] for entry in runs if entry["conclusion"] in over}
+    ended = {entry["workflowName"] for entry in runs if entry["conclusion"] in WHOLE}
     if failure.workflow in ended and not any(may_stand_for(name, failure.job) for name in listed):
         return f"{failure.workflow} has no job {failure.job} any more"
     return None
@@ -774,23 +772,6 @@ def say_open(sha: str, watch: Watch, coverage: Coverage) -> None:
         say(f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {gap.charged}: {gap}{unseen}")
 
 
-def cut_short(sha: str, place: str, cancelled: Sequence[str]) -> int:
-    say(
-        f"VERDICT: CUT SHORT ({place}): {len(cancelled)} job(s) were cancelled when another failed:"
-        f" {', '.join(sorted(cancelled))}"
-    )
-    say(
-        "Next: jobs cancel their run on purpose, so read the log of each of these jobs. A report it"
-        " printed before the end is a failure, though no list here holds it, and is fixed first."
-        " Close each issue whose own problem the run shows solved and whose every file these logs"
-        " show checked without a report; one with a file no log shows checked waits for the"
-        f" run of the next push or, while main is still at {sha}, for gh run rerun. Begin no batch"
-        " of gaps until a run passes every other job. What failed is under stops in"
-        f" {RECORD}."
-    )
-    return CUT_SHORT
-
-
 def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> int:
     run_ids = ", ".join(str(entry["databaseId"]) for entry in runs)
     place = f"runs {run_ids}" if run_ids else "no run"
@@ -800,7 +781,7 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
         say(f"COVERAGE TIER CHECK FAILED: {failure.job}: {failure.said}")
     say_open(sha, watch, coverage)
     ended = watch.ended
-    if ended.cancelled and not (ended.failed or ended.excused or ended.coverage):
+    if ended.cancelled and not ended.failed:
         say(
             f"VERDICT: SUPERSEDED ({place}): a newer push cancelled"
             f" {len(ended.cancelled)} job(s); judge that push's runs."
@@ -809,8 +790,6 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
     listed = red(sha, watch, coverage)
     stops = watch.with_waits(listed.stops(coverage.reported))
     say_decisions(stops, watch)
-    if ended.cancelled and not (listed.red() and outside_the_gates(stops)):
-        return cut_short(sha, place, ended.cancelled)
     if listed.red():
         say(f"VERDICT: RED ({place})")
         say(
@@ -855,7 +834,7 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
 
 def untested(run_ids: str, watch: Watch, unpassed: Sequence[str]) -> int:
     excused = watch.ended.excused + [job["name"] for job in watch.ended.coverage]
-    say(f"{len(unpassed)} test job(s) did not pass, every one listed:")
+    say(f"{len(unpassed)} job(s) did not pass, every one listed:")
     for name in unpassed:
         say(f"  {watch.tests()[name]}: {name}")
     say(f"Excused failures they waited behind: {', '.join(excused) or 'none'}")

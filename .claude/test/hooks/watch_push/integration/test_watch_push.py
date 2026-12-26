@@ -13,7 +13,7 @@ FAILING = """
 if "list" in sys.argv:
     print(json.dumps([{"databaseId": 7}]))
 else:
-    jobs = [{"name": "lint", "conclusion": "failure", "steps": []}]
+    jobs = [{"name": "lint", "conclusion": "failure"}]
     print(json.dumps({"status": "completed", "conclusion": "failure", "jobs": jobs}))
 """
 
@@ -25,7 +25,7 @@ if "list" in sys.argv:
     print(json.dumps([{"databaseId": 8 if SHA in sys.argv else 7}]))
 else:
     ending = "failure" if "8" in sys.argv else "cancelled"
-    jobs = [{"name": "lint", "conclusion": ending, "steps": []}]
+    jobs = [{"name": "lint", "conclusion": ending}]
     print(json.dumps({"status": "completed", "conclusion": ending, "jobs": jobs}))
 """
 SUPERSEDING = """
