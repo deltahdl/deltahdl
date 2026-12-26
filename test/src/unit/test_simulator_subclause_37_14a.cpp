@@ -560,5 +560,21 @@ TEST_F(PortsOfARun, APortOverAnExpressionHasItsSizeAndTypespec) {
                "four_t");
 }
 
+TEST_F(PortsOfARun, APortOverASliceKeepsItsNameDirectionAndIndex) {
+  Run("module sub(input .q(n[1:0]), output .p(arr[1:2]));\n"
+      "  logic [7:0] arr [4]; wire [3:0] n;\n"
+      "endmodule\n"
+      "module top; wire [1:0] b; wire [7:0] w [2];\n"
+      "  sub u(.q(b), .p(w));\n"
+      "endmodule\n");
+  vpiHandle p = PortOfU("p");
+  ASSERT_NE(p, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiName, p), "p");
+  EXPECT_EQ(vpi_get(vpiDirection, p), vpiOutput);
+  EXPECT_EQ(vpi_get(vpiPortIndex, p), 1);
+  EXPECT_EQ(vpi_get(vpiExplicitName, p), 1);
+  EXPECT_EQ(TypespecKindOf(PortOfU("q")), vpiLogicTypespec);
+}
+
 }  // namespace
 }  // namespace delta
