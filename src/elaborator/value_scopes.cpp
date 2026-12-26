@@ -43,17 +43,6 @@ std::vector<std::string_view> NamesOnPath(const DataType& type) {
 
 const std::vector<DataType> kNoArguments;
 
-bool WritesArguments(const Expr& name) {
-  return name.has_param_spec ||
-         (name.kind == ExprKind::kMemberAccess && name.rhs->has_param_spec);
-}
-
-std::vector<DataType> ArgumentsWrittenOn(const Expr& name) {
-  const bool kOnTheName =
-      name.has_param_spec || name.kind != ExprKind::kMemberAccess;
-  return SpecializationArguments(kOnTheName ? name : *name.rhs);
-}
-
 AppliedArguments ArgumentsOfScope(const DataType& type, std::size_t step,
                                   const NameScope& where) {
   const std::string_view kStep = NamesOnPath(type)[step];
@@ -641,8 +630,8 @@ ValueSymbol ValueScopes::SymbolNamedBy(const Expr& e,
                                   : FindScoped(e.scope_prefix, e.text,
                                                {kNoArguments, scope, true});
   }
-  const std::vector<DataType> kGiven = ArgumentsWrittenOn(*e.lhs);
-  const AppliedArguments kArguments{kGiven, scope, !WritesArguments(*e.lhs)};
+  const std::vector<DataType> kGiven = SpecializationArguments(*e.lhs);
+  const AppliedArguments kArguments{kGiven, scope, !e.lhs->has_param_spec};
   if (e.lhs->kind == ExprKind::kIdentifier && e.lhs->scope_prefix.empty()) {
     return FindScoped(e.lhs->text, e.rhs->text, kArguments);
   }
@@ -781,8 +770,8 @@ ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
       prefix.kind == ExprKind::kMemberAccess ? prefix.rhs : &prefix;
   const ValueSymbol kNamed = SymbolNamedBy(prefix, scope);
   ScopedValue value = TypeOfSymbol(kNamed, last->text);
-  const std::vector<DataType> kGiven = ArgumentsWrittenOn(prefix);
-  TakeArguments(kNamed, {kGiven, scope, !WritesArguments(prefix)}, value);
+  const std::vector<DataType> kGiven = SpecializationArguments(prefix);
+  TakeArguments(kNamed, {kGiven, scope, !prefix.has_param_spec}, value);
   return value;
 }
 

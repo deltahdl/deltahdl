@@ -707,6 +707,45 @@ TEST(WeakReferenceStdPackageElaborator,
 }
 
 TEST(WeakReferenceStdPackageElaborator,
+     EachReferentClassGivenToAParameterIsJudged) {
+  const std::string kHead =
+      Referents() +
+      "module m #(type T = int);\n  C c;\n  T w = new(c);\nendmodule\n"
+      "module top;\n  m #(weak_reference #(C)) i ();\n";
+  EXPECT_TRUE(ElabOk(kHead + "  m #(weak_reference #(C)) k ();\nendmodule\n"));
+  const std::string kSource =
+      kHead + "  m #(weak_reference #(U)) k ();\nendmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "actual for 'referent' of constructor of class "
+                            "'weak_reference' is not assignment compatible "
+                            "with class 'U'",
+                            LineHolding(kSource, "new(c)"), "13.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(WeakReferenceStdPackageElaborator,
+     AnOverrideBeyondTheParametersIsGivenToNone) {
+  const auto kDesign = [](const std::string& call, const std::string& more) {
+    return Referents() + "module m #(type T = int);\n  C c;\n  T w = " + call +
+           ";\nendmodule\nmodule top;\n  m #(weak_reference #(C)" + more +
+           ") i ();\nendmodule\n";
+  };
+  EXPECT_TRUE(ElabOk(kDesign("new(c)", "")));
+  const std::string kSource = kDesign("new", ", int");
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoReferentGiven,
+                            LineHolding(kSource, "T w = new"), "G.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "too many positional parameter overrides for "
+                            "module 'm'",
+                            LineHolding(kSource, ") i ();"), "23.10.2.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WeakReferenceStdPackageElaborator,
      ATypeParameterIsFollowedToWhereItsValueIsWritten) {
   const std::string kTop =
       Referents() +
@@ -781,6 +820,22 @@ TEST(WeakReferenceStdPackageElaborator,
         "  endfunction\nendclass\n"}) {
     const std::string kDesign = kClasses + kTop;
     ExpectReport(Referents() + kDesign, "w.get(1)", kOneGivenToGet, "G.7");
+  }
+}
+
+TEST(WeakReferenceStdPackageElaborator,
+     AnInlineConstraintNamesTheClassItStandsIn) {
+  for (const std::string kObject : {"this", "h"}) {
+    const auto kDesign = [&kObject](const std::string& call) {
+      return Referents() +
+             "class H #(type T = int);\n  static T w;\n  rand int x;\n"
+             "  function void act(H #(T) h);\n    void'(" +
+             kObject + ".randomize() with { x == (H::w." + call +
+             " == null); });\n  endfunction\nendclass\n"
+             "module top;\n  H #(weak_reference #(C)) h;\nendmodule\n";
+    };
+    EXPECT_TRUE(ElabOk(kDesign("get()"))) << kObject;
+    ExpectReport(kDesign("get(1)"), "w.get(1)", kOneGivenToGet, "G.7");
   }
 }
 
