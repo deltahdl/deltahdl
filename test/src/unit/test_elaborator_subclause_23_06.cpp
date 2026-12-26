@@ -879,10 +879,10 @@ TEST(StdObjectPaths, ABlockOfAnOutOfBlockMethodIsNoBlockOfTheModule) {
 TEST(StdObjectPaths, AnUnresolvedInstanceHoldsNothingToJudge) {
   const std::string kMid = "module mid;\n  absent i ();\nendmodule\n";
   const std::string kUse = "  initial begin {use} end\nendmodule\n";
+  const std::string kBelowMid = kMid + "module top;\n  mid m ();\n" + kUse;
   for (const std::string& source :
        {StdObjectsHeldBy("module top;\n  absent i ();\n" + kUse, "i.w = new;"),
-        StdObjectsHeldBy(kMid + "module top;\n  mid m ();\n" + kUse,
-                         "m.i.w = new;")}) {
+        StdObjectsHeldBy(kBelowMid, "m.i.w = new;")}) {
     ElabFixture f;
     ElaborateSrc(source, f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'absent'",

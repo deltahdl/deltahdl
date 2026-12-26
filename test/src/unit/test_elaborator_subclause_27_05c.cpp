@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -290,19 +291,20 @@ TEST(DirectlyNestedConditional, AnUnnamedInnerBlockTakesTheOuterNumber) {
 TEST(StdObjectsOfConditionalBlocks, TheAlternativeBuiltIsTheOneNamed) {
   const std::string kOther = " begin : g\n    mailbox #(int) s;\n  end\n";
   const std::string kHeld = " begin : g\n    {objects}\n  end\n";
-  const std::string kUse = "  initial begin {use} end\nendmodule\n";
-  for (const std::string& construct :
-       {"  if (0)" + kOther + "  else" + kHeld,
-        "  if (0)" + kOther + "  else if (1)" + kHeld + "  else" + kOther,
-        "  if (1)\n    if (0)" + kOther + "    else" + kHeld,
-        "  case (2)\n  1:" + kOther + "  2:" + kHeld + "  default:" + kOther +
-            "  endcase\n",
-        "  case (2)\n  1:" + kOther + "  default:\n  if (1)" + kHeld +
-            "  endcase\n",
-        "  if (0)" + kOther + "  else\n    case (1)\n    1:" + kHeld +
-            "    endcase\n"}) {
-    ExpectStdObjectsJudged("module top;\n" + construct + kUse, "g.");
-  }
+  const std::string kDesign =
+      "module top;\n{construct}  initial begin {use} end\nendmodule\n";
+  const std::vector<std::string> kConstructs = {
+      "  if (0)" + kOther + "  else" + kHeld,
+      "  if (0)" + kOther + "  else if (1)" + kHeld + "  else" + kOther,
+      "  if (1)\n    if (0)" + kOther + "    else" + kHeld,
+      "  case (2)\n  1:" + kOther + "  2:" + kHeld + "  default:" + kOther +
+          "  endcase\n",
+      "  case (2)\n  1:" + kOther + "  default:\n  if (1)" + kHeld +
+          "  endcase\n",
+      "  if (0)" + kOther + "  else\n    case (1)\n    1:" + kHeld +
+          "    endcase\n"};
+  for (const std::string& construct : kConstructs)
+    ExpectStdObjectsJudged(MarkFilled(kDesign, "{construct}", construct), "g.");
 }
 
 TEST(StdObjectsOfConditionalBlocks, ABlockNotBuiltDeclaresNothing) {

@@ -92,16 +92,17 @@ TEST(WeakReferencePrototypeRun, AReferentMissingWhereBuildsDifferIsReported) {
       "  C c = new;\n"
       "  initial begin\n";
   for (const std::string kUse : {"b[1].i.g.w = new;", "b[1].i.g.w = new(c);"}) {
-    const std::string kSource = kHead + "    " + kUse + "\n  end\nendmodule\n";
+    std::string source = kHead;
+    source.append("    ").append(kUse).append("\n  end\nendmodule\n");
     SimFixture f;
-    auto* design = ElaborateSrc(kSource, f);
+    auto* design = ElaborateSrc(source, f);
     ASSERT_NE(design, nullptr);
     ASSERT_FALSE(f.has_errors);
     LowerAndRun(design, f);
     EXPECT_EQ(static_cast<bool>(
                   ReportedError(f.diag.Diagnostics(),
                                 "weak_reference is given no object to refer to",
-                                LineHolding(kSource, kUse), "G.7")),
+                                LineHolding(source, kUse), "G.7")),
               kUse == "b[1].i.g.w = new;")
         << kUse;
   }

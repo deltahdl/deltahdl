@@ -905,11 +905,11 @@ TEST(StdObjectDottedNames, AnImportedSubroutineIsAScope) {
       "package p;\n  task t;\n    {statics}\n  endtask\n"
       "  function void f;\n    static semaphore s;\n  endfunction\n"
       "endpackage\n";
-  for (const std::string kImport : {"import p::*;", "import p::t;"}) {
-    ExpectStdObjectsJudged(kPackage + "module top;\n  " + kImport +
-                               "\n  initial begin {use} end\nendmodule\n",
-                           "t.");
-  }
+  const std::string kDesign =
+      kPackage +
+      "module top;\n  {import}\n  initial begin {use} end\nendmodule\n";
+  for (const std::string kImport : {"import p::*;", "import p::t;"})
+    ExpectStdObjectsJudged(MarkFilled(kDesign, "{import}", kImport), "t.");
   ExpectStdReport(kPackage +
                       "module top;\n  import p::f;\n"
                       "  initial begin {use} end\nendmodule\n",
