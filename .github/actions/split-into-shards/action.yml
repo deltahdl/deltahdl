@@ -1,0 +1,51 @@
+---
+description: >-
+  Turn a count of units into the shards that are to work through them, as the
+  JSON list a job's matrix takes from fromJSON. A count one job is to handle
+  gives the empty list, and the caller then does the work itself and starts no
+  matrix. A larger count gives one shard for every so many units, the last one
+  included when it is not full, named 01, 02 and on. GitHub refuses a matrix of
+  more than 256 jobs, so that many shards share the units past it. Expects jq.
+inputs:
+  most-in-one-job:
+    description: The largest count of units that is not split.
+    required: true
+  shard-size:
+    description: How many units each shard is to take.
+    required: true
+  units:
+    description: How many units there are to work through.
+    required: true
+name: Split into shards
+outputs:
+  shards:
+    description: The JSON list of the shards' names, empty when not split.
+    value: ${{ steps.split.outputs.shards }}
+runs:
+  steps:
+    - env:
+        MOST_IN_ONE_JOB: ${{ inputs.most-in-one-job }}
+        SHARD_SIZE: ${{ inputs.shard-size }}
+        UNITS: ${{ inputs.units }}
+      id: split
+      name: Split into shards
+      run: |
+        for count in "${MOST_IN_ONE_JOB}" "${SHARD_SIZE}" "${UNITS}"; do
+          if ! [[ "${count}" =~ ^[0-9]+$ ]]; then
+            echo "::error title=No count::'${count}' is no count of units"
+            exit 1
+          fi
+        done
+        shards='[]'
+        if [ "${UNITS}" -gt "${MOST_IN_ONE_JOB}" ]; then
+          number=$(( (UNITS + SHARD_SIZE - 1) / SHARD_SIZE ))
+          number=$(( number < 256 ? number : 256 ))
+          shards=$(seq -f '%02g' 1 "${number}" |
+            jq -Rnc '[inputs]')
+          echo "${UNITS} units go to ${number} shards"
+        else
+          echo "${UNITS} units stay in this job"
+        fi
+        echo "shards=${shards}" | tee -a "${GITHUB_OUTPUT}"
+      shell: bash
+  using: composite
