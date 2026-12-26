@@ -253,6 +253,9 @@ class ValueScopes {
 
   ValueSymbol SymbolNamed(std::string_view name, const NameScope& scope) const;
 
+  const ValueSymbol* FindHere(std::string_view name,
+                              const NameScope& scope) const;
+
   bool DeclaresPackage(std::string_view name) const;
 
   bool PackageLacks(std::string_view package, std::string_view name) const;
@@ -280,9 +283,6 @@ class ValueScopes {
   void DeclareImport(const ImportItem& import, NameScope& scope) const;
 
   ValueSymbol Find(std::string_view name, const NameScope& scope) const;
-
-  const ValueSymbol* FindHere(std::string_view name,
-                              const NameScope& scope) const;
 
   const ValueSymbol* FindInClass(std::string_view name,
                                  const NameScope& members) const;

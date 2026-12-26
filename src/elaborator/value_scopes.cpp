@@ -87,7 +87,10 @@ void DeclareType(const ModuleItem& def, NameScope& scope) {
 }
 
 void DeclareTypedef(const ModuleItem& def, NameScope& scope) {
-  if (def.forward_type_kind == DataTypeKind::kImplicit) DeclareType(def, scope);
+  if (def.forward_type_kind != DataTypeKind::kImplicit) return;
+  const bool kForward = def.typedef_type.kind == DataTypeKind::kImplicit &&
+                        def.typedef_type.type_ref_expr == nullptr;
+  if (!kForward || !scope.names.contains(def.name)) DeclareType(def, scope);
 }
 
 void DeclareParameterValue(std::string_view name, const Expr* value,

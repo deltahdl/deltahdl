@@ -1,0 +1,332 @@
+#include "elaborator/type_name_walk.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "common/source_loc.h"
+#include "elaborator/type_parameter_values.h"
+#include "elaborator/type_spelled_by.h"
+#include "elaborator/unit_scope_order.h"
+#include "elaborator/value_scopes.h"
+#include "parser/ast_class.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_type.h"
+
+namespace delta {
+
+namespace {
+
+const std::vector<DataType> kNoArguments;
+
+bool GivesNothing(const DataType& given) {
+  return given.kind == DataTypeKind::kImplicit &&
+         given.type_ref_expr == nullptr;
+}
+
+const std::vector<DataType>* GivenToScope(const DataType& type,
+                                          std::string_view scope) {
+  const auto kGiven =
+      std::ranges::find(type.specialized_scopes, scope, &DataType::type_name);
+  return kGiven == type.specialized_scopes.end() ? nullptr
+                                                 : &kGiven->type_params;
+}
+
+}  // namespace
+
+bool WrittenBefore(const TypeDefinition& a, const TypeDefinition& b) {
+  return a.scope == b.scope ? a.order < b.order : PrecedesInText(a.loc, b.loc);
+}
+
+void TypeDefinitions::Add(DataType& type, std::string_view name, SourceLoc loc,
+                          const NameScope& scope) {
+  const TypeDefinition& added =
+      all_.emplace_back(TypeDefinition{&type, name, loc, &scope, count_++});
+  of_.emplace(&type, &added);
+}
+
+void TypeDefinitions::AddForward(std::string_view name, SourceLoc loc,
+                                 const NameScope& scope) {
+  forwards_.try_emplace({&scope, name},
+                        TypeDefinition{nullptr, name, loc, &scope, count_++});
+}
+
+const TypeDefinition* TypeDefinitions::Of(const DataType* type) const {
+  const auto kFound = of_.find(type);
+  return kFound == of_.end() ? nullptr : kFound->second;
+}
+
+const TypeDefinition* TypeDefinitions::ForwardOf(std::string_view name,
+                                                 const NameScope* scope) const {
+  const auto kFound = forwards_.find({scope, name});
+  return kFound == forwards_.end() ? nullptr : &kFound->second;
+}
+
+std::vector<TypeNameWalk::Segment> TypeNameWalk::PathOf(const DataType& type) {
+  std::vector<Segment> path;
+  path.reserve(type.outer_scope_names.size() + 2);
+  for (const std::string_view kOuter : type.outer_scope_names)
+    path.push_back({kOuter, GivenToScope(type, kOuter)});
+  if (!type.scope_name.empty())
+    path.push_back({type.scope_name, GivenToScope(type, type.scope_name)});
+  const bool kOfTheScope =
+      type.scope_param_assignment_written && !type.param_assignment_written;
+  path.push_back({type.type_name, kOfTheScope ? nullptr : &type.type_params});
+  return path;
+}
+
+std::size_t TypeNameWalk::DepthOf(const Place& at) {
+  return at.arguments == nullptr ? 0 : at.arguments->depth;
+}
+
+TypeNameWalk::Place TypeNameWalk::Outward(const Place& at) {
+  const bool kLeavesArguments =
+      at.arguments != nullptr && at.scope->cls == at.arguments->cls;
+  return {at.scope->outer,
+          kLeavesArguments ? at.arguments->outer : at.arguments, at.written_in};
+}
+
+TypedefCycle TypeNameWalk::CycleFrom(const TypeDefinition& start) {
+  visits_.clear();
+  cycle_ = {};
+  ClassAtEnd(*start.type, {start.scope, nullptr, &start});
+  return std::move(cycle_);
+}
+
+void TypeNameWalk::Touch(std::size_t depth) {
+  for (Visit& visit : visits_)
+    visit.shallowest = std::min(visit.shallowest, depth);
+}
+
+void TypeNameWalk::TakeCycle(std::size_t first) {
+  std::size_t least = static_cast<std::size_t>(-1);
+  for (std::size_t i = first; i < visits_.size(); ++i) {
+    cycle_.through_forward |= visits_[i].through_forward;
+    if (definitions_.Of(visits_[i].type) != nullptr)
+      least = std::min(least, visits_[i].depth);
+  }
+  for (std::size_t i = first; i < visits_.size(); ++i) {
+    const TypeDefinition* member = definitions_.Of(visits_[i].type);
+    if (member != nullptr && visits_[i].depth == least)
+      cycle_.members.push_back(member);
+  }
+}
+
+void TypeNameWalk::LeaveVisits(std::size_t before) {
+  const bool kThroughForward = std::any_of(
+      visits_.begin() + static_cast<std::ptrdiff_t>(before), visits_.end(),
+      [](const Visit& v) { return v.through_forward; });
+  visits_.resize(before);
+  if (before > 0) visits_.back().through_forward |= kThroughForward;
+}
+
+bool TypeNameWalk::EnterVisit(const DataType& type, const Place& at) {
+  const std::size_t kDepth = DepthOf(at);
+  Touch(kDepth);
+  for (std::size_t i = 0; i < visits_.size(); ++i) {
+    if (visits_[i].type != &type) continue;
+    if (visits_[i].arguments == at.arguments ||
+        visits_[i].shallowest >= visits_[i].depth) {
+      TakeCycle(i);
+      return false;
+    }
+  }
+  visits_.push_back({&type, at.arguments, kDepth, kDepth, false});
+  return true;
+}
+
+TypeNameWalk::Place TypeNameWalk::ClassAtEnd(const DataType& type, Place at) {
+  const std::size_t kBefore = visits_.size();
+  Step step{&type, at, {}};
+  while (step.type != nullptr) {
+    if (!EnterVisit(*step.type, step.at)) return {};
+    step = Next(*step.type, step.at);
+    if (!cycle_.members.empty()) return {};
+  }
+  LeaveVisits(kBefore);
+  return step.cls;
+}
+
+TypeNameWalk::Place TypeNameWalk::ClassOf(const Step& step) {
+  return step.type == nullptr ? step.cls : ClassAtEnd(*step.type, step.at);
+}
+
+const DataType* TypeNameWalk::Spelled(const Expr& written) {
+  if (written.type_value != nullptr) return written.type_value;
+  const auto [kAt, kFresh] = spelled_.try_emplace(&written);
+  if (kFresh) {
+    const bool kTypeOperator = written.kind == ExprKind::kTypeRef;
+    kAt->second = TypeSpelledBy(kTypeOperator ? written.lhs : &written);
+  }
+  return &kAt->second;
+}
+
+TypeNameWalk::Step TypeNameWalk::Next(const DataType& type, const Place& at) {
+  if (type.type_ref_expr != nullptr)
+    return {Spelled(*type.type_ref_expr), at, {}};
+  if (type.kind == DataTypeKind::kEnum && !type.enum_base_name.empty())
+    return Bare({type.enum_base_name, nullptr}, at, at);
+  if (type.kind != DataTypeKind::kNamed) return {};
+  return NamedBy(PathOf(type), at, at);
+}
+
+TypeNameWalk::Step TypeNameWalk::NamedBy(const std::vector<Segment>& path,
+                                         const Place& at,
+                                         const Place& given_at) {
+  Step step = Bare(path[0], at, given_at);
+  std::size_t next = 1;
+  if (path.size() > 1 && step.type == nullptr && step.cls.scope == nullptr) {
+    step = InPackage(path[0], path[1], given_at);
+    next = 2;
+  }
+  for (; next < path.size(); ++next) {
+    const Place kClass = ClassOf(step);
+    if (kClass.scope == nullptr) return {};
+    step = Member(path[next], kClass, given_at, false);
+  }
+  return step;
+}
+
+TypeNameWalk::Step TypeNameWalk::InPackage(const Segment& package,
+                                           const Segment& name,
+                                           const Place& at) {
+  const NameScope& scope = package.name == "$unit"
+                               ? scopes_.Unit()
+                               : scopes_.PackageScope(package.name);
+  const ValueSymbol* symbol = scopes_.FindHere(name.name, scope);
+  return symbol == nullptr ? Step{} : SymbolStep(name, *symbol, nullptr, at);
+}
+
+bool TypeNameWalk::Reaches(const Place& from, const Segment& name,
+                           const ValueSymbol& symbol,
+                           const NameScope& found_in) const {
+  const TypeDefinition* target = definitions_.Of(symbol.type);
+  if (target == nullptr || from.written_in == nullptr ||
+      symbol.where != &found_in) {
+    return true;
+  }
+  if (WrittenBefore(*target, *from.written_in)) return true;
+  const TypeDefinition* forward = definitions_.ForwardOf(name.name, &found_in);
+  return forward != nullptr && WrittenBefore(*forward, *from.written_in);
+}
+
+TypeNameWalk::Step TypeNameWalk::Bare(const Segment& name, const Place& at,
+                                      const Place& given_at) {
+  for (Place here = at; here.scope != nullptr; here = Outward(here)) {
+    Step step;
+    if (here.scope->cls != nullptr) {
+      step = Member(name, here, given_at, true);
+    } else {
+      const ValueSymbol* symbol = scopes_.FindHere(name.name, *here.scope);
+      if (symbol != nullptr && Reaches(given_at, name, *symbol, *here.scope)) {
+        const bool kDeclaredHere = symbol->where == here.scope;
+        return SymbolStep(name, *symbol,
+                          kDeclaredHere ? here.arguments : nullptr, given_at);
+      }
+    }
+    if (step.type != nullptr || step.cls.scope != nullptr) return step;
+  }
+  return {};
+}
+
+TypeNameWalk::Step TypeNameWalk::Member(const Segment& name, Place cls,
+                                        const Place& from, bool bare) {
+  std::unordered_set<const NameScope*> searched;
+  while (cls.scope != nullptr && searched.insert(cls.scope).second) {
+    if (cls.scope->cls->type_param_names.contains(name.name))
+      return ParameterStep(name.name, cls);
+    const auto kFound = cls.scope->names.find(name.name);
+    if (kFound != cls.scope->names.end() &&
+        (!bare || Reaches(from, name, kFound->second, *cls.scope))) {
+      return SymbolStep(name, kFound->second, cls.arguments, from);
+    }
+    cls = BaseOf(cls);
+  }
+  return {};
+}
+
+TypeNameWalk::Step TypeNameWalk::SymbolStep(const Segment& name,
+                                            const ValueSymbol& symbol,
+                                            const Arguments* arguments,
+                                            const Place& from) {
+  if (definitions_.ForwardOf(name.name, symbol.where) != nullptr)
+    visits_.back().through_forward = true;
+  if (symbol.kind == SymbolKind::kClass)
+    return {nullptr, {}, OpenClass(name, symbol, arguments, from)};
+  if (symbol.kind != SymbolKind::kType) return {};
+  return {
+      symbol.type, {symbol.where, arguments, definitions_.Of(symbol.type)}, {}};
+}
+
+TypeNameWalk::Step TypeNameWalk::ParameterStep(std::string_view name,
+                                               const Place& cls) {
+  const ClassDecl& decl = *cls.scope->cls;
+  const Arguments* arguments = cls.arguments;
+  if (arguments == nullptr) return {};
+  const std::vector<DataType>& given = *arguments->given;
+  for (std::size_t i = 0; i < given.size(); ++i) {
+    if (AssignedParameter(decl, given[i], i) == name && !GivesNothing(given[i]))
+      return {&given[i], arguments->given_at, {}};
+  }
+  Touch(arguments->depth - 1);
+  const auto kParameter = std::ranges::find(
+      decl.params, name, &std::pair<std::string_view, Expr*>::first);
+  const DataType& kDefault = decl.param_types[static_cast<std::size_t>(
+      kParameter - decl.params.begin())];
+  return {&kDefault, {cls.scope, arguments, definitions_.Of(&kDefault)}, {}};
+}
+
+TypeNameWalk::Place TypeNameWalk::BaseOf(const Place& cls) {
+  const ClassDecl& decl = *cls.scope->cls;
+  if (decl.base_class.empty()) return {};
+  if (decl.type_param_names.contains(decl.base_class))
+    return ClassOf(ParameterStep(decl.base_class, cls));
+  std::vector<Segment> path;
+  if (!decl.base_class_scope.empty())
+    path.push_back({decl.base_class_scope, &decl.base_class_scope_type_params});
+  path.push_back({decl.base_class, &decl.base_class_type_params});
+  Place outside = Outward(cls);
+  outside.written_in = nullptr;
+  return ClassOf(NamedBy(path, outside, {cls.scope, cls.arguments, nullptr}));
+}
+
+TypeNameWalk::Place TypeNameWalk::OpenClass(const Segment& name,
+                                            const ValueSymbol& symbol,
+                                            const Arguments* outer,
+                                            const Place& from) {
+  const ClassDecl& cls = *symbol.cls;
+  const NameScope& members = scopes_.ClassScope(cls);
+  if (cls.type_param_names.empty()) return {&members, outer, nullptr};
+  if (name.given == nullptr) {
+    for (Place at = from; at.scope != nullptr; at = Outward(at)) {
+      if (at.scope->cls == &cls) return {at.scope, at.arguments, nullptr};
+    }
+  }
+  return {&members,
+          Intern({.cls = &cls,
+                  .given = name.given == nullptr ? &kNoArguments : name.given,
+                  .given_at = from,
+                  .outer = outer,
+                  .depth = 0}),
+          nullptr};
+}
+
+const TypeNameWalk::Arguments* TypeNameWalk::Intern(
+    const Arguments& arguments) {
+  const Place& given_at = arguments.given_at;
+  const auto [kAt, kFresh] =
+      arguments_.try_emplace({arguments.cls, arguments.given, given_at.scope,
+                              given_at.arguments, arguments.outer},
+                             arguments);
+  if (kFresh) {
+    const std::size_t kOuter =
+        arguments.outer == nullptr ? 0 : arguments.outer->depth;
+    kAt->second.depth = 1 + std::max(DepthOf(given_at), kOuter);
+  }
+  return &kAt->second;
+}
+
+}  // namespace delta
