@@ -1,12 +1,11 @@
 #include "simulator/eval_class_sync.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
@@ -64,17 +63,18 @@ static std::string_view BuiltinClassOfTarget(const std::string& name,
 static std::string_view BuiltinClassOfType(const DataType& type,
                                            std::string_view package,
                                            const SimContext& ctx) {
-  const DataType* named = &type;
-  for (size_t steps = 0; named->kind == DataTypeKind::kNamed &&
-                         steps <= ctx.TypeDeclarationCount();
-       ++steps) {
-    const ScopedTypedef kNext = PackageTypedefSeenFrom(*named, package, ctx);
-    if (kNext.item == nullptr || kNext.scope.package.empty())
-      return BuiltinClassOfTarget(TypeChainKey(*named), ctx);
-    named = &kNext.item->typedef_type;
-    package = kNext.scope.package;
-  }
-  return {};
+  const std::vector<const DataType*> kChain = ChainOfTypes(
+      type, [&package, &ctx](const DataType& named) -> const DataType* {
+        const ScopedTypedef kNext = PackageTypedefSeenFrom(named, package, ctx);
+        if (kNext.item == nullptr || kNext.scope.package.empty())
+          return nullptr;
+        package = kNext.scope.package;
+        return &kNext.item->typedef_type;
+      });
+  const DataType& end = *kChain.back();
+  return end.kind == DataTypeKind::kNamed
+             ? BuiltinClassOfTarget(TypeChainKey(end), ctx)
+             : std::string_view{};
 }
 
 SyncKind SyncKindOfType(const DataType& type, std::string_view package,
@@ -95,10 +95,8 @@ static SyncMember NearestPropertyDecl(const ClassTypeInfo* from,
                                       std::string_view name) {
   for (const ClassTypeInfo* t = from; t != nullptr; t = t->parent) {
     if (t->decl == nullptr) continue;
-    for (const ClassMember* m : t->decl->members) {
-      if (m->kind == ClassMemberKind::kProperty && m->name == name)
-        return {m, t};
-    }
+    const ClassMember* own = OwnPropertyDecl(t, name);
+    if (own != nullptr) return {own, t};
   }
   return {};
 }
@@ -117,31 +115,32 @@ static const ClassTypeInfo* ClassHoldingMember(const Expr* side,
 std::string_view BuiltinClassSeenFrom(const DataType& type,
                                       const ClassTypeInfo* cls,
                                       SimContext& ctx) {
-  const DataType* named = &type;
   TypeScope from = TypeScopeOf(cls);
-  std::unordered_set<const DataType*> followed;
-  while (from.cls != nullptr && followed.insert(named).second) {
-    const ClassTypeActual kActual = ClassTypeParamActual(*named, from.cls);
-    if (kActual.type != nullptr) {
-      named = kActual.type;
-      if (!kActual.from_header) from = {};
-      continue;
-    }
-    const ScopedTypedef kNext = TypedefSeenFrom(*named, from, ctx);
-    from.cls = kNext.scope.cls;
-    if (from.cls != nullptr) named = &kNext.item->typedef_type;
-  }
-  return BuiltinClassOfType(*named, from.package, ctx);
+  const std::vector<const DataType*> kChain = ChainOfTypes(
+      type, [&from, &ctx](const DataType& named) -> const DataType* {
+        if (from.cls == nullptr) return nullptr;
+        const ClassTypeActual kActual = ClassTypeParamActual(named, from.cls);
+        if (kActual.type != nullptr) {
+          if (!kActual.from_header) from = {};
+          return kActual.type;
+        }
+        const ScopedTypedef kNext = TypedefSeenFrom(named, from, ctx);
+        from.cls = kNext.scope.cls;
+        return from.cls == nullptr ? nullptr : &kNext.item->typedef_type;
+      });
+  return BuiltinClassOfType(*kChain.back(), from.package, ctx);
+}
+
+static std::string_view BuiltinClassOfMember(const SyncMember& property,
+                                             SimContext& ctx) {
+  return BuiltinClassSeenFrom(property.member->data_type, property.declaring,
+                              ctx);
 }
 
 std::string_view BuiltinClassOfProperty(const ClassTypeInfo* info,
                                         std::string_view name,
                                         SimContext& ctx) {
-  const SyncMember kProperty = NearestPropertyDecl(info, name);
-  return kProperty.member != nullptr
-             ? BuiltinClassSeenFrom(kProperty.member->data_type,
-                                    kProperty.declaring, ctx)
-             : std::string_view{};
+  return BuiltinClassOfMember(NearestPropertyDecl(info, name), ctx);
 }
 
 static std::string StorageNamed(const Expr* holder, SimContext& ctx) {
@@ -185,8 +184,8 @@ std::string_view BuiltinClassDeclaredFor(const Expr* holder, SimContext& ctx) {
   if (!kIsBareName && holder->kind != ExprKind::kMemberAccess) return {};
   const ClassTypeInfo* cls = ClassHoldingMember(holder, ctx);
   const std::string_view kName = kIsBareName ? holder->text : holder->rhs->text;
-  if (NearestPropertyDecl(cls, kName).member != nullptr)
-    return BuiltinClassOfProperty(cls, kName, ctx);
+  const SyncMember kProperty = NearestPropertyDecl(cls, kName);
+  if (kProperty.member != nullptr) return BuiltinClassOfMember(kProperty, ctx);
   const StructFieldInfo* field = StructMemberField(holder, ctx);
   return field != nullptr ? BuiltinClassNamed(field->type_name, ctx)
                           : BuiltinClassOfStorage(holder, ctx);
