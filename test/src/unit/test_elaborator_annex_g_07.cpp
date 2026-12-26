@@ -614,26 +614,27 @@ TEST(WeakReferenceStdPackageElaborator, AShallowCopyTakesNoReferent) {
 const char* const kOneGivenToGet =
     "method 'get' of class 'weak_reference' takes at most 0 arguments; 1 given";
 
-const std::string kReferents =
-    "class C;\nendclass\nclass U;\nendclass\nclass K;\n  function void get(int "
-    "n);\n  endfunction\nendclass\n";
+std::string Referents() {
+  return "class C;\nendclass\nclass U;\nendclass\nclass K;\n"
+         "  function void get(int n);\n  endfunction\nendclass\n";
+}
 
 std::vector<std::string> ThroughATypeParameter(const std::string& use) {
   const std::string kBody = "  C c;\n  U u;\n  longint id;\n  " + use + "\n";
   const std::string kModule = kBody + "endmodule\n";
   const std::string kClass = kBody + "endclass\n";
   const std::string kGiven = "#(weak_reference #(C)) i";
-  return {kReferents + "module m #(type T = int);\n" + kModule +
+  return {Referents() + "module m #(type T = int);\n" + kModule +
               "module top;\n  m " + kGiven + " ();\nendmodule\n",
-          kReferents + "module m #(type T = weak_reference #(C));\n" + kModule,
-          kReferents + "module m;\n  parameter type T = int;\n" + kModule +
+          Referents() + "module m #(type T = weak_reference #(C));\n" + kModule,
+          Referents() + "module m;\n  parameter type T = int;\n" + kModule +
               "module top;\n  m " + kGiven + " ();\nendmodule\n",
-          kReferents +
+          Referents() +
               "module m;\n  parameter type T = weak_reference #(C);\n" +
               kModule,
-          kReferents + "class H #(type T = int);\n" + kClass +
+          Referents() + "class H #(type T = int);\n" + kClass +
               "module top;\n  H " + kGiven + ";\nendmodule\n",
-          kReferents + "class H #(type T = weak_reference #(C));\n" + kClass +
+          Referents() + "class H #(type T = weak_reference #(C));\n" + kClass +
               "module top;\n  H h;\nendmodule\n"};
 }
 
@@ -694,7 +695,7 @@ TEST(WeakReferenceStdPackageElaborator,
 TEST(WeakReferenceStdPackageElaborator,
      OnlyTheInstanceGivenTheClassIsReported) {
   const std::string kModule =
-      kReferents + "module m #(type T = int);\n  T w = new;\nendmodule\n";
+      Referents() + "module m #(type T = int);\n  T w = new;\nendmodule\n";
   EXPECT_TRUE(ElabOk(kModule + "module top;\n  m #(K) j ();\nendmodule\n"));
   ElabFixture f;
   ElaborateSrc(kModule +
@@ -707,38 +708,38 @@ TEST(WeakReferenceStdPackageElaborator,
 
 TEST(WeakReferenceStdPackageElaborator,
      ATypeParameterIsFollowedToWhereItsValueIsWritten) {
-  const std::string kHeld =
-      kReferents +
+  const std::string kTop =
+      Referents() +
       "class H #(type T = int);\n  T w;\n  function T own();\n    return w;\n"
       "  endfunction\nendclass\n"
       "interface ifc #(type T = int);\n  T w;\nendinterface\n"
-      "module m #(type T = int);\n  T w;\nendmodule\n";
+      "module m #(type T = int);\n  T w;\nendmodule\nmodule top;\n";
   const std::string kGiven = "#(weak_reference #(C)) ";
-  for (const std::string& use :
-       {"  H " + kGiven + "h;\n  initial void'(h.w.get(1));\n",
-        "  H " + kGiven + "h;\n  initial void'(h.own().get(1));\n",
-        "  typedef H " + kGiven +
-            "ht;\n  ht h[2];\n"
-            "  initial void'(h[0].w.get(1));\n",
-        "  m " + kGiven + "i ();\n  initial void'(i.w.get(1));\n",
-        "  m " + kGiven + "i [2] ();\n  initial void'(i[1].w.get(1));\n",
-        "  ifc " + kGiven + "i ();\n  virtual ifc " + kGiven +
-            "v = i;\n  initial void'(v.w.get(1));\n"}) {
-    ExpectReport(kHeld + "module top;\n" + use + "endmodule\n", ".get(1)",
-                 kOneGivenToGet, "G.7");
+  const std::vector<std::string> kUses = {
+      "  H " + kGiven + "h;\n  initial void'(h.w.get(1));\n",
+      "  H " + kGiven + "h;\n  initial void'(h.own().get(1));\n",
+      "  typedef H " + kGiven +
+          "ht;\n  ht h[2];\n"
+          "  initial void'(h[0].w.get(1));\n",
+      "  m " + kGiven + "i ();\n  initial void'(i.w.get(1));\n",
+      "  m " + kGiven + "i [2] ();\n  initial void'(i[1].w.get(1));\n",
+      "  ifc " + kGiven + "i ();\n  virtual ifc " + kGiven +
+          "v = i;\n  initial void'(v.w.get(1));\n"};
+  for (const std::string& use : kUses) {
+    ExpectReport(kTop + use + "endmodule\n", ".get(1)", kOneGivenToGet, "G.7");
   }
   for (const std::string kUse : {"  H #(K) h;\n  initial h.w.get(1);\n",
                                  "  m #(K) i ();\n  initial i.w.get(1);\n",
                                  "  ifc #(K) i ();\n  virtual ifc #(K) v = i;\n"
                                  "  initial v.w.get(1);\n"}) {
-    EXPECT_TRUE(ElabOk(kHeld + "module top;\n" + kUse + "endmodule\n")) << kUse;
+    EXPECT_TRUE(ElabOk(kTop + kUse + "endmodule\n")) << kUse;
   }
 }
 
 TEST(WeakReferenceStdPackageElaborator,
      AnInterfacePortHasTheTypeOfTheInstanceConnected) {
   const std::string kHead =
-      kReferents +
+      Referents() +
       "interface ifc #(type T = int);\n  T w;\n  modport mp (import f);\n"
       "  function void f();\n  endfunction\nendinterface\n"
       "module user (input logic b, ifc p);\n  initial void'(p.w.get(1));\n"
@@ -756,7 +757,8 @@ TEST(WeakReferenceStdPackageElaborator,
 
 TEST(WeakReferenceStdPackageElaborator,
      ATypeParameterReachesTheBaseTheMembersAndTheOutOfBlockBody) {
-  const std::string kGiven = "#(weak_reference #(C)) ";
+  const std::string kTop =
+      "module top;\n  H #(weak_reference #(C)) h;\nendmodule\n";
   for (const std::string kClasses :
        {"class B #(type T = int);\n  T w;\nendclass\n"
         "class H #(type P = int) extends B #(P);\n  function void act();\n"
@@ -777,16 +779,15 @@ TEST(WeakReferenceStdPackageElaborator,
         "class J;\n  function void act(H #(weak_reference #(C)) h);\n"
         "    void'(h.randomize() with { x == (w.get(1) == null); });\n"
         "  endfunction\nendclass\n"}) {
-    const std::string kDesign =
-        kClasses + "module top;\n  H " + kGiven + "h;\nendmodule\n";
-    ExpectReport(kReferents + kDesign, "w.get(1)", kOneGivenToGet, "G.7");
+    const std::string kDesign = kClasses + kTop;
+    ExpectReport(Referents() + kDesign, "w.get(1)", kOneGivenToGet, "G.7");
   }
 }
 
 TEST(WeakReferenceStdPackageElaborator,
      ATypeIsPassedOnThroughModulesAndBlocks) {
   const std::string kLeaf =
-      kReferents + "module leaf #(type T = int);\n  T w = new;\nendmodule\n";
+      Referents() + "module leaf #(type T = int);\n  T w = new;\nendmodule\n";
   const std::string kTop =
       "module top;\n  mid #(weak_reference #(C)) i ();\nendmodule\n";
   for (const std::string kMid :
@@ -797,20 +798,21 @@ TEST(WeakReferenceStdPackageElaborator,
         "    typedef P q_t;\n    leaf #(q_t) u ();\n  end\nendmodule\n",
         "module mid #(type P = int);\n  case (1)\n    1: leaf #(P) u ();\n"
         "    default: leaf #(int) u ();\n  endcase\nendmodule\n"}) {
-    ExpectReport(kLeaf + kMid + kTop, "T w = new", kNoReferentGiven, "G.7");
+    const std::string kDesign = kMid + kTop;
+    ExpectReport(kLeaf + kDesign, "T w = new", kNoReferentGiven, "G.7");
   }
-  ExpectReport(kReferents +
+  ExpectReport(Referents() +
                    "module mid #(type P = int);\n  module leaf;\n"
                    "    P w = new;\n  endmodule\nendmodule\n" +
                    kTop,
                "P w = new", kNoReferentGiven, "G.7");
-  ExpectReport(kReferents +
+  ExpectReport(Referents() +
                    "module mid #(type P = int);\n"
                    "  module leaf #(type T = P);\n    T w = new;\n"
                    "  endmodule\n  leaf u ();\nendmodule\n" +
                    kTop,
                "T w = new", kNoReferentGiven, "G.7");
-  ExpectReport(kReferents +
+  ExpectReport(Referents() +
                    "module mid #(type P = int);\n  if (1) begin\n"
                    "    class N;\n      P w = new;\n    endclass\n"
                    "    N n;\n  end\nendmodule\n" +
@@ -824,7 +826,7 @@ TEST(WeakReferenceStdPackageElaborator,
 
 TEST(WeakReferenceStdPackageElaborator, ABlockThatIsNotBuiltIsNotJudged) {
   const std::string kHead =
-      kReferents +
+      Referents() +
       "module m #(type T = int, bit WEAK = 0);\n  C c;\n"
       "  if (WEAK) begin\n    T w;\n    initial w = new(c);\n  end\n"
       "  else begin\n    T k = new;\n  end\nendmodule\nmodule top;\n";
@@ -837,7 +839,7 @@ TEST(WeakReferenceStdPackageElaborator, ABlockThatIsNotBuiltIsNotJudged) {
 
 TEST(WeakReferenceStdPackageElaborator,
      OnlyTheSpecializationsOfTheDesignAreJudged) {
-  const std::string kHead = kReferents +
+  const std::string kHead = Referents() +
                             "class H #(type T = weak_reference #(C));\n"
                             "  T w = new;\nendclass\n";
   EXPECT_TRUE(ElabOk(kHead + "module top;\n  H #(K) h;\nendmodule\n"));
@@ -849,7 +851,7 @@ TEST(WeakReferenceStdPackageElaborator,
                kNoReferentGiven, "G.7");
   ExpectReport(kHead + "class D extends H;\nendclass\nmodule top;\nendmodule\n",
                "T w = new", kNoReferentGiven, "G.7");
-  ExpectReport(kReferents +
+  ExpectReport(Referents() +
                    "class S #(type T = int);\n  static int n;\n  T w = new;\n"
                    "endclass\nmodule top;\n"
                    "  initial S #(weak_reference #(C))::n = 1;\nendmodule\n",
@@ -860,7 +862,7 @@ TEST(WeakReferenceStdPackageElaborator,
 }
 
 TEST(WeakReferenceStdPackageElaborator, ATypeDeclaredInABlockIsAnActual) {
-  ExpectReport(kReferents +
+  ExpectReport(Referents() +
                    "class H #(type T = int);\n  T s;\n"
                    "  function void act();\n    void'(s.w.get(1));\n"
                    "  endfunction\nendclass\n"
