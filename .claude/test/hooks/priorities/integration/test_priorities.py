@@ -240,6 +240,23 @@ def test_a_commit_after_a_command_that_may_stage_something_is_refused(
     assert ask("Bash", f"git {command} && git commit -m 'Say more'").startswith(told)
 
 
+@pytest.mark.usefixtures("begun", "changed")
+@pytest.mark.parametrize(
+    ("command", "held"),
+    [
+        ("git commit -F {}/message.txt", False),
+        ("S={}; git commit -F $S/message.txt", False),
+        ("echo 'Mend it' > {}/message.txt; git commit -F {}/message.txt", True),
+    ],
+)
+def test_a_commit_is_held_by_the_message_it_will_have(
+    ask: Callable[..., str], red: Callable[..., None], tmp_path: Path, command: str, held: bool
+) -> None:
+    red("Suite.Case")
+    (tmp_path / "message.txt").write_text("Mend Suite.Case\n")
+    assert bool(ask("Bash", command.replace("{}", str(tmp_path)))) is held
+
+
 @pytest.fixture(name="amend")
 def fixture_amend(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]

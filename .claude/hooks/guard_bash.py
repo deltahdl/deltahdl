@@ -339,8 +339,8 @@ def scope_commit_problems(
         problems += no_clause_problems(commit, root)
     if commit.unread:
         return problems + [
-            "The commit changes deltahdl, and its message could not be read: pass it with -F - and"
-            " a heredoc."
+            "The commit changes deltahdl, and its message could not be read, as when the same"
+            " command may write the file it comes from: pass it with -F - and a heredoc."
         ]
     message = "\n\n".join(commit.messages)
     return problems + citations.uncited_work_problems(data, "The commit message", message)
@@ -841,7 +841,7 @@ def runs(
 
 
 def git_call(
-    runner: str, words: Sequence[Token], at: Shell, text: str
+    runner: str, words: Sequence[Token], at: Shell, texts: Sequence[str]
 ) -> Iterator[commit_files.GitCall]:
     filled, places = at.variables.filled, at.command.cwds
     folders, rest = commit_files.git_parts(words[1:])
@@ -850,7 +850,7 @@ def git_call(
     if rest:
         name, inputs = program_name(rest[0], at), at.command.inputs
         yield commit_files.GitCall(
-            name, rest[1:], frozenset(places), inputs, filled, text, runner
+            name, rest[1:], frozenset(places), inputs, filled, texts, runner
         )
 
 
@@ -866,7 +866,7 @@ def started(text: str, at: Shell) -> tuple[Shell, list[Token]]:
 
 
 def git_calls_in(
-    shell: Shell, tokens: Iterable[Token], text: str, by: str
+    shell: Shell, tokens: Iterable[Token], texts: Sequence[str], by: str
 ) -> Iterator[commit_files.GitCall]:
     piped: list[str] = []
     for at, _, readings in steps(shell, tokens):
@@ -875,16 +875,17 @@ def git_calls_in(
         if readings:
             piped += [each for texts in at.stdin_texts() for each in texts or ()]
         for runner, words in runs(readings, at, {"git"}):
-            yield from git_call(by or runner, words, at, text)
+            yield from git_call(by or runner, words, at, texts)
         for runner, words in runs(readings, at, SHELLS):
+            before = (*texts[:-1], texts[-1][:words[0].span[0]])
             for inner in handed(words, at, piped):
-                yield from git_calls_in(*started(inner, at), inner, by or runner)
+                yield from git_calls_in(*started(inner, at), (*before, inner), by or runner)
         piped += [" ".join(map(at.variables.filled, words[1:])) for words in readings[:1]]
 
 
 def git_calls(command: str, cwd: Path, root: Path) -> Iterator[commit_files.GitCall]:
     tokens, _ = shell_reader.attempt(command)
-    return git_calls_in(Shell.first(tokens, cwd, root), tokens, command, "")
+    return git_calls_in(Shell.first(tokens, cwd, root), tokens, (command,), "")
 
 
 def called(data: rules.Event, name: str) -> list[str]:
@@ -900,7 +901,7 @@ def read_commit(data: rules.Event, command: str, root: Path) -> commit_files.Com
         raise commit_files.Unread(f"where the words of this command end, as {broken}")
     cwd = Path(data.get("cwd") or root)
     calls = list(git_calls(command, cwd, root))
-    run_again = any(REPEATS.search(outside_heredocs(call.text)) for call in calls)
+    run_again = any(REPEATS.search(outside_heredocs(call.texts[-1])) for call in calls)
     order = [*calls, *calls] if run_again else calls
     return commit_files.read(order, root, written_scope_paths(command, cwd, root))
 

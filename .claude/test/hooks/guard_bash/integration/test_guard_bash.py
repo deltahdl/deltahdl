@@ -521,6 +521,44 @@ def fixture_noted(
     return run
 
 
+@pytest.mark.parametrize(
+    ("command", "refused"),
+    [
+        ("git commit -F message.txt", True),
+        ("S=.; git commit -F $S/message.txt", True),
+        ("git commit -F - < message.txt", True),
+        ("echo 'Change it' > message.txt && git commit -F message.txt", False),
+        ("git commit -m 'Change it' --trailer 'Fixes=#12'", True),
+        ("git commit -m 'Change it' --trailer 'Note=#12'", False),
+    ],
+)
+def test_a_commit_is_judged_by_the_message_it_will_have(
+    repository: Path, reasons: Callable[..., str], command: str, refused: bool
+) -> None:
+    (repository / "message.txt").write_text("Fixes #12\n")
+    assert ("closes issue #12 by keyword" in reasons(command)) is refused
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("git commit -F message.txt", ""),
+        ("S=.; git commit -F $S/message.txt", ""),
+        ("echo x > message.txt; git commit -F message.txt", "its message could not be read"),
+        ("git commit -F $S/message.txt", "its message could not be read"),
+    ],
+)
+def test_a_commit_of_deltahdl_needs_a_message_the_hook_can_read(
+    commit: Callable[..., str],
+    declare: Callable[..., dict[str, Any]],
+    command: str,
+    expected: str,
+) -> None:
+    declare("6.18")
+    said = commit({"message.txt": CITED, MAIN: "int main() { return 1; }\n"}, "", command)
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
 def test_a_lost_test_is_noted_beside_the_commit_rules(
     noted: Callable[..., str], repository: Path
 ) -> None:

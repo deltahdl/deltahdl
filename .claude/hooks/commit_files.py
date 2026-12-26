@@ -1,5 +1,6 @@
 import dataclasses
 import itertools
+import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -25,6 +26,8 @@ NAMES_END = {"--", "--end-of-options"}
 UNREADABLE = re.compile(r"\$|^-|\{[^{}]*(?:,|\.\.)[^{}]*\}")
 PATTERN = re.compile(r"^:|[*?\[]")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
+TRAILER = re.compile(r"([A-Za-z0-9-]+)[ \t]*[=:]")
+TESTS = {"[", "[[", "test"}
 KNOWN = ("rev-parse", "--verify", "--quiet")
 STAGE_FIRST = (
     "so it cannot judge what the commit holds: stage its files in a call of their own first, then"
@@ -158,7 +161,7 @@ class GitCall:
     folders: frozenset[Path | None]
     inputs: Sequence[tuple[Token, Token]]
     filled: Callable[[str], str]
-    text: str
+    texts: Sequence[str]
     runner: str
 
     def may_be(self, name: str) -> bool:
@@ -256,20 +259,63 @@ def kept_message(call: GitCall, given: Mapping[str, Sequence[Token]], root: Path
     return rules.git(root, "log", "-1", "--format=%B", commit) if known else None
 
 
+def as_given(call: GitCall, word: Token) -> str:
+    return call.texts[-1][slice(*word.span)] if word.nested else call.filled(word)
+
+
+def opens(word: Token) -> bool:
+    assigns = shell_looks.ASSIGNMENT.match(word) and not word.nested
+    return word in shell_reader.KEYWORDS or bool(assigns)
+
+
+def may_be_written(call: GitCall, source: Token) -> bool:
+    name = os.path.basename(call.filled(source))
+    for text in (*call.texts[:-1], call.texts[-1][:source.span[0]]):
+        tokens, _ = shell_reader.attempt(text)
+        for item in shell_reader.items(tokens):
+            words = [] if isinstance(item, str) else list(itertools.dropwhile(opens, item))
+            if not words or words[0] in TESTS or shell_looks.only_looks(words):
+                continue
+            raw = "\n".join(text[slice(*word.span)] + (word.body or "") for word in words)
+            if name in raw or any(name in call.filled(word) for word in words):
+                return True
+    return False
+
+
+def message_file(call: GitCall, source: Token, root: Path) -> str | None:
+    operator = Token()
+    if call.filled(source) == "-":
+        if not call.inputs:
+            return None
+        operator, source = call.inputs[-1]
+    if operator in shell_reader.HEREDOCS:
+        return source.body
+    if operator == "<<<":
+        return as_given(call, source)
+    name = call.filled(source)
+    if "$" in name or may_be_written(call, source):
+        return None
+    paths = [(folder or root) / Path(name).expanduser() for folder in call.folders]
+    return next((path.read_text(errors="replace") for path in paths if path.is_file()), None)
+
+
+def trailer(text: str) -> str:
+    found = TRAILER.match(text)
+    if found is None:
+        return text.strip().removesuffix(":") + ":"
+    return f"{found[1]}: {text[found.end():].strip()}"
+
+
 def message(call: GitCall, root: Path) -> str | None:
     given, _ = options(call.words, COMMIT)
     if "message" in given:
-        return "\n\n".join(
-            call.text[slice(*said.span)] if said.nested else said for said in given["message"]
-        )
-    if "file" not in given:
-        return kept_message(call, given, root)
-    source = given["file"][-1]
-    if source == "-":
-        bodies = (word.body for operator, word in call.inputs if operator in shell_reader.HEREDOCS)
-        return next(bodies, None)
-    paths = [(folder or root) / Path(source).expanduser() for folder in call.folders]
-    return next((path.read_text(errors="replace") for path in paths if path.is_file()), None)
+        said: str | None = "\n\n".join(as_given(call, word) for word in given["message"])
+    elif "file" in given:
+        said = message_file(call, given["file"][-1], root)
+    else:
+        said = kept_message(call, given, root)
+    lines = [trailer(as_given(call, word)) for word in given.get("trailer", ())]
+    return said if said is None or not lines else "\n".join([said.rstrip("\n"), "", *lines])
 
 
 def status_paths(folder: Path, name: str, untracked: str = "all") -> set[str]:

@@ -141,6 +141,13 @@ def test_a_shortened_name_is_read_as_the_whole_one(command: str, expected: set[s
         (f"git commit --file - <<'EOF' && git push\n{TITLE}\nEOF", f"{TITLE}\n"),
         (f"git commit -m {NESTED}", NESTED),
         ("ls; bash -c 'git commit -m \"$(cat a)\"'", '"$(cat a)"'),
+        ("T=title; git commit -m \"A $T\"", TITLE),
+        ("git commit -m \"A $T\"", "A ${T}"),
+        (f"git commit -F - <<< '{TITLE}'", TITLE),
+        ("T=title; git commit -F - <<< \"A $T\"", TITLE),
+        (f"F=-; git commit -F $F <<'EOF'\n{TITLE}\nEOF", f"{TITLE}\n"),
+        (f"git commit -F - < a <<'EOF'\n{TITLE}\nEOF", f"{TITLE}\n"),
+        ("echo a | git commit -F -", None),
         ("git commit -F - < /dev/null", None),
         ("git commit -F -", None),
         ("git commit src/main.cpp", None),
@@ -150,6 +157,27 @@ def test_the_message_of_a_commit_is_read_from_its_arguments(
     command: str, expected: str | None
 ) -> None:
     assert commit_files.message(call(command), ROOT) == expected
+
+
+@pytest.mark.parametrize(
+    ("trailers", "expected"),
+    [
+        ("--trailer 'Fixes: #12'", "Fixes: #12"),
+        ("--trailer Fixes=#12", "Fixes: #12"),
+        ("--trailer=Fixes:#12", "Fixes: #12"),
+        ("--trail 'A = b'", "A: b"),
+        ("--trailer 'Refs #12'", "Refs #12:"),
+        ("--trailer 'Refs #12:'", "Refs #12:"),
+        ("--trailer A:b --trailer 'C-d : e=f '", "A: b\nC-d: e=f"),
+    ],
+)
+def test_a_trailer_is_a_line_of_the_message(trailers: str, expected: str) -> None:
+    given = call(f"git commit -F - {trailers} <<'EOF'\n{TITLE}\nEOF")
+    assert commit_files.message(given, ROOT) == f"{TITLE}\n\n{expected}"
+
+
+def test_a_message_that_cannot_be_read_gains_no_trailer() -> None:
+    assert commit_files.message(call("git commit --trailer 'A: b'"), ROOT) is None
 
 
 @pytest.mark.parametrize(("diff", "expected"), [
