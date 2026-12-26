@@ -441,6 +441,26 @@ TEST(ClockingSampleSim, ASkewedInputTakesThePostponedValueThatManyUnitsBefore) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClockingSampleSim, AnEventInTheFirstTimeStepSamplesTheDeclaredValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [7:0] v = 5;\n"
+                       "  clocking cb @(posedge clk); input #3 v; endclocking\n"
+                       "  initial begin\n"
+                       "    clk = 1;\n"
+                       "    #1 v = 9;\n"
+                       "    #1 $display(\"%0d\", cb.v);\n"
+                       "    clk = 0;\n"
+                       "    #4 clk = 1;\n"
+                       "    #1 $display(\"%0d\", cb.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5\n9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockingSampleSim, AClockvarIsSignedAsItsSignalIsAtEverySkew) {
   for (const std::string_view kSkew : {"", "#0", "#2", "negedge"}) {
     const std::string kSrc = std::format(

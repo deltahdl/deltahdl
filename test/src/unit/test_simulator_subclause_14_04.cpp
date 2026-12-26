@@ -308,6 +308,29 @@ TEST(ClockingSkewSim, ASkewReadsTheIndexOfItsGenerateBlock) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClockingSkewSim, ASkewReadsTheConstantOfItsGenerateBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic [3:0] v = 0;\n"
+                       "  localparam D = 1;\n"
+                       "  if (1) begin : g\n"
+                       "    localparam D = 3;\n"
+                       "    clocking cb @(posedge clk);\n"
+                       "      input #(D) v;\n"
+                       "    endclocking\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    repeat (4) #1 v++;\n"
+                       "    #1 v = 5; clk = 1;\n"
+                       "    #1 $display(\"%0d\", g.cb.v);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockingSkewSim, EdgeSkewSamplesAndDrivesAtThatEdge) {
   SimFixture f;
   std::string out = RunCapture(
