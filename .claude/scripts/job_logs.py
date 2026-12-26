@@ -1,5 +1,5 @@
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 PLACE = re.compile(r"^(line |the condition at )\d+")
@@ -7,6 +7,8 @@ GAP = re.compile(
     r"##\[error\](?:line (\d+) of |the condition at (\d+):\d+ in )(.+?) "
     r"(?:is reached by no|is never (?:true|false) under)"
 )
+UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
+SPLIT_JOB = re.compile(r"(.+?)-(?:(?:scan-)?shard-\d+|report)")
 OPERATOR = re.compile(r"\boperator(?:\(\)|<=>|<<(?=[(<])|>>|->\*?|[<>]=?)")
 HIDDEN = str.maketrans("<>()", "\ue000\ue001\ue002\ue003")
 SHOWN = {ord(hidden): shown for shown, hidden in zip("<>()", "\ue000\ue001\ue002\ue003")}
@@ -192,6 +194,19 @@ class Gap:
 
 def kind(report: Report | Gap) -> str:
     return PLACE.sub(r"\1", report.said.replace(report.function, "", 1))
+
+
+def may_stand_for(listed: str, job: str) -> bool:
+    parts = [re.escape(part) for part in UNEXPANDED.split(listed)]
+    return re.fullmatch(".*".join(parts) + r"(?: \(.+\))?", job) is not None
+
+
+def stand_in(name: str, endings: Mapping[str, str | None]) -> str | None:
+    if split := SPLIT_JOB.fullmatch(name):
+        return split[1] if endings.get(split[1]) == "success" else None
+    parts = {ending for other, ending in endings.items()
+             if (split := SPLIT_JOB.fullmatch(other)) and split[1] == name}
+    return "the jobs it was split into" if parts == {"success"} else None
 
 
 def found_failures(

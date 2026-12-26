@@ -15,7 +15,7 @@ from typing import Any
 
 from git_diffs import added_lines, moved_line, moved_path
 from job_logs import Failure, Gap, Report, bare_name, failure_details
-from job_logs import found_failures, function_name, kind, reports_in
+from job_logs import found_failures, function_name, kind, may_stand_for, reports_in, stand_in
 from workflow_triggers import Filters, push_filter, watched
 
 POLL_SECONDS = 60
@@ -57,7 +57,6 @@ WORKFLOWS = ".github/workflows"
 TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
 GATED = "deltahdl"
-UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
 WORD = re.compile(r"\w+")
 PLAIN_WORD = re.compile(r"[A-Za-z][a-z]*")
 Job = dict[str, Any]
@@ -240,7 +239,9 @@ def preexisting(slug: str, earlier: Iterable[Run]) -> set[str]:
     for entry in last:
         jobs = finished_jobs(slug, entry["databaseId"])
         failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
-        skipped = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
+        endings = {job["name"]: job["conclusion"] for job in jobs}
+        skipped = {name for name, ending in endings.items()
+                   if ending == "skipped" and not stand_in(name, endings)}
         failed_once |= failed
         names = failed | skipped
         failing = names if failing is None else failing & names
@@ -687,21 +688,19 @@ def judge_coverage(
     return result
 
 
-def may_stand_for(listed: str, job: str) -> bool:
-    parts = [re.escape(part) for part in UNEXPANDED.split(listed)]
-    return re.fullmatch(".*".join(parts) + r"(?: \(.+\))?", job) is not None
-
-
 def why_gone(
     failure: Failure, watch: Watch, titles: Container[str], runs: Iterable[Run]
 ) -> str | None:
     if failure.workflow not in titles:
         return f"no workflow is named {failure.workflow} any more"
     listed = {at[1]: ending for at, ending in watch.endings.items() if at[0] == failure.workflow}
-    ended = {entry["workflowName"] for entry in runs if entry["conclusion"] in WHOLE}
-    if failure.workflow in ended and not any(may_stand_for(name, failure.job) for name in listed):
+    endings = {ending for name, ending in listed.items() if may_stand_for(name, failure.job)}
+    if failure.workflow not in {it["workflowName"] for it in runs if it["conclusion"] in WHOLE}:
+        return None
+    if not endings:
         return f"{failure.workflow} has no job {failure.job} any more"
-    return None
+    other = stand_in(failure.job, listed) if endings == {"skipped"} else None
+    return f"all of its work was done by {other} and passed" if other else None
 
 
 def still_failing(
