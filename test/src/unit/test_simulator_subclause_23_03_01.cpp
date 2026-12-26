@@ -30,11 +30,6 @@ TEST(TopLevelModules, TopLevelModuleSimulates) {
   EXPECT_EQ(v->value.ToUint64(), 42u);
 }
 
-bool ReportsNoTopLevelModule(const SimFixture& f) {
-  return ReportedError(f.diag.Diagnostics(),
-                       "design contains no top-level module", 0, "23.3.1");
-}
-
 TEST(TopLevelModules, ASourceWithoutAModuleIsReportedWhenItIsRun) {
   for (const char* src :
        {"typedef int word_t;\n", "package p; int x = 3; endpackage\n",
@@ -48,7 +43,10 @@ TEST(TopLevelModules, ASourceWithoutAModuleIsReportedWhenItIsRun) {
     auto* design = ElaborateSrcAllTops(src, f);
     ASSERT_NE(design, nullptr) << src;
     LowerAndRun(design, f);
-    EXPECT_TRUE(ReportsNoTopLevelModule(f)) << src;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "design contains no top-level module", 0,
+                              "23.3.1"))
+        << src;
     EXPECT_EQ(f.diag.ErrorCount(), 1U) << src;
   }
 }
@@ -61,7 +59,10 @@ TEST(TopLevelModules, ATopLevelProgramIsNoTopLevelModule) {
         "module a; b u(); endmodule\nmodule b; a u(); endmodule\n"}) {
     SimFixture f;
     EXPECT_EQ(RunCaptureAllTops(rest + kProgram, f), "") << rest;
-    EXPECT_TRUE(ReportsNoTopLevelModule(f)) << rest;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "design contains no top-level module", 0,
+                              "23.3.1"))
+        << rest;
     EXPECT_EQ(f.diag.ErrorCount(), 1U) << rest;
   }
   SimFixture f;
@@ -94,7 +95,10 @@ TEST(TopLevelModules, TheTopsNamedForARunHoldAtLeastOneModule) {
   for (const char* top : {"p", "i", "c"}) {
     SimFixture f;
     kRun(f, {top});
-    EXPECT_TRUE(ReportsNoTopLevelModule(f)) << top;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "design contains no top-level module", 0,
+                              "23.3.1"))
+        << top;
   }
   SimFixture f;
   kRun(f, {"p", "m"});
@@ -109,7 +113,9 @@ TEST(TopLevelModules, AConfigurationsDesignHoldsAtLeastOneModule) {
                        .Elaborate(unit->configs[kHoldsAModule]);
     ASSERT_NE(design, nullptr) << kHoldsAModule;
     LowerAndRun(design, f);
-    EXPECT_EQ(ReportsNoTopLevelModule(f), !kHoldsAModule);
+    EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                            "design contains no top-level module", 0, "23.3.1"),
+              !kHoldsAModule);
     EXPECT_EQ(f.diag.HasErrors(), !kHoldsAModule);
   }
 }
