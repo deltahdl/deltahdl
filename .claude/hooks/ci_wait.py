@@ -1,12 +1,14 @@
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import red_runs
 import rules
 
 ASKED = "deltahdl_run.asked"
 QUEUE_ROW = "queue-operation"
+COMMAND_START = "<command-"
 NOTICES = ("<task-notification>", "<agent-message", "<cross-session")
 
 
@@ -23,10 +25,20 @@ def from_user(prompt: str) -> bool:
     return not prompt.lstrip().startswith((*NOTICES, rules.CONTINUE_START))
 
 
+def queued_unrecorded(started: dict[str, Any], waiting: list[str]) -> bool:
+    is_command = str(started["message"]["content"]).startswith(COMMAND_START)
+    return is_command and not any(prompt.startswith("/") for prompt in waiting[:1])
+
+
 def waiting_prompts(transcript: Path) -> list[str]:
     waiting: list[str] = []
+    taken = 0
     with transcript.open(encoding="utf-8") as rows:
-        for row in (json.loads(line) for line in rows if f'"{QUEUE_ROW}"' in line):
+        for row in (json.loads(line) for line in rows if taken or f'"{QUEUE_ROW}"' in line):
+            if taken and row["type"] == "user":
+                for _ in range(taken - queued_unrecorded(row, waiting)):
+                    waiting.pop(0)
+                taken = 0
             if row["type"] != QUEUE_ROW:
                 continue
             if row["operation"] == "enqueue":
@@ -34,7 +46,7 @@ def waiting_prompts(transcript: Path) -> list[str]:
             elif row["operation"] == "remove":
                 waiting.remove(row["content"])
             elif row["operation"] == "dequeue":
-                waiting.pop(0)
+                taken += 1
             elif row["operation"] == "popAll":
                 waiting.clear()
             else:
@@ -66,8 +78,12 @@ def hook_prompt(root: Path, data: rules.Event) -> None:
 def hook_stop(root: Path, data: rules.Event) -> None:
     if not asked(root, str(data.get("session_id"))):
         return
-    if not any(map(from_user, waiting_prompts(Path(data["transcript_path"])))):
-        asked_path(root).unlink()
+    waits = False
+    try:
+        waits = any(map(from_user, waiting_prompts(Path(data["transcript_path"]))))
+    finally:
+        if not waits:
+            asked_path(root).unlink()
 
 
 HOOKS = {"hook-pre": hook_pre, "hook-prompt": hook_prompt, "hook-stop": hook_stop}

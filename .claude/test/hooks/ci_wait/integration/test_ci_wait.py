@@ -1,3 +1,4 @@
+import contextlib
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,17 @@ def fixture_queue(transcript: Path) -> Queue:
             rows.write(f"{json.dumps(row)}\n")
 
     return add
+
+
+@pytest.fixture(name="take")
+def fixture_take(transcript: Path, queue: Queue) -> Callable[[str], None]:
+    def run(prompt: str) -> None:
+        queue("dequeue")
+        with transcript.open("a") as rows:
+            for row in ({"type": "system"}, {"type": "user", "message": {"content": prompt}}):
+                rows.write(f"{json.dumps(row)}\n")
+
+    return run
 
 
 @pytest.fixture(name="wait")
@@ -133,18 +145,47 @@ def test_a_message_not_from_the_user_leaves_what_the_user_asked_for_open_until_t
 @pytest.mark.usefixtures("deltahdl_runs")
 @pytest.mark.parametrize("ahead", [[], ["<task-notification> An agent finished"]])
 def test_a_message_sent_during_a_turn_is_done_in_the_turn_it_starts(
-    wait: Hook, refused: Callable[..., bool], queue: Queue, ahead: list[str]
+    wait: Hook,
+    refused: Callable[..., bool],
+    queue: Queue,
+    take: Callable[[str], None],
+    ahead: list[str],
 ) -> None:
     found = []
     for prompt in [*ahead, "Show me the open issues"]:
         wait("hook-prompt", prompt=prompt)
         queue("enqueue", content=prompt)
-    for _ in [*ahead, "Show me the open issues"]:
+    for prompt in [*ahead, "Show me the open issues"]:
         wait("hook-stop")
-        queue("dequeue")
+        take(prompt)
         found.append(refused())
     wait("hook-stop")
     assert (any(found), refused()) == (False, True)
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+@pytest.mark.parametrize(
+    "queued",
+    [
+        [],
+        ["/autopilot stop"],
+        ["Show me the open issues"],
+        ["/autopilot stop", "Show me the open issues"],
+    ],
+)
+def test_a_command_sent_during_a_turn_leaves_only_the_messages_behind_it_waiting(
+    wait: Hook,
+    refused: Callable[..., bool],
+    queue: Queue,
+    take: Callable[[str], None],
+    queued: list[str],
+) -> None:
+    for prompt in queued:
+        queue("enqueue", content=prompt)
+    take("<command-message>autopilot</command-message>")
+    wait("hook-prompt", prompt="/autopilot stop")
+    wait("hook-stop")
+    assert refused() == ("Show me the open issues" not in queued)
 
 
 @pytest.mark.usefixtures("deltahdl_runs")
@@ -195,6 +236,17 @@ def test_a_queue_row_of_a_kind_not_known_is_reported(wait: Hook, queue: Queue) -
     queue("shuffle")
     with pytest.raises(RuntimeError, match="queue operation 'shuffle' is not known"):
         wait("hook-stop")
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_what_the_user_asked_for_ends_with_the_turn_though_the_queue_cannot_be_read(
+    wait: Hook, refused: Callable[..., bool], queue: Queue
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("shuffle")
+    with contextlib.suppress(RuntimeError):
+        wait("hook-stop")
+    assert refused()
 
 
 def test_the_verdicts_notice_ends_what_the_user_asked_for_during_the_run(
