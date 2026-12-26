@@ -725,6 +725,7 @@ class Parser {
   Arena& arena_;
   DiagEngine& diag_;
   std::unordered_set<std::string_view> triggered_names_;
+  bool names_virtual_interfaces_ = false;
   std::vector<TimeLiteralSite> time_literals_;
   ScopePrefixRecord scope_prefixes_;
   std::vector<Expr*> unit_scoped_names_;

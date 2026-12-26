@@ -117,6 +117,15 @@ struct Expr {
 
 inline constexpr std::string_view kEnclosingScopeMarker = "$enclosing";
 inline constexpr char kEnclosingScopeEnd = ':';
+inline constexpr std::string_view kStorageKeyMark = "$enclosing:";
+
+inline bool NamesStorageKey(std::string_view name) {
+  return name.starts_with(kStorageKeyMark);
+}
+
+inline std::string_view StorageKeyOrName(std::string_view name) {
+  return NamesStorageKey(name) ? name.substr(kStorageKeyMark.size()) : name;
+}
 
 inline void AppendIdentifierScope(const Expr& e, std::string& out) {
   if (e.enclosing_scope_depth >= 0) {

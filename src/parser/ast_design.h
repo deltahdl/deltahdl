@@ -141,6 +141,7 @@ struct CompilationUnit {
   bool has_cu_timeprecision = false;
   SourceLoc cu_timeprecision_loc;
   bool has_read_cu_item = false;
+  bool names_virtual_interfaces = false;
 
   std::vector<TimeLiteralSite> time_literals;
 

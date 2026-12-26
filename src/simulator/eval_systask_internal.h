@@ -74,7 +74,7 @@ Logic4Vec EvalTypename(const Expr* expr, SimContext& ctx, Arena& arena);
 Logic4Vec EvalTypenameOfExpression(const Expr* expr, SimContext& ctx,
                                    Arena& arena);
 
-std::string ArrayArgPath(const Expr* arg0, SimContext& ctx, Arena& arena);
+std::string ArrayArgPath(const Expr* arg0, Arena& arena);
 
 void EmitFinishDiagnostic(SimContext& ctx, std::string_view task, int64_t level,
                           std::ostream& os);

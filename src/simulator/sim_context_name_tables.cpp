@@ -10,6 +10,7 @@
 
 #include "common/packed_range.h"
 #include "elaborator/rtlir_typedef_facts.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "parser/expr_substitute.h"
@@ -279,7 +280,7 @@ void DeclaredNameTables::RegisterChandleVariable(std::string_view name) {
 }
 
 bool DeclaredNameTables::IsChandleVariable(std::string_view name) const {
-  return chandle_vars_.count(name) != 0;
+  return chandle_vars_.count(StorageKeyOrName(name)) != 0;
 }
 
 void DeclaredNameTables::RegisterUnboundedParam(std::string_view name) {
@@ -287,7 +288,7 @@ void DeclaredNameTables::RegisterUnboundedParam(std::string_view name) {
 }
 
 bool DeclaredNameTables::IsUnboundedParam(std::string_view name) const {
-  return unbounded_params_.count(name) != 0;
+  return unbounded_params_.count(StorageKeyOrName(name)) != 0;
 }
 
 void DeclaredNameTables::RegisterEnumType(std::string_view name,
@@ -415,14 +416,14 @@ void DeclaredNameTables::SetDeclaredStructType(std::string_view var_name,
 
 const StructTypeInfo* DeclaredNameTables::GetDeclaredStructType(
     std::string_view var_name) const {
-  auto it = var_struct_types_.find(var_name);
+  auto it = var_struct_types_.find(StorageKeyOrName(var_name));
   if (it == var_struct_types_.end()) return nullptr;
   return FindStructType(it->second);
 }
 
 std::string_view DeclaredNameTables::DeclaredStructTypeName(
     std::string_view var_name) const {
-  auto it = var_struct_types_.find(var_name);
+  auto it = var_struct_types_.find(StorageKeyOrName(var_name));
   return it != var_struct_types_.end() ? it->second : std::string_view{};
 }
 
@@ -444,7 +445,7 @@ void DeclaredNameTables::RegisterVariableClassTypeParams(
 
 const std::vector<DataType>* DeclaredNameTables::FindVariableClassTypeParams(
     std::string_view var) const {
-  auto it = var_class_type_params_.find(var);
+  auto it = var_class_type_params_.find(StorageKeyOrName(var));
   return (it != var_class_type_params_.end()) ? it->second : nullptr;
 }
 

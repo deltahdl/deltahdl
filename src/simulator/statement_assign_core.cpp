@@ -44,6 +44,7 @@
 #include "simulator/stmt_result.h"
 #include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
+#include "simulator/virtual_interface_path.h"
 
 namespace delta {
 
@@ -743,6 +744,7 @@ static void AssignResolvedVariable(Variable* var, const Logic4Vec& val,
 void PerformBlockingAssign(const Expr* lhs, const Logic4Vec& rhs_val,
                            SimContext& ctx, Arena& arena) {
   if (!lhs) return;
+  lhs = WithComponentsNamed(lhs, ctx, arena);
   LhsIndexPin pin(lhs, ctx, arena);
   Logic4Vec owned = OwnRhsWords(rhs_val, arena);
   if (TryUnpackConcatLhs(lhs, owned, ctx, arena)) return;

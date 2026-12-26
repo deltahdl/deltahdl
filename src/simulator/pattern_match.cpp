@@ -26,6 +26,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
+#include "simulator/virtual_interface_path.h"
 
 namespace delta {
 
@@ -236,6 +237,7 @@ bool MatchesClauseValueMatch(const Logic4Vec& value, const Logic4Vec& constant,
 }
 
 Truth EvalPredicateTruth(const Expr* pred, SimContext& ctx, Arena& arena) {
+  pred = WithComponentsNamed(pred, ctx, arena);
   if (pred->kind == ExprKind::kBinary && pred->op == TokenKind::kAmpAmpAmp) {
     Truth first = EvalPredicateTruth(pred->lhs, ctx, arena);
     if (first == Truth::kFalse) return first;

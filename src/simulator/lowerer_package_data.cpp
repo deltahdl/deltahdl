@@ -40,6 +40,7 @@
 #include "simulator/unit_scope_items.h"
 #include "simulator/unit_scopes.h"
 #include "simulator/variable.h"
+#include "simulator/virtual_interface.h"
 
 namespace delta {
 
@@ -65,8 +66,10 @@ static void ShapePackageVariable(const ModuleItem* item, Variable* var,
                                  std::string_view qname, SimContext& ctx,
                                  Arena& arena) {
   const DataType& type = item->data_type;
-  var->is_4state =
-      DeclaredTypeIs4State(type, ctx) && !PackageItemIsHandle(item, qname, ctx);
+  var->is_virtual_interface = DeclaresAVirtualInterface(type, ctx);
+  var->is_4state = DeclaredTypeIs4State(type, ctx) &&
+                   !var->is_virtual_interface &&
+                   !PackageItemIsHandle(item, qname, ctx);
   var->is_signed = DeclaredTypeIsSigned(type, ctx);
   var->value.is_signed = var->is_signed;
   var->is_event = type.kind == DataTypeKind::kEvent;

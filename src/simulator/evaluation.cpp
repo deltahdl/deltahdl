@@ -33,6 +33,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/sva_engine_sampling.h"
+#include "simulator/virtual_interface_path.h"
 
 namespace delta {
 static bool DeclaresValueParam(const ClassDecl* decl, std::string_view name) {
@@ -129,7 +130,8 @@ static bool TryInterfaceInstanceHandle(std::string_view name, SimContext& ctx,
 
 static const Logic4Vec* BoundInstanceValue(const Expr* expr, SimContext& ctx) {
   const InstanceBindings* bindings = ctx.AssertionSamples().Bindings();
-  return bindings == nullptr ? nullptr : bindings->Find(expr);
+  return bindings == nullptr ? nullptr
+                             : bindings->Find(ctx.Components().AsWritten(expr));
 }
 
 static void MarkDeclaredKinds(Logic4Vec& val, std::string_view name,
@@ -660,6 +662,7 @@ Logic4Vec EvalExprInContext(const Expr* expr, SimContext& ctx, Arena& arena,
   if (const auto* snap = ctx.FindDeferredArgSnapshot(expr)) {
     return *snap;
   }
+  expr = WithComponentsNamed(expr, ctx, arena);
   switch (expr->kind) {
     case ExprKind::kIntegerLiteral:
       return EvalIntLiteral(expr, arena, context_width);

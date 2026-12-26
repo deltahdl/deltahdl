@@ -295,10 +295,6 @@ bool TryInterfaceInstanceCallee(const Expr* call, SimContext& ctx, Arena& arena,
   VirtualInterfaceBase base =
       ResolveVirtualInterfaceBaseExpr(callee->lhs, ctx, arena);
   if (base.is_virtual_interface) {
-    if (base.handle == kNullVirtualInterface) {
-      ReportNullVirtualInterface(callee->range.start, ctx);
-      return true;
-    }
     scope = ctx.VirtualInterfaceScope(base.handle);
   } else if (callee->lhs->kind == ExprKind::kIdentifier) {
     scope = ctx.FindInterfacePortInstance(ctx.ActiveInstancePrefix() +

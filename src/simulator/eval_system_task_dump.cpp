@@ -14,6 +14,7 @@
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/component_names.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_systask_internal.h"
@@ -26,6 +27,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/vcd_dump_state.h"
 #include "simulator/vcd_writer.h"
+#include "simulator/virtual_interface_path.h"
 #include "simulator/vpi_expr_decompile.h"
 
 namespace delta {
@@ -111,6 +113,7 @@ static void AddMonitorWatcher(Variable* var, SimContext& ctx, Arena& arena,
 Logic4Vec EvalMonitor(const Expr* expr, SimContext& ctx, Arena& arena) {
   ctx.SetActiveMonitor(expr);
   ctx.SetMonitorCaller(SnapshotCallingProcess(ctx));
+  expr = WithArgumentsNamed(expr, Naming::kAhead, ctx, arena);
   std::vector<std::string_view> names;
   for (auto* arg : expr->args) CollectMonitorSignals(arg, arena, names);
   uint64_t generation = ctx.MonitorGeneration();
@@ -192,6 +195,7 @@ Logic4Vec EvalFstrobe(const Expr* expr, uint32_t descriptor,
 Logic4Vec EvalFmonitor(const Expr* expr, uint32_t descriptor,
                        std::string_view name, SimContext& ctx, Arena& arena) {
   FileMonitor* monitor = AddFileMonitor(expr, descriptor, name, ctx);
+  expr = WithArgumentsNamed(expr, Naming::kAhead, ctx, arena);
   std::vector<std::string_view> names;
   for (size_t i = 1; i < expr->args.size(); ++i)
     CollectMonitorSignals(expr->args[i], arena, names);

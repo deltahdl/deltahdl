@@ -11,6 +11,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/component_names.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_string.h"
 #include "simulator/eval_systask_internal.h"
@@ -20,6 +21,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
+#include "simulator/virtual_interface_path.h"
 
 namespace delta {
 
@@ -154,6 +156,7 @@ void WriteFileOutputTask(const Expr* expr, uint32_t descriptor,
   auto targets = ResolveOutputTargets(descriptor, ctx);
   if (targets.empty()) return;
 
+  expr = WithArgumentsNamed(expr, Naming::kStrict, ctx, arena);
   char suffix = FileOutputSuffix(name);
   bool is_display_family = name.rfind("$fdisplay", 0) == 0 ||
                            name.rfind("$fstrobe", 0) == 0 ||

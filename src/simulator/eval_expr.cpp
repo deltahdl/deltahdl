@@ -345,31 +345,6 @@ static Logic4Vec ReadReferencedVariable(const Variable& var, SimContext& ctx) {
   return val;
 }
 
-static bool TryVirtualInterfaceMember(const Expr* expr, SimContext& ctx,
-                                      Arena& arena, Logic4Vec& out) {
-  VirtualInterfaceBase base =
-      ResolveVirtualInterfaceBaseExpr(expr->lhs, ctx, arena);
-  std::string inner;
-  if (!base.is_virtual_interface) {
-    base = ResolveVirtualInterfaceInnerPath(expr, ctx, arena, inner);
-  }
-  if (!base.is_virtual_interface) return false;
-  if (base.handle == kNullVirtualInterface) {
-    ReportNullVirtualInterface(expr->range.start, ctx);
-    out = MakeLogic4Vec(arena, 1);
-    return true;
-  }
-  std::string_view field =
-      (expr->rhs && expr->rhs->kind == ExprKind::kIdentifier)
-          ? expr->rhs->text
-          : std::string_view(expr->text);
-  if (!inner.empty()) field = inner;
-  auto* tv =
-      ctx.FindVariable(VirtualInterfaceComponentName(base.handle, field, ctx));
-  out = tv ? ReadReferencedVariable(*tv, ctx) : MakeLogic4Vec(arena, 1);
-  return true;
-}
-
 static size_t ValueParamPosition(const ClassDecl& decl, std::string_view name) {
   if (decl.type_param_names.count(name)) return decl.params.size();
   for (size_t i = 0; i < decl.params.size(); ++i) {
@@ -596,7 +571,6 @@ Logic4Vec EvalMemberAccess(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (TryMemberSelectThatIsNoRead(expr, ctx, arena, out)) return out;
 
   if (TryClockvarPathRead(expr, ctx, arena, out)) return out;
-  if (TryVirtualInterfaceMember(expr, ctx, arena, out)) return out;
   if (TryModportExpressionRead(expr, ctx, arena, out)) return out;
 
   if (TryObjectMemberRead(expr, ctx, arena, out)) return out;

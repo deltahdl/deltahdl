@@ -156,6 +156,7 @@ uint8_t Parser::ParseChargeStrength() {
 DataType Parser::ParseVirtualInterfaceType() {
   DataType dtype;
   dtype.kind = DataTypeKind::kVirtualInterface;
+  names_virtual_interfaces_ = true;
   Match(TokenKind::kKwInterface);
   dtype.type_name = Expect(TokenKind::kIdentifier, Subclause("25.9")).text;
   if (Check(TokenKind::kHash)) {

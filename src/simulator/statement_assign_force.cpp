@@ -23,6 +23,7 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stmt_result.h"
 #include "simulator/variable.h"
+#include "simulator/virtual_interface_path.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_user.h"
@@ -87,12 +88,15 @@ static void InstallRhsWatchers(Variable* var, const Expr* rhs, SimContext& ctx,
   const CallerStandIn kStandIn(spec.scope.get(), ctx);
   auto* ctx_ptr = &ctx;
   auto* arena_ptr = &arena;
-  WatchReadsOf(rhs, var, ctx, [var, rhs, ctx_ptr, arena_ptr, spec]() {
+  const std::function<bool()> kFollow = [var, rhs, ctx_ptr, arena_ptr, spec]() {
     if (!spec.still_valid()) return true;
     RecomputeRhsInto(var, rhs, *ctx_ptr, *arena_ptr, spec);
     if (spec.net != nullptr) spec.net->Resolve(*arena_ptr);
     return false;
-  });
+  };
+  WatchReadsOf(rhs, var, ctx, kFollow);
+  const Expr* named = WithComponentsNamed(rhs, ctx, arena);
+  if (named != rhs) WatchReadsOf(named, var, ctx, kFollow);
 }
 
 static bool WindowsOverlap(const ProcContAssignWindow& a,

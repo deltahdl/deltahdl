@@ -27,6 +27,7 @@
 #include "simulator/assert_control_log.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
+#include "simulator/component_names.h"
 #include "simulator/cover_results.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_control.h"
@@ -459,6 +460,8 @@ class SimContext : public DeclaredNameTables,
 
   AssertionSampleStore& AssertionSamples() { return assertion_samples_; }
 
+  ComponentNames& Components() { return component_names_; }
+
   std::unordered_map<const Expr*, Expr*>& ParenFreeCalls() {
     return paren_free_calls_;
   }
@@ -548,6 +551,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Expr*, Logic4Vec> deferred_arg_snapshots_;
 
   AssertionSampleStore assertion_samples_;
+  ComponentNames component_names_;
   std::unordered_map<const Expr*, Expr*> paren_free_calls_;
   std::unordered_map<const Stmt*, const Stmt*> class_typedef_shaped_decls_;
   std::map<std::pair<const Expr*, const FunctionArg*>, const Stmt*>

@@ -17,6 +17,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/array_value_receiver.h"
+#include "simulator/component_names.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
@@ -33,6 +34,7 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
+#include "simulator/virtual_interface_path.h"
 
 namespace delta {
 
@@ -413,6 +415,7 @@ std::string FormatDisplayArgs(const Expr* expr, size_t fmt_index,
 }
 
 void ExecDisplayWrite(const Expr* expr, SimContext& ctx, Arena& arena) {
+  expr = WithArgumentsNamed(expr, Naming::kStrict, ctx, arena);
   ctx.Out() << RenderDisplayArgList(
       expr, 0, DefaultRadixForDisplayWriteTask(expr->callee), ctx, arena);
   if (expr->callee.starts_with("$display")) ctx.Out() << "\n";

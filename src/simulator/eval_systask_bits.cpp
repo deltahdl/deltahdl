@@ -52,7 +52,7 @@ static uint64_t FixedArrayBits(const Expr* arg, SimContext& ctx, Arena& arena) {
     arg = arg->base;
     ++depth;
   }
-  std::string name = ArrayArgPath(arg, ctx, arena);
+  std::string name = ArrayArgPath(arg, arena);
   if (name.empty()) return 0;
   const ArrayInfo* info = ctx.FindArrayInfo(name);
   if (info == nullptr || info->is_dynamic || info->is_queue ||
@@ -339,7 +339,7 @@ Logic4Vec EvalBits(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (uint64_t bits = UserSystemFunctionBits(arg); bits > 0) {
     return MakeLogic4VecVal(arena, 32, bits);
   }
-  if (std::string name = ArrayArgPath(arg, ctx, arena); !name.empty()) {
+  if (std::string name = ArrayArgPath(arg, arena); !name.empty()) {
     if (auto* q = ctx.FindQueue(name)) {
       uint64_t bits = static_cast<uint64_t>(q->elements.size()) * q->elem_width;
       return MakeLogic4VecVal(arena, 32, bits);

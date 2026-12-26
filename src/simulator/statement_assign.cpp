@@ -28,7 +28,6 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/struct_string_member.h"
 #include "simulator/variable.h"
-#include "simulator/virtual_interface.h"
 
 namespace delta {
 
@@ -409,37 +408,6 @@ static FieldTarget ResolvePackageClassStaticField(const Expr* lhs,
   return StaticPropertyTarget(cls, member);
 }
 
-static FieldTarget ResolveVirtualInterfaceField(const Expr* lhs,
-                                                SimContext& ctx, bool report,
-                                                bool* handled) {
-  *handled = false;
-  if (lhs->kind != ExprKind::kMemberAccess || lhs->is_scope_resolution ||
-      lhs->rhs == nullptr || lhs->rhs->kind != ExprKind::kIdentifier) {
-    return {};
-  }
-  VirtualInterfaceBase base =
-      ResolveVirtualInterfaceBaseExpr(lhs->lhs, ctx, ctx.GetArena());
-  std::string field(lhs->rhs->text);
-  if (!base.is_virtual_interface) {
-    base = ResolveVirtualInterfaceInnerPath(lhs, ctx, ctx.GetArena(), field);
-  }
-  if (!base.is_virtual_interface) return {};
-  *handled = true;
-  if (base.handle == kNullVirtualInterface) {
-    if (report) ReportNullVirtualInterface(lhs->range.start, ctx);
-    FieldTarget target;
-    target.kind = FieldTarget::Kind::kNoOp;
-    return target;
-  }
-  auto* component =
-      ctx.FindVariable(VirtualInterfaceComponentName(base.handle, field, ctx));
-  if (!component) return {};
-  FieldTarget target;
-  target.kind = FieldTarget::Kind::kVariable;
-  target.var = component;
-  return target;
-}
-
 static FieldTarget ResolveVariableField(std::string_view base_name,
                                         std::string_view field_name,
                                         SimContext& ctx, SourceLoc loc) {
@@ -485,11 +453,9 @@ static Variable* HolderVariable(const Expr* element, SimContext& ctx) {
 }
 
 static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
-                                                SimContext& ctx, bool report,
+                                                SimContext& ctx,
                                                 bool* handled) {
-  FieldTarget target = ResolveVirtualInterfaceField(lhs, ctx, report, handled);
-  if (*handled) return target;
-  target = ResolveSpecializationStaticField(lhs, ctx, handled);
+  FieldTarget target = ResolveSpecializationStaticField(lhs, ctx, handled);
   if (*handled) return target;
   target = ResolvePackageClassStaticField(lhs, ctx, handled);
   if (*handled) return target;
@@ -509,15 +475,14 @@ static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
   return target;
 }
 
-static FieldTarget ResolveFieldTargetOf(const Expr* lhs, SimContext& ctx,
-                                        bool report) {
+FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {
   ClassObject* self = ctx.CurrentThis();
   if (const ClassTypeInfo* level =
           AncestorLevelNamedBy(self, lhs, ctx, ctx.GetArena())) {
     return ResolveClassFieldTarget(self, level, lhs->rhs->text, ctx);
   }
   bool handled = false;
-  FieldTarget target = ResolveExpressionFieldTarget(lhs, ctx, report, &handled);
+  FieldTarget target = ResolveExpressionFieldTarget(lhs, ctx, &handled);
   if (handled) return target;
 
   std::string name;
@@ -681,16 +646,8 @@ static uint32_t FieldTargetWidth(const FieldTarget& target) {
   }
 }
 
-FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {
-  return ResolveFieldTargetOf(lhs, ctx, true);
-}
-
-FieldTarget ResolveFieldTargetQuietly(const Expr* lhs, SimContext& ctx) {
-  return ResolveFieldTargetOf(lhs, ctx, false);
-}
-
 uint32_t FieldLhsWidth(const Expr* lhs, SimContext& ctx) {
-  return FieldTargetWidth(ResolveFieldTargetOf(lhs, ctx, false));
+  return FieldTargetWidth(ResolveFieldTarget(lhs, ctx));
 }
 
 bool WriteStructField(const Expr* lhs, const Logic4Vec& rhs_val,

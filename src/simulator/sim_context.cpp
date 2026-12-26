@@ -209,9 +209,10 @@ std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
   if (!name.starts_with(kEnclosingScopeMarker)) return {};
   std::string_view marked = name.substr(kEnclosingScopeMarker.size());
   std::string_view digits = marked.substr(0, marked.find(kEnclosingScopeEnd));
+  name = marked.substr(digits.size() + 1);
+  if (digits.empty()) return std::string(name);
   size_t depth = 0;
   std::from_chars(digits.data(), digits.data() + digits.size(), depth);
-  name = marked.substr(digits.size() + 1);
   std::string key = ActiveInstancePrefix();
   const std::vector<std::string>* prefixes =
       current_process_ != nullptr ? &current_process_->gen_prefixes
@@ -351,7 +352,9 @@ Variable* SimContext::FindRootedVariable(std::string_view name) {
 }
 
 Variable* SimContext::FindVariable(std::string_view name) {
-  if (Variable* marked = FindInEnclosingScope(name)) return marked;
+  const bool kIsKey = NamesStorageKey(name);
+  Variable* marked = FindInEnclosingScope(name);
+  if (marked != nullptr || kIsKey) return marked;
   if (Variable* rooted = FindRootedVariable(name)) return rooted;
 
   auto* local = FindLocalVariable(name);
@@ -714,6 +717,8 @@ std::string SimContext::InstanceKeyOf(const std::string& cand) const {
 }
 
 std::string SimContext::ResolveInstanceScope(std::string_view ident) const {
+  if (NamesStorageKey(ident))
+    return InstanceKeyOf(std::string(WithoutScopeMark(ident)));
   std::string prefix = ActiveInstancePrefix();
   std::string p = prefix;
   for (;;) {

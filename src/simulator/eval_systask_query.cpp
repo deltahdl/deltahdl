@@ -25,7 +25,6 @@
 #include "simulator/staged_packed_dims.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
-#include "simulator/virtual_interface.h"
 
 namespace delta {
 
@@ -62,18 +61,11 @@ struct QueryArgInfo {
   QueueObject* element_queue = nullptr;
 };
 
-std::string ArrayArgPath(const Expr* arg0, SimContext& ctx, Arena& arena) {
+std::string ArrayArgPath(const Expr* arg0, Arena& arena) {
   if (arg0 == nullptr) return {};
   if (arg0->kind == ExprKind::kIdentifier || arg0->is_scope_resolution)
     return std::string(ScopedOrBareTargetKey(arg0, arena));
   if (arg0->kind != ExprKind::kMemberAccess) return {};
-  if (arg0->lhs != nullptr && arg0->rhs != nullptr) {
-    VirtualInterfaceBase vi =
-        ResolveVirtualInterfaceBaseExpr(arg0->lhs, ctx, arena);
-    if (vi.is_virtual_interface && vi.handle != kNullVirtualInterface) {
-      return VirtualInterfaceComponentName(vi.handle, arg0->rhs->text, ctx);
-    }
-  }
   return FlattenHierPath(arg0);
 }
 
@@ -139,7 +131,7 @@ static void ClassifyUnnamedArray(const Expr* arg0, SimContext& ctx,
 static std::vector<PackedRange> PackedDimsOf(const Expr* arg0, Arena& arena,
                                              const QueryArgInfo& info,
                                              SimContext& ctx) {
-  std::string name = ArrayArgPath(arg0, ctx, arena);
+  std::string name = ArrayArgPath(arg0, arena);
   if (name.empty() || info.assoc != nullptr || info.queue != nullptr) return {};
   const Variable* v = ctx.FindVariable(name);
   if ((v == nullptr || !v->has_packed_range) && info.arr != nullptr &&
@@ -247,7 +239,7 @@ static void DescribeElement(const Expr* arg0, SimContext& ctx, Arena& arena,
 
 static void FindNamedQueryArrays(const Expr* arg0, SimContext& ctx,
                                  Arena& arena, QueryArgInfo& info) {
-  std::string name = ArrayArgPath(arg0, ctx, arena);
+  std::string name = ArrayArgPath(arg0, arena);
   if (name.empty()) return;
   info.assoc = ctx.FindAssocArray(name);
   info.queue = ctx.FindQueue(name);

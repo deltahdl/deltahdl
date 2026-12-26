@@ -607,6 +607,15 @@ static void SpellNamesByTheirScope(const RtlirDesign& design, Arena& arena) {
   for (Expr* name : design.unit_scoped_data) SpellWithItsScope(name, arena);
 }
 
+static void EnableNamingOfComponents(const RtlirDesign* design, SimContext& ctx,
+                                     Arena& arena) {
+  ForEachUnitScope(design, arena,
+                   [&ctx](const CompilationUnit& unit, std::string_view) {
+                     if (unit.names_virtual_interfaces)
+                       ctx.Components().Enable();
+                   });
+}
+
 void Lowerer::Lower(const RtlirDesign* design) {
   if (design->simulation_blocked) return;
   if (!HoldsATopLevelModule(*design)) {
@@ -626,6 +635,7 @@ void Lowerer::Lower(const RtlirDesign* design) {
                               !vpi.RegisteredSystfs().empty() ||
                               !vpi.RegisteredCallbacks().empty();
   RegisterDesignScopes(design, ctx_);
+  EnableNamingOfComponents(design, ctx_, arena_);
   LowerDesignData();
 
   ctx_.GetScheduler().AddPostTimestepCallback(

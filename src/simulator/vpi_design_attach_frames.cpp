@@ -159,7 +159,8 @@ VpiHandle VpiContext::ActivateFrame(const void*& thread, const Expr* call) {
   frame->released = false;
   frame->active = true;
   frame->frame_facts = {
-      .origin = VpiCallSiteObjectFor(call_site_objects_, call,
+      .origin = VpiCallSiteObjectFor(call_site_objects_,
+                                     sim_ctx_->Components().AsWritten(call),
                                      sim_ctx_->ActiveInstancePrefix()),
       .stmt = nullptr};
   active_frames_[thread] = frame;

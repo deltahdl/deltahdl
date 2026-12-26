@@ -15,6 +15,7 @@
 
 #include "common/arena.h"
 #include "elaborator/elaborator_class_lookup.h"
+#include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
@@ -200,11 +201,13 @@ static Net* FindNetInGenerateBlock(
 }
 
 Net* SimContext::FindNet(std::string_view name) {
+  const bool kIsKey = NamesStorageKey(name);
   std::string enclosing = EnclosingScopeKey(name);
   if (!enclosing.empty()) {
     auto it = nets_.find(enclosing);
     if (it != nets_.end()) return it->second;
   }
+  if (kIsKey) return nullptr;
   constexpr std::string_view kRootPrefix = "$root.";
   if (name.starts_with(kRootPrefix)) {
     auto it = nets_.find(RootedStorageKey(name.substr(kRootPrefix.size())));

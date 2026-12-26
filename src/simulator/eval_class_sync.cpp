@@ -28,7 +28,6 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/sync_objects.h"
-#include "simulator/virtual_interface.h"
 
 namespace delta {
 
@@ -143,18 +142,10 @@ std::string_view BuiltinClassOfProperty(const ClassTypeInfo* info,
   return BuiltinClassOfMember(NearestPropertyDecl(info, name), ctx);
 }
 
-static std::string StorageNamed(const Expr* holder, SimContext& ctx) {
-  std::string component;
-  if (holder->kind == ExprKind::kMemberAccess && !holder->is_scope_resolution)
-    component = VirtualInterfaceComponentReached(holder, ctx, ctx.GetArena());
-  return component.empty() ? std::string(ArrayRootKey(holder, ctx.GetArena()))
-                           : component;
-}
-
 static std::string_view BuiltinClassOfStorage(const Expr* holder,
                                               SimContext& ctx) {
   for (const std::string& key :
-       ctx.ScopedObjectKeys(StorageNamed(holder, ctx))) {
+       ctx.ScopedObjectKeys(ArrayRootKey(holder, ctx.GetArena()))) {
     const std::string_view kBuiltin =
         BuiltinClassNamed(ctx.GetVariableClassType(key), ctx);
     if (!kBuiltin.empty()) return kBuiltin;

@@ -32,6 +32,7 @@
 #include "simulator/stmt_exec.h"
 #include "simulator/stmt_exec_internal.h"
 #include "simulator/stmt_result.h"
+#include "simulator/virtual_interface_path.h"
 
 namespace delta {
 namespace {
@@ -180,21 +181,35 @@ static void CollectClockvarReads(const Expr* cond, SimContext& ctx,
   });
 }
 
+static void CollectWaitReads(const Expr* written, const Expr* named,
+                             SimContext& ctx,
+                             std::unordered_set<std::string>& reads) {
+  reads.clear();
+  for (const Expr* cond : {written, named}) {
+    CollectExprAndStaticReads(cond, ctx, reads);
+    CollectClockvarReads(cond, ctx, reads);
+  }
+  SubstituteSequenceEndpoints(reads, ctx);
+}
+
 ExecTask ExecWait(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   bool labeled = !stmt->label.empty();
   if (labeled) ctx.PushStaticScope(ctx.StmtFrameName(stmt));
+  const Expr* read_from = nullptr;
   std::unordered_set<std::string> reads;
-  CollectExprAndStaticReads(stmt->condition, ctx, reads);
-  CollectClockvarReads(stmt->condition, ctx, reads);
-
-  SubstituteSequenceEndpoints(reads, ctx);
-  std::vector<std::string_view> read_vars(reads.begin(), reads.end());
+  std::vector<std::string_view> read_vars;
   auto finished = std::make_shared<bool>(false);
   bool suspended = false;
   while (!ctx.StopRequested()) {
-    auto cond = EvalExpr(stmt->condition, ctx, arena);
+    const Expr* named = WithComponentsNamed(stmt->condition, ctx, arena);
+    auto cond = EvalExpr(named, ctx, arena);
     if (cond.IsTruthy()) break;
     suspended = true;
+    if (named != read_from) {
+      read_from = named;
+      CollectWaitReads(stmt->condition, named, ctx, reads);
+      read_vars.assign(reads.begin(), reads.end());
+    }
     co_await AnyChangeAwaiter{ctx, read_vars, finished};
   }
   *finished = true;

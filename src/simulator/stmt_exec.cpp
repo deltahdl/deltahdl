@@ -42,6 +42,7 @@
 #include "simulator/stmt_result.h"
 #include "simulator/vcd_dump_state.h"
 #include "simulator/vcd_writer.h"
+#include "simulator/virtual_interface_path.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_design_attach.h"
 #include "simulator/vpi_globals.h"
@@ -735,6 +736,8 @@ ExecTask ExecStmt(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   }
   GetGlobalVpiContext().NoteStmtExecuting(stmt, ctx.ActiveInstancePrefix());
   NoteStatementExecuted(stmt, ctx);
+  stmt = WithComponentsNamed(stmt, ctx, arena);
+  if (stmt == nullptr) return ExecTask::Immediate(StmtResult::kDone);
   if (!stmt->label.empty() && stmt->kind != StmtKind::kBlock &&
       stmt->kind != StmtKind::kFork) {
     return ExecLabeledStmt(stmt, ctx, arena);

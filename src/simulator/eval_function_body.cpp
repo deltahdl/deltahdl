@@ -26,6 +26,7 @@
 #include "simulator/static_aggregate.h"
 #include "simulator/stmt_exec.h"
 #include "simulator/stmt_exec_internal.h"
+#include "simulator/virtual_interface_path.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_design_attach.h"
 #include "simulator/vpi_globals.h"
@@ -320,6 +321,8 @@ static FuncFlow ExecFuncRandsequence(const Stmt* stmt,
 FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
   if (!stmt) return FuncFlow::kNext;
   NoteStatementExecuted(stmt, exec.ctx);
+  stmt = WithComponentsNamed(stmt, exec.ctx, exec.arena);
+  if (stmt == nullptr) return FuncFlow::kNext;
   switch (stmt->kind) {
     case StmtKind::kReturn:
       if (stmt->expr) ExecFuncReturn(stmt, exec);

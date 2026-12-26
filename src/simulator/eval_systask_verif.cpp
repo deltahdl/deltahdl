@@ -447,16 +447,17 @@ static Logic4Vec EvalPastOrValueChange(const Expr* expr, SimContext& ctx,
                                        const Logic4Vec& now_val) {
   auto& samples = ctx.AssertionSamples();
   bool is_past = IsPastSampledFunction(name);
+  const Expr* const kWritten = ctx.Components().AsWritten(expr);
   if (!is_past && expr->sampled_clock != nullptr) {
     const Logic4Vec* prior =
-        samples.PastValue(SampleSite{expr, 0, ctx.CurrentTime().ticks}, 1);
+        samples.PastValue(SampleSite{kWritten, 0, ctx.CurrentTime().ticks}, 1);
     Logic4Vec prev_val = prior != nullptr
                              ? *prior
                              : EvalDefaultSampledArg(expr->args[0], ctx, arena);
     return ValueChangeAnswer(name, now_val, prev_val, arena);
   }
   uint32_t ticks = is_past ? PastTickCount(expr, ctx, arena) : 1;
-  SampleSite site{expr, ArgumentVariant(expr->args[0], ctx, arena),
+  SampleSite site{kWritten, ArgumentVariant(expr->args[0], ctx, arena),
                   ctx.CurrentTime().ticks};
   if (!is_past || PastGateOpen(expr, ctx, arena)) {
     samples.RecordTick(site, now_val, ticks, arena);

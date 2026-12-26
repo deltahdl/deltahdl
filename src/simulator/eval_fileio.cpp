@@ -291,7 +291,7 @@ static FileWord ReadFileMembers(const StructTypeInfo& layout,
 
 static uint64_t LoadVariable(const Expr* dst, FILE* fp, SimContext& ctx,
                              Arena& arena) {
-  const std::string kName = ArrayArgPath(dst, ctx, arena);
+  const std::string kName = ArrayArgPath(dst, arena);
   if (ctx.FindQueue(kName) != nullptr || ctx.FindAssocArray(kName) != nullptr)
     return 0;
   const Logic4Vec kHeld = EvalExpr(dst, ctx, arena);
@@ -327,7 +327,7 @@ static FileMemory MemoryOfVariables(const std::string& name,
 
 static std::optional<FileMemory> MemoryNamed(const Expr* dst, SimContext& ctx,
                                              Arena& arena) {
-  const std::string kName = ArrayArgPath(dst, ctx, arena);
+  const std::string kName = ArrayArgPath(dst, arena);
   if (const ArrayInfo* info = ctx.FindArrayInfo(kName))
     return MemoryOfVariables(kName, *info, ctx);
   ClassArrayRef ref;

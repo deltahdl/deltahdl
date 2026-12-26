@@ -238,7 +238,7 @@ std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
 
 static FieldTarget QueriedPropertyTarget(const Expr* root, SimContext& ctx) {
   if (root->kind == ExprKind::kMemberAccess)
-    return ResolveFieldTargetQuietly(root, ctx);
+    return ResolveFieldTarget(root, ctx);
   if (root->kind != ExprKind::kIdentifier ||
       NameDenotesVariable(root->text, ctx))
     return {};

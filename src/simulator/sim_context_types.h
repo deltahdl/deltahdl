@@ -147,6 +147,7 @@ struct QueueObject {
   uint32_t generation = 0;
   bool holds_class_handles = false;
   bool holds_events = false;
+  bool holds_virtual_interfaces = false;
   ElementKind element_kind = ElementKind::kOther;
 
   uint64_t AllocateId() { return ++next_elem_id_; }
@@ -233,6 +234,7 @@ struct AssocArrayObject {
   std::map<AssocIndex, QueueObject*> int_element_queues;
   std::map<std::string, QueueObject*> str_element_queues;
   QueueObject* default_element_queue = nullptr;
+  bool holds_virtual_interfaces = false;
   const AssocArrayObject* element_assoc = nullptr;
   const AssocArrayObject* default_element_assoc = nullptr;
   std::map<AssocIndex, AssocArrayObject*> int_element_assocs;
@@ -259,6 +261,7 @@ struct ArrayInfo {
   std::vector<bool> dim_descending = {};
   bool elements_are_queues = false;
   uint32_t element_dims = 0;
+  bool holds_virtual_interfaces = false;
 };
 
 struct StochasticQueueEntry {

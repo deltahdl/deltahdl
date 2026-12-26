@@ -155,8 +155,6 @@ struct FieldTarget {
 
 FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx);
 
-FieldTarget ResolveFieldTargetQuietly(const Expr* lhs, SimContext& ctx);
-
 FieldTarget ResolveBarePropertyTarget(std::string_view name, SimContext& ctx);
 
 const ClassTypeInfo* TargetClassType(const FieldTarget& target);

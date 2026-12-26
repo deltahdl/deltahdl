@@ -337,7 +337,7 @@ static ActualValue ResolveArgValue(const FunctionArg& param, const Expr* actual,
 }
 
 static bool TryBindFixedArrayElementRef(const Expr* call_arg,
-                                        std::string_view param_name,
+                                        const FunctionArg& param,
                                         SimContext& ctx, Arena& arena) {
   if (!SelectsFromAName(call_arg)) return false;
   Variable* elem = nullptr;
@@ -349,7 +349,8 @@ static bool TryBindFixedArrayElementRef(const Expr* call_arg,
                             std::to_string(idx) + "]");
   }
   if (!elem) return false;
-  ctx.AliasLocalVariable(param_name, elem);
+  elem->is_virtual_interface = DeclaresAVirtualInterface(param.data_type, ctx);
+  ctx.AliasLocalVariable(param.name, elem);
   return true;
 }
 
@@ -388,7 +389,7 @@ static bool TryBindRefVariable(const Expr* actual, const FunctionArg& param,
   }
   return TryBindQueueElementRef(actual, param, ctx, arena) ||
          TryBindAssocElementRef(actual, param, ctx, arena) ||
-         TryBindFixedArrayElementRef(actual, param.name, ctx, arena);
+         TryBindFixedArrayElementRef(actual, param, ctx, arena);
 }
 
 static bool TryBindRefDirectionArg(const Expr* actual, const FunctionArg& param,
@@ -488,6 +489,7 @@ void MarkDeclaredType(Variable* var, const DataType& type, SimContext& ctx) {
   var->is_signed = DeclaredTypeIsSigned(type, ctx);
   var->is_string = DeclaredTypeIsString(type, ctx);
   var->is_real = DeclaredTypeIsReal(type, ctx);
+  var->is_virtual_interface = DeclaresAVirtualInterface(type, ctx);
 }
 
 static Logic4Vec ConvertToFormalType(Logic4Vec val, const DataType& dt,

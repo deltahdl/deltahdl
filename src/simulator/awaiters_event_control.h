@@ -74,23 +74,15 @@ inline std::string_view MemberAccessField(const Expr* signal) {
   return signal->rhs->text;
 }
 
-inline bool CollectVirtualInterfaceMember(const Expr* signal, SimContext& ctx,
-                                          std::string& name) {
-  if (signal->is_scope_resolution) return false;
-  VirtualInterfaceBase base =
-      ResolveVirtualInterfaceBaseExpr(signal->lhs, ctx, ctx.GetArena());
-  if (!base.is_virtual_interface) return false;
-  name = VirtualInterfaceComponentName(base.handle, MemberAccessField(signal),
-                                       ctx);
-  return true;
-}
-
 inline bool ResolveVirtualInterfaceSignal(const Expr* signal, SimContext& ctx,
                                           Variable** out) {
   *out = nullptr;
-  std::string target;
-  if (!CollectVirtualInterfaceMember(signal, ctx, target)) return false;
-  if (!target.empty()) *out = ctx.FindVariable(target);
+  if (signal->is_scope_resolution) return false;
+  const VirtualInterfaceBase kBase =
+      ResolveVirtualInterfaceBaseExpr(signal->lhs, ctx, ctx.GetArena());
+  if (!kBase.is_virtual_interface) return false;
+  *out = ctx.FindVariable(VirtualInterfaceComponentName(
+      kBase.handle, MemberAccessField(signal), ctx));
   return true;
 }
 
@@ -369,11 +361,6 @@ struct EventAwaiter {
       return;
     }
     if (e->kind == ExprKind::kMemberAccess) {
-      auto* component = ctx.GetArena().Create<std::string>();
-      if (CollectVirtualInterfaceMember(e, ctx, *component)) {
-        if (!component->empty()) out.push_back(*component);
-        return;
-      }
       if (CollectStorageOfPath(e, ctx, out)) return;
     }
     CollectExprIdentifiers(e->lhs, ctx, out);

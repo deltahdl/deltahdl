@@ -43,6 +43,7 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/static_aggregate.h"
 #include "simulator/variable.h"
+#include "simulator/virtual_interface.h"
 
 namespace delta {
 
@@ -112,6 +113,8 @@ static std::optional<ArrayInfo> FixedFormalShape(const FunctionArg& formal,
   info.elem_width = elem_width;
   info.elem_type_kind = formal.data_type.kind;
   info.elem_is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
+  info.holds_virtual_interfaces =
+      DeclaresAVirtualInterface(formal.data_type, ctx);
   bool multi = formal.unpacked_dims.size() > 1;
   for (const Expr* dim : formal.unpacked_dims) {
     auto fixed = FixedDimOf(dim, ctx, arena);
@@ -145,6 +148,8 @@ static void BindAssocArg(const AssocArrayObject* src, const FunctionArg& formal,
   dst->is_wildcard = src->is_wildcard;
   ShareAssocElementType(dst, *src);
   dst->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
+  dst->holds_virtual_interfaces =
+      DeclaresAVirtualInterface(formal.data_type, ctx);
   ShapePackedElements(&formal.data_type, dst, ctx, arena);
   dst->index_class = src->index_class;
   dst->index_type_name = src->index_type_name;
@@ -359,6 +364,8 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
   dst_q->element_kind = DeclaredElementKind(formal.data_type, ctx);
   dst_q->holds_class_handles =
       !DeclaredClassKey(formal.data_type, ctx, arena).empty();
+  dst_q->holds_virtual_interfaces =
+      DeclaresAVirtualInterface(formal.data_type, ctx);
   BindNamedLayout(formal.name, formal.data_type, ctx);
   if (formal.direction != Direction::kOutput) {
     dst_q->elements.reserve(src_q->elements.size());
@@ -499,6 +506,8 @@ static void BindFixedArrayArg(const FunctionArg& formal,
     shape.dim_los = own->dim_los;
     shape.dim_descending = own->dim_descending;
   }
+  shape.holds_virtual_interfaces =
+      DeclaresAVirtualInterface(formal.data_type, ctx);
   ctx.RegisterArrayInScope(formal.name, shape);
   BindNamedLayout(formal.name, formal.data_type, ctx);
   uint32_t count = ArrayElementCount(info);
