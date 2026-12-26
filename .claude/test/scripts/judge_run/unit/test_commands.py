@@ -241,6 +241,24 @@ def test_the_runs_of_a_commit_are_asked_for_by_its_sha(commands: SimpleNamespace
     assert commands.calls[0][:5] == ["gh", "run", "list", "--commit", SHA]
 
 
+@pytest.mark.parametrize("listed", [(7, 8, 9), (9, 8, 7), (8, 9, 7)])
+def test_only_the_newest_run_of_each_workflow_is_given_back(
+    commands: SimpleNamespace, listed: tuple[int, ...]
+) -> None:
+    named = {7: "deltahdl", 8: "claude_hooks", 9: "deltahdl"}
+    runs = [{"databaseId": number, "workflowName": named[number]} for number in listed]
+    commands.answers = [done(out=json.dumps(runs))]
+    assert sorted(entry["databaseId"] for entry in judge_run.runs_of(SHA)) == [8, 9]
+
+
+def test_what_github_notes_on_a_job_is_asked_for_by_its_number(commands: SimpleNamespace) -> None:
+    commands.answers = [done(out='[{"message": "one", "title": ""}, {"message": "two"}]')]
+    assert (judge_run.notes_on("owner/name", 5), commands.calls) == (
+        ["one", "two"],
+        [["gh", "api", "repos/owner/name/check-runs/5/annotations?per_page=100"]],
+    )
+
+
 @pytest.mark.parametrize(("answers", "expected", "missing", "waited"), [
     ([["a"]], ["a"], [], 0),
     ([[], ["a"]], ["a"], [], 20),

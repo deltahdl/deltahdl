@@ -3,6 +3,7 @@ import os
 import runpy
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,6 +58,9 @@ def step(answers):
 
 def rest(address):
     place = urlsplit(address)
+    if place.path.endswith("/annotations"):
+        said = world["notes"].get(place.path.split("/")[-2], [])
+        return json.dumps([{"message": note} for note in said])
     if not place.path.endswith("/jobs"):
         return world["api"][address]
     query = {name: int(values[0]) for name, values in parse_qs(place.query).items()}
@@ -159,8 +163,8 @@ RELEASES = {
 }
 
 
-@pytest.fixture()
-def run_script(
+@pytest.fixture(name="run_script")
+def fixture_run_script(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> Callable[..., SimpleNamespace]:
     def run(name: str, *arguments: str) -> SimpleNamespace:
@@ -169,6 +173,22 @@ def run_script(
             runpy.run_path(str(SCRIPTS / name), run_name="__main__")
         printed = capsys.readouterr()
         return SimpleNamespace(code=stop.value.code, out=printed.out.splitlines(), err=printed.err)
+
+    return run
+
+
+@pytest.fixture()
+def judge(
+    run_script: Callable[..., SimpleNamespace], monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., SimpleNamespace]:
+    waits: list[float] = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+
+    def run(*arguments: str) -> SimpleNamespace:
+        result = run_script("judge_run.py", *arguments)
+        result.waited = sum(waits)
+        result.verdict = [line for line in result.out if line.startswith("VERDICT")]
+        return result
 
     return run
 
@@ -263,6 +283,7 @@ def fixture_github(
                 "logs": logs or {},
                 "earlier": (),
                 "api": {},
+                "notes": {},
                 "issues": (),
                 **more,
             })

@@ -19,22 +19,10 @@ IN_BOX = " const is reached by no unit test [src/box.cpp]"
 IN_AREA = f"##[error]line 8 of delta::Box::Area(){IN_BOX}"
 EXITED = "##[error]Process completed with exit code 100."
 IN_SIZE = f"##[error]line 4 of delta::Box::Size(){IN_BOX}"
-
-
-@pytest.fixture(name="judge")
-def fixture_judge(
-    run_script: Runner, monkeypatch: pytest.MonkeyPatch
-) -> Runner:
-    waits: list[float] = []
-    monkeypatch.setattr(time, "sleep", waits.append)
-
-    def run(*arguments: str) -> SimpleNamespace:
-        result = run_script("judge_run.py", *arguments)
-        result.waited = sum(waits)
-        result.verdict = [line for line in result.out if line.startswith("VERDICT")]
-        return result
-
-    return run
+CANCELLED = (
+    "VERDICT: CANCELLED (runs 7): Run 7 of deltahdl was cancelled and no newer push started it"
+    " again (GitHub notes nothing)."
+)
 
 
 @pytest.fixture(name="judged")
@@ -227,11 +215,7 @@ def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
 
 @pytest.mark.parametrize(("ending", "code", "verdict"), [
     ("failure", 1, "VERDICT: RED (runs 7)"),
-    (
-        "cancelled",
-        3,
-        "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's runs.",
-    ),
+    ("cancelled", 6, CANCELLED),
 ])
 def test_a_job_cancelled_beside_a_failed_gate_is_judged_by_how_the_run_ended(
     judged: Runner, ending: str, code: int, verdict: str
@@ -391,14 +375,7 @@ def test_a_gap_is_gone_once_its_gate_passes(next_push: Runner) -> None:
     [
         ("skipped", [], "VERDICT: RED (runs 7)"),
         ("failure", [EXITED], "VERDICT: RED (runs 7)"),
-        (
-            "cancelled",
-            [],
-            (
-                "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's"
-                " runs."
-            ),
-        ),
+        ("cancelled", [], CANCELLED),
     ],
 )
 def test_a_run_that_shows_nothing_of_a_gap_does_not_drop_it(
@@ -615,13 +592,7 @@ def fixture_then(
         (("README.md", "markdownlint", ("build", "success")), "VERDICT: RED (runs 7)"),
         (("notes.txt", None), "VERDICT: RED (no run)"),
         (("src/a.cpp", "deltahdl", ("build", "skipped")), "VERDICT: RED (runs 7)"),
-        (
-            ("src/a.cpp", "deltahdl", ("build", "cancelled")),
-            (
-                "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's"
-                " runs."
-            ),
-        ),
+        (("src/a.cpp", "deltahdl", ("build", "cancelled")), CANCELLED),
     ],
 )
 def test_a_failed_job_no_run_has_shown_passing_stays_open_over_later_pushes(

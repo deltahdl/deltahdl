@@ -44,10 +44,10 @@ def fixture_typed(
         (
             TESTS,
             "cancelled",
-            3,
+            6,
             (
-                "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's"
-                " runs."
+                "VERDICT: CANCELLED (runs 7): Run 7 of deltahdl was cancelled and no newer push"
+                " started it again (GitHub notes nothing)."
             ),
         ),
     ],

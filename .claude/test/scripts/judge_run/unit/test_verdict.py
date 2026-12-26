@@ -12,7 +12,10 @@ SHA = "a" * 40
 UNIT = judge_run.TIERS[0]
 DEFINITION = "assert-cpp-definition-is-used-in-src"
 TEST = "run-unit-tests-for-coverage"
-RUNS = ({"databaseId": 7}, {"databaseId": 8})
+RUNS = (
+    {"databaseId": 7, "workflowName": "deltahdl"},
+    {"databaseId": 8, "workflowName": "claude_hooks"},
+)
 FIRST = "b" * 40
 LEFT_OUT = job_logs.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
 GAP = job_logs.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
@@ -30,9 +33,9 @@ STOPPED = (
     " Refs #N; file an issue for each problem that has none:"
 )
 BATCH = (
-    "Every other job passed, so the next batch of these gaps may begin, in the issues already"
-    " started before any other. The commit that closes one names it, written as it stands here; a"
-    " commit that fixes something else names none. A batch works towards GAP_AIM in"
+    "No other job is listed as failing, so the next batch of these gaps may begin, in the issues"
+    " already started before any other. The commit that closes one names it, written as it stands"
+    " here; a commit that fixes something else names none. A batch works towards GAP_AIM in"
     " .claude/hooks/rules.py, or all of them when fewer are listed, and goes out with fewer when"
     " there is a reason, which the user is told. An open issue listed beside one joins the push"
     " that closes it with Refs #N; file an issue for each problem that has none:"
@@ -86,12 +89,12 @@ def fixture_judged(
     def give(
         *names_and_endings: tuple[str, str],
         coverage: judge_run.Coverage | None = None,
-        runs: Sequence[dict[str, int]] = RUNS,
-        standing: Iterable[job_logs.Failure] = (),
+        runs: Sequence[dict[str, Any]] = RUNS,
+        noted: dict[str, list[Any]] | None = None,
         **options: Any,
     ) -> tuple[int, str]:
         watch = watched(*names_and_endings, **options).watch
-        watch.ended.standing = list(standing)
+        watch.ended = replace(watch.ended, **(noted or {}))
         capsys.readouterr()
         code = judge_run.verdict(SHA, runs, watch, coverage or judge_run.Coverage())
         return code, capsys.readouterr().out
@@ -100,40 +103,47 @@ def fixture_judged(
 
 
 @pytest.mark.parametrize(
-    ("name", "ending", "place"),
+    ("name", "ending", "excused"),
     [
-        ("build", "failure", "failed"),
-        ("build", "timed_out", "failed"),
-        ("build", "startup_failure", "failed"),
-        ("build", "action_required", "failed"),
-        (DEFINITION, "failure", "failed"),
-        ("old", "failure", "excused"),
-        (TEST, "failure", "failed"),
+        ("build", "failure", False),
+        ("build", "timed_out", False),
+        ("build", "startup_failure", False),
+        ("build", "action_required", False),
+        (DEFINITION, "failure", False),
+        ("old", "failure", True),
+        (TEST, "failure", False),
     ],
 )
 def test_a_job_that_did_not_succeed_is_put_where_it_belongs(
-    watched: Callable[..., SimpleNamespace], name: str, ending: str, place: str
+    watched: Callable[..., SimpleNamespace], name: str, ending: str, excused: bool
 ) -> None:
     ended = watched((name, ending), known=["old"]).watch.ended
-    assert {at: names for at, names in vars(ended).items() if names and at != "failures"} == {
-        place: [name]
-    }
+    assert (ended.jobs(excused), ended.jobs(not excused), replace(ended, failures=[])) == (
+        [name], [], judge_run.Endings()
+    )
+
+
+def test_a_job_is_named_once_however_many_of_its_tests_failed(
+    watched: Callable[..., SimpleNamespace],
+) -> None:
+    log = [*printed_test("A.Fails", "  FAILED  "), *printed_test("B.Fails", "  FAILED  ")]
+    ended = watched((TEST, "failure"), logs={0: log}).watch.ended
+    assert (len(ended.failures), ended.jobs(excused=False)) == (2, [TEST])
 
 
 @pytest.mark.parametrize(
-    ("jobs", "ending", "cancelled", "failed"),
+    ("jobs", "ending", "failed"),
     [
-        ([("build", "cancelled"), (UNIT, "cancelled")], "cancelled", ["build", UNIT], []),
-        ([("build", "failure"), ("lint", "cancelled")], "cancelled", ["lint"], ["build"]),
-        ([("build", "cancelled")], None, [], []),
-        ([("build", "cancelled")], "failure", [], ["build"]),
-        ([(UNIT, "failure"), ("build", "cancelled")], "failure", [], ["build"]),
-        ([("lint", "failure"), ("build", "cancelled")], "failure", [], ["lint", "build"]),
-        ([("a-shard-1", "failure"), ("a-shard-2", "cancelled")], "failure", [], ["a-shard-1"]),
+        ([("build", "cancelled"), (UNIT, "cancelled")], "cancelled", []),
+        ([("build", "failure"), ("lint", "cancelled")], "cancelled", ["build"]),
+        ([("build", "cancelled")], None, []),
+        ([("build", "cancelled")], "failure", ["build"]),
+        ([(UNIT, "failure"), ("build", "cancelled")], "failure", ["build"]),
+        ([("lint", "failure"), ("build", "cancelled")], "failure", ["lint", "build"]),
+        ([("a-shard-1", "failure"), ("a-shard-2", "cancelled")], "failure", ["a-shard-1"]),
         (
             [("a-shard-1", "failure"), ("b-shard-1", "cancelled")],
             "failure",
-            [],
             ["a-shard-1", "b-shard-1"],
         ),
     ],
@@ -142,11 +152,9 @@ def test_a_cancelled_job_counts_as_failed_when_neither_its_run_nor_its_shards_ex
     watched: Callable[..., SimpleNamespace],
     jobs: list[tuple[str, str]],
     ending: str | None,
-    cancelled: list[str],
     failed: list[str],
 ) -> None:
-    ended = watched(*jobs, ending=ending, times=2).watch.ended
-    assert (ended.cancelled, ended.failed) == (cancelled, failed)
+    assert watched(*jobs, ending=ending, times=2).watch.ended.jobs(excused=False) == failed
 
 
 def test_a_job_that_ran_out_of_time_is_told_with_what_its_log_says(
@@ -301,6 +309,9 @@ def test_a_test_that_did_not_pass_and_is_not_already_reported_is_listed(
     assert watched(*jobs).watch.unpassed_tests() == expected
 
 
+LEFT_TO_THE_NEWER = (
+    "VERDICT: SUPERSEDED (runs 7): a newer push started deltahdl again; judge that push's runs."
+)
 CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ([(TEST, "success"), ("build", "success")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     ([("jsonlint", "success")], {}, 0, "VERDICT: CLEAN (runs 7, 8)"),
@@ -349,31 +360,85 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
         "VERDICT: RED (runs 7, 8)",
     ),
     ([], {"coverage": judge_run.Coverage(carried=[GAP]), "runs": []}, 1, "VERDICT: RED (no run)"),
-    ([(TEST, "success")], {"standing": [OLD]}, 1, "VERDICT: RED (runs 7, 8)"),
-    ([], {"standing": [OLD], "runs": []}, 1, "VERDICT: RED (no run)"),
+    ([(TEST, "success")], {"noted": {"standing": [OLD]}}, 1, "VERDICT: RED (runs 7, 8)"),
+    ([], {"noted": {"standing": [OLD]}, "runs": []}, 1, "VERDICT: RED (no run)"),
     (
         [("build", "cancelled"), (TEST, "cancelled")],
-        {"ending": "cancelled"},
+        {"ending": "cancelled", "noted": {"replaced": ["deltahdl", "claude_hooks"]}},
         3,
-        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 2 job(s); judge that push's runs.",
+        (
+            "VERDICT: SUPERSEDED (runs 7, 8): a newer push started deltahdl, claude_hooks again;"
+            " judge that push's runs."
+        ),
     ),
     (
         [(TEST, "success")],
-        {"ending": "cancelled"},
+        {"ending": "cancelled", "noted": {"replaced": ["deltahdl"]}, "runs": RUNS[:1]},
         3,
-        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
+        LEFT_TO_THE_NEWER,
     ),
     (
         [(UNIT, "failure"), ("lint", "cancelled")],
-        {"ending": "cancelled", "coverage": judge_run.Coverage(new=[GAP])},
+        {
+            "ending": "cancelled", "noted": {"replaced": ["deltahdl"]}, "runs": RUNS[:1],
+            "coverage": judge_run.Coverage(new=[GAP]),
+        },
         3,
-        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
+        LEFT_TO_THE_NEWER,
     ),
     (
         [("old", "failure"), (TEST, "cancelled")],
-        {"ending": "cancelled", "known": ["old"]},
+        {
+            "ending": "cancelled", "noted": {"replaced": ["deltahdl"]}, "runs": RUNS[:1],
+            "known": ["old"],
+        },
         3,
-        "VERDICT: SUPERSEDED (runs 7, 8): a newer push cancelled 1 job(s); judge that push's runs.",
+        LEFT_TO_THE_NEWER,
+    ),
+    (
+        [("build", "failure"), ("lint", "cancelled")],
+        {"ending": "cancelled", "noted": {"replaced": ["deltahdl"]}, "runs": RUNS[:1]},
+        1,
+        "VERDICT: RED (runs 7)",
+    ),
+    (
+        [("build", "success"), (TEST, "cancelled")],
+        {"ending": "cancelled", "noted": {"replaced": ["deltahdl"]}},
+        0,
+        "VERDICT: CLEAN (runs 8; judged with the newer push: deltahdl)",
+    ),
+    (
+        [("build", "failure")],
+        {"noted": {"replaced": ["claude_hooks"]}},
+        1,
+        "VERDICT: RED (runs 7; judged with the newer push: claude_hooks)",
+    ),
+    (
+        [("old", "failure"), (TEST, "skipped")],
+        {"known": ["old"], "noted": {"replaced": ["claude_hooks"]}},
+        4,
+        "VERDICT: TESTS DID NOT PASS (runs 7; judged with the newer push: claude_hooks)",
+    ),
+    (
+        [(UNIT, "failure"), (TEST, "cancelled")],
+        {
+            "ending": "cancelled", "noted": {"cancelled": ["Stopped.", "Stopped too."]},
+            "coverage": judge_run.Coverage(new=[GAP]),
+        },
+        6,
+        "VERDICT: CANCELLED (runs 7, 8): Stopped. Stopped too.",
+    ),
+    (
+        [(TEST, "cancelled")],
+        {"ending": "cancelled", "noted": {"cancelled": ["Stopped."], "replaced": ["claude_hooks"]}},
+        6,
+        "VERDICT: CANCELLED (runs 7): Stopped.",
+    ),
+    (
+        [("build", "failure"), (TEST, "cancelled")],
+        {"ending": "cancelled", "noted": {"cancelled": ["Stopped."]}},
+        1,
+        "VERDICT: RED (runs 7, 8)",
     ),
     (
         [(UNIT, "failure"), ("lint", "cancelled")],
@@ -514,10 +579,17 @@ def test_a_workflow_that_started_no_run_is_named_with_what_it_watches(
     )
 
 
+def test_a_red_verdict_says_which_run_was_cancelled_beside_the_failure(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    printed = judged(("build", "failure"), noted={"cancelled": ["Stopped.", "Stopped too."]})[1]
+    assert printed.splitlines()[:2] == ["VERDICT: RED (runs 7, 8)", "Stopped. Stopped too."]
+
+
 def test_a_failure_of_an_earlier_push_is_printed_with_the_push_it_is_charged_to(
     judged: Callable[..., tuple[int, str]],
 ) -> None:
-    assert judged((TEST, "success"), standing=[OLD])[1].splitlines()[0] == (
+    assert judged((TEST, "success"), noted={"standing": [OLD]})[1].splitlines()[0] == (
         f"FAILURE STILL OPEN, FIRST CHARGED TO {FIRST}: a-hook: the job failed; these runs do not"
         " show it passing"
     )
