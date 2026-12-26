@@ -326,7 +326,7 @@ constexpr const char* kNullCallSource =
     "  virtual ifc v;\n"
     "  int x;\n";
 
-TEST(VirtualInterfaceSim, DISABLED_ATaskCalledThroughNullIsOneFatalError) {
+TEST(VirtualInterfaceSim, ATaskCalledThroughNullIsOneFatalError) {
   SimFixture f;
   std::string out =
       RunCapture(std::string(kNullCallSource) +
@@ -341,7 +341,7 @@ TEST(VirtualInterfaceSim, DISABLED_ATaskCalledThroughNullIsOneFatalError) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
-TEST(VirtualInterfaceSim, DISABLED_AFunctionCalledThroughNullIsOneFatalError) {
+TEST(VirtualInterfaceSim, AFunctionCalledThroughNullIsOneFatalError) {
   SimFixture f;
   std::string out =
       RunCapture(std::string(kNullCallSource) +
