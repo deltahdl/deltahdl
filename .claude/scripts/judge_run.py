@@ -384,7 +384,7 @@ class Record:
     def stops(self, reported: dict[str, list[Report]]) -> list[Stop]:
         failures = [
             Stop(failure.name, failure.said, failure.charged,
-                 failure.name in (failure.job, failure.workflow))
+                 not failure.job or failure.name == failure.job)
             for failure in self.failures
         ]
         gaps = [
@@ -558,10 +558,11 @@ class Watch:
         if ending == "cancelled":
             self.ended.cancelled.append(workflow)
         elif ending in FAILED:
+            name = f"{workflow}.yml"
             said = f"its run {entry['databaseId']} ended in {ending} and lists no failed job"
-            self.ended.failed.append(workflow)
-            self.ended.failures.append(Failure(workflow, "", workflow, said, self.sha))
-            say(f"FAILED: {workflow}: {said}")
+            self.ended.failed.append(name)
+            self.ended.failures.append(Failure(workflow, "", name, said, self.sha))
+            say(f"FAILED: {name}: {said}")
 
     def note(self, workflow: str, job: Job) -> None:
         if job["status"] != "completed":

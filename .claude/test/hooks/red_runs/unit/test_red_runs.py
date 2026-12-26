@@ -132,6 +132,8 @@ def test_a_record_that_cannot_be_opened_is_no_empty_record(tmp_path: Path) -> No
         ("delta::Box::operator()(int)", "delta::Box::operator()", True),
         ("delta::Map<int,\n    char>::At is run", "delta::Map<int, char>::At", True),
         ("SuiteXCase", "Suite.Case", False),
+        ("deltahdl took a net for a variable", "deltahdl.yml", False),
+        ("Let deltahdl.yml start again", "deltahdl.yml", True),
         ("", "Suite.Case", False),
     ],
 )

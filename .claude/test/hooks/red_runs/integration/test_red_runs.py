@@ -458,6 +458,22 @@ def test_a_fix_is_looked_for_after_the_push_whose_run_showed_the_failure(
     assert bool(red_runs.problems(red, [""], "")) is held
 
 
+@pytest.mark.parametrize(
+    ("message", "held"),
+    [("deltahdl took a net for a variable", True), ("Let deltahdl.yml start again", False)],
+)
+def test_a_run_that_failed_as_a_whole_is_mended_by_a_commit_that_names_its_file(
+    record: Callable[..., Path], git: Callable[..., str], message: str, held: bool
+) -> None:
+    root = record([{"name": "deltahdl.yml", "said": "its run lists no failed job"}])
+    git(root, "commit", "--quiet", "--amend", "--message", message)
+    itself = bool(red_runs.problems(root, [""], ""))
+    git(root, "push", "--quiet", "origin", "main")
+    (root / "src/main.cpp").write_text("int main() { return 1; }\n")
+    git(root, "commit", "--quiet", "--all", "--message", "Change it")
+    assert [itself, bool(red_runs.problems(root, [""], ""))] == [held, held]
+
+
 def test_a_failure_charged_to_no_push_holds_one_that_names_no_fix(
     record: Callable[..., Path]
 ) -> None:

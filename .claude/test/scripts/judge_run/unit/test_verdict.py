@@ -630,7 +630,7 @@ def test_a_run_that_fails_without_a_failed_job_is_a_failure_of_its_own(
     ended = watched(*jobs, known=["old"], ending=ending, times=3).watch.ended
     said = f"its run 7 ended in {ending} and lists no failed job"
     assert [failure for failure in ended.failures if not failure.job] == (
-        [job_logs.Failure("deltahdl", "", "deltahdl", said, SHA)] if silent else []
+        [job_logs.Failure("deltahdl", "", "deltahdl.yml", said, SHA)] if silent else []
     )
 
 
@@ -642,7 +642,7 @@ def test_a_run_that_fails_without_a_failed_job_is_red_and_named(
     assert (code, capsys.readouterr().out.splitlines()[:2]) == (
         1,
         [
-            "FAILED: deltahdl: its run 7 ended in startup_failure and lists no failed job",
+            "FAILED: deltahdl.yml: its run 7 ended in startup_failure and lists no failed job",
             "VERDICT: RED (runs 7, 8)",
         ],
     )
@@ -777,6 +777,17 @@ def test_a_record_is_red_only_for_a_failure_that_is_not_excused() -> None:
     assert [
         judge_run.Record(SHA, failures).red() for failures in ([DEAD], [DEAD, OLD])
     ] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("job", "name", "whole"),
+    [("", "deltahdl.yml", True), ("build", "build", True), ("build", "Suite.Case", False)],
+)
+def test_the_failure_of_a_run_or_a_job_as_a_whole_is_told_from_one_inside_it(
+    job: str, name: str, whole: bool
+) -> None:
+    failure = job_logs.Failure("deltahdl", job, name, "it failed", SHA)
+    assert [stop.whole for stop in judge_run.Record(SHA, [failure]).stops({})] == [whole]
 
 
 def test_every_coverage_gate_stops_a_push() -> None:

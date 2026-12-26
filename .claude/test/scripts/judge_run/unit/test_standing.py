@@ -165,8 +165,8 @@ def test_a_script_test_skipped_because_the_same_files_passed_is_settled(
     [
         ([("build", "success")], "success", []),
         ([("build", "failure")], "failure", []),
-        ([("build", "cancelled")], "cancelled", ["deltahdl"]),
-        ([("build", "success")], None, ["deltahdl"]),
+        ([("build", "cancelled")], "cancelled", ["deltahdl.yml"]),
+        ([("build", "success")], None, ["deltahdl.yml"]),
     ],
 )
 def test_a_run_that_failed_without_a_failed_job_is_held_until_one_says_more(
@@ -175,7 +175,7 @@ def test_a_run_that_failed_without_a_failed_job_is_held_until_one_says_more(
     ending: str | None,
     expected: list[str],
 ) -> None:
-    assert left(failure("", name="deltahdl"), jobs=jobs, ending=ending) == expected
+    assert left(failure("", name="deltahdl.yml"), jobs=jobs, ending=ending) == expected
 
 
 @pytest.mark.parametrize(

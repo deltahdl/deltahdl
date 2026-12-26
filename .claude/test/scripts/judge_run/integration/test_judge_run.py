@@ -778,6 +778,6 @@ def test_a_run_that_fails_without_a_failed_job_is_not_clean(
     result = judged(endings=(ending,))
     assert (result.code, result.out[1], result.verdict) == (
         1,
-        f"FAILED: deltahdl: its run 7 ended in {ending} and lists no failed job",
+        f"FAILED: deltahdl.yml: its run 7 ended in {ending} and lists no failed job",
         ["VERDICT: RED (runs 7)"],
     )
