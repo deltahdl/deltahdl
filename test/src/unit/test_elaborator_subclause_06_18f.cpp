@@ -19,7 +19,7 @@ std::string NamedThroughSeventyTypedefs(std::string_view end) {
     chain += std::to_string(i - 1);
     chain += " t";
     chain += std::to_string(i);
-    chain += ";";
+    chain += ';';
   }
   chain += " typedef t68 T;\n";
   return chain;
