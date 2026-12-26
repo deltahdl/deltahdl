@@ -435,6 +435,13 @@ void Elaborator::DefaultPackageTaskFuncLifetimes() {
   DefaultSubroutineLifetimes(unit_->cu_items, false);
 }
 
+void Elaborator::ValidateSpecifyPathWidths(RtlirModule* mod) {
+  if (mod->specify_blocks.empty()) return;
+  InExprTypeScope(*mod, [&](const ExprTypeScope& types) {
+    ReportParallelPathWidths(*mod, BuildConstantScope(mod), types, diag_);
+  });
+}
+
 void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
                                         RtlirModule* mod) {
   CheckAlwaysCombMultiDriver(decl, mod);
@@ -446,11 +453,7 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
   RecordParamDefaultMismatches(*mod, 0, {kTables, BuildParamScope(mod), unit_},
                                arena_);
   ValidateLhsPatternWidths(decl, mod);
-  if (!mod->specify_blocks.empty()) {
-    InExprTypeScope(*mod, [&](const ExprTypeScope& types) {
-      ReportParallelPathWidths(*mod, BuildConstantScope(mod), types, diag_);
-    });
-  }
+  ValidateSpecifyPathWidths(mod);
   ValidateClockvarAccess(decl);
   ValidateClockingSignalTargets(decl);
   ValidateCycleDelayCounts(decl, BuildConstantScope(mod), diag_);

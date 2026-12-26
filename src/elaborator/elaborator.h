@@ -705,6 +705,8 @@ class Elaborator : public ElaboratorClassRules {
   void CheckLhsPattern(const Expr* lhs, const Expr* rhs,
                        const RtlirModule* mod);
 
+  void ValidateSpecifyPathWidths(RtlirModule* mod);
+
   void CheckAlwaysCombMultiDriver(const ModuleDecl* decl, RtlirModule* mod);
 
   void CheckAggregateElementDrivers(const ModuleDecl* decl, RtlirModule* mod);
