@@ -242,6 +242,71 @@ TEST(VirtualInterfaceSim, AMethodsArrayFormalHoldsTheHandles) {
             "4 4 4\n");
 }
 
+TEST(VirtualInterfaceSim, AClassPropertyIsAContainerOfHandles) {
+  SimFixture f;
+  EXPECT_EQ(RunStatements(R"sv(
+  class holder;
+    virtual bus vq[$], vd[], va[string];
+    static virtual bus shared[$];
+    function void add(virtual bus h);
+      vq.push_back(h); this.vq.push_back(h); shared.push_back(h);
+    endfunction
+    function int count(); return vq.size() * 10 + this.vq.size(); endfunction
+    static function int kept(); return shared.size(); endfunction
+  endclass
+  holder c = new;)sv",
+                          R"sv(
+    c.vq.push_back(b2); $display("%0d", c.vq.size());
+    c.add(b); $display("%0d %0d %0d", c.count(), holder::kept(),
+                       holder::shared.size());
+    c.vd = new[3]; $display("%0d", c.vd.size());
+    c.va["k"] = b; $display("%0d %0d %0d", c.va.num(), c.va.exists("k"),
+                            c.va.exists("n"));
+    c.vq[0].st.a = 4; c.vq[1].st.a = 5; c.vd[2] = b2; c.vd[2].arr[1] = 6;
+    c.va["k"].arr[2] = 7; holder::shared[0].arr[3] = 8;
+    $display("%0d %0d %0d %0d %0d", b2.st.a, b.st.a, b2.arr[1], b.arr[2],
+             b.arr[3]);
+    c.vd.delete(); $display("%0d", c.vd.size());)sv",
+                          f),
+            "1\n33 1 1\n3\n1 1 0\n4 5 6 7 8\n0\n");
+}
+
+TEST(VirtualInterfaceSim, AMethodsContainerIsNotTheModulesOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunStatements(R"sv(
+  virtual bus vq[$], vif;
+  class holder;
+    virtual bus vq[$], vif;
+    function int count(virtual bus h);
+      vif = h; vif.st.a = 6; return vq.size();
+    endfunction
+    function int first(); return vq[0].st.a; endfunction
+  endclass
+  holder c = new;)sv",
+                          R"sv(
+    vif = b; vq.push_back(b); c.vq.push_back(b2); c.vq.push_back(b);
+    $display("%0d %0d %0d", c.count(b2), c.first(), vq.size());
+    $display("%0d %0d", b.st.a, b2.st.a);)sv",
+                          f),
+            "2 6 1\n0 6\n");
+}
+
+TEST(VirtualInterfaceSim, APoppedElementIsTheHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunStatements(R"sv(
+  class holder; virtual bus vq[$]; endclass
+  holder c = new;
+  virtual bus vq[$];)sv",
+                          R"sv(
+    b.x = 3; b2.x = 4; b2.st.a = 5;
+    c.vq.push_back(b); c.vq.push_back(b2); vq.push_back(b2);
+    $display("%0d", c.vq.pop_front().x); $display("%0d", c.vq.size());
+    $display("%0d", c.vq.pop_back().st.a); $display("%0d", c.vq.size());
+    $display("%0d", vq.pop_front().st.a); $display("%0d", vq.size());)sv",
+                          f),
+            "3\n1\n5\n0\n5\n0\n");
+}
+
 TEST(VirtualInterfaceSim, AnElementsIndexIsEvaluatedOnce) {
   SimFixture f;
   EXPECT_EQ(RunStatements(R"sv(
