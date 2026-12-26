@@ -665,6 +665,42 @@ def test_an_issue_names_a_name_only_where_it_stands_whole(
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("What to do: Resolve the clash.", False),
+        ("`a` Resolve `b`", False),
+        ("Resolve (as today) the clash.", False),
+        ("`Box::Resolve` fails.", False),
+        ("Box::Resolve(type) fails.", False),
+        ("ReResolve(type) fails.", False),
+        ("Why `Resolve` fails.", True),
+        ("Why Resolve(type) fails.", True),
+    ],
+)
+def test_a_name_of_one_plain_word_counts_only_in_backticks_or_with_its_parentheses(
+    text: str, expected: bool
+) -> None:
+    assert issue(1, text).names("Resolve") is expected
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "expected"),
+    [
+        ("Resolve the clash.", "delta::Resolve", []),
+        ("`Resolve` fails.", "delta::Resolve", [5]),
+        ("delta::Resolve fails.", "delta::Resolve", [5]),
+        ("DeclaredDims fails.", "delta::DeclaredDims", [5]),
+        ("The build fails.", "build", []),
+    ],
+)
+def test_a_name_is_listed_by_the_issues_that_write_it_as_a_name(
+    watched: Callable[..., SimpleNamespace], text: str, name: str, expected: list[int]
+) -> None:
+    found = watched(issues=[issue(5, text)]).watch.listing(name)
+    assert [held.number for held in found] == expected
+
+
+@pytest.mark.parametrize(
     ("stop", "expected"),
     [
         (judge_run.Stop("delta::Box::Area", "a gap", FIRST, False), [5]),
@@ -700,6 +736,7 @@ def test_only_what_its_own_section_lists_waits_on_an_issue(body: str, expected: 
     ("stop", "expected"),
     [
         (judge_run.Stop("delta::Area", "a gap", FIRST, False), [5]),
+        (judge_run.Stop("Side", "a gap", FIRST, False), [5]),
         (judge_run.Stop("delta::Edge", "a gap", FIRST, False), []),
         (judge_run.Stop("build", "the job failed", FIRST, True), []),
     ],
@@ -708,8 +745,8 @@ def test_a_failure_waits_on_the_issue_that_lists_it_but_a_whole_job_never_does(
     watched: Callable[..., SimpleNamespace], stop: judge_run.Stop, expected: list[int]
 ) -> None:
     listing = replace(
-        issue(5, "`delta::Area`, `delta::Edge` and `build`"),
-        waiting=frozenset({"delta::Area", "build"}),
+        issue(5, "`delta::Area`, `Side`, `delta::Edge` and `build`"),
+        waiting=frozenset({"delta::Area", "Side", "build"}),
     )
     issues = [listing, issue(6, "`delta::Area`", judge_run.DECISION)]
     waits = watched(issues=issues).watch.with_waits([stop])[0].waits

@@ -55,6 +55,7 @@ BRANCH = "main"
 GATED = "deltahdl"
 UNEXPANDED = re.compile(r"\$\{\{.*?\}\}")
 WORD = re.compile(r"\w+")
+PLAIN_WORD = re.compile(r"[A-Za-z][a-z]*")
 Run = dict[str, Any]
 
 
@@ -328,8 +329,12 @@ class Issue:
     waiting: frozenset[str] = frozenset()
 
     def names(self, name: str) -> bool:
-        edges = rf"(?<![\w./~-])(?<!::){re.escape(name)}(?![\w-]|[./]\w|::)"
-        return name in self.text and re.search(edges, self.text) is not None
+        before, after = r"(?<![\w./~-])(?<!::)", r"(?![\w-]|[./]\w|::)"
+        if PLAIN_WORD.fullmatch(name):
+            called = re.search(rf"{before}{name}\(", self.text)
+            return f"`{name}`" in self.text or called is not None
+        whole = rf"{before}{re.escape(name)}{after}"
+        return name in self.text and re.search(whole, self.text) is not None
 
 
 def waiting_names(body: str) -> frozenset[str]:
