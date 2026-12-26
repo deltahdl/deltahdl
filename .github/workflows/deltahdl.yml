@@ -2471,6 +2471,7 @@ jobs:
           path: bodies/
           retention-days: 1
   determine-which-files-to-scan-for-lib-cpp-definitions:
+    needs: determine-which-files-to-scan-for-src-definitions
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2537,6 +2538,7 @@ jobs:
           shards: '17'
           units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-src-definitions:
+    needs: determine-which-test-files-to-lint
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2845,6 +2847,7 @@ jobs:
             ${{ runner.temp }}/select/todo/compile_commands.json
           retention-days: 1
   determine-which-test-files-to-lint:
+    needs: determine-which-src-files-to-lint
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
