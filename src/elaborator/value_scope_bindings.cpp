@@ -105,12 +105,11 @@ const DataType* DeclaredBody(const ScopedValue& value) {
 }
 
 std::size_t NestingOf(const ScopedValue& value) {
-  const std::size_t kInside = value.cls == nullptr || value.inside == nullptr
-                                  ? 0
-                                  : value.inside->nesting;
+  const std::size_t kInside =
+      value.inside == nullptr ? 0 : value.inside->nesting;
   const std::size_t kReferent =
       value.referent.inside == nullptr ? 0 : value.referent.inside->nesting;
-  return std::max(kInside, kReferent) + value.dims;
+  return std::max(kInside, kReferent) + value.dims + value.packed;
 }
 
 std::size_t NestingWithin(const NameScope& outer,
@@ -183,17 +182,35 @@ const NameScope& ValueScopes::Intern(std::unique_ptr<BoundScope> fresh) const {
   return bound.emplace_back(std::move(fresh))->members;
 }
 
+ScopedValue ValueScopes::DefaultOf(const DataType& type, const NameScope& into,
+                                   const BoundScope& bound) const {
+  const bool kOpen =
+      std::ranges::any_of(open_defaults_, [&](const OpenDefault& open) {
+        return open.type == &type && open.bound->outer == bound.outer &&
+               std::ranges::equal(open.bound->values, bound.values, SameType);
+      });
+  const bool kDeep =
+      NestingWithin(*bound.outer, bound.values) > kDeepestNesting;
+  ScopedValue value;
+  value.overridable = kOpen || kDeep;
+  if (value.overridable) return value;
+  open_defaults_.push_back({&type, &bound});
+  value = Resolve(type, 0, into);
+  open_defaults_.pop_back();
+  return value;
+}
+
 void ValueScopes::BindTypes(const std::vector<TypeParameter>& parameters,
                             const GivenTypes& given, const NameScope& from,
                             NameScope& into, BoundScope& bound) const {
   for (const auto& [kName, kDefault] : parameters) {
     const auto kGiven = given.find(kName);
     const bool kReplaced = kGiven != given.end();
-    const DataType& type =
-        kReplaced ? bound.given.emplace_back(kGiven->second) : *kDefault;
     ValueSymbol symbol;
     symbol.kind = SymbolKind::kType;
-    symbol.value = Resolve(type, 0, kReplaced ? from : into);
+    symbol.value =
+        kReplaced ? Resolve(bound.given.emplace_back(kGiven->second), 0, from)
+                  : DefaultOf(*kDefault, into, bound);
     into.names.insert_or_assign(kName, symbol);
     bound.values.push_back(symbol.value);
   }
@@ -218,14 +235,19 @@ const NameScope* ValueScopes::SpecializationOf(
   if (cls.type_param_names.empty()) return ClassDeclaredIn(cls, *named.where);
   if (arguments.names_prefix) {
     const NameScope* at = &arguments.where;
-    while (at != nullptr && at->cls != &cls) at = at->outer;
+    while (at != nullptr && at->cls != &cls && at->header_of != &cls)
+      at = at->outer;
     if (at != nullptr) return at->members == nullptr ? at : at->members;
   }
   const NameScope& generic = ClassScope(cls);
   auto fresh = StartBinding(generic, *named.where);
   fresh->header.outer = named.where;
-  for (const auto& [kName, kDefault] : cls.params)
-    fresh->header.names[kName] = generic.names.at(kName);
+  fresh->header.header_of = &cls;
+  for (const auto& [kName, kDefault] : cls.params) {
+    ValueSymbol& symbol = fresh->header.names[kName];
+    symbol = generic.names.at(kName);
+    symbol.where = &fresh->header;
+  }
   BindTypes(TypeParametersOf(cls), TypesGivenTo(cls, arguments.given),
             arguments.where, fresh->header, *fresh);
   const std::size_t kNesting = NestingWithin(*named.where, fresh->values);
@@ -307,6 +329,7 @@ const NameScope& ValueScopes::BindInstance(const ModuleDecl& decl,
   fresh->members.outer = fresh->outer;
   BindTypes(TypeParametersOf(decl), given, from, fresh->members, *fresh);
   if (instance != nullptr) BindInterfacePorts(decl, *instance, from, *fresh);
+  fresh->members.nesting = NestingWithin(*fresh->outer, fresh->values);
   if (fresh->values.empty() && KeepsItsScope(generic, *fresh->outer))
     return generic;
   return Intern(std::move(fresh));

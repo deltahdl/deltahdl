@@ -563,6 +563,8 @@ ScopedValue ValueScopes::ObjectReachedBy(std::string_view name,
 const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
                                             const NameScope& members) const {
   static const ValueSymbol kUnknown;
+  if (members.header_of != nullptr && !members.names.contains(name))
+    return FindInClass(name, ClassScope(*members.header_of));
   const NameScope* at = &members;
   for (int depth = 0; depth < kDeepestChain; ++depth) {
     const auto kFound = at->names.find(name);

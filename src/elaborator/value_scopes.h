@@ -116,6 +116,7 @@ struct NameScope {
   bool is_bound = false;
   std::size_t nesting = 0;
   const NameScope* members = nullptr;
+  const ClassDecl* header_of = nullptr;
   const Stmt* statement = nullptr;
   const ModuleItem* owner = nullptr;
 };
@@ -146,6 +147,11 @@ struct BoundScope {
   NameScope members = {};
   std::vector<ScopedValue> values = {};
   std::size_t bound_before = 0;
+};
+
+struct OpenDefault {
+  const DataType* type;
+  const BoundScope* bound;
 };
 
 struct GenerateBlockScope {
@@ -332,6 +338,9 @@ class ValueScopes {
 
   ScopedValue TypeHeldBy(const ValueSymbol& symbol) const;
 
+  ScopedValue DefaultOf(const DataType& type, const NameScope& into,
+                        const BoundScope& bound) const;
+
   void BindTypes(const std::vector<TypeParameter>& parameters,
                  const std::unordered_map<std::string_view, DataType>& given,
                  const NameScope& from, NameScope& into,
@@ -440,6 +449,7 @@ class ValueScopes {
   mutable std::unordered_map<const ModuleDecl*, NameScope> modules_;
   mutable std::unordered_map<const ClassDecl*, NameScope> classes_;
   mutable std::set<std::pair<const DataType*, const NameScope*>> resolving_;
+  mutable std::vector<OpenDefault> open_defaults_;
   bool binds_ = false;
   mutable std::unordered_map<const NameScope*,
                              std::vector<std::unique_ptr<BoundScope>>>
