@@ -54,7 +54,7 @@ LengthRange RangeOfRepetition(const SeqRepetition& rep, LengthRange one) {
 LengthRange RangeOfOperand(const Expr* operand,
                            const PropertyRegistry& registry, int depth) {
   LengthRange one{1, 1, false};
-  if (operand == nullptr || depth >= kMaxInstanceDepth) return one;
+  if (depth >= kMaxInstanceDepth) return one;
   if (operand->kind != ExprKind::kIdentifier &&
       operand->kind != ExprKind::kCall) {
     return one;
@@ -182,12 +182,9 @@ std::string_view Admits(SequenceMatchClass m) {
       return "admits no match";
     case SequenceMatchClass::kAdmitsOnlyEmpty:
       return "admits only empty matches";
-    case SequenceMatchClass::kAdmitsBothEmptyAndNonempty:
+    default:
       return "admits an empty match";
-    case SequenceMatchClass::kAdmitsAtLeastOneNonempty:
-      return "admits a nonempty match";
   }
-  return "";
 }
 
 std::string Breach(SequenceUsageContext ctx, SequenceMatchClass m) {

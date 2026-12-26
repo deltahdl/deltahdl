@@ -182,6 +182,8 @@ TEST(LocalFormalEmptyMatch, EveryBodyAdmittingAnEmptyMatchIsReported) {
 TEST(LocalFormalEmptyMatch, ABodyWithNoEmptyMatchIsAccepted) {
   ExpectFormAccepted(EmptyBench("local inout int"), "a ##1 (b, o += 1)[*0:1]");
   ExpectFormAccepted(EmptyBench("local inout int"), "(a, o += 1) ##0 b[*0]");
+  ExpectFormAccepted(EmptyBench("local inout int"),
+                     "a ##1 first_match(b ##[1:2] a, o += 1)");
   ExpectFormAccepted(EmptyBench("local output int"), "(a, o = 1) ##1 b");
   ExpectFormAccepted(EmptyBench("local input int"), "(a ##0 (o == 1))[*0:1]");
   ExpectFormAccepted(EmptyBench("int"), "(a ##0 (o == 1))[*0:1]");

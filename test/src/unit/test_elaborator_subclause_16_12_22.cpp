@@ -580,6 +580,73 @@ TEST(Nondegeneracy, AnEmptyRepetitionOfAGroupIsReportedAsAProperty) {
   }
 }
 
+struct JudgedSequence {
+  const char* body;
+  const char* report;
+};
+
+constexpr JudgedSequence kDegenerateOverNamedSequences[] = {
+    {.body = "never[*2]", .report = "admits no match"},
+    {.body = "never[*1:$]", .report = "admits no match"},
+    {.body = "never[*0]", .report = "admits only empty matches"},
+    {.body = "never[*0:1]", .report = "admits only empty matches"},
+    {.body = "empty[*2]", .report = "admits only empty matches"},
+    {.body = "opt[*2]", .report = "admits an empty match"},
+    {.body = "never ##1 a", .report = "admits no match"},
+    {.body = "never ##0 a", .report = "admits no match"},
+    {.body = "never intersect a", .report = "admits no match"},
+    {.body = "a intersect never", .report = "admits no match"},
+    {.body = "never and a", .report = "admits no match"},
+    {.body = "a and never", .report = "admits no match"},
+    {.body = "many[*2] intersect a", .report = "admits no match"},
+    {.body = "two[*2] intersect a ##1 b", .report = "admits no match"}};
+
+constexpr const char* kNondegenerateOverNamedSequences[] = {
+    "many[*2]",          "many[*2] intersect a[*5]", "two[*2] intersect a[*4]",
+    "never[*0:1] ##1 a", "a ##1 never[*0:1]",        "a and many",
+    "a ##[Z:0] b"};
+
+std::string OverNamedSequences(const std::string& body,
+                               const std::string& use) {
+  return "module m;\n"
+         "  parameter Z = 0; logic clk; bit a, b;\n"
+         "  sequence never; 1'b1 intersect (1'b1 ##1 1'b1); endsequence\n"
+         "  sequence empty; a[*0]; endsequence\n"
+         "  sequence opt; a[*0:2]; endsequence\n"
+         "  sequence many; a[*1:$]; endsequence\n"
+         "  sequence two; a ##1 b; endsequence\n"
+         "  sequence s; " +
+         body +
+         "; endsequence\n"
+         "  assert property (@(posedge clk) " +
+         use + ");\nendmodule\n";
+}
+
+TEST(Nondegeneracy, ADegenerateSequenceOverNamedOnesIsReported) {
+  for (const auto& [kBody, kReport] : kDegenerateOverNamedSequences) {
+    for (const char* use : {"s", kBody}) {
+      SCOPED_TRACE(std::string(kBody) + " as " + use);
+      ElabFixture f;
+      Elaborate(OverNamedSequences(kBody, use), f);
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(),
+                        std::string("a sequence used as a property ") + kReport,
+                        9, "16.12.22"));
+    }
+  }
+}
+
+TEST(Nondegeneracy, ANondegenerateSequenceOverNamedOnesIsAccepted) {
+  for (const char* body : kNondegenerateOverNamedSequences) {
+    for (const char* use : {"s", body}) {
+      SCOPED_TRACE(std::string(body) + " as " + use);
+      ElabFixture f;
+      Elaborate(OverNamedSequences(body, use), f);
+      EXPECT_FALSE(f.has_errors);
+    }
+  }
+}
+
 std::string ClockedInItsDeclaration(const std::string& body) {
   return "module m;\n"
          "  logic clk, a;\n"
