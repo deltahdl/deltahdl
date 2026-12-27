@@ -51,7 +51,7 @@ TEST(VirtualInterfaceSim, AnOperandNotSkippedEvaluatesItsIndexOnce) {
     std::string_view index;
     std::string_view shown;
   };
-  for (const auto& [index, shown] :
+  for (const auto& [kIndex, kShown] :
        {Indexed{.index = "i++", .shown = "1 2 1\n"},
         Indexed{.index = "++i", .shown = "1 2 1\n"},
         Indexed{.index = "i--", .shown = "1 0 1\n"},
@@ -61,16 +61,16 @@ TEST(VirtualInterfaceSim, AnOperandNotSkippedEvaluatesItsIndexOnce) {
         Indexed{.index = "(i += 2)", .shown = "1 3 1\n"},
         Indexed{.index = "cur.next()", .shown = "1 1 2\n"},
         Indexed{.index = "cur.next", .shown = "1 1 2\n"}}) {
-    SCOPED_TRACE(index);
+    SCOPED_TRACE(kIndex);
     SimFixture f;
     EXPECT_EQ(RunStatements(kCursor,
                             std::format(R"sv(
     foreach (va[n]) va[n] = b;
     b.x = 1; i = 1;
     k = 1 && va[{}].x; $display("%0d %0d %0d", k, i, cur.n);)sv",
-                                        index),
+                                        kIndex),
                             f),
-              shown);
+              kShown);
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }
@@ -204,10 +204,11 @@ TEST(VirtualInterfaceSim, AForceFollowsTheComponentOfTheInstanceHeld) {
     std::string_view word;
     std::string_view target;
   };
-  for (const auto& [word, target] : {Forced{.word = "force", .target = "k"},
-                                     Forced{.word = "assign", .target = "k"},
-                                     Forced{.word = "force", .target = "n"}}) {
-    SCOPED_TRACE(std::format("{} {}", word, target));
+  for (const auto& [kWord, kTarget] :
+       {Forced{.word = "force", .target = "k"},
+        Forced{.word = "assign", .target = "k"},
+        Forced{.word = "force", .target = "n"}}) {
+    SCOPED_TRACE(std::format("{} {}", kWord, kTarget));
     SimFixture f;
     EXPECT_EQ(RunStatements("int k; wire [31:0] n;",
                             std::format(R"sv(
@@ -216,7 +217,7 @@ TEST(VirtualInterfaceSim, AForceFollowsTheComponentOfTheInstanceHeld) {
     b2.st.a = 20; v = b2; #1 $display("%0d", {1});
     b2.arr[1] = 1; #1 $display("%0d", {1}); b.st.a = 9; #1 $display("%0d", {1});
     v = b; #1 $display("%0d", {1}); b.arr[1] = 2; #1 $display("%0d", {1});)sv",
-                                        word, target),
+                                        kWord, kTarget),
                             f),
               "3\n7\n9\n20\n21\n21\n13\n11\n");
   }
