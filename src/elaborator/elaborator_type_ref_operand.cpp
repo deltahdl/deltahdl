@@ -58,7 +58,7 @@ static const DataType* DeclaredTypeRefType(const DataType& dt,
 
 static bool IsScopedTypeName(const Expr* e) {
   return e != nullptr && e->kind == ExprKind::kMemberAccess &&
-         e->is_scope_resolution && e->lhs->kind == ExprKind::kIdentifier;
+         e->is_scope_resolution;
 }
 
 static bool IsScopedName(const Expr* e) {
@@ -303,31 +303,41 @@ static const PackageDecl* PackageDeclaring(const ClassDecl* cls,
   return nullptr;
 }
 
+static std::optional<SpecializedClassType> WrittenMemberType(
+    const ClassMember& member) {
+  if (member.kind == ClassMemberKind::kProperty)
+    return SpecializedClassType{member.data_type, member.unpacked_dims};
+  if (member.kind == ClassMemberKind::kMethod &&
+      member.method->kind == ModuleItemKind::kFunctionDecl)
+    return SpecializedClassType{member.method->return_type, {}};
+  return std::nullopt;
+}
+
+static std::optional<SpecializedClassType> WrittenValueType(
+    const OwnedClassValue& value) {
+  if (value.enumeration != nullptr)
+    return SpecializedClassType{*value.enumeration, {}};
+  if (value.member == nullptr) return std::nullopt;
+  return WrittenMemberType(*value.member);
+}
+
 std::optional<UnpackedArrayType> ElaboratorOperationRules::MemberTypeOf(
     const ClassSpecialization& handle, std::string_view name,
     const ScopeMap& constants) const {
-  OwnedMember owned = FindMemberAndOwner(handle.cls, name, unit_);
-  if (owned.member == nullptr) return std::nullopt;
-  const ClassMember& member = *owned.member;
-  SpecializedClassType written;
-  if (member.kind == ClassMemberKind::kProperty) {
-    written = {member.data_type, member.unpacked_dims};
-  } else if (member.kind == ClassMemberKind::kMethod &&
-             member.method->kind == ModuleItemKind::kFunctionDecl) {
-    written = {member.method->return_type, {}};
-  } else {
-    return std::nullopt;
-  }
-  if (const PackageDecl* pkg = PackageDeclaring(owned.owner, *unit_))
-    written.type = InPackage(written.type, *pkg);
+  const OwnedClassValue kOwned =
+      FindClassValue(handle.cls, name, constants, unit_);
+  std::optional<SpecializedClassType> written = WrittenValueType(kOwned);
+  if (!written) return std::nullopt;
+  if (const PackageDecl* pkg = PackageDeclaring(kOwned.owner, *unit_))
+    written->type = InPackage(written->type, *pkg);
   ClassSpecialization owner = handle;
-  while (owner.cls != owned.owner && owner.args != nullptr) {
+  while (owner.cls != kOwned.owner && owner.args != nullptr) {
     owner = {FindBaseClass(owner.cls, unit_),
              SpecializedExtendsArguments(owner, constants, typedefs_, arena_)};
   }
   if (owner.args == nullptr) return std::nullopt;
   std::optional<SpecializedClassType> typed =
-      SpecializedMemberType(owner, written, constants, typedefs_, arena_);
+      SpecializedMemberType(owner, *written, constants, typedefs_, arena_);
   if (!typed) return std::nullopt;
   return UnpackedArrayType{std::move(typed->type),
                            std::move(typed->unpacked_dims)};

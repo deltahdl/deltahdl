@@ -4,6 +4,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -23,6 +24,16 @@ struct OwnedMember {
   const ClassDecl* owner = nullptr;
 };
 OwnedMember FindMemberAndOwner(const ClassDecl* cls, std::string_view name,
+                               const CompilationUnit* unit);
+
+struct OwnedClassValue {
+  const ClassDecl* owner = nullptr;
+  const ClassMember* member = nullptr;
+  const DataType* enumeration = nullptr;
+};
+
+OwnedClassValue FindClassValue(const ClassDecl* cls, std::string_view name,
+                               const ScopeMap& constants,
                                const CompilationUnit* unit);
 
 void AddClassMemberNames(const ClassDecl* cls,

@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/type_eval.h"
@@ -31,6 +33,18 @@ OwnedMember FindMemberAndOwner(const ClassDecl* cls, std::string_view name,
     c = FindBaseClass(c, unit);
   }
   return {};
+}
+
+OwnedClassValue FindClassValue(const ClassDecl* cls, std::string_view name,
+                               const ScopeMap& constants,
+                               const CompilationUnit* unit) {
+  const OwnedMember kMember = FindMemberAndOwner(cls, name, unit);
+  for (; cls != kMember.owner; cls = FindBaseClass(cls, unit)) {
+    if (const DataType* enumeration =
+            EnumDeclaringConstantOfClass(*cls, name, constants))
+      return {.owner = cls, .member = nullptr, .enumeration = enumeration};
+  }
+  return {.owner = cls, .member = kMember.member, .enumeration = nullptr};
 }
 
 void AddClassMemberNames(const ClassDecl* cls,

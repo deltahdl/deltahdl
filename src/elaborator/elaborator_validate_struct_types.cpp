@@ -183,16 +183,16 @@ static const ClassDecl* ModuleClassNamed(const Expr* prefix,
   return nullptr;
 }
 
-static bool NamesClassProperty(const Expr& ref, const TypeRefScope& scope) {
+static bool NamesClassValue(const Expr& ref, const TypeRefScope& scope) {
   const std::vector<const ClassDecl*> kChain =
       ClassChainOfScopePrefix(ref.lhs, scope.unit);
   const ClassDecl* cls =
       kChain.empty() ? ModuleClassNamed(ref.lhs, scope.decl) : kChain.back();
-  return cls != nullptr &&
-         std::ranges::any_of(cls->members, [&](const ClassMember* m) {
-           return m->kind == ClassMemberKind::kProperty &&
-                  m->name == ref.rhs->text;
-         });
+  const OwnedClassValue kValue =
+      FindClassValue(cls, ref.rhs->text, scope.constants, scope.unit);
+  return kValue.enumeration != nullptr ||
+         (kValue.member != nullptr &&
+          kValue.member->kind == ClassMemberKind::kProperty);
 }
 
 static DataType PackageTypeNamedBy(const Expr& ref, const PackageDecl& pkg,
@@ -207,7 +207,7 @@ static DataType PackageTypeNamedBy(const Expr& ref, const PackageDecl& pkg,
 static bool ResolveScopedTypeRef(DataType& dt, const Expr* ref,
                                  const TypeRefScope& scope) {
   if (ref->kind != ExprKind::kMemberAccess || !ref->is_scope_resolution ||
-      NamesClassProperty(*ref, scope)) {
+      NamesClassValue(*ref, scope)) {
     return false;
   }
   if (ref->lhs->kind != ExprKind::kIdentifier || ref->lhs->has_param_spec) {

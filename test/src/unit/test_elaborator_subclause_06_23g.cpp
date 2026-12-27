@@ -6,6 +6,8 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
@@ -321,6 +323,8 @@ constexpr std::string_view kPackageEnumeration =
     "package p;\nenum { A, B } e;\nendpackage\n";
 constexpr std::string_view kPackageEnumerationType =
     "package p;\ntypedef enum { A, B } t;\nendpackage\n";
+constexpr std::string_view kClassEnumeration =
+    "class C;\ntypedef enum { A, B } t;\nendclass\n";
 
 constexpr ReferencedEnumeration kEnumerationReferences[] = {
     {"", "enum { A, B } e;\nvar type(e) x;\n", 1},
@@ -345,6 +349,19 @@ constexpr ReferencedEnumeration kEnumerationReferences[] = {
     {kPackageEnumerationType, "import p::t;\nimport p::A;\nvar type(A) x;\n",
      0},
     {"class C;\nstatic enum { A, B } sp;\nendclass\n", "var type(C::sp) x;\n",
+     0},
+    {"class C;\nenum { A, B } p;\nendclass\n", "var type(C::A) x;\n", 0},
+    {kClassEnumeration, "var type(C::A) x;\n", 0},
+    {kClassEnumeration, "typedef type(C::A) t;\nt x;\n", 0},
+    {kClassEnumeration, "localparam type T = type(C::A);\nT x;\n", 0},
+    {"class K;\nenum { A, B } p;\nendclass\nclass C extends K;\nendclass\n",
+     "var type(C::A) x;\n", 0},
+    {"class K;\nstatic byte A;\nendclass\n"
+     "class C extends K;\ntypedef enum { A, B } t;\nendclass\n",
+     "var type(C::A) x;\n", 0},
+    {"package p;\nclass C;\ntypedef enum { A, B } t;\nendclass\nendpackage\n",
+     "var type(p::C::A) x;\n", 0},
+    {"", "class C;\ntypedef enum { A, B } t;\nendclass\nvar type(C::A) x;\n",
      0},
 };
 
@@ -408,6 +425,7 @@ constexpr HeaderReference kHeaderReferences[] = {
     {kUnitEnumeration, "type($unit::A)", 0},
     {kUnitEnumeration, "type(e)", 0},
     {kPackageEnumeration, "type(p::e)", 0},
+    {kClassEnumeration, "type(C::A)", 0},
     {"", "type(enum { A, B })", 1},
 };
 
@@ -438,6 +456,55 @@ TEST(EnumerationTypeReferenceElaborator, StandsForItAsAHeadersDefault) {
         EXPECT_EQ(ConstantsOfX(*instance.resolved), "A;B;");
       }
     }
+  }
+}
+
+TEST(EnumerationTypeReferenceElaborator,
+     ASpecializationsConstantKeepsItsValue) {
+  for (const auto& [kClass, kValues] :
+       {std::pair{"C#(5)", std::vector<int64_t>{5, 6}},
+        std::pair{"C#()", std::vector<int64_t>{3, 4}}}) {
+    const std::string kSource = std::format(
+        "class C #(int N = 3);\ntypedef enum {{ A = N, B }} t;\n"
+        "endclass\nmodule m;\nvar type({}::A) x;\nendmodule\n",
+        kClass);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    const RtlirDesign* design = ElaborateSrc(kSource, f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    const RtlirModule& mod = *design->top_modules[0];
+    ASSERT_EQ(ConstantsOfX(mod), "A;B;");
+    std::vector<int64_t> values;
+    for (const RtlirEnumMember& member :
+         *EnumerationNamed(mod, mod.variables.front().enum_type_name))
+      values.push_back(member.value);
+    EXPECT_EQ(values, kValues);
+  }
+}
+
+TEST(EnumerationTypeReferenceElaborator, AClassConstantsTypeIsItsEnumeration) {
+  const std::string kClasses =
+      "class C;\ntypedef enum { A, B } t;\nendclass\n"
+      "class S #(int N = 3);\ntypedef enum { A = N, B } t;\nendclass\n"
+      "package p;\n"
+      "class C;\ntypedef enum { A, B } t;\nendclass\nendpackage\n";
+  for (const auto& [kCompared, kHolds] :
+       {std::pair{"type(C::A) == type(C::t)", 1},
+        std::pair{"type(p::C::A) == type(p::C::t)", 1},
+        std::pair{"type(S#(5)::A) == type(S#(5)::t)", 1},
+        std::pair{"type(C::A) == type(p::C::A)", 0},
+        std::pair{"type(p::C::A) == type(int)", 0},
+        std::pair{"type(S#(5)::A) == type(int)", 0}}) {
+    SCOPED_TRACE(kCompared);
+    ElabFixture f;
+    const RtlirDesign* design =
+        ElaborateSrc(kClasses + "module m;\nlocalparam int P = " + kCompared +
+                         ";\nendmodule\n",
+                     f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    EXPECT_EQ(design->top_modules[0]->params.front().resolved_value, kHolds);
   }
 }
 
