@@ -605,6 +605,20 @@ TEST(StringFormatTaskSim, AFormatInADynamicArrayOrQueueOfByteIsRead) {
   EXPECT_EQ(out, "5 n7\n");
 }
 
+TEST(StringFormatTaskSim, AFormatInAnAssociativeArrayOfByteIsRead) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  byte a[int] = '{9:8'h64, 7:8'h6e, 8:8'h25};\n"
+                       "  string s;\n"
+                       "  initial begin\n"
+                       "    $sformat(s, a, 7);\n"
+                       "    $display(\"%s %s\", s, $sformatf(a, 8));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "n          7 n          8\n");
+}
+
 TEST(StringFormatTaskSim, SwriteTakesTheArgumentsFwriteTakes) {
   SimFixture f;
   std::string out = RunCapture(

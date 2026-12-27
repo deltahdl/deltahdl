@@ -314,7 +314,7 @@ TEST(StringFormat, AnAssociativeArrayOfIntIsReported) {
                             3, "21.2.1.7"));
 }
 
-TEST(StringFormat, DISABLED_AnAssociativeArrayOfBytePrintsInIndexOrder) {
+TEST(StringFormat, AnAssociativeArrayOfBytePrintsInIndexOrder) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  byte v[int];\n"

@@ -223,6 +223,14 @@ TEST(ScanFields, EveryKindOfByteArrayIsReadAsText) {
             "3 41 00 42\n1 42 1 56\n");
 }
 
+TEST(ScanFields, AnAssociativeArrayOfByteIsReadInIndexOrder) {
+  EXPECT_EQ(Scanned("  byte a[int] = '{5:8'h32, 4:8'h34, -1:8'h2d};\n"
+                    "  integer i;\n",
+                    "    n = $sscanf(a, \"%d\", i);\n"
+                    "    $display(\"%0d %0d\", n, i);\n"),
+            "1 -42\n");
+}
+
 TEST(ScanFields, UnformattedDataFillsEveryWordOrFails) {
   EXPECT_EQ(
       Scanned("  reg [95:0] u = 0; logic [63:0] z = 0; reg [31:0] k = 5;\n",
