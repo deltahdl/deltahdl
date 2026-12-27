@@ -53,7 +53,7 @@
         ]
       },
       {
-        "matcher": "TaskUpdate",
+        "matcher": "TaskCreate|TaskUpdate",
         "hooks": [
           {
             "type": "command",

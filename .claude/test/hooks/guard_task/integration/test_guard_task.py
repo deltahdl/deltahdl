@@ -320,3 +320,76 @@ def test_updates_made_at_once_are_all_recorded(
     ended = [at_once(batch) for batch in batches]
     printed = run_hook("guard_task.py", {"scratchpad_dir": str(scratch)}, "hook-stop")
     assert (ended, held in printed, bool(printed)) == ([{0}] * len(batches), True, bool(held))
+
+
+@pytest.fixture(name="refused")
+def fixture_refused(answer: Callable[..., dict[str, Any]]) -> Callable[..., str]:
+    def ask(given: dict[str, Any], **more: Any) -> str:
+        said = answer("guard_task.py", {"tool_input": given, **more}, "hook-pre")
+        told = str(said.get("permissionDecisionReason", ""))
+        return told.partition("This task names ")[2].partition(", and issues share")[0]
+
+    return ask
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("subject", "about", "expected"),
+    [
+        ("Mend #5", "", ""),
+        ("Mend #5", "It is #5 again.", ""),
+        ("Mend #5", "Task #6 follows.", ""),
+        ("Mend #5 and #6", "", "#5, #6"),
+        ("Mend #5", "It mends #6 too.", "#5, #6"),
+        ("Task #3 · Mend #5 and #6", "", "#5, #6"),
+        ("Mend #5 and #6", "They change main.cpp.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: none.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: gone.cpp.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: ain.cpp.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: CMakeLists.txt.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: README.md.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: the binder. See main.cpp.", "#5, #6"),
+        ("Mend #5 and #6", "Shared code: main.cpp.", ""),
+        ("Mend #5 and #6", "Shared code: `src/main.cpp`", ""),
+        ("Mend #5 and #6", "Shared code: gone.cpp and\nmain.cpp. One push.", ""),
+        ("Mend #5, #6 and #7", "Shared code: test_main.cpp.", ""),
+        ("Close #5 and #6", "", ""),
+        ("Task #3 · Close #5 and #6", "", ""),
+        ("Closely mend #5 and #6", "", "#5, #6"),
+    ],
+)
+def test_issues_share_a_task_only_when_they_share_code(
+    refused: Callable[..., str], subject: str, about: str, expected: str
+) -> None:
+    assert refused({"subject": subject, "description": about}) == expected
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ({"subject": "Mend #5 and #6"}, "#5, #6"),
+        ({"description": "It mends #6 too."}, "#5, #6"),
+        ({"description": "It mends #6 too. Shared code: main.cpp."}, ""),
+        ({"subject": "Mend #5 and #6", "status": "completed"}, ""),
+        ({"subject": "Mend #5 and #6", "status": "deleted"}, ""),
+        ({"status": "pending"}, ""),
+    ],
+)
+def test_a_changed_task_is_judged_by_all_it_will_say(
+    refused: Callable[..., str], listed: Callable[..., None], given: dict[str, str], expected: str
+) -> None:
+    listed(1, "Mend #5", "pending")
+    assert refused({"taskId": "1", **given}) == expected
+
+
+@pytest.mark.usefixtures("repository")
+def test_a_task_that_names_its_code_takes_another_issue_in(
+    refused: Callable[..., str], listed: Callable[..., None]
+) -> None:
+    listed(1, "Mend #5", "pending", (), "Shared code: main.cpp.")
+    assert refused({"taskId": "1", "subject": "Mend #5 and #6"}) == ""
+
+
+def test_an_agents_own_task_may_name_any_issues(refused: Callable[..., str]) -> None:
+    assert refused({"subject": "Read #5 and #6"}, agent_id="a1") == ""

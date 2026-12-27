@@ -11,8 +11,13 @@ import rules
 import started_issues
 
 BEGUN, COMPLETED, DELETED = "in_progress", "completed", "deleted"
-ISSUE = re.compile(r"#(\d+)\b")
+ISSUE = re.compile(r"(?<![Tt]ask )(?<![\w/])#(\d+)\b")
 NUMBERED = "Task #{number} · "
+LABEL = re.compile(r"Task #\d+ · ")
+CLOSING = "Close "
+SHARED = re.compile(r"\bShared code:(.*?)(?:\.\s|\Z)", re.DOTALL | re.IGNORECASE)
+NAME = re.compile(r"[\w./-]*\w")
+LISTS_OF_FILES = "CMakeLists.txt"
 DELAYS = (0.05, 0.2)
 EMPTY = (
     "The task list is empty. Before work starts, its task is created with TaskCreate and set to"
@@ -51,6 +56,14 @@ SHUT = (
 UNNUMBERED = (
     "The list the user sees shows no task's number, so every title begins with its own. Rename"
     f" {{tasks}} with TaskUpdate: the title of #{{number}} begins with '{NUMBERED}'."
+)
+TOO_BROAD = (
+    "This task names {issues}, and issues share a task only when their fixes change the same source"
+    " files. Give each group of issues that do a task of its own, however many tasks that makes."
+    " When all of these do, the description says 'Shared code: ' and names those files, at least"
+    f" one of them in the tree under {', '.join(red_runs.HELD)}; a {LISTS_OF_FILES} does not count."
+    " Take out an issue that is only mentioned. The title of a task that only closes issues already"
+    f" pushed begins with '{CLOSING.strip()}', and such a task needs none of this."
 )
 UNCHECKED = "{error} The issues that the tasks left in the list name are not checked either."
 NO_SCRATCHPAD = (
@@ -98,11 +111,14 @@ def made(number: int, task: dict[str, Any], held: Iterable[int]) -> Task:
     )
 
 
+def tasks_folder(data: rules.Event) -> Path:
+    return Path.home() / ".claude/tasks" / str(data.get("session_id"))
+
+
 def open_tasks(data: rules.Event) -> Tasks:
-    folder = Path.home() / ".claude/tasks" / str(data.get("session_id"))
     held = {
         int(task["id"]): task
-        for task in map(read, folder.glob("*.json"))
+        for task in map(read, tasks_folder(data).glob("*.json"))
         if task is not None and task["status"] != COMPLETED
     }
     return {number: made(number, task, held) for number, task in sorted(held.items())}
@@ -186,17 +202,54 @@ def waiting(folder: Path) -> list[str]:
     return sorted(completed - deleted, key=lambda task: (len(task), task))
 
 
-def hook_pre() -> None:
-    data = rules.read_input()
-    given = data.get("tool_input") or {}
-    if rules.from_agent(data) or given.get("status") != BEGUN:
-        return
+def is_code(path: str) -> bool:
+    return path.startswith(red_runs.HELD) and not path.endswith(f"/{LISTS_OF_FILES}")
+
+
+def names_shared_code(root: Path, about: str) -> bool:
+    said = SHARED.search(about)
+    names = tuple(f"/{name.lstrip('/')}" for name in NAME.findall(said[1])) if said else ()
+    return bool(names) and any(
+        f"/{path}".endswith(names)
+        for path in rules.git_names(root, "ls-files", "--", *red_runs.HELD)
+        if is_code(path)
+    )
+
+
+def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
+    changed = {key: given[key] for key in ("subject", "description") if given.get(key)}
+    if not changed or given.get("status") in (COMPLETED, DELETED):
+        return []
+    number = given.get("taskId")
+    held = read(tasks_folder(data) / f"{number}.json") if number else None
+    task = {"subject": "", "description": "", **(held or {}), **changed}
+    subject, about = LABEL.sub("", task["subject"], count=1), task["description"]
+    issues = dict.fromkeys(ISSUE.findall(f"{subject}\n{about}"))
+    if len(issues) < 2 or subject.startswith(CLOSING):
+        return []
+    if names_shared_code(rules.project_dir(data), about):
+        return []
+    return [TOO_BROAD.format(issues=describe(issues))]
+
+
+def out_of_turn(data: rules.Event, given: dict[str, Any]) -> list[str]:
+    if given.get("status") != BEGUN:
+        return []
     tasks, number = open_tasks(data), int(given["taskId"])
     begun = [other for other, task in tasks.items() if task.begun and other != number]
     waits = sorted(tasks[number].waits) if number in tasks else []
     reasons = [ONE_BEGUN.format(begun=describe(begun), task=number)] if begun else []
     if waits:
         reasons.append(WAITING.format(task=number, waits=describe(waits)))
+    return reasons
+
+
+def hook_pre() -> None:
+    data = rules.read_input()
+    given = data.get("tool_input") or {}
+    if rules.from_agent(data):
+        return
+    reasons = [*out_of_turn(data, given), *too_broad(data, given)]
     if reasons:
         rules.deny(reasons, [])
 

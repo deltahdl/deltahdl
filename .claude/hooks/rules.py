@@ -277,8 +277,9 @@ each gap to its cause and close it there, with the clauses, tests and issue its 
 by weakening a test or a gate, and name its function in the commit that closes it. Work towards \
 {GAP_AIM} or more at a time, or all of them when fewer are listed. Any of them will do, wherever \
 they stand in the list, so pick ones that go together, trace them together and send their fixes \
-out in one push. A push with fewer goes out when there is a reason for it, and the user is told \
-it. What the user asks for directly comes first."""
+out in one push. The issues of a batch share source files as those of any task do, and a batch \
+that is smaller for it has its reason. A push with fewer goes out when there is a reason for it, \
+and the user is told it. What the user asks for directly comes first."""
 
 CI_RULES = """\
 A run of deltahdl.yml is going, and nothing at all is done until it has ended. End the turn now, \

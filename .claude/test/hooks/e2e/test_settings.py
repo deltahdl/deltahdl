@@ -249,6 +249,16 @@ def test_no_call_waits_while_another_workflow_runs(
     assert [allowed(tool, **given) for tool, given in asked] == [True] * 5
 
 
+def test_a_task_holds_only_issues_that_share_code(allowed: Callable[..., bool]) -> None:
+    subject = "Task #1 · Mend #70 and #71"
+    asked = [
+        ("TaskCreate", {"subject": subject, "description": "One push."}),
+        ("TaskCreate", {"subject": subject, "description": "Shared code: main.cpp."}),
+        ("TaskUpdate", {"taskId": "1", "subject": subject}),
+    ]
+    assert [allowed(tool, **given) for tool, given in asked] == [False, True, False]
+
+
 @pytest.mark.parametrize("name", SKILLS)
 def test_a_skill_is_short_enough_to_outlive_a_compaction_whole(name: str) -> None:
     assert len((CLAUDE / "skills" / name / "SKILL.md").read_text()) < KEPT_OF_A_SKILL

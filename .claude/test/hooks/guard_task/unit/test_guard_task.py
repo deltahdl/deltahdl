@@ -54,3 +54,30 @@ def test_work_waits_until_the_first_task_alone_is_begun(
 
 def test_work_goes_on_under_the_first_task() -> None:
     assert guard_task.held_back(listed(((2,), (), (1,)), (2,))) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Mend #70 and #71", ["70", "71"]),
+        ("Mend #70, which task #76 follows", ["70"]),
+        ("Mend #70 after the fixes of Task #76", ["70"]),
+        ("Mend it as a/tool#12 does", []),
+    ],
+)
+def test_a_task_names_its_issues_and_no_other_numbers(text: str, expected: list[str]) -> None:
+    assert guard_task.ISSUE.findall(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("src/main.cpp", True),
+        ("test/src/unit/test_main.cpp", True),
+        ("lib/cpp/arena.h", True),
+        ("src/CMakeLists.txt", False),
+        ("README.md", False),
+    ],
+)
+def test_code_is_what_a_fix_of_deltahdl_changes(path: str, expected: bool) -> None:
+    assert guard_task.is_code(path) is expected
