@@ -35,7 +35,7 @@ def test_a_commit_after_a_write_the_hook_cannot_tell_is_refused(
 @pytest.mark.parametrize("command", [
     "rm -r docs; git commit -am a",
     "sed -i '' s/0/1/ README.md; git commit -am a",
-    "echo a > /tmp/$F; git commit -am a",
+    "echo a > /elsewhere/$F; git commit -am a",
 ])
 def test_a_commit_after_a_write_elsewhere_goes_through(
     reasons: Callable[..., str], command: str
