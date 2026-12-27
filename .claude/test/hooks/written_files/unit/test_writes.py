@@ -8,6 +8,7 @@ import written_files
 ROOT = Path("/repository")
 S = "src/main.cpp"
 SCRIPT = "python3 - <<'EOF'\nopen('/tmp/a', 'w').write('x')\nEOF"
+LISTED = SCRIPT.replace("'x'", "open('/tmp/list').read()")
 
 
 def written(command: str, cwd: Path = ROOT) -> list[str]:
@@ -105,7 +106,7 @@ def test_a_command_that_changes_no_source_file_names_none(command: str) -> None:
     f"cat a; python3 - {S} <<'EOF'\nimport sys\nopen(sys.argv[1], 'w')\nEOF",
     f"F={S} {SCRIPT}",
     f"F={S}; {SCRIPT}",
-    f"echo {S} > /tmp/list; {SCRIPT}",
+    f"echo {S} > /tmp/list; {LISTED}",
     f"echo {S} | {SCRIPT}",
     f"rm {S}; {SCRIPT}",
     f"$(echo rm -f) {S}",
@@ -330,3 +331,23 @@ def test_a_variable_that_leads_elsewhere_is_harmless(command: str) -> None:
 )
 def test_a_patch_writes_the_files_it_names(command: str, expected: list[str]) -> None:
     assert written(command) == expected
+
+
+@pytest.mark.parametrize("command", [
+    f"cat > /tmp/notes.md <<'EOF'\nrm {S}\nEOF\npython3 a.py",
+    f"echo {S} > /tmp/list; {SCRIPT}",
+    f"git commit -m 'It was rm {S}'; python3 a.py",
+    f"git commit -F - <<'EOF'\nIt was rm {S}\nEOF\npython3 a.py",
+])
+def test_a_text_that_nothing_runs_writes_no_source_file(command: str) -> None:
+    assert not written_files.written_scope_paths(command, ROOT, ROOT)
+
+
+@pytest.mark.parametrize("command", [
+    f"cat > /tmp/a.rb <<'EOF'\nsystem 'rm {S}'\nEOF\nruby /tmp/a.rb",
+    f"T='rm {S}'; bash -c \"$T\"",
+    f"echo 'rm {S}' | bash",
+    f"cat > /tmp/notes.md <<'EOF'\nrm {S}\nEOF\npython3 a.py 'b",
+])
+def test_a_text_that_a_program_may_run_is_searched(command: str) -> None:
+    assert written_files.written_scope_paths(command, ROOT, ROOT) == [S]

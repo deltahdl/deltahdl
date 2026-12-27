@@ -68,21 +68,22 @@ def git_leaves_files(
     return not needed.isdisjoint(given) and given <= needed | beside
 
 
-def only_looks(item: Sequence[Token]) -> bool:
-    words, targets, _ = shell_reader.split_redirects(item)
-    if set(targets) - {NOWHERE} or any(
-        word.nested or FILLS_VARIABLE.search(word) for word in item
-    ):
-        return False
+def looks(words: Iterable[Token]) -> bool:
     program, first, *rest = [*itertools.dropwhile(ASSIGNMENT.match, words), "", ""]
     name = PROGRAMS.sub("", program)
     if name == "sed":
         options = [word for word in rest[1:] if word.startswith("-")]
         return first == "-n" and bool(LINES_PRINTED.fullmatch(rest[0])) and not options
     if name == "git":
-        looks = first in GIT_LOOKS and not any(word.startswith("--out") for word in rest)
-        return looks or git_leaves_files(first, rest)
+        shows = first in GIT_LOOKS and not any(word.startswith("--out") for word in rest)
+        return shows or git_leaves_files(first, rest)
     return name in LOOKS or (name, first) == ("gh", "issue")
+
+
+def only_looks(item: Sequence[Token]) -> bool:
+    words, targets, _ = shell_reader.split_redirects(item)
+    unseen = any(word.nested or FILLS_VARIABLE.search(word) for word in item)
+    return not set(targets) - {NOWHERE} and not unseen and looks(words)
 
 
 def looking_spans(pieces: Iterable[str | list[Token]]) -> Iterator[tuple[int, int]]:

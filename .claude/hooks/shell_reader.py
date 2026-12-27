@@ -25,6 +25,7 @@ class Token(str):
     body: str | None = None
     quoted = False
     span = (0, 0)
+    body_span = (0, 0)
 
 
 class Operator(Token):
@@ -133,7 +134,7 @@ class Reader:
     def read_bodies(self, waiting: Iterable[tuple[Token, bool, bool]], inner: bool) -> None:
         ended = True
         for word, expanded, indented in waiting:
-            lines = []
+            lines, start = [], self.at
             while self.ahead():
                 end = self.text.find("\n", self.at)
                 end = len(self.text) if end < 0 else end
@@ -148,7 +149,7 @@ class Reader:
                 lines.append(line + "\n")
             else:
                 ended = False
-            word.body = "".join(lines)
+            word.body, word.body_span = "".join(lines), (start, self.at)
             if expanded:
                 nested = list(word.nested)
                 Reader(word.body).expansions(nested)

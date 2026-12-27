@@ -226,3 +226,11 @@ def test_redirects_are_told_from_arguments() -> None:
 
 def test_a_redirect_with_no_file_after_it_names_an_empty_one() -> None:
     assert shell_reader.split_redirects(shell_reader.read("a >")) == (["a"], [""], [])
+
+
+@pytest.mark.parametrize("command", ["cat <<'E'\na b\nE\nls", "echo \"$(cat <<'E'\na b\nE\n)\""])
+def test_a_heredoc_says_where_its_body_stands(command: str) -> None:
+    tokens = shell_reader.read(command)
+    inner = [*tokens, *(token for word in tokens for part in word.nested for token in part)]
+    start, end = max(token.body_span for token in inner)
+    assert command[start:end] == "a b\nE\n"

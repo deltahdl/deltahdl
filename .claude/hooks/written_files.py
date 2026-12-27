@@ -1,7 +1,7 @@
 import dataclasses
 import os
 import re
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from pathlib import Path
 
 import commit_files
@@ -19,6 +19,7 @@ import shell_looks
 import shell_reader
 import shell_steps
 import source_reach
+import stored_texts
 from commit_files import UNNAMED, UNREAD_PATCH, UNRESOLVED
 from program_writes import COVERED, Target
 from script_files import ScriptFile
@@ -90,8 +91,8 @@ GIT_PATHSPECS = {"checkout", "restore", "rm"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
 
 
-def text_scope_paths(command: str) -> list[str]:
-    text = shell_looks.beside_looks(command)
+def text_scope_paths(command: str, scripts: Collection[str]) -> list[str]:
+    text = stored_texts.beside_stored(command, scripts)
     hinted = WRITE_HINT.search(text) or DELETE_HINT.search(text)
     paths = set(SCOPED.findall(text)) if hinted else set()
     for target in REDIRECT.findall(text):
@@ -366,7 +367,8 @@ def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
     for shell, written in writes(Shell.first(tokens, cwd, root), tokens):
         guessed = guessed or any("$" in text for to in written for text in filled(shell, to.path))
         found |= scoped(shell, [to for to in written if to.path != shell_steps.UNKNOWN])
-    return sorted(
-        found | set(text_scope_paths(command)) if guessed else found,
-        key=lambda path: (len(path), path),
-    )
+    if guessed:
+        runs = run_texts.every_run(Shell.first(tokens, cwd, root), tokens)
+        scripts = [file.text for at, words in runs for file in script_files.given(words, at)]
+        found |= {*text_scope_paths(command, scripts)}
+    return sorted(found, key=lambda path: (len(path), path))

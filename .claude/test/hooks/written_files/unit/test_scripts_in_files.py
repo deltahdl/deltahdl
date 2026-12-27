@@ -75,3 +75,15 @@ def test_a_shell_script_that_changes_no_source_file_goes_through(text: str, away
 def test_a_path_that_is_not_known_counts_where_the_script_names_a_source_file(away: Path) -> None:
     (away / "a").write_text(f"NAME = '{S}'\nopen(unknown(), 'w')\n")
     assert written("python3 AWAY/a", away) == ["$ in a (a path the hook cannot resolve)"]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("import os\nos.system(open('AWAY/n.md').read())\n", [S]),
+    ("import os\nos.system(open('AWAY/other.md').read())\n", []),
+])
+def test_a_saved_text_is_searched_when_a_script_names_its_file(
+    text: str, expected: list[str], away: Path
+) -> None:
+    (away / "a").write_text(text.replace("AWAY", str(away)))
+    command = f"cat > AWAY/n.md <<'EOF'\nrm {S}\nEOF\npython3 AWAY/a"
+    assert written(command, away) == expected
