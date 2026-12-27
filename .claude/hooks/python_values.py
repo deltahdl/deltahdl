@@ -66,6 +66,7 @@ class Values:
         self.bound: dict[str, list[Bound]] = {}
         self.followed: list[Bound] = []
         self.budget = BUDGET
+        self.bound["__file__"] = [(self.argv, (0,))]
         nodes = list(used(tree))
         self.calls = [node for node in nodes if isinstance(node, ast.Call)]
         for node in nodes:

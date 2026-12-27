@@ -291,3 +291,19 @@ def test_no_message_follows_a_reader(scratch: Path, to: str | None, refused: boo
 def test_a_reader_is_started_with_paths_only_where_there_is_a_scratchpad(handed: Path) -> None:
     given = {"subagent_type": "lrm-reader", "prompt": str(handed)}
     assert guard_agent.start_problems({"tool_input": given}) == [guard_agent.READER_IS_TOLD]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("rm docs/a", ["a change to docs/a"]),
+    ("cd docs && rm a", ["a change to /work/repository/docs/a"]),
+    ("(cd /tmp/x) && rm a", ["a change to a"]),
+    ("D=/tmp/x; cd $D; echo > a", []),
+    ("if ls; then cd /tmp/x; fi; rm a", []),
+    ("cd $1; rm a", []),
+    ("rm /tmp/a", []),
+])
+def test_a_script_an_agent_runs_changes_nothing_of_the_repository(
+    text: str, expected: list[str], tmp_path: Path
+) -> None:
+    (tmp_path / "a.sh").write_text(text)
+    assert sorted(guard_agent.bash_problems(f"bash {tmp_path}/a.sh", ROOT, ROOT)) == expected

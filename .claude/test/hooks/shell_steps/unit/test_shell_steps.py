@@ -191,3 +191,23 @@ def test_a_folder_is_held_by_the_repository_or_not(
     shell = shell_steps.Shell.first([], other_case, other_case)
     path = None if folder is None else Path(os.path.normpath(other_case / folder))
     assert shell.holds(path) is expected
+
+
+@pytest.mark.parametrize(("command", "text", "expected"), [
+    ("D=a; rm b", "${D}/c", [("/c", ROOT), ("a/c", ROOT)]),
+    ("D=a; rm b", "${D}", [("a", ROOT)]),
+    ("cd docs && rm b", "c", [("c", ROOT / "docs")]),
+])
+def test_a_text_is_meant_in_each_folder_and_reading(
+    command: str, text: str, expected: list[tuple[str, Path]]
+) -> None:
+    said = [shell.meant(text) for shell, _, readings in shell_steps.steps(*begun(command))
+            if readings]
+    assert said[-1] == expected
+
+
+@pytest.mark.parametrize("command", ["ls | rm a", "ls $(rm a)"])
+def test_the_files_a_command_wrote_are_known_to_what_follows(command: str) -> None:
+    shell, tokens = begun(command)
+    known = shell.command.files
+    assert all(at.command.files is known for at, _, _ in shell_steps.steps(shell, tokens))

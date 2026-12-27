@@ -6,6 +6,7 @@ from shell_reader import Token
 
 ASSIGNED = re.compile(r"(\w+)(\[[^\]]*\]|\+)?=(.*)", re.S)
 USED = re.compile(r"\$\{(\w+)\}")
+PLACE = re.compile(r"\$(?:(\d)|\{(\d+)\})")
 DEFAULTED = re.compile(r"\$\{(\w+):?=")
 NAME = re.compile(r"[A-Za-z_]\w*")
 NOT_PLAIN = re.compile(r"[\s*?\[$]")
@@ -51,6 +52,7 @@ class Variables:
     def __init__(self, tokens: Iterable[Token]) -> None:
         self.given: dict[str, set[str | None]] = {}
         self.unseen = False
+        self.args: Sequence[str] = ()
         self.collect(tokens)
 
     def collect(self, tokens: Iterable[Token]) -> None:
@@ -68,6 +70,13 @@ class Variables:
             ]:
                 self.given.setdefault(name, set()).add(value)
 
+    def own(self, text: str) -> str:
+        return USED.sub(lambda use: "$" if use[1] in self.given else use[0], self.filled(text))
+
+    def placed(self, use: re.Match[str]) -> str:
+        place = int(use[1] or use[2])
+        return self.args[place] if place < len(self.args) else ""
+
     def value(self, name: str, within: tuple[str, ...]) -> str | None:
         given = self.given.get(name, set())
         only = next(iter(given)) if len(given) == 1 else None
@@ -79,7 +88,8 @@ class Variables:
     def filled(self, text: str, within: tuple[str, ...] = ()) -> str:
         known = {f"${{{name}}}": self.value(name, within) for name in USED.findall(text)}
         values = {use: value for use, value in known.items() if value is not None}
-        return USED.sub(lambda use: values.get(use.group(), use.group()), text)
+        text = USED.sub(lambda use: values.get(use.group(), use.group()), text)
+        return PLACE.sub(self.placed, text) if self.args else text
 
     def expanded(self, text: str) -> set[str]:
         filled = self.filled(text)

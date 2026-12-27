@@ -1,4 +1,5 @@
 import dataclasses
+import itertools
 import os
 import re
 from collections.abc import Iterable, Iterator, Sequence
@@ -121,11 +122,18 @@ def moved(cwd: Path | None, target: Path | None) -> Path | None:
 
 
 @dataclasses.dataclass(frozen=True)
+class Files:
+    texts: dict[Path, list[str]] = dataclasses.field(default_factory=dict)
+    opened: frozenset[Path] = frozenset()
+
+
+@dataclasses.dataclass(frozen=True)
 class Running:
     cwds: set[Path | None]
     inputs: Sequence[tuple[Token, Token]] = ()
     words: Sequence[Token] = ()
     piped: Sequence[Sequence[Token]] = ()
+    files: Files = dataclasses.field(default_factory=Files)
 
 
 class Shell:
@@ -154,9 +162,15 @@ class Shell:
     def holds(self, path: Path | None) -> bool:
         return path is not None and rules.place_in(self.root, path) is not None
 
+    def meant(self, text: str) -> list[tuple[str, Path | None]]:
+        texts = [each for each in sorted(self.variables.expanded(text)) if each]
+        return [*itertools.product(texts, self.command.cwds)]
+
     def inside(self) -> Self:
         cwds = {cwd for cwd, _ in self.running()}
-        return type(self)(cwds, self.seen, self.root, self.variables)
+        inner = type(self)(cwds, self.seen, self.root, self.variables)
+        inner.command = self.command
+        return inner
 
     def running(self) -> set[State]:
         return {state for state in self.states if state[1] != GATES.get(self.operator)}
@@ -180,7 +194,7 @@ class Shell:
         cwds = {cwd for cwd, _ in running}
         joined = self.operator in shell_looks.PIPES
         piped = (*self.command.piped, self.command.words) if joined else ()
-        self.command = Running(cwds, inputs, words, piped)
+        self.command = Running(cwds, inputs, words, piped, self.command.files)
         name = os.path.basename(words[0]) if words else ""
         after: set[State] = {(cwd, "any") for cwd in cwds}
         if name in SHELL_CHANGES and cwds:

@@ -141,6 +141,7 @@ def test_an_argument_stands_for_what_the_calls_give(text: str, expected: set[str
     ("show(sys.argv[3])", {UNKNOWN}),
     ("for p in sys.argv[1:]: show(p)", {"-", "a", "b"}),
     ("_, p, q = sys.argv\nshow(q)", {"b"}),
+    ("show(__file__)", {"-"}),
 ])
 def test_an_argument_of_the_script_is_the_word_given(text: str, expected: set[str]) -> None:
     assert asked(f"import sys\n{text}", "a", "b") == expected

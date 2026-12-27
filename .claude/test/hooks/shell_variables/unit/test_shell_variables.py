@@ -66,3 +66,21 @@ def test_a_program_that_sets_no_variable_changes_nothing(command: str) -> None:
 
 def test_a_known_variable_beside_an_unknown_one_is_still_filled_in() -> None:
     assert expanded("D=src", "${D}/${n}.cpp") == {"src/${n}.cpp"}
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("$0", "x"),
+    ("$1/b", "a/b"),
+    ("${1}/b", "a/b"),
+    ("$2", ""),
+    ("$x", "$x"),
+])
+def test_an_argument_is_looked_up_by_its_place(text: str, expected: str) -> None:
+    variables = shell_variables.Variables([])
+    variables.args = ["x", "a"]
+    assert variables.filled(text) == expected
+
+
+@pytest.mark.parametrize(("text", "expected"), [("${D}/a", "$/a"), ("${E}/a", "${E}/a")])
+def test_a_variable_of_its_own_is_told_from_one_it_was_given(text: str, expected: str) -> None:
+    assert shell_variables.Variables(shell_reader.read("D=$(ls)")).own(text) == expected

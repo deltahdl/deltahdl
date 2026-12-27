@@ -10,6 +10,7 @@ import guard_bash
 import local_builds
 import program_writes
 import rules
+import script_files
 import shell_reader
 import shell_steps
 import source_reach
@@ -111,6 +112,11 @@ class SureShell(shell_steps.Shell):
     ) -> set[shell_steps.State]:
         return {state for state in super().after_move(words, cwds) if state[1] == "ok"}
 
+    def meant(self, text: str) -> list[tuple[str, Path | None]]:
+        cwds = self.command.cwds
+        sure = cwds if len(cwds) == 1 or all(map(self.holds, cwds)) else {None}
+        return [(self.variables.filled(text), cwd) for cwd in sure]
+
 
 def in_repository(shell: shell_steps.Shell, text: str) -> bool:
     named = shell.variables.filled(text)
@@ -197,7 +203,7 @@ def program_problems(
     if name in ("git", "gh"):
         problem = git_problem(words[1:], shell) if name == "git" else gh_problem(words[1:])
         return [problem] if problem else []
-    written = written_files.destinations(words, shell)
+    written = written_files.every(words, shell)
     return [f"a run of {run}" for run in reserved(name, words)] + [
         f"a change to {target.path}" for target in written if changes(shell, target)
     ]
@@ -211,6 +217,7 @@ def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
     found = ["a build, a test run or a check left to CI"] if built else []
     first = SureShell.first(tokens, cwd, root)
     for shell, targets, readings in shell_steps.steps(first, tokens):
+        script_files.keep(targets, readings, shell)
         found += [f"a change to {path}" for path in targets if in_repository(shell, path)]
         for words in readings:
             found += program_problems(words, shell)
