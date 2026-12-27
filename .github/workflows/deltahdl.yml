@@ -3024,9 +3024,7 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: lint-tests-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs:
-      - determine-which-test-files-to-lint
-      - lint-src-with-clang-tidy
+    needs: determine-which-test-files-to-lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
