@@ -29,7 +29,9 @@ PRIORITY_RULES = """\
 Work has a fixed order, and .claude/hooks/priorities.py refuses work on deltahdl, anything under \
 src/, lib/cpp/ or test/src/, while something before it is open: first any work outside those \
 folders, which is open while a file there is changed and not committed, a commit of it is not \
-pushed, or a workflow other than deltahdl.yml fails; second what fails in deltahdl.yml, \
+pushed, or a workflow other than deltahdl.yml fails, though a commit that changes anything under \
+.github/ and mends no such failure holds nothing back and goes out with the push of other work; \
+second what fails in deltahdl.yml, \
 the gaps of assert-coverage-unit-tests alone left out; third what is started, every open issue \
 that a commit names, until it is closed; fourth the other tasks in the task list; and last \
 autopilot. A fix that waits for its run finishes nothing, so once a push is out nothing new is \

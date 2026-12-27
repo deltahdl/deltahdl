@@ -16,6 +16,7 @@ import started_issues
 DELTAHDL = "deltahdl"
 UNIT = red_runs.EXCEPTED[0]
 UNSENT = f"origin/{red_runs.MAIN}..HEAD"
+WORKFLOWS = ".github/"
 SCOPE = re.compile(
     r"(?<![\w./*-])(?:\./)?((?:src|test/src|lib/cpp)(?:/[^\s\"'`;&|<>(){}:,]*)?)(?![\w.-])"
 )
@@ -122,11 +123,18 @@ def unmended(root: Path, skipped: frozenset[str]) -> tuple[list[str], list[str]]
     return outside, inside
 
 
-def outside_commits(root: Path) -> list[str]:
+def may_wait(message: str, names: Iterable[str], broken: Iterable[str]) -> bool:
+    mends = any(red_runs.named(message, name) for name in broken)
+    return not mends and any(name.startswith(WORKFLOWS) for name in names)
+
+
+def outside_commits(root: Path, broken: list[str]) -> list[str]:
     return [
         commit
-        for commit, _, names in red_runs.commits(root, UNSENT)
-        if names and not any(name.startswith(citations.CHANGE_SCOPE) for name in names)
+        for commit, message, names in red_runs.commits(root, UNSENT)
+        if names
+        and not any(name.startswith(citations.CHANGE_SCOPE) for name in names)
+        and not may_wait(message, names, broken)
     ]
 
 
@@ -137,7 +145,7 @@ def outside_level(root: Path, broken: list[str], waiting: str) -> Level | None:
         if not path.startswith(citations.CHANGE_SCOPE)
     )
     left = [name for name in broken if not red_runs.named(waiting, name)] + changed
-    waits = left or outside_commits(root)
+    waits = left or outside_commits(root, broken)
     if not waits:
         return None
     shown = red_runs.told_short(waits)

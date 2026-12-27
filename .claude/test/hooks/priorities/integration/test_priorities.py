@@ -437,11 +437,41 @@ def test_a_job_that_failed_counts_before_the_verdict(
 
 
 @pytest.mark.usefixtures("ci_runs")
-def test_a_commit_outside_deltahdl_goes_out_first_while_a_run_is_watched_too(
-    ask: Callable[..., str], commit: Callable[..., None]
+@pytest.mark.parametrize(
+    ("name", "refused"),
+    [
+        (".claude/hooks/notes.py", True),
+        (".github/workflows/notes.yml", False),
+        (".github/actions/notes/action.yml", False),
+    ],
+)
+def test_a_commit_outside_deltahdl_goes_out_first_unless_it_changes_a_workflow(
+    ask: Callable[..., str], commit: Callable[..., None], name: str, refused: bool
 ) -> None:
+    commit(name, "Check every push")
+    assert (PUSH in ask("Read", f"{{root}}/{MAIN}")) is refused
+
+
+@pytest.mark.usefixtures("begun")
+def test_a_workflow_commit_waits_for_other_work_with_all_it_changes(
+    ask: Callable[..., str], commit: Callable[..., None], repository: Path
+) -> None:
+    (repository / "README.md").write_text("Changed.\n")
     commit(".github/workflows/notes.yml", "Check every push")
-    assert PUSH in ask("Read", f"{{root}}/{MAIN}")
+    assert ask("Bash", MINE) == ""
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [("Mend lint", PUSH), ("Check every push", "Read deltahdl now for that alone.")],
+)
+def test_a_workflow_commit_that_mends_a_failed_run_goes_out_first(
+    ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None],
+    message: str, expected: str,
+) -> None:
+    red("lint", workflow="claude_hooks")
+    commit(".github/workflows/notes.yml", message)
+    assert expected in ask("Read", f"{{root}}/{MAIN}")
 
 
 @pytest.mark.usefixtures("begun")
