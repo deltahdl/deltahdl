@@ -2101,6 +2101,7 @@ jobs:
       - assert-cpp-definition-is-used-in-lib-cpp-report
       - assert-cpp-definition-is-used-in-lib-cpp-scan
       - cache-googletest
+      - lint-tests-with-clang-tidy-report
       - lint-tests-with-clang-tidy-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
