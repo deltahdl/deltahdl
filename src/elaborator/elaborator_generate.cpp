@@ -72,6 +72,7 @@ ElaboratorData::FinishedModuleScope::FinishedModuleScope(
       modules_(std::exchange(e.module_path_, {&mod})),
       interfaces_(
           std::exchange(e.interface_inst_types_, std::move(interfaces))),
+      below_(std::exchange(e.interfaces_below_, {})),
       nettype_nets_(std::exchange(e.nettype_net_names_, NettypeNetsOf(mod))) {
   e.SwapModuleScopeNames(names_);
 }
@@ -82,6 +83,7 @@ ElaboratorData::FinishedModuleScope::~FinishedModuleScope() {
   e_.module_decl_path_ = std::move(decls_);
   e_.module_path_ = std::move(modules_);
   e_.interface_inst_types_ = std::move(interfaces_);
+  e_.interfaces_below_ = std::move(below_);
   e_.nettype_net_names_ = std::move(nettype_nets_);
 }
 
@@ -109,6 +111,8 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   property_registry_ = pg.property_registry;
   auto saved_interface_inst_types =
       std::exchange(interface_inst_types_, pg.interface_inst_types);
+  auto saved_interfaces_below =
+      std::exchange(interfaces_below_, pg.interfaces_below);
   PendingModuleSaver saved_module(*this, pg);
   auto saved_generic_ports =
       std::exchange(generic_port_interfaces_, pg.generic_port_interfaces);
@@ -139,6 +143,7 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   td_array_dims_ = std::move(saved_td_array_dims);
   property_registry_ = std::move(saved_property_registry);
   interface_inst_types_ = std::move(saved_interface_inst_types);
+  interfaces_below_ = std::move(saved_interfaces_below);
   generic_port_interfaces_ = std::move(saved_generic_ports);
   config_inst_path_ = std::move(saved_config_path);
   current_library_ = std::move(saved_library);

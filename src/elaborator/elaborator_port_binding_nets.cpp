@@ -238,18 +238,25 @@ void Elaborator::BindPorts(RtlirModuleInst& inst, const ModuleItem* item,
                                           top_decls_,
                                           kFindModule,
                                           interface_inst_types_,
+                                          interfaces_below_,
                                           kParams,
                                           arena_,
                                           diag_,
                                           item->loc};
-  ResolveElementActuals(inst,
-                        {parent_mod->ports, interface_inst_types_, kParams,
-                         !item->inst_dims.empty(), arena_, diag_});
+  ResolveElementActuals(
+      inst, {parent_mod->ports, interface_inst_types_, interfaces_below_,
+             kParams, !item->inst_dims.empty(), arena_, diag_});
   ResolveGenBlockInterfaceActuals(inst, kActualScope);
   ResolveInstancePathActuals(inst, kActualScope);
-  const PortBindCtx kPortCtx{
-      diag_,      item,       parent_mod,          nettype_net_names_,
-      var_types_, net_names_, interconnect_names_, interface_inst_types_};
+  const PortBindCtx kPortCtx{diag_,
+                             item,
+                             parent_mod,
+                             nettype_net_names_,
+                             var_types_,
+                             net_names_,
+                             interconnect_names_,
+                             interface_inst_types_,
+                             interfaces_below_};
   CheckRefPortsConnected(diag_, child_ports, inst, item);
   CheckInterfacePortsConnected(kPortCtx, child_ports, inst);
   ValidateGenericPortModportAccess(child_decl, inst);

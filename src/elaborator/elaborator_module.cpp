@@ -118,6 +118,7 @@ void Elaborator::ResetItemElaborationState() {
   ansi_port_names_.clear();
   clocking_signals_.clear();
   interface_inst_types_.clear();
+  interfaces_below_.clear();
   vi_var_interface_types_.clear();
   vi_var_modports_.clear();
   vi_var_param_values_.clear();
@@ -170,6 +171,7 @@ struct ItemElaborationStateSaver {
   decltype(Elaborator::ansi_port_names_) ansi_port_names;
   decltype(Elaborator::clocking_signals_) clocking_signals;
   decltype(Elaborator::interface_inst_types_) interface_inst_types;
+  decltype(Elaborator::interfaces_below_) interfaces_below;
   decltype(Elaborator::vi_var_interface_types_) vi_var_interface_types;
   decltype(Elaborator::vi_var_modports_) vi_var_modports;
   decltype(Elaborator::vi_var_param_values_) vi_var_param_values;
@@ -238,6 +240,7 @@ struct ItemElaborationStateSaver {
     ansi_port_names = std::move(e.ansi_port_names_);
     clocking_signals = std::move(e.clocking_signals_);
     interface_inst_types = std::move(e.interface_inst_types_);
+    interfaces_below = std::move(e.interfaces_below_);
     vi_var_interface_types = std::move(e.vi_var_interface_types_);
     vi_var_modports = std::move(e.vi_var_modports_);
     vi_var_param_values = std::move(e.vi_var_param_values_);
@@ -312,6 +315,7 @@ struct ItemElaborationStateSaver {
     e.ansi_port_names_ = std::move(ansi_port_names);
     e.clocking_signals_ = std::move(clocking_signals);
     e.interface_inst_types_ = std::move(interface_inst_types);
+    e.interfaces_below_ = std::move(interfaces_below);
     e.vi_var_interface_types_ = std::move(vi_var_interface_types);
     e.vi_var_modports_ = std::move(vi_var_modports);
     e.vi_var_param_values_ = std::move(vi_var_param_values);

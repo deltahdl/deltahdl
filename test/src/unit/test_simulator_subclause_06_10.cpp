@@ -1,6 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "fixture_simulator.h"
+#include "helpers_diagnostic_view.h"
+#include "helpers_preprocess_and_get.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -92,6 +101,253 @@ TEST(ImplicitNetSimulation, ImportedNamesAreNoImplicitNets) {
                        "endmodule\n",
                        f),
             "1 1 0 0\n");
+}
+
+constexpr std::string_view kOne =
+    "module one(ifc p); initial #1 $display(\"%0d\", p.a); endmodule\n";
+constexpr std::string_view kAny =
+    "module any(interface p); initial #1 $display(\"%0d\", p.a); endmodule\n";
+constexpr std::string_view kTwo =
+    "module two(ifc p[2]); initial #1 $display(\"%0d\", p[1].a); endmodule\n";
+constexpr std::string_view kUser =
+    "interface user(ifc p); initial #1 $display(\"%0d\", p.a); endinterface\n";
+constexpr std::string_view kProgram =
+    "program prog(ifc p); initial begin #1 $display(\"%0d\", p.a); wait (0); "
+    "end endprogram\n";
+constexpr std::string_view kData =
+    "module data(input d); initial #1 $display(\"%b\", d); endmodule\n";
+
+constexpr std::string_view kNoInterface =
+    "interface port 'p' must be connected to an interface instance or "
+    "interface port";
+constexpr std::string_view kSRedeclared = "redeclaration of 's'";
+
+struct ConnectedDesign {
+  std::string_view user;
+  std::string_view body;
+  std::string_view printed;
+};
+
+struct Report {
+  uint32_t line;
+  std::string_view message;
+  std::string_view subclause;
+};
+
+struct ReportedDesign {
+  std::string_view user;
+  std::string_view body;
+  std::vector<Report> reports;
+};
+
+std::string WithInterface(std::string_view user, std::string_view body) {
+  return std::format(
+      "interface ifc; int a = 4; modport m(input a); endinterface\n{}{}", user,
+      body);
+}
+
+void ExpectRuns(const std::vector<ConnectedDesign>& designs) {
+  for (const ConnectedDesign& design : designs) {
+    SCOPED_TRACE(design.body);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(WithInterface(design.user, design.body), f),
+              design.printed);
+    EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  }
+}
+
+void ExpectReports(const std::vector<ReportedDesign>& designs) {
+  for (const ReportedDesign& design : designs) {
+    SCOPED_TRACE(design.body);
+    SimFixture f;
+    ElaborateSrc(WithInterface(design.user, design.body), f);
+    std::string expected;
+    for (const Report& report : design.reports) {
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report.message,
+                                report.line, report.subclause));
+      expected += std::format("{}: {}\n", report.line, report.message);
+    }
+    EXPECT_EQ(ErrorsOf(f.diag.Diagnostics()), expected);
+  }
+}
+
+TEST(InterfaceDeclarationOrderRun, AnInstanceAboveItsUserIsConnected) {
+  ExpectRuns({
+      {kOne, "module t;\n  ifc s();\n  one u(s);\nendmodule\n", "4\n"},
+      {kOne, "module t;\n  ifc s();\n  one u(.p(s));\nendmodule\n", "4\n"},
+      {kAny, "module t;\n  ifc s();\n  any u(.p(s));\nendmodule\n", "4\n"},
+      {kTwo, "module t;\n  ifc s[2]();\n  two u(s);\nendmodule\n", "4\n"},
+      {kOne, "module t;\n  ifc s[2]();\n  one u(s[1]);\nendmodule\n", "4\n"},
+      {kUser,
+       "interface holder;\n  ifc s();\n  user u(s);\nendinterface\n"
+       "module t;\n  holder h();\nendmodule\n",
+       "4\n"},
+      {kProgram, "module t;\n  ifc s();\n  prog u(s);\nendmodule\n", "4\n"},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, AnInstanceBelowItsUserIsReported) {
+  const std::vector<Report> kBoth = {{4, kNoInterface, "23.3.3.4"},
+                                     {5, kSRedeclared, "23.9"}};
+  ExpectReports({
+      {kOne, "module t;\n  one u(s);\n  ifc s();\nendmodule\n", kBoth},
+      {kOne, "module t;\n  one u(.p(s));\n  ifc s();\nendmodule\n", kBoth},
+      {kAny, "module t;\n  any u(.p(s));\n  ifc s();\nendmodule\n", kBoth},
+      {kTwo, "module t;\n  two u(s);\n  ifc s[2]();\nendmodule\n", kBoth},
+      {kUser,
+       "interface holder;\n  user u(s);\n  ifc s();\nendinterface\n"
+       "module t;\n  holder h();\nendmodule\n",
+       kBoth},
+      {kProgram, "module t;\n  prog u(s);\n  ifc s();\nendmodule\n", kBoth},
+      {kOne,
+       "module t;\n  ifc r();\n  one a(r);\n  one u(s);\n  ifc s();\n"
+       "  one b(r);\nendmodule\n",
+       {{6, kNoInterface, "23.3.3.4"}, {7, kSRedeclared, "23.9"}}},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, AGenerateBlocksInstanceAboveIsConnected) {
+  ExpectRuns({
+      {kOne,
+       "module t;\n  if (1) begin : g\n    ifc s();\n    one u(s);\n  end\n"
+       "endmodule\n",
+       "4\n"},
+      {kOne,
+       "module t;\n  case (1)\n    1: begin : g\n      ifc s();\n"
+       "      one u(s);\n    end\n  endcase\nendmodule\n",
+       "4\n"},
+      {kOne,
+       "module t;\n  if (1) begin : g\n    ifc s();\n"
+       "    if (1) begin : h\n      one u(s);\n    end\n  end\nendmodule\n",
+       "4\n"},
+      {kOne,
+       "module t;\n  ifc s();\n  if (1) begin : g\n    one u(s);\n  end\n"
+       "endmodule\n",
+       "4\n"},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, AGenerateBlocksInstanceBelowIsReported) {
+  const std::vector<Report> kBoth = {{5, kNoInterface, "23.3.3.4"},
+                                     {6, kSRedeclared, "23.9"}};
+  ExpectReports({
+      {kOne,
+       "module t;\n  if (1) begin : g\n    one u(s);\n    ifc s();\n  end\n"
+       "endmodule\n",
+       kBoth},
+      {kOne,
+       "module t;\n  if (1) begin\n    one u(s);\n    ifc s();\n  end\n"
+       "endmodule\n",
+       kBoth},
+      {kOne,
+       "module t;\n  for (genvar i = 0; i < 1; i++) begin : g\n    one u(s);\n"
+       "    ifc s();\n  end\nendmodule\n",
+       kBoth},
+      {kOne,
+       "module t;\n  case (1)\n    1: begin : g\n      one u(s);\n"
+       "      ifc s();\n    end\n  endcase\nendmodule\n",
+       {{6, kNoInterface, "23.3.3.4"}, {7, kSRedeclared, "23.9"}}},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, AScopeAboveTheOutersInstanceIsReported) {
+  ExpectReports({
+      {kOne,
+       "module t;\n  if (1) begin : g\n    one u(s);\n  end\n  ifc s();\n"
+       "endmodule\n",
+       {{5, kNoInterface, "23.3.3.4"}}},
+      {kOne,
+       "module t;\n  if (1) begin : g\n    if (1) begin : h\n"
+       "      one u(s);\n    end\n    ifc s();\n  end\nendmodule\n",
+       {{6, kNoInterface, "23.3.3.4"}}},
+      {kOne,
+       "module t;\n  module n;\n    one u(s);\n  endmodule\n  n i();\n"
+       "  ifc s();\nendmodule\n",
+       {{5, kNoInterface, "23.3.3.4"}}},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, ABlockTakesTheOuterInstanceAboveItsOwn) {
+  ExpectRuns({{kOne,
+               "module t;\n  ifc s();\n  initial s.a = 7;\n"
+               "  if (1) begin : g\n    one u(s);\n    ifc s();\n  end\n"
+               "endmodule\n",
+               "7\n"}});
+}
+
+TEST(InterfaceDeclarationOrderRun, AnImplicitConnectionTakesAnInstanceAbove) {
+  ExpectRuns({
+      {kOne, "module t;\n  ifc p();\n  one u(.p);\nendmodule\n", "4\n"},
+      {kOne, "module t;\n  ifc p();\n  one u(.*);\nendmodule\n", "4\n"},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, AnImplicitConnectionToOneBelowIsReported) {
+  ExpectReports({
+      {kOne,
+       "module t;\n  one u(.p);\n  ifc p();\nendmodule\n",
+       {{4,
+         "implicit named port connection '.p' requires signal 'p' to be "
+         "declared in the instantiating scope",
+         "23.3.2.3"},
+        {4, kNoInterface, "23.3.3.4"}}},
+      {kOne,
+       "module t;\n  one u(.*);\n  ifc p();\nendmodule\n",
+       {{4, "interface port 'p' of module 'one' cannot be left unconnected",
+         "23.3.3.4"}}},
+  });
+}
+
+TEST(InterfaceDeclarationOrderRun, AHierarchicalNameReachesAnInstanceBelow) {
+  ExpectRuns(
+      {{kOne, "module t;\n  one u(s.m);\n  ifc s();\nendmodule\n", "4\n"}});
+}
+
+TEST(InterfaceDeclarationOrderRun, WithNoDefaultNettypeTheNetIsReported) {
+  SimFixture f;
+  PreprocessAndCapture(
+      "`default_nettype none\n" + WithInterface(kOne,
+                                                "module t;\n  one u(s);\n"
+                                                "  ifc s();\nendmodule\n"),
+      f);
+  const DiagnosticView kReported = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(kReported,
+                            "implicit net 's' forbidden by `default_nettype "
+                            "none",
+                            5, "22.8"));
+  EXPECT_TRUE(ReportedError(kReported, kNoInterface, 5, "23.3.3.4"));
+  EXPECT_FALSE(ErrorOnLine(kReported, 6));
+}
+
+TEST(InterfaceDeclarationOrderRun, ABoundInstanceStandsBelowEveryUser) {
+  ExpectReports(
+      {{kOne,
+        "module t;\n  one u(s);\nendmodule\nbind t ifc s();\n",
+        {{4, kNoInterface, "23.3.3.4"},
+         {6,
+          "bind instance name 's' clashes with existing name in target scope "
+          "'t'",
+          "23.11"}}}});
+}
+
+TEST(InterfaceDeclarationOrderRun, ADataPortAboveTheInstanceTakesANet) {
+  ExpectReports({{kData,
+                  "module t;\n  data u(s);\n  ifc s();\nendmodule\n",
+                  {{5, kSRedeclared, "23.9"}}}});
+  ExpectRuns({{kData,
+               "module t;\n  module n;\n    data u(s);\n    assign s = 1;\n"
+               "  endmodule\n  n i();\n  ifc s();\nendmodule\n",
+               "1\n"}});
+}
+
+TEST(InterfaceDeclarationOrderRun,
+     DISABLED_AnElementOfAnArrayBelowItsUserIsANet) {
+  SimFixture f;
+  ElaborateSrc(
+      WithInterface(kOne,
+                    "module t;\n  one u(s[1]);\n  ifc s[2]();\nendmodule\n"),
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kSRedeclared, 5, "23.9"));
 }
 
 }  // namespace

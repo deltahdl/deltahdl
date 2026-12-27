@@ -516,9 +516,15 @@ void Elaborator::ValidateInstanceArrayPorts(
     RtlirModule* parent_mod, const std::vector<uint32_t>& inst_dim_sizes,
     uint32_t total_instances) {
   const auto& child_ports = inst.resolved->ports;
-  const PortBindCtx kPortCtx{
-      diag_,      item,       parent_mod,          nettype_net_names_,
-      var_types_, net_names_, interconnect_names_, interface_inst_types_};
+  const PortBindCtx kPortCtx{diag_,
+                             item,
+                             parent_mod,
+                             nettype_net_names_,
+                             var_types_,
+                             net_names_,
+                             interconnect_names_,
+                             interface_inst_types_,
+                             interfaces_below_};
   const InstArrayConnEnv kEnv{parent_mod, inst_dim_sizes, total_instances,
                               var_array_info_};
 

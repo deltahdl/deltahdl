@@ -81,6 +81,7 @@ struct PortBindCtx {
   const std::unordered_set<std::string_view>& interconnect_names;
   const std::unordered_map<std::string_view, std::string_view>&
       interface_inst_types;
+  const std::unordered_set<std::string_view>& interfaces_below;
   bool child_is_checker = false;
 };
 
@@ -97,8 +98,7 @@ void CheckRefPortsConnected(DiagEngine& diag,
                             const ModuleItem* item);
 std::string_view ConnectedInterfaceName(const Expr* conn);
 std::string_view ResolveConnectedInterfaceType(const PortBindCtx& ctx,
-                                               std::string_view conn_name,
-                                               bool& found);
+                                               const Expr* conn, bool& found);
 void CheckInterfacePortsConnected(const PortBindCtx& ctx,
                                   const std::vector<RtlirPort>& child_ports,
                                   const RtlirModuleInst& inst);

@@ -139,6 +139,7 @@ class ElaboratorData {
     std::vector<const ModuleDecl*> decls_;
     std::vector<const RtlirModule*> modules_;
     std::unordered_map<std::string_view, std::string_view> interfaces_;
+    std::unordered_set<std::string_view> below_;
     std::unordered_set<std::string_view> nettype_nets_;
   };
 
@@ -281,6 +282,7 @@ class ElaboratorData {
   std::unordered_set<std::string_view> ansi_port_names_;
 
   std::unordered_map<std::string_view, std::string_view> interface_inst_types_;
+  std::unordered_set<std::string_view> interfaces_below_;
   std::unordered_map<std::string_view, std::string_view>
       vi_var_interface_types_;
   std::unordered_map<std::string_view, std::string_view> vi_var_modports_;

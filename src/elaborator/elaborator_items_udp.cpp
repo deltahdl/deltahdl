@@ -598,6 +598,9 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
       decl->items,
       [&](std::string_view name) { return FindModuleInScope(name); },
       interface_inst_types_, arena_);
+  for (const auto& [kName, kType] : interface_inst_types_) {
+    interfaces_below_.insert(kName);
+  }
 
   for (const auto& [kPname, kPval] : decl->params) {
     const_names_.insert(kPname);

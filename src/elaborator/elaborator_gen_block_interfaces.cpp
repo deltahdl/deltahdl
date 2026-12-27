@@ -25,14 +25,16 @@ namespace delta {
 
 std::string_view FindBlockInterface(std::string_view name,
                                     const GenBlockPrefixes& prefixes,
-                                    const InterfaceInstTypes& table) {
+                                    const InterfaceInstTypes& table,
+                                    const InterfacesBelow& below) {
   for (auto it = prefixes.rbegin(); it != prefixes.rend(); ++it) {
     std::string key = std::string(*it) + std::string(name);
     auto found = table.find(key);
-    if (found != table.end()) return found->first;
+    if (found != table.end() && !below.contains(key)) return found->first;
   }
   auto found = table.find(name);
-  return found != table.end() ? found->first : std::string_view{};
+  return found != table.end() && !below.contains(name) ? found->first
+                                                       : std::string_view{};
 }
 
 namespace {
@@ -178,7 +180,7 @@ Expr* ResolvedActual(Expr* conn, const GenBlockPrefixes& prefixes,
                      const InterfaceActualScope& scope, bool& through_block) {
   if (conn->kind == ExprKind::kIdentifier) {
     std::string_view key =
-        FindBlockInterface(conn->text, prefixes, scope.table);
+        FindBlockInterface(conn->text, prefixes, scope.table, scope.below);
     if (key.empty() || key == conn->text) return nullptr;
     return MakeInstanceIdent(key, conn, scope.arena);
   }
@@ -412,6 +414,19 @@ bool TakesPartOfPort(const RtlirPort& port, const std::vector<int64_t>& indices,
                             });
 }
 
+void RefuseActual(RtlirPortBinding& binding, DiagEngine& diag) {
+  ReportNoSingleInterface(binding, diag);
+  binding.refused_actual = true;
+}
+
+std::string_view ArrayNamed(std::string_view name, bool by_path,
+                            const GenBlockPrefixes& prefixes,
+                            const ElementActualScope& scope) {
+  const InterfacesBelow kNone;
+  return FindBlockInterface(name, prefixes, scope.table,
+                            by_path ? kNone : scope.below);
+}
+
 void ResolveElementActual(RtlirPortBinding& binding,
                           const GenBlockPrefixes& prefixes,
                           const ElementActualScope& scope) {
@@ -421,16 +436,20 @@ void ResolveElementActual(RtlirPortBinding& binding,
   const Expr* name = SelectedName(head);
   if (name->kind != ExprKind::kIdentifier) return;
   const std::string_view kKey =
-      FindBlockInterface(name->text, prefixes, scope.table);
+      ArrayNamed(name->text, kModport, prefixes, scope);
   const RtlirPort* port =
       kKey.empty() ? InterfacePortNamed(scope.ports, name->text) : nullptr;
-  if (kKey.empty() && port == nullptr) return;
+  if (kKey.empty() && port == nullptr) {
+    const bool kIsBelow =
+        !ArrayNamed(name->text, true, prefixes, scope).empty();
+    if (kIsBelow && name != head) RefuseActual(binding, scope.diag);
+    return;
+  }
   const std::optional<std::vector<int64_t>> kIndices =
       ConstantIndices(head, scope.params);
   if (!kIndices || (port != nullptr &&
                     !TakesPartOfPort(*port, *kIndices, scope.fills_an_array))) {
-    ReportNoSingleInterface(binding, scope.diag);
-    binding.refused_actual = true;
+    RefuseActual(binding, scope.diag);
     return;
   }
   if (name == head) return;

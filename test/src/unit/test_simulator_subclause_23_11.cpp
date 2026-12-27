@@ -121,6 +121,19 @@ TEST(BindInstantiation, DISABLED_AParameterOfTheTargetIsAnActual) {
             "4\n");
 }
 
+TEST(BindInstantiation, DISABLED_AnInterfaceInstanceOfTheTargetIsAnActual) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("bind t one u(s);\n"
+                       "interface ifc; int a = 4; endinterface\n"
+                       "module one(ifc p); initial #1 $display(\"%0d\", p.a);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  ifc s();\n"
+                       "endmodule\n",
+                       f),
+            "4\n");
+}
+
 TEST(BindInstantiation, AnImplicitNamedConnectionReadsTheTarget) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module probe(input var int a);\n"

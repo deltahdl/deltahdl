@@ -599,6 +599,7 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
       CountUnitUwireDrivers(unit_uwire_drivers_);
   ElaborateChildInstance(inst, item, child_decl, mod, parent_scope);
   ConnectInstance(inst, item, child_decl, mod);
+  interfaces_below_.erase(scoped_inst_name);
 
   const std::vector<InstArrayDim> kDims =
       InstanceArrayDims(item, parent_scope, diag_);

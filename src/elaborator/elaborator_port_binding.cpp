@@ -206,7 +206,7 @@ void CheckOneInterfacePortConnected(const PortBindCtx& ctx,
   bool found = false;
   std::string_view conn_ifc_type =
       conn_name.empty() ? std::string_view{}
-                        : ResolveConnectedInterfaceType(ctx, conn_name, found);
+                        : ResolveConnectedInterfaceType(ctx, conn, found);
   if (conn_name.empty() || !found) {
     ctx.diag.Error(ctx.item->loc,
                    std::format("interface port '{}' must be connected to an "
@@ -419,10 +419,12 @@ std::string_view ConnectedInterfaceName(const Expr* conn) {
 }
 
 std::string_view ResolveConnectedInterfaceType(const PortBindCtx& ctx,
-                                               std::string_view conn_name,
-                                               bool& found) {
+                                               const Expr* conn, bool& found) {
+  std::string_view conn_name = ConnectedInterfaceName(conn);
+  const bool kIsBelow = conn->kind != ExprKind::kMemberAccess &&
+                        ctx.interfaces_below.contains(conn_name);
   auto iit = ctx.interface_inst_types.find(conn_name);
-  if (iit != ctx.interface_inst_types.end()) {
+  if (iit != ctx.interface_inst_types.end() && !kIsBelow) {
     found = true;
     return iit->second;
   }
@@ -473,7 +475,7 @@ void Elaborator::PrepareExplicitConnNet(const PortBindScope& scope,
   if (!conn_expr || conn_expr->kind != ExprKind::kIdentifier) return;
   bool names_interface =
       !FindBlockInterface(conn_expr->text, gen_prefix_scopes_,
-                          interface_inst_types_)
+                          interface_inst_types_, interfaces_below_)
            .empty();
   if (bind.is_implicit) {
     if (!bind.target.Found() && !names_interface) {
@@ -519,9 +521,15 @@ bool Elaborator::ResolveExplicitTarget(const PortBindScope& scope, size_t index,
   const ModuleItem* item = scope.item;
   RtlirPortBinding& binding = bind.binding;
 
-  const PortBindCtx kPortCtx{
-      diag_,      item,       scope.parent_mod,    nettype_net_names_,
-      var_types_, net_names_, interconnect_names_, interface_inst_types_};
+  const PortBindCtx kPortCtx{diag_,
+                             item,
+                             scope.parent_mod,
+                             nettype_net_names_,
+                             var_types_,
+                             net_names_,
+                             interconnect_names_,
+                             interface_inst_types_,
+                             interfaces_below_};
 
   const RtlirPort* port = FindConnectedPort(inst, item, index, diag_);
   if (port == nullptr) return false;
@@ -595,6 +603,7 @@ void Elaborator::CheckExplicitConnLegality(const PortBindScope& scope,
                              net_names_,
                              interconnect_names_,
                              interface_inst_types_,
+                             interfaces_below_,
                              scope.inst.resolved->is_checker};
 
   CheckExplicitIdentifierOrInterfacePort(kPortCtx, conn_expr, port,
@@ -758,9 +767,15 @@ void Elaborator::BindWildcardDeclaredPort(const PortBindScope& scope,
   const ModuleItem* item = scope.item;
   RtlirModule* parent_mod = scope.parent_mod;
 
-  const PortBindCtx kPortCtx{
-      diag_,      item,       parent_mod,          nettype_net_names_,
-      var_types_, net_names_, interconnect_names_, interface_inst_types_};
+  const PortBindCtx kPortCtx{diag_,
+                             item,
+                             parent_mod,
+                             nettype_net_names_,
+                             var_types_,
+                             net_names_,
+                             interconnect_names_,
+                             interface_inst_types_,
+                             interfaces_below_};
 
   CheckImplicitConnectionTypes(kPortCtx, true, target, port);
   CheckDirectionalConnectionLegality(
@@ -797,7 +812,7 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
                               port.name, inst.module_name),
                   Subclause("25.3.3"));
     } else if (!FindBlockInterface(port.name, gen_prefix_scopes_,
-                                   interface_inst_types_)
+                                   interface_inst_types_, interfaces_below_)
                     .empty() ||
                TargetNamed(scope, port.name, true).Found()) {
       auto* expr = arena_.Create<Expr>();

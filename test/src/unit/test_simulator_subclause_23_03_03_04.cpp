@@ -218,16 +218,42 @@ TEST(InterfaceArrayElementRun, ABoundInstanceTakesItsTargetsElement) {
       "5 7\n");
 }
 
-TEST(InterfaceArrayElementRun, AnArrayDeclaredAfterItsUserIsJoined) {
+TEST(InterfaceArrayElementRun, AnArrayAboveItsUserIsJoined) {
   ExpectRunOfBothHeaders(
       "module top;\n"
-      "  user u(ia[1]);\n"
       "  ifc ia[2]();\n"
+      "  user u(.p(ia[1]));\n"
       "  drive #(4) d0(ia[0]);\n"
       "  drive #(5) d1(ia[1]);\n"
       "  initial #2 $display(\"%0d\", u.r);\n"
       "endmodule\n",
       "5\n");
+}
+
+TEST(InterfaceArrayElementRun, AnArrayBelowItsUserIsReported) {
+  for (const char* header : {"ifc", "interface"}) {
+    SCOPED_TRACE(header);
+    SimFixture f;
+    ElaborateSrc(DrivesAndUsers(header,
+                                "module top;\n"
+                                "  user u(.p(ia[1]));\n"
+                                "  ifc ia[2]();\n"
+                                "  drive #(4) d0(ia[0]);\n"
+                                "  drive #(5) d1(ia[1]);\n"
+                                "  initial #2 $display(\"%0d\", u.r);\n"
+                                "endmodule\n"),
+                 f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "the connection of interface port 'p' names no single interface "
+        "instance or interface port",
+        10, "23.3.3.4"));
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                               "interface port 'p' must be connected to an "
+                               "interface instance or interface port",
+                               10, "23.3.3.4"));
+    EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 12));
+  }
 }
 
 TEST(InterfaceArrayElementRun, AWholeArrayJoinsNoGenericPort) {

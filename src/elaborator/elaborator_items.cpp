@@ -606,6 +606,7 @@ void Elaborator::QueuePending(ModuleItem* item, RtlirModule* mod) {
        .config_inst_path = config_inst_path_,
        .library = current_library_,
        .interface_inst_types = interface_inst_types_,
+       .interfaces_below = interfaces_below_,
        .module_decl_path = module_decl_path_,
        .module_path = module_path_,
        .instantiating_bodies = instantiating_bodies_,

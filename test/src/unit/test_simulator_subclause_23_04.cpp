@@ -576,6 +576,22 @@ std::string NestedPropertyRun(const std::string& outer,
       f);
 }
 
+TEST(NestedModuleScopeRun, DISABLED_AnOuterInterfaceInstanceIsConnected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc; int a = 4; endinterface\n"
+                       "module one(ifc p); initial #1 $display(\"%0d\", p.a);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  ifc s();\n"
+                       "  module n;\n"
+                       "    one u(s);\n"
+                       "  endmodule\n"
+                       "  n i();\n"
+                       "endmodule\n",
+                       f),
+            "4\n");
+}
+
 TEST(NestedModuleScopeRun, DISABLED_AnOuterPropertyIsUsableInTheNestedModule) {
   SimFixture f;
   EXPECT_EQ(NestedPropertyRun("  property q(e);\n    @(e) b;\n  endproperty\n",

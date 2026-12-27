@@ -3,6 +3,7 @@
 #include <functional>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "common/arena.h"
@@ -17,10 +18,12 @@ namespace delta {
 
 using InterfaceInstTypes =
     std::unordered_map<std::string_view, std::string_view>;
+using InterfacesBelow = std::unordered_set<std::string_view>;
 
 std::string_view FindBlockInterface(std::string_view name,
                                     const GenBlockPrefixes& prefixes,
-                                    const InterfaceInstTypes& table);
+                                    const InterfaceInstTypes& table,
+                                    const InterfacesBelow& below = {});
 
 struct GenBlockContext {
   const HierPath& path;
@@ -42,6 +45,7 @@ struct InterfaceActualScope {
   const std::vector<const ModuleDecl*>& tops;
   const std::function<const ModuleDecl*(std::string_view)>& find_module;
   InterfaceInstTypes& table;
+  const InterfacesBelow& below;
   const ScopeMap& params;
   Arena& arena;
   DiagEngine& diag;
@@ -57,6 +61,7 @@ void ResolveInstancePathActuals(RtlirModuleInst& inst,
 struct ElementActualScope {
   const std::vector<RtlirPort>& ports;
   InterfaceInstTypes& table;
+  const InterfacesBelow& below;
   const ScopeMap& params;
   bool fills_an_array;
   Arena& arena;
