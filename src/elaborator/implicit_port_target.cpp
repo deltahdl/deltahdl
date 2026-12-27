@@ -41,7 +41,7 @@ ConnectedSignalType TypeOfConstant(const RtlirParamDecl& param,
 
 std::size_t BlocksIn(const GenBlockPrefixes& steps) {
   return static_cast<std::size_t>(std::ranges::count_if(
-      steps, [](std::string_view step) { return !IsImportStep(step); }));
+      steps, [](std::string_view step) { return !IsDeclarationStep(step); }));
 }
 
 std::string_view InnermostBlock(const GenBlockPrefixes& steps) {
@@ -61,10 +61,10 @@ class ImplicitTargetSearch {
     std::size_t depth = kBlocks + 1;
     for (auto step = scope_.blocks.rbegin(); step != scope_.blocks.rend();
          ++step) {
-      const bool kIsImport = IsImportStep(*step);
-      if (!kIsImport) --depth;
+      const bool kDeclares = IsDeclarationStep(*step);
+      if (!kDeclares) --depth;
       std::optional<ImplicitPortTarget> target =
-          kIsImport ? ImportedBy(*step, depth) : DeclaredBy(*step);
+          kDeclares ? ImportedBy(*step, depth) : DeclaredBy(*step);
       if (!target) continue;
       target->block_depth = depth;
       return *target;

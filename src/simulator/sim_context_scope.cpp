@@ -17,6 +17,7 @@
 #include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_name_tables.h"
 #include "simulator/sim_context_scope_stack.h"
 #include "simulator/sim_context_type_ref_compares.h"
 #include "simulator/variable.h"
@@ -243,14 +244,27 @@ std::optional<bool> SimContext::TypeRefCompareHere(const Expr* expr) const {
   return TypeRefCompareIn(expr, PlacePrefixHere());
 }
 
-std::string_view SimContext::GenBlockPrefixOf(const Process& proc) {
+std::vector<std::string> SimContext::PlacePrefixesHere() const {
+  const std::string kInstance = ActiveInstancePrefix();
+  std::vector<std::string> blocks;
+  if (!OutsideGenerateBlocks()) blocks = ActiveGenBlocks();
+  if (current_process_ != nullptr)
+    blocks.resize(std::min(blocks.size(), GenBlockDepthOf(*current_process_)));
+  std::vector<std::string> prefixes = GenerateBlockKeys(kInstance, blocks, {});
+  prefixes.push_back(kInstance);
+  return prefixes;
+}
+
+size_t SimContext::GenBlockDepthOf(const Process& proc) {
   const std::vector<FrameOwnerEntry>& owners = proc.frame_owners;
-  const std::vector<std::string>& blocks = proc.gen_prefixes;
-  const size_t kDepth = owners.empty()
-                            ? blocks.size()
-                            : std::min(owners.back().gen_depth, blocks.size());
+  const size_t kBlocks = proc.gen_prefixes.size();
+  return owners.empty() ? kBlocks : std::min(owners.back().gen_depth, kBlocks);
+}
+
+std::string_view SimContext::GenBlockPrefixOf(const Process& proc) {
+  const size_t kDepth = GenBlockDepthOf(proc);
   if (kDepth == 0) return {};
-  return blocks[kDepth - 1];
+  return proc.gen_prefixes[kDepth - 1];
 }
 
 void SimContext::PushStaticScope(std::string_view func_name) {

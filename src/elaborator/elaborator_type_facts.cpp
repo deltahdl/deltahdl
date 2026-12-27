@@ -85,10 +85,9 @@ void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out) {
   }
 }
 
-static RtlirTypeParamFacts ParamTypeFacts(std::string_view name,
-                                          const DataType& dtype,
-                                          const TypeNameSources& src,
-                                          const ScopeMap* scope) {
+RtlirTypeParamFacts ParamTypeFacts(std::string_view name, const DataType& dtype,
+                                   const TypeNameSources& src,
+                                   const ScopeMap* scope) {
   RtlirTypeParamFacts facts = NamedTypeFacts(name, dtype, src, scope);
   facts.actual = src.arena.Create<DataType>(dtype);
   return facts;
@@ -103,16 +102,6 @@ void RecordTypeParamFacts(RtlirModule& mod,
     mod.type_param_facts.push_back(
         ParamTypeFacts(name, bound->second, src, &scope));
   }
-}
-
-void RecordPlaceTypeFacts(std::vector<RtlirTypeParamFacts>& out,
-                          std::string_view name, std::string_view gen_prefix,
-                          const TypeNameSources& src, const ScopeMap* scope) {
-  auto bound = src.typedefs.find(name);
-  if (bound == src.typedefs.end()) return;
-  RtlirTypeParamFacts facts = ParamTypeFacts(name, bound->second, src, scope);
-  facts.gen_prefix = gen_prefix;
-  out.push_back(facts);
 }
 
 }  // namespace delta

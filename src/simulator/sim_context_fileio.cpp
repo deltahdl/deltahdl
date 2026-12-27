@@ -88,11 +88,9 @@ std::vector<std::string> SimContext::ScopedObjectKeys(
   if (!enclosing.empty()) return {std::move(enclosing)};
   std::vector<std::string> keys = PackageFrameKeys(name);
   std::string prefix = ActiveInstancePrefix();
-  if (current_process_ != nullptr && !OutsideGenerateBlocks()) {
-    for (std::string& key :
-         GenerateBlockKeys(prefix, current_process_->gen_prefixes, name)) {
+  if (!OutsideGenerateBlocks()) {
+    for (std::string& key : GenerateBlockKeys(prefix, ActiveGenBlocks(), name))
       keys.push_back(std::move(key));
-    }
   }
   if (!prefix.empty()) keys.push_back(prefix + std::string(name));
   keys.emplace_back(name);

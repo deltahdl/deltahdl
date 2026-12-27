@@ -75,8 +75,7 @@ class SimContext : public DeclaredNameTables,
       : scheduler_(sched), arena_(arena), diag_(diag), default_seed_(seed) {
     scheduler_.SetContext(this);
     running_unit_scope_ = [this] { return ActiveUnitScope(); };
-    running_instance_prefix_ = [this] { return ActiveInstancePrefix(); };
-    running_place_prefix_ = [this] { return PlacePrefixHere(); };
+    running_place_prefixes_ = [this] { return PlacePrefixesHere(); };
   }
 
   ~SimContext();
@@ -248,8 +247,10 @@ class SimContext : public DeclaredNameTables,
   UnitScopes& Units() { return units_; }
   std::string ActiveUnitScope() const;
   static std::string_view GenBlockPrefixOf(const Process& proc);
+  static size_t GenBlockDepthOf(const Process& proc);
   std::optional<bool> TypeRefCompareHere(const Expr* expr) const;
   std::string PlacePrefixHere() const;
+  std::vector<std::string> PlacePrefixesHere() const;
 
   InstancePrefixOverrideSlot InstancePrefixOverride() {
     return {.state = prefix_override_, .running = current_process_};

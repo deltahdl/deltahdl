@@ -491,6 +491,7 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       RecordBlockType(item->name, gen_prefix_scopes_, *mod);
       ElaborateTypedef(
           ResolveArgumentTypeRefs(DeclarationOfInstance(item, *mod), mod), mod);
+      RecordBlockTypeFacts(item->name, mod);
       return true;
     case ModuleItemKind::kNettypeDecl:
       ElaborateNettypeDecl(item, mod);

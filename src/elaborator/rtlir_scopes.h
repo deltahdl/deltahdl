@@ -24,14 +24,16 @@ using GenBlockConsts = std::vector<std::pair<std::string_view, int64_t>>;
 
 using GenBlockPrefixes = std::vector<std::string_view>;
 
-inline bool IsImportStep(std::string_view step) { return step.ends_with(':'); }
+inline bool IsDeclarationStep(std::string_view step) {
+  return step.ends_with(':');
+}
 
 template <typename Steps>
 std::string_view BlockAtDepth(const Steps& steps, std::size_t depth) {
   std::string_view block;
   for (const auto& step : steps) {
     if (depth == 0) break;
-    if (IsImportStep(step)) continue;
+    if (IsDeclarationStep(step)) continue;
     block = step;
     --depth;
   }

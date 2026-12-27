@@ -204,6 +204,11 @@ class Elaborator : public ElaboratorClassRules {
   void LeaveGenerateBodyTypeRefs(const std::vector<ModuleItem*>& items,
                                  RtlirModule* mod);
   void MovePlaceTypeFactsInto(RtlirModule* mod);
+  void RecordTypeFacts(std::string_view name, const DataType& type,
+                       const ScopeMap* scope, std::string_view step,
+                       const RtlirModule* mod);
+  std::string_view EnterTypeStep(std::string_view name);
+  void RecordBlockTypeFacts(std::string_view name, const RtlirModule* mod);
 
   void ElaborateParamPortList(const ModuleDecl* decl,
                               const InstanceParamAssignments& assigns,

@@ -38,6 +38,15 @@
 
 namespace delta {
 
+void Lowerer::RegisterInstanceTypes(const std::string& inst_prefix,
+                                    const RtlirModule* mod) {
+  for (const RtlirTypeParamFacts& facts : mod->type_param_facts) {
+    ctx_.RegisterInstanceType(
+        inst_prefix + std::string(facts.gen_prefix) + std::string(facts.name),
+        facts);
+  }
+}
+
 void Lowerer::LowerModuleVariables(const std::string& inst_prefix,
                                    const RtlirModule* mod) {
   auto lower = [&](bool constants) {
@@ -49,11 +58,6 @@ void Lowerer::LowerModuleVariables(const std::string& inst_prefix,
       if (constants) RecordEnumOfConstant(*name, var, *mod);
     }
   };
-  for (const RtlirTypeParamFacts& facts : mod->type_param_facts) {
-    ctx_.RegisterInstanceType(
-        inst_prefix + std::string(facts.gen_prefix) + std::string(facts.name),
-        facts);
-  }
   lower(true);
   std::vector<std::function<void()>> fills;
   fills.swap(enum_constant_param_fills_);
@@ -585,6 +589,7 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   }
   ctx_.SetLoweringInstancePrefix(inst_prefix_);
   RegisterChildInstanceScope(child, inst_prefix_, ctx_);
+  RegisterInstanceTypes(inst_prefix_, child.resolved);
   LowerParams(child.resolved);
   RecordSpecifyScope(child.resolved);
   LowerImports(child.resolved);

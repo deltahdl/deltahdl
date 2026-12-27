@@ -720,4 +720,30 @@ TEST(CastOperatorSim, AHandleInAQueueCastToItsOwnTypeNamesItsObject) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(CastOperatorSim, AGenerateBlocksTypedefHasTheWidthOfItsBlock) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  for (genvar i = 4; i <= 8; i += 4) begin : g\n"
+                 "    typedef logic [i-1:0] i_t;\n"
+                 "    function automatic int width(i_t a);\n"
+                 "      i_t l;\n"
+                 "      l = 16'hffff;\n"
+                 "      return $bits(a) * 1000 + l;\n"
+                 "    endfunction\n"
+                 "    function automatic i_t cut();\n"
+                 "      return 16'h1234;\n"
+                 "    endfunction\n"
+                 "    if (1) begin : h\n"
+                 "      initial #i $display(\"%0d %h %h %0d %h\",\n"
+                 "          $bits(i_t), i_t'(16'h1234),\n"
+                 "          i_t'(16'h1234) + 16'h0100, width(1), cut());\n"
+                 "    end\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "4 4 0104 4015 4\n8 34 0134 8255 34\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

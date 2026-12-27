@@ -292,4 +292,216 @@ TEST(IndexKeysToQueue, ABoundedQueueDropsTheElementsPastItsBound) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(TypeKeyOfAnInstance, AModulesTypedefHasTheBoundsItsInstanceGivesIt) {
+  ExpectPrinted(
+      "module m #(parameter W = 8);\n"
+      "  localparam int L = 8;\n"
+      "  typedef logic [W-1:0] w_t;\n"
+      "  typedef logic [L-1:0] l_t;\n"
+      "  typedef struct { logic [7:0] a; int b; } s_t;\n"
+      "  typedef struct { s_t in; logic [7:0] c; } n_t;\n"
+      "  s_t s, r, sa [2];\n"
+      "  n_t n;\n"
+      "  logic [7:0] a [2], b [2], md [2][2];\n"
+      "  initial begin\n"
+      "    s = '{w_t: 5, default: 0};\n"
+      "    r = '{l_t: 6, default: 0};\n"
+      "    a = '{w_t: 9, default: 1};\n"
+      "    b = '{l_t: 4, default: 1};\n"
+      "    md = '{w_t: 3, default: 2};\n"
+      "    n = '{w_t: 7, default: 2};\n"
+      "    sa = '{w_t: 7, default: 2};\n"
+      "    #W $display(\"%0d: %0d %0d, %0d %0d\", W, s.a, s.b, r.a, r.b);\n"
+      "    $display(\"%0d %0d, %0d %0d\", a[0], a[1], b[0], b[1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", md[0][0], md[0][1], md[1][0],\n"
+      "             md[1][1]);\n"
+      "    $display(\"%0d %0d %0d, %0d %0d %0d %0d\", n.in.a, n.in.b, n.c,\n"
+      "             sa[0].a, sa[0].b, sa[1].a, sa[1].b);\n"
+      "  end\n"
+      "endmodule\n"
+      "module t;\n"
+      "  m wide();\n"
+      "  m #(.W(4)) narrow();\n"
+      "endmodule\n",
+      "4: 0 0, 6 0\n1 1, 4 4\n2 2 2 2\n2 2 2, 2 2 2 2\n"
+      "8: 5 0, 6 0\n9 9, 4 4\n3 3 3 3\n7 2 7, 7 2 7 2\n");
+}
+
+TEST(TypeKeyOfAnInstance, AConstantsPatternReadsTheTypesOfItsInstance) {
+  ExpectPrinted(
+      "module m #(parameter W = 8, parameter type T = logic [W-1:0]);\n"
+      "  typedef logic [W-1:0] w_t;\n"
+      "  typedef struct { logic [7:0] a; int b; } s_t;\n"
+      "  localparam s_t S = '{w_t: 9, default: 1};\n"
+      "  localparam s_t R = '{T: 5, default: 2};\n"
+      "  localparam logic [7:0] A [2] = '{w_t: 7, default: 3};\n"
+      "  if (1) begin : g\n"
+      "    typedef logic [W-1:0] g_t;\n"
+      "    localparam s_t S = '{w_t: 6, default: 4};\n"
+      "    localparam logic [7:0] A [2] = '{g_t: 8, default: 5};\n"
+      "    initial #(W + 1) $display(\"g %0d %0d, %0d %0d\", S.a, S.b,\n"
+      "                              A[0], A[1]);\n"
+      "  end\n"
+      "  initial #W $display(\"%0d: %0d %0d, %0d %0d, %0d %0d\", W, S.a, S.b,\n"
+      "                      R.a, R.b, A[0], A[1]);\n"
+      "endmodule\n"
+      "module t #(parameter W = 8);\n"
+      "  typedef logic [W-1:0] w_t;\n"
+      "  parameter logic [7:0] A [2] = '{w_t: 7, default: 3};\n"
+      "  m wide();\n"
+      "  m #(.W(4)) narrow();\n"
+      "  initial $display(\"t %0d %0d\", A[0], A[1]);\n"
+      "endmodule\n",
+      "t 7 7\n4: 1 1, 2 2, 3 3\ng 4 4, 5 5\n"
+      "8: 9 1, 5 2, 7 7\ng 6 4, 8 8\n");
+}
+
+TEST(TypeKeyOfAnInstance, AGenerateBlocksTypedefHasTheBoundsOfItsBlock) {
+  ExpectPrinted(
+      "module t #(parameter W = 8);\n"
+      "  typedef logic [3:0] n_t;\n"
+      "  for (genvar i = 4; i <= 8; i += 4) begin : g\n"
+      "    localparam int K = 12 - i;\n"
+      "    typedef logic [i-1:0] i_t;\n"
+      "    typedef logic [K-1:0] k_t;\n"
+      "    typedef logic [W-1:0] w_t;\n"
+      "    typedef logic [W-1:0] n_t;\n"
+      "    logic [7:0] a [2], b [2], c [2], d [2];\n"
+      "    initial begin\n"
+      "      a = '{i_t: 9, default: 1};\n"
+      "      b = '{k_t: 9, default: 1};\n"
+      "      c = '{w_t: 9, default: 1};\n"
+      "      d = '{n_t: 9, default: 1};\n"
+      "      #i $display(\"%0d: %0d %0d %0d %0d\", i, a[0], b[1], c[0], "
+      "d[1]);\n"
+      "    end\n"
+      "  end\n"
+      "  logic [7:0] e [2];\n"
+      "  initial begin\n"
+      "    e = '{n_t: 9, default: 1};\n"
+      "    #9 $display(\"%0d\", e[0]);\n"
+      "  end\n"
+      "endmodule\n",
+      "4: 1 9 9 9\n8: 9 1 9 9\n1\n");
+}
+
+TEST(TypeKeyOfAnInstance, ABlockInsideAnotherReadsTheTypesAroundIt) {
+  ExpectPrinted(
+      "module t;\n"
+      "  for (genvar i = 4; i <= 8; i += 4) begin : g\n"
+      "    localparam type T = logic [i-1:0];\n"
+      "    typedef logic [i-1:0] i_t;\n"
+      "    typedef logic [i-1:0] n_t;\n"
+      "    if (1) begin : h\n"
+      "      typedef logic [11-i:0] n_t;\n"
+      "      localparam logic [7:0] P [2] = '{i_t: 9, default: 1};\n"
+      "      logic [7:0] v [2] = '{i_t: 9, default: 1};\n"
+      "      logic [7:0] w [2], a [2], b [2], c [2];\n"
+      "      assign w = '{i_t: 9, default: 1};\n"
+      "      initial begin\n"
+      "        a = '{i_t: 9, default: 1};\n"
+      "        b = '{T: 9, default: 1};\n"
+      "        c = '{n_t: 9, default: 1};\n"
+      "        #i $display(\"%0d: %0d %0d %0d %0d %0d %0d\", i, P[0], v[1],\n"
+      "                    w[0], a[1], b[0], c[1]);\n"
+      "      end\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      "4: 1 1 1 1 1 9\n8: 9 9 9 9 9 1\n");
+}
+
+TEST(TypeKeyOfAnInstance, AModulesFunctionReadsNoTypeOfTheBlockThatCallsIt) {
+  ExpectPrinted(
+      "module t #(parameter W = 8);\n"
+      "  typedef logic [W-1:0] w_t;\n"
+      "  function automatic logic [7:0] outer();\n"
+      "    logic [7:0] r [2];\n"
+      "    r = '{w_t: 9, default: 1};\n"
+      "    return r[1];\n"
+      "  endfunction\n"
+      "  if (1) begin : g\n"
+      "    typedef logic [W-5:0] w_t;\n"
+      "    function automatic logic [7:0] own();\n"
+      "      logic [7:0] r [2];\n"
+      "      r = '{w_t: 9, default: 1};\n"
+      "      return r[1];\n"
+      "    endfunction\n"
+      "    logic [7:0] v = outer(), u = own();\n"
+      "    if (1) begin : h\n"
+      "      typedef logic [W-1:0] w_t;\n"
+      "      logic [7:0] n = own();\n"
+      "      initial #1 $display(\"%0d %0d %0d\", outer(), own(), n);\n"
+      "    end\n"
+      "    initial $display(\"%0d %0d %0d %0d\", outer(), own(), v, u);\n"
+      "  end\n"
+      "endmodule\n",
+      "9 1 9 1\n9 1 1\n");
+}
+
+TEST(TypeKeyOfAnInstance, ABlockReadsItsOwnTypeOnlyBelowItsDeclaration) {
+  ExpectPrinted(
+      "module t;\n"
+      "  typedef logic [2:0] n_t;\n"
+      "  if (1) begin : g\n"
+      "    localparam logic [7:0] P [2] = '{n_t: 9, default: 1};\n"
+      "    logic [7:0] v [2], n [2], w [2], m [2];\n"
+      "    function automatic int above();\n"
+      "      n_t l;\n"
+      "      l = 8'hff;\n"
+      "      return l;\n"
+      "    endfunction\n"
+      "    if (1) begin : h\n"
+      "      initial n = '{n_t: 9, default: 1};\n"
+      "    end\n"
+      "    initial begin\n"
+      "      v = '{n_t: 9, default: 1};\n"
+      "      #1 $display(\"%h %0d %0d %0d %0d\", n_t'(8'hff), P[0], v[0],\n"
+      "                  n[0], above());\n"
+      "    end\n"
+      "    typedef logic [7:0] n_t;\n"
+      "    localparam logic [7:0] Q [2] = '{n_t: 9, default: 1};\n"
+      "    function automatic int below();\n"
+      "      n_t l;\n"
+      "      l = 8'hff;\n"
+      "      return l;\n"
+      "    endfunction\n"
+      "    if (1) begin : k\n"
+      "      initial m = '{n_t: 9, default: 1};\n"
+      "    end\n"
+      "    initial begin\n"
+      "      w = '{n_t: 9, default: 1};\n"
+      "      #2 $display(\"%h %0d %0d %0d %0d\", n_t'(8'hff), Q[0], w[0],\n"
+      "                  m[0], below());\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      "7 1 1 1 7\nff 9 9 9 255\n");
+}
+
+TEST(TypeKeyOfAnInstance, AnOverrideReadsTheNamesOfTheBlockThatGivesIt) {
+  ExpectPrinted(
+      "module c #(parameter int D = 0,\n"
+      "           parameter logic [7:0] A [2] = '{0, 0});\n"
+      "  initial #D $display(\"%0d: %0d %0d\", D, A[0], A[1]);\n"
+      "endmodule\n"
+      "module t;\n"
+      "  typedef logic [3:0] w_t;\n"
+      "  localparam int K = 99;\n"
+      "  for (genvar i = 4; i <= 8; i += 4) begin : g\n"
+      "    localparam int K = i + 1;\n"
+      "    typedef logic [i-1:0] w_t;\n"
+      "    c #(i, '{w_t: 9, default: 1}) by_type();\n"
+      "    c #(i + 1, '{K, 2}) by_value();\n"
+      "    c #(i + 2) by_defparam();\n"
+      "    defparam by_defparam.A = '{w_t: 7, default: K};\n"
+      "    if (1) begin : h\n"
+      "      c #(i + 3, '{w_t: 6, default: K}) inner();\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      "4: 1 1\n5: 5 2\n6: 5 5\n7: 5 5\n"
+      "8: 9 9\n9: 9 2\n10: 7 7\n11: 6 6\n");
+}
+
 }  // namespace

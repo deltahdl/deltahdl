@@ -432,17 +432,13 @@ static void RecordVcdDeclaration(std::string_view name,
 void Lowerer::LowerBlockScopedVarInit(std::string_view name,
                                       const RtlirVariable& var, Variable* v,
                                       uint32_t width) {
-  const std::vector<std::string> kBlockPrefixes(var.gen_block_prefixes.begin(),
-                                                var.gen_block_prefixes.end());
-  ctx_.SetLoweringGenPrefixes(&kBlockPrefixes);
   if (!var_inits_ran_ && InitWaitsForDesign(var)) {
     DeferVarInit(name, var, v, width);
-  } else {
-    ctx_.SetLoweringGenBlockName(GenBlockName(var.gen_block_path));
-    LowerVarInit(name, var, v, width);
-    ctx_.SetLoweringGenBlockName({});
+    return;
   }
-  ctx_.SetLoweringGenPrefixes(nullptr);
+  ctx_.SetLoweringGenBlockName(GenBlockName(var.gen_block_path));
+  LowerVarInit(name, var, v, width);
+  ctx_.SetLoweringGenBlockName({});
 }
 
 static bool HoldsOneValue(const RtlirVariable& var) {
@@ -525,6 +521,9 @@ static void RecordDeclaredForm(const RtlirVariable& var, Variable* v,
 }
 
 void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
+  const std::vector<std::string> kBlockPrefixes(var.gen_block_prefixes.begin(),
+                                                var.gen_block_prefixes.end());
+  ctx_.SetLoweringGenPrefixes(&kBlockPrefixes);
   ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
   uint32_t width = StorageWidth(var);
   auto* v = ctx_.CreateVariable(name, width);
@@ -555,9 +554,6 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
       ctx_.SetVariableClassType(name, var.class_type_name);
     CreateSyncObjectForVar(name, var, v, ctx_, arena_);
   }
-  const std::vector<std::string> kBlockPrefixes(var.gen_block_prefixes.begin(),
-                                                var.gen_block_prefixes.end());
-  ctx_.SetLoweringGenPrefixes(&kBlockPrefixes);
   ctx_.SetLoweringGenBlockName(GenBlockName(var.gen_block_path));
   LowerVarAggregate(name, var, deferred_init_vars_.contains(v));
   ctx_.SetLoweringGenBlockName({});

@@ -3,8 +3,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_type_facts.h"
@@ -37,8 +39,7 @@ void Elaborator::RecordFoldedTypeRef(std::string_view name,
                                      const DataType& type,
                                      const RtlirModule* mod) {
   typedefs_[name] = type;
-  RecordPlaceTypeFacts(place_type_facts_[mod], name, InternedGenPrefix(),
-                       {typedefs_, aggregate_typedef_names_, arena_}, nullptr);
+  RecordTypeFacts(name, type, nullptr, InternedGenPrefix(), mod);
 }
 
 bool Elaborator::AdoptFoldedTypeRef(DataType& dt, const Expr* ref,
@@ -108,6 +109,33 @@ void Elaborator::LeaveGenerateBodyTypeRefs(
   if (gen_body_owners_.empty() || gen_body_owners_.back() != &items) return;
   LeaveFoldedTypeRefOwner(&items, mod);
   MovePlaceTypeFactsInto(mod);
+}
+
+void Elaborator::RecordTypeFacts(std::string_view name, const DataType& type,
+                                 const ScopeMap* scope, std::string_view step,
+                                 const RtlirModule* mod) {
+  RtlirTypeParamFacts facts = ParamTypeFacts(
+      name, type, {typedefs_, aggregate_typedef_names_, arena_}, scope);
+  facts.gen_prefix = step;
+  place_type_facts_[mod].push_back(facts);
+}
+
+std::string_view Elaborator::EnterTypeStep(std::string_view name) {
+  const std::string kStep = std::format("{}:type:{}:", gen_prefix_, name);
+  const std::string_view kInterned{
+      arena_.AllocString(kStep.c_str(), kStep.size()), kStep.size()};
+  gen_prefix_scopes_.insert(gen_prefix_scopes_.end() - 1, kInterned);
+  return kInterned;
+}
+
+void Elaborator::RecordBlockTypeFacts(std::string_view name,
+                                      const RtlirModule* mod) {
+  if (gen_prefix_.empty()) return;
+  const ScopeMap kScope = BuildParamScope(mod);
+  auto own = typedefs_.extract(name);
+  if (own.empty()) return;
+  RecordTypeFacts(name, own.mapped(), &kScope, EnterTypeStep(name), mod);
+  typedefs_.insert(std::move(own));
 }
 
 void Elaborator::MovePlaceTypeFactsInto(RtlirModule* mod) {

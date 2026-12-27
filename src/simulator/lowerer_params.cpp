@@ -221,6 +221,41 @@ static bool HoldStructParamValue(const RtlirParamDecl& p, std::string_view full,
   return true;
 }
 
+namespace {
+
+class InBlocks {
+ public:
+  InBlocks(std::vector<std::string> blocks, SimContext& ctx)
+      : ctx_(ctx),
+        blocks_(std::move(blocks)),
+        outer_(ctx.ExchangeLoweringGenPrefixes(&blocks_)) {
+    SetInnermostOf(&blocks_);
+  }
+  ~InBlocks() {
+    ctx_.ExchangeLoweringGenPrefixes(outer_);
+    SetInnermostOf(outer_);
+  }
+  InBlocks(const InBlocks&) = delete;
+  InBlocks& operator=(const InBlocks&) = delete;
+
+ private:
+  void SetInnermostOf(const std::vector<std::string>* blocks) {
+    const bool kInside = blocks != nullptr && !blocks->empty();
+    ctx_.SetLoweringGenBlockPrefix(kInside ? std::string_view(blocks->back())
+                                           : std::string_view{});
+  }
+
+  SimContext& ctx_;
+  std::vector<std::string> blocks_;
+  const std::vector<std::string>* outer_;
+};
+
+}  // namespace
+
+static std::vector<std::string> BlocksAround(const RtlirParamDecl& p) {
+  return {p.scopes.begin(), p.scopes.end()};
+}
+
 void Lowerer::FillInValueScope(const RtlirParamDecl& p,
                                const std::function<void()>& fill) {
   if (p.defparam_module != nullptr) {
@@ -234,11 +269,15 @@ void Lowerer::FillInValueScope(const RtlirParamDecl& p,
     fill();
     return;
   }
-  std::string own = ctx_.ActiveInstancePrefix();
-  if (p.override_expr != nullptr)
-    ctx_.SetLoweringInstancePrefix(ctx_.InstantiatingPrefix(own));
+  if (p.override_expr == nullptr) {
+    fill();
+    return;
+  }
+  const std::string kOwn = ctx_.ActiveInstancePrefix();
+  const InBlocks kInWriter(ctx_.InstanceGenBlocks(kOwn), ctx_);
+  ctx_.SetLoweringInstancePrefix(ctx_.InstantiatingPrefix(kOwn));
   fill();
-  ctx_.SetLoweringInstancePrefix(own);
+  ctx_.SetLoweringInstancePrefix(kOwn);
 }
 
 void Lowerer::FillParamValue(const RtlirParamDecl& p,
@@ -294,6 +333,7 @@ static Logic4Vec FoldedParamBits(const RtlirParamDecl& p, uint32_t width,
 
 void Lowerer::LowerParam(const RtlirModule& mod, const RtlirParamDecl& p,
                          std::string_view full) {
+  const InBlocks kInOwn(BlocksAround(p), ctx_);
   if (p.is_unbounded) {
     ctx_.RegisterUnboundedParam(full);
     ctx_.CreateVariable(full, 32);
@@ -335,6 +375,7 @@ void Lowerer::LowerParam(const RtlirModule& mod, const RtlirParamDecl& p,
       ReevaluateParamValue(p, var, ctx_, arena_);
     if (!kHeld && kNamesOwnConstant && p.defparam_module == nullptr) {
       enum_constant_param_fills_.emplace_back([this, &p, var, shape] {
+        const InBlocks kInOwn(BlocksAround(p), ctx_);
         ReevaluateParamValue(p, var, ctx_, arena_);
         var->value.is_signed = shape.is_signed;
       });

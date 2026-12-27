@@ -94,6 +94,8 @@ class Lowerer {
   void LowerModuleProcesses(const RtlirModule* mod);
   const std::vector<EventExpr>& ClockOf(const RtlirProcess& proc);
   void LowerVar(std::string_view name, const RtlirVariable& var);
+  void RegisterInstanceTypes(const std::string& inst_prefix,
+                             const RtlirModule* mod);
   void LowerModuleVariables(const std::string& inst_prefix,
                             const RtlirModule* mod);
   void LowerBlockScopedVarInit(std::string_view name, const RtlirVariable& var,

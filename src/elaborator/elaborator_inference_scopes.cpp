@@ -26,7 +26,7 @@ static GenBlockPrefixes BlocksDownTo(std::size_t depth,
   GenBlockPrefixes outer;
   for (auto step = scopes.begin(); depth > 0; ++step) {
     outer.push_back(*step);
-    if (!IsImportStep(*step)) --depth;
+    if (!IsDeclarationStep(*step)) --depth;
   }
   return outer;
 }

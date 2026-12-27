@@ -22,7 +22,6 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
-#include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/nearest_declaration.h"
 #include "elaborator/net_data_type.h"
@@ -401,14 +400,7 @@ void Elaborator::ElaborateTypeParamBody(ModuleItem* item,
                                         RtlirParamDecl& pd, RtlirModule* mod) {
   ResolveBodyTypeParam(item, default_type, pd, mod);
   pd.bound_type = TypeBoundTo(pd);
-  if (!pd.gen_block_prefix.empty()) {
-    const ScopeMap kTypeScope = BuildParamScope(mod);
-    RecordPlaceTypeFacts(place_type_facts_[mod], pd.name, pd.gen_block_prefix,
-                         {.typedefs = typedefs_,
-                          .aggregates = aggregate_typedef_names_,
-                          .arena = arena_},
-                         &kTypeScope);
-  }
+  RecordBlockTypeFacts(pd.name, mod);
   DeclareTypeParamEnums(item->typedef_type, pd, pd.from_override, mod);
 }
 
