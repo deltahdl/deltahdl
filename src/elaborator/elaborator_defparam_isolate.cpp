@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/elab_messages.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"

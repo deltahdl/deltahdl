@@ -9,6 +9,7 @@
 #include "common/arena.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/type_ref_walks.h"
 #include "parser/ast_expr.h"
