@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 import source_reach
-from source_reach import ANY
+from source_reach import ANY, Reach
 
 ROOT = Path("/work/repository")
 ALL = {"src", "test/src", "lib/cpp"}
@@ -152,9 +152,26 @@ def test_what_is_not_known_can_stand_for_anything(text: str, expected: set[str])
 def test_a_folder_taken_whole_reaches_every_source_folder_beneath_it(
     text: str, expected: set[str]
 ) -> None:
-    assert source_reach.reached(text, ROOT, ROOT, whole=True) == expected
+    assert source_reach.reached(text, ROOT, ROOT, Reach(whole=True)) == expected
 
 
 @pytest.mark.parametrize(("text", "expected"), [("a", {"a"}), (".", {""}), ("../other", set())])
 def test_the_folders_to_be_reached_may_be_given(text: str, expected: set[str]) -> None:
-    assert source_reach.reached(text, ROOT, ROOT, True, [[]]) == expected
+    assert source_reach.reached(text, ROOT, ROOT, Reach(True, sources=[[]])) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("SRC/Main.cpp", {"src/Main.cpp"}),
+        ("../Repository/Lib/CPP", {"lib/cpp"}),
+        ("S*", {"src"}),
+        ("[S]rc", {"src"}),
+        ("SR", set()),
+    ],
+)
+def test_letter_case_is_passed_over_where_it_makes_no_difference(
+    text: str, expected: set[str]
+) -> None:
+    found = [source_reach.reached(text, ROOT, ROOT, Reach(folds=folds)) for folds in (True, False)]
+    assert found == [expected, set()]

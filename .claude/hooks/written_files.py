@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
 import commit_files
+import git_paths
 import program_writes
 import rules
 import shell_looks
@@ -15,6 +16,7 @@ import source_reach
 from program_writes import Target
 from shell_reader import Token
 from shell_steps import Shell, Texts
+from source_reach import Reach
 
 Read = Callable[[str], list[str] | None]
 WRITE_HINT = re.compile(
@@ -144,36 +146,33 @@ def git_patch_destinations(
     )
 
 
-def pathspec(text: str) -> str:
-    known, star, _ = text.partition("*")
-    return known + source_reach.ANY if star else text
-
-
 def git_destinations(rest: Sequence[Token], shell: Shell) -> list[Target]:
-    folders, rest = commit_files.git_parts(rest)
-    folder = os.path.join("", *folders)
-    words = [word for word in rest if not word.startswith("-")]
-    if not words or words[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
+    given, rest = git_paths.parts(rest)
+    if not rest or rest[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
         return []
-    after = rest[rest.index(words[0]) + 1:]
-    if shell_looks.git_leaves_files(words[0], after, shell.variables.filled):
+    if shell_looks.git_leaves_files(rest[0], rest[1:], shell.variables.filled):
         return []
-    if words[0] in GIT_PATHSPECS:
-        paths = under(folder, map(pathspec, words[1:]))
-        return [Target(path, program_writes.COVERED) for path in paths]
-    if words[0] == "mv":
-        return [
-            dataclasses.replace(target, path=os.path.join(folder, target.path))
-            for target in program_writes.moved(*commit_files.options(after, program_writes.PLAIN))
-        ]
-    if words[0] in GIT_WHOLE_PATH:
-        return list(map(Target, under(folder, words[1:])))
+    if rest[0] in GIT_PATHSPECS:
+        return git_paths.covered(shell, given, rest)
+    return [
+        dataclasses.replace(target, path=path)
+        for folder in git_paths.bases(shell, given)[0]
+        for target in git_named(rest, folder, shell)
+        for path in under(folder, [target.path])
+    ]
+
+
+def git_named(rest: Sequence[Token], folder: str, shell: Shell) -> list[Target]:
+    if rest[0] == "mv":
+        return program_writes.moved(*commit_files.options(rest[1:], program_writes.PLAIN))
+    if rest[0] in GIT_WHOLE_PATH:
+        return [Target(word) for word in rest[1:] if not word.startswith("-")]
 
     def read(name: str) -> list[str] | None:
         return shell.read(os.path.join(folder, name))
 
-    patched = git_patch_destinations(words[0], after, read, shell.stdin_texts)
-    return list(map(Target, under(folder, patched)))
+    patched = git_patch_destinations(rest[0], rest[1:], read, shell.stdin_texts)
+    return list(map(Target, patched))
 
 
 def patch_options(rest: Iterable[str]) -> tuple[dict[str, str], list[str], set[str]]:
@@ -273,11 +272,12 @@ def placed(shell: Shell, target: Target, text: str, cwd: Path | None) -> set[str
     if cwd is None and not rules.from_home(text).is_absolute():
         return {target.path + (UNNAMED if "$" in text else UNRESOLVED)}
     where, root = cwd or shell.root, shell.root
-    names = source_reach.reached(text, where, root, target.whole(text))
+    how = Reach(target.whole(text), target.folds)
+    names = source_reach.reached(text, where, root, how)
     if names:
         return {target.path + UNNAMED} if "$" in text else names
     for inner in program_writes.landed(text, map(shell.variables.filled, target.sources)):
-        inside = source_reach.reached(inner, where, root, whole=True)
+        inside = source_reach.reached(inner, where, root, Reach(whole=True))
         names |= {inner + UNNAMED} if inside and "$" in inner else inside
     return names
 

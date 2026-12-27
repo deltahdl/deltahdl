@@ -11,6 +11,7 @@ import citations
 import comments
 import commit_files
 import commit_makers
+import git_paths
 import decisions
 import local_builds
 import local_checks
@@ -357,15 +358,13 @@ def before(texts: Sequence[str], word: Token) -> tuple[str, ...]:
 def git_call(
     runner: str, words: Sequence[Token], at: Shell, texts: Sequence[str]
 ) -> Iterator[commit_files.GitCall]:
-    filled, places = at.variables.filled, at.command.cwds
-    folders, rest = commit_files.git_parts(words[1:])
-    for folder in folders:
-        target = shell_steps.folder_named(filled(folder), True)
-        places = {shell_steps.moved(place, target) for place in places}
+    filled = at.variables.filled
+    given, rest = git_paths.parts(words[1:])
+    folders = [folder for place in git_paths.places(at, given) for folder in place.folders()]
     if rest:
         name, inputs = program_name(rest[0], at), at.command.inputs
         yield commit_files.GitCall(
-            name, rest[1:], frozenset(places), inputs, filled, texts, runner
+            name, rest[1:], frozenset(folders), inputs, filled, texts, runner
         )
         for script in map(filled, commit_makers.executed(name, rest[1:])):
             around = (*before(texts, words[0]), script)

@@ -8,7 +8,6 @@ import guard_bash
 ROOT = Path("/repository")
 TITLE = "A title"
 NESTED = f"\"$(cat <<'EOF'\n{TITLE}\nEOF\n)\""
-OF_GIT = ("-c", "--attr-source", "--config-env", "--git-dir", "--namespace", "--work-tree")
 OF_COMMIT = (
     "author",
     "cleanup",
@@ -36,25 +35,6 @@ def read(command: str) -> tuple[set[str], list[str]]:
     asked = call(command)
     given, names = commit_files.options(asked.words, commit_files.SYNTAX[asked.name])
     return set(given), list(names)
-
-
-@pytest.mark.parametrize(
-    ("words", "expected"),
-    [
-        ("commit -a", ([], ["commit", "-a"])),
-        ("-C src commit -C HEAD", (["src"], ["commit", "-C", "HEAD"])),
-        ("-C src --no-pager -C ../lib add .", (["src", "../lib"], ["add", "."])),
-        ("--git-dir=x commit", ([], ["commit"])),
-        *((f"{option} commit add .", ([], ["add", "."])) for option in OF_GIT),
-        ("--version", ([], [])),
-        ("-C", ([], [])),
-        ("", ([], [])),
-    ],
-)
-def test_the_options_of_git_are_told_from_its_command(
-    words: str, expected: tuple[list[str], list[str]]
-) -> None:
-    assert commit_files.git_parts(words.split()) == expected
 
 
 @pytest.mark.parametrize(

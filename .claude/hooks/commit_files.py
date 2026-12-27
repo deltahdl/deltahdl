@@ -11,15 +11,6 @@ import shell_looks
 import shell_reader
 from shell_reader import Token
 
-GIT_VALUED = {
-    "-C",
-    "-c",
-    "--attr-source",
-    "--config-env",
-    "--git-dir",
-    "--namespace",
-    "--work-tree",
-}
 JOINED = {"gpg-sign", "rebase", "untracked-files"}
 EVERYTHING = {"all", "update"}
 NAMES_END = {"--", "--end-of-options"}
@@ -180,16 +171,6 @@ class Commit:
 class Unread(ValueError):
     def __init__(self, unknown: str) -> None:
         super().__init__(f"The hook cannot tell {unknown}, {STAGE_FIRST}")
-
-
-def git_parts[Text: str](words: Iterable[Text]) -> tuple[list[Text], list[Text]]:
-    folders: list[Text] = []
-    rest = list(words)
-    while rest and rest[0].startswith("-"):
-        option = rest.pop(0)
-        values = [rest.pop(0)] if option in GIT_VALUED and rest else []
-        folders += values if option == "-C" else []
-    return folders, rest
 
 
 def tail(word: Token, start: int) -> Token:

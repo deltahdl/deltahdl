@@ -21,6 +21,7 @@ class Target:
     path: str
     kind: str = WRITTEN
     sources: Sequence[str] = ()
+    folds: bool = False
 
     def whole(self, text: str) -> bool:
         itself = os.path.basename(text.rstrip("/")) in (".", "..")

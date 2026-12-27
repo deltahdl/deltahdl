@@ -76,6 +76,8 @@ def test_an_add_under_the_home_of_an_unknown_user_takes_in_the_file_named_so(
         "cd src && git commit -a",
         "cd src && git commit .",
         "git -C src commit -a",
+        "cd / && git --git-dir=/repository/.git --work-tree=/repository commit -a",
+        "cd / && GIT_DIR=/repository/.git GIT_WORK_TREE=/repository git commit -a",
         "cd $D && git commit -a",
     ],
 )
