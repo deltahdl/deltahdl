@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,15 +17,21 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/const_func_names.h"
 #include "elaborator/design_scopes.h"
 #include "elaborator/elab_messages.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/time_literal_scale.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 #include "parser/time_resolve.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context_types.h"
@@ -96,14 +103,24 @@ struct ElabTaskText {
   const Expr* literal_short_of_arguments = nullptr;
 };
 
+std::string PatternText(const ElabTaskArg& arg, const Logic4Vec& value) {
+  if (arg.written->kind == ExprKind::kStringLiteral)
+    return "\"" + FormatValueAsString(value) + "\"";
+  const auto kNamed = std::ranges::find_if(
+      arg.enumeration,
+      [kValue = LongintValue(value)](const RtlirEnumMember& member) {
+        return member.xz_value == nullptr && member.value == kValue;
+      });
+  return kNamed != arg.enumeration.end() ? std::string(kNamed->name)
+                                         : FormatArg(value, 'd');
+}
+
 std::string ConstArgText(const FormatConversion& conversion,
                          const ElabTaskArg& arg, const Logic4Vec& value,
                          const ElabMessage& message) {
   switch (conversion.letter) {
     case 'p':
-      return arg.written->kind == ExprKind::kStringLiteral
-                 ? "\"" + FormatValueAsString(value) + "\""
-                 : FormatArg(value, 'd');
+      return PatternText(arg, value);
     case 't': {
       TimeFormatSpec time_format;
       time_format.units_number = message.precision_order;
@@ -200,25 +217,26 @@ void ForEachInstance(const RtlirModule& mod, const std::string& path,
   }
 }
 
-struct ConstFuncHome {
-  const RtlirModule* module;
-  std::string scope;
-  TimeScale scale;
-};
-
 ConstFuncHome HomeOf(const ModuleItem* func, const CompilationUnit& unit) {
   const std::string kName(func->name);
   const RtlirModule* caller = RegisteredModule();
   if (caller != nullptr && std::ranges::contains(caller->decl->items, func))
-    return {.module = caller, .scope = "." + kName, .scale = caller->timescale};
+    return {.module = caller,
+            .package = nullptr,
+            .scope = "." + kName,
+            .scale = caller->timescale};
   const TimeScale kUnitScale = CompilationUnitTimescale(unit);
   const auto kPackage =
       std::ranges::find_if(unit.packages, [func](const PackageDecl* pkg) {
         return std::ranges::contains(pkg->items, func);
       });
   if (kPackage == unit.packages.end())
-    return {.module = nullptr, .scope = "$unit::" + kName, .scale = kUnitScale};
+    return {.module = nullptr,
+            .package = nullptr,
+            .scope = "$unit::" + kName,
+            .scale = kUnitScale};
   return {.module = nullptr,
+          .package = *kPackage,
           .scope = std::string((*kPackage)->name) + "::" + kName,
           .scale = PackageTimescale(**kPackage, kUnitScale)};
 }
@@ -227,6 +245,32 @@ std::string LibraryCellOf(const RtlirModule* mod) {
   return mod == nullptr ? std::string()
                         : std::format("{}.{}", mod->library, mod->name);
 }
+
+const DataType* EnumerationWritten(const DataType& type,
+                                   const TypedefMap& typedefs) {
+  for (const DataType* named : TypesInChain(type, typedefs)) {
+    if (named->kind == DataTypeKind::kEnum)
+      return named->enum_array_dims.empty() ? named : nullptr;
+    if (named->packed_dim_left != nullptr) return nullptr;
+  }
+  return nullptr;
+}
+
+template <typename T>
+class HeldDuringCall {
+ public:
+  HeldDuringCall(T& held, T during)
+      : held_(held), before_(std::exchange(held, std::move(during))) {}
+  ~HeldDuringCall() { held_ = std::move(before_); }
+  HeldDuringCall(const HeldDuringCall&) = delete;
+  HeldDuringCall& operator=(const HeldDuringCall&) = delete;
+  HeldDuringCall(HeldDuringCall&&) = delete;
+  HeldDuringCall& operator=(HeldDuringCall&&) = delete;
+
+ private:
+  T& held_;
+  T before_;
+};
 
 void ReportLiteralShortOfArguments(const Expr* literal, std::string_view task,
                                    DiagEngine& diag) {
@@ -254,6 +298,25 @@ void Elaborator::RecordElabMessage(const RtlirModule* holder,
   held.push_back(std::move(message));
 }
 
+void Elaborator::FindEnumerations(std::vector<ElabTaskArg>& args,
+                                  const RtlirModule* mod,
+                                  const ScopeMap& constants) const {
+  for (ElabTaskArg& arg : args) {
+    if (!arg.value) continue;
+    const std::optional<DataType> kType = TypeRefExprType(arg.written, mod);
+    if (!kType) continue;
+    const DataType* enumeration = EnumerationWritten(*kType, typedefs_);
+    if (enumeration == nullptr) continue;
+    arg.enumeration =
+        mod != nullptr
+            ? MembersReferredTo(*mod, *enumeration,
+                                {.typedefs = typedefs_,
+                                 .constants = constants,
+                                 .arena = arena_})
+            : FoldEnumMembers(enumeration->enum_members, constants, arena_);
+  }
+}
+
 void Elaborator::ValidateElabSystemTask(const ModuleItem* item,
                                         RtlirModule* mod) {
   const Expr* expr = item->init_expr;
@@ -261,14 +324,35 @@ void Elaborator::ValidateElabSystemTask(const ModuleItem* item,
       CheckFatalFinishNumber(expr, expr->callee == "$fatal", diag_);
   const ScopeMap kScope = BuildConstantScope(mod);
   CheckElabTaskArgsConstant(expr, kArgStart, expr->callee, kScope, diag_);
-  RecordElabMessage(
-      mod, {.call = expr,
-            .below = GenerateBlockPath({}, gen_block_path_),
-            .library_cell = LibraryCellOf(mod),
-            .time_order = EffectiveTimeOrder(mod->timescale.unit,
-                                             mod->timescale.magnitude),
-            .precision_order = GlobalTimePrecisionOrder(unit_),
-            .args = FoldElabTaskArgs(expr, kArgStart, kScope, arena_)});
+  std::vector<ElabTaskArg> args =
+      FoldElabTaskArgs(expr, kArgStart, kScope, arena_);
+  FindEnumerations(args, mod, kScope);
+  RecordElabMessage(mod, {.call = expr,
+                          .below = GenerateBlockPath({}, gen_block_path_),
+                          .library_cell = LibraryCellOf(mod),
+                          .time_order = EffectiveTimeOrder(
+                              mod->timescale.unit, mod->timescale.magnitude),
+                          .precision_order = GlobalTimePrecisionOrder(unit_),
+                          .args = std::move(args)});
+}
+
+std::vector<ElabTaskArg> Elaborator::FoldConstFuncTaskArgs(
+    const ConstFuncSeverityCall& call, const ConstFuncHome& home) {
+  std::vector<ElabTaskArg> args = FoldElabTaskArgs(
+      call.task, call.task->callee == "$fatal" ? 1 : 0, call.locals, arena_);
+  const ConstFuncNames kNames = NamesVisibleAt(call, arena_);
+  TypedefMap types = typedefs_;
+  for (const ModuleItem* item : kNames.types)
+    types.insert_or_assign(item->name, item->typedef_type);
+  const HeldDuringCall kTypes(typedefs_, std::move(types));
+  const HeldDuringCall kBlocks(gen_prefix_scopes_, {});
+  const HeldDuringCall kLocals(type_ref_block_vars_, {});
+  const HeldDuringCall kPackage(type_ref_package_, home.package);
+  const HeldDuringCall kOutsideModules(type_ref_in_unit_procedure_,
+                                       home.module == nullptr);
+  InLocals(kNames.values,
+           [&] { FindEnumerations(args, home.module, call.locals); });
+  return args;
 }
 
 void Elaborator::RecordConstFuncSeverity(const ConstFuncSeverityCall& call) {
@@ -280,9 +364,7 @@ void Elaborator::RecordConstFuncSeverity(const ConstFuncSeverityCall& call) {
                      .time_order = EffectiveTimeOrder(kHome.scale.unit,
                                                       kHome.scale.magnitude),
                      .precision_order = GlobalTimePrecisionOrder(unit_),
-                     .args = FoldElabTaskArgs(
-                         call.task, call.task->callee == "$fatal" ? 1 : 0,
-                         call.locals, arena_)});
+                     .args = FoldConstFuncTaskArgs(call, kHome)});
 }
 
 void Elaborator::RefoldElabMessages(RtlirModule* mod) {

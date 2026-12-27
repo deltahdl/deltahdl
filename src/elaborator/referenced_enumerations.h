@@ -21,6 +21,10 @@ struct EnumReferenceScope {
 const std::vector<RtlirEnumMember>* EnumerationNamed(const RtlirModule& mod,
                                                      std::string_view key);
 
+std::vector<RtlirEnumMember> MembersReferredTo(const RtlirModule& mod,
+                                               const DataType& type,
+                                               const EnumReferenceScope& scope);
+
 bool SameEnumeration(const DataType& a, const DataType& b);
 
 void NameReferencedEnumeration(RtlirModule& mod, std::string_view name,

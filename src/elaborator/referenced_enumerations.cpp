@@ -20,7 +20,7 @@ static bool RefersToAnEnumeration(const DataType& type) {
   return type.kind == DataTypeKind::kEnum && TakesTheTypeOfAnExpression(type);
 }
 
-static std::vector<RtlirEnumMember> MembersReferredTo(
+std::vector<RtlirEnumMember> MembersReferredTo(
     const RtlirModule& mod, const DataType& type,
     const EnumReferenceScope& scope) {
   for (const auto& [kKey, kMembers] : mod.enum_types) {

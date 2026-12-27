@@ -6,15 +6,25 @@
 #include <vector>
 
 #include "common/types.h"
+#include "elaborator/rtlir_enum_member.h"
 
 namespace delta {
 
 struct Expr;
+struct PackageDecl;
 struct RtlirModule;
+
+struct ConstFuncHome {
+  const RtlirModule* module = nullptr;
+  const PackageDecl* package = nullptr;
+  std::string scope;
+  TimeScale scale;
+};
 
 struct ElabTaskArg {
   const Expr* written = nullptr;
   std::optional<Logic4Vec> value;
+  std::vector<RtlirEnumMember> enumeration = {};
 };
 
 struct ElabMessage {

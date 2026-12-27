@@ -38,6 +38,7 @@ namespace delta {
 class Arena;
 class DiagEngine;
 struct AppliedTypeParams;
+struct ConstFuncHome;
 struct ContTargetLeaf;
 struct DeclPatternTypes;
 struct Expr;
@@ -681,6 +682,10 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateElabSystemTask(const ModuleItem* item, RtlirModule* mod);
   void RecordConstFuncSeverity(const ConstFuncSeverityCall& call);
+  void FindEnumerations(std::vector<ElabTaskArg>& args, const RtlirModule* mod,
+                        const ScopeMap& constants) const;
+  std::vector<ElabTaskArg> FoldConstFuncTaskArgs(
+      const ConstFuncSeverityCall& call, const ConstFuncHome& home);
   void RecordElabMessage(const RtlirModule* holder, ElabMessage message);
   void RefoldElabMessages(RtlirModule* mod);
   void PrintElabMessages(RtlirDesign& design);
