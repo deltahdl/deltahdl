@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -178,3 +179,15 @@ def test_what_a_program_is_fed_is_read_where_it_can_be(
 ) -> None:
     (tmp_path / "notes.md").write_text("Noted.")
     assert fed(command.replace("{folder}", str(tmp_path)), tmp_path) == expected
+
+
+@pytest.mark.parametrize(
+    ("folder", "expected"),
+    [(".", True), ("docs", True), ("../WORK/docs", True), ("..", False), (None, False)],
+)
+def test_a_folder_is_held_by_the_repository_or_not(
+    other_case: Path, folder: str | None, expected: bool
+) -> None:
+    shell = shell_steps.Shell.first([], other_case, other_case)
+    path = None if folder is None else Path(os.path.normpath(other_case / folder))
+    assert shell.holds(path) is expected
