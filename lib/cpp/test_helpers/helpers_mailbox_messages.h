@@ -41,6 +41,7 @@ inline constexpr std::string_view kUnpackedResults[] = {
     "sq.pop_front()",
     "ok ? sa[0] : sa[1]",
     "ok ? (ok ? arr : arr) : arr",
+    "ok ? '{a: 1, b: 2.0} : sa[0]",
     "(sa[0] = sa[1])",
     "const'(s)",
     "const'(arr)",
