@@ -6,6 +6,7 @@
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
@@ -32,6 +33,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/stream_members.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 #include "simulator/virtual_interface_path.h"
@@ -159,6 +161,12 @@ std::string BytesOfArray(std::string_view name, SimContext& ctx) {
     for (const Logic4Vec& v : q->elements) add(v);
     return out;
   }
+  if (const AssocArrayObject* aa = ctx.FindAssocArray(name)) {
+    std::vector<Logic4Vec> in_index_order;
+    CollectAssocValues(*aa, ctx.GetArena(), in_index_order);
+    for (const Logic4Vec& v : in_index_order) add(v);
+    return out;
+  }
   const ArrayInfo& ai = *ctx.FindArrayInfo(name);
   for (uint32_t i = 0; i < ai.size; ++i) {
     uint32_t idx = ai.is_descending ? ai.lo + ai.size - 1 - i : ai.lo + i;
@@ -184,8 +192,9 @@ UnpackedAggregateKind ClassifyUnpackedAggregate(const Expr* arg,
   };
   if (const QueueObject* q = ctx.FindQueue(arg->text))
     return of_elements(q->elem_type_kind, q->elements_are_queues);
-  if (ctx.FindAssocArray(arg->text) != nullptr)
-    return UnpackedAggregateKind::kArray;
+  if (const AssocArrayObject* aa = ctx.FindAssocArray(arg->text))
+    return of_elements(aa->elem_type_kind,
+                       aa->elements_are_queues || aa->element_assoc != nullptr);
   if (const ArrayInfo* ai = ctx.FindArrayInfo(arg->text))
     return of_elements(ai->elem_type_kind,
                        ai->elements_are_queues || ai->dim_sizes.size() > 1);

@@ -403,8 +403,7 @@ TEST(UnpackedAggregateFormat, PercentZOnAnAssociativeArrayIsReported) {
                             "21.2.1.1"));
 }
 
-TEST(UnpackedAggregateFormat,
-     DISABLED_ABareAssociativeArrayOfBytePrintsInIndexOrder) {
+TEST(UnpackedAggregateFormat, ABareAssociativeArrayOfBytePrintsInIndexOrder) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  byte v[int];\n"
@@ -458,7 +457,10 @@ TEST(UnpackedAggregateFormat, AnArrayOfByteArraysIsNoArrayOfByte) {
         "byte v [2][$] = '{'{8'h61}, '{8'h62}};",
         "byte v [][2] = '{'{8'h61, 8'h62}};",
         "typedef byte row_t [2]; row_t v [2] = '{'{1, 2}, '{3, 4}};",
-        "typedef byte row_t [2]; row_t v [$] = '{'{8'h61, 8'h62}};"}) {
+        "typedef byte row_t [2]; row_t v [$] = '{'{8'h61, 8'h62}};",
+        "byte v [int][2] = '{1:'{8'h61, 8'h62}};",
+        "byte v [int][$] = '{1:'{8'h61, 8'h62}};",
+        "byte v [int][int] = '{1:'{2:8'h61}};"}) {
     SimFixture f;
     const std::string kOut =
         RunCapture(std::string("module t;\n  ") + declaration +
@@ -497,6 +499,89 @@ TEST(UnpackedAggregateFormat, AnArrayOfByteIsPrintedWithAndWithoutAFormat) {
               "ab\nab\n")
         << declaration;
     EXPECT_TRUE(f.diag.Diagnostics().empty()) << declaration;
+  }
+}
+
+TEST(UnpackedAggregateFormat, AnAssociativeArrayOfByteReadsInItsIndexOrder) {
+  for (const char* declaration :
+       {"byte v [int] = '{1:8'h62, -1:8'h61, 2:8'h63};",
+        "byte v [byte unsigned] = '{200:8'h63, 5:8'h61, 100:8'h62};",
+        "byte v [string] = '{\"b\":8'h62, \"ab\":8'h61, \"c\":8'h63};",
+        "byte signed v [int] = '{2:8'h62, 1:8'h61, 3:8'h63};",
+        "typedef byte b_t; b_t v [int] = '{2:8'h62, 1:8'h61, 3:8'h63};",
+        "typedef byte m_t [int]; m_t v = '{2:8'h62, 1:8'h61, 3:8'h63};"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string("module t;\n  ") + declaration +
+                             "\n  initial begin\n"
+                             "    #1;\n"
+                             "    $display(v);\n"
+                             "    $display(\"[%s] [%5s]\", v, v);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "abc\n[abc] [  abc]\n")
+        << declaration;
+    EXPECT_TRUE(f.diag.Diagnostics().empty()) << declaration;
+  }
+}
+
+TEST(UnpackedAggregateFormat, AnAssociativeArrayOfByteIsTextWhereverDeclared) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  byte pv [int] = '{2:8'h62, 1:8'h61};\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  import pk::*;\n"
+                       "  byte w [*];\n"
+                       "  byte e [int];\n"
+                       "  byte m [int] = '{4:8'h68, 3:8'h67};\n"
+                       "  function automatic void show(byte x [int]);\n"
+                       "    byte v [int] = '{1:8'h6a, 0:8'h69};\n"
+                       "    $display(x);\n"
+                       "    $display(\"%s\", v);\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    static byte s [int] = '{1:8'h64, 0:8'h63};\n"
+                       "    automatic byte a [int] = '{1:8'h66, 0:8'h65};\n"
+                       "    #1;\n"
+                       "    w[64'h1_0000_0000] = 8'h6c;\n"
+                       "    w[7] = 8'h6b;\n"
+                       "    $display(pv);\n"
+                       "    $display(\"%s%s%s[%s]\", s, a, w, e);\n"
+                       "    show(m);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "ab\ncdefkl[]\ngh\nij\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(UnpackedAggregateFormat, AnAssociativeArrayOfAnotherTypeIsReported) {
+  for (const char* declaration :
+       {"int v [int] = '{1:65};", "bit [7:0] v [int] = '{1:65};",
+        "logic [7:0] v [int] = '{1:65};", "string v [int] = '{1:\"A\"};",
+        "real v [int] = '{1:65.0};",
+        "typedef enum byte {A = 65} e_t; e_t v [int] = '{1:A};",
+        "typedef struct packed {byte b;} s_t; s_t v [int] = '{1:'{65}};"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string("module t;\n  ") + declaration +
+                             "\n  initial begin\n"
+                             "    #1;\n"
+                             "    $display(v);\n"
+                             "    $display(\"%s\", v);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "\n\n")
+        << declaration;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "unformatted unpacked argument", 5, "21.2.1.1"))
+        << declaration;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "a string format specifier applied to an "
+                              "unpacked array requires elements of type byte",
+                              6, "21.2.1.7"))
+        << declaration;
   }
 }
 

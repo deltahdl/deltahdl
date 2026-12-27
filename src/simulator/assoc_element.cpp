@@ -79,6 +79,7 @@ bool ElementStartsAtX(const DataType& type, bool holds_handles,
 
 void RecordAssocElementType(AssocArrayObject* aa, DataTypeKind kind,
                             const StructTypeInfo* layout) {
+  aa->elem_type_kind = kind;
   aa->element_layout = layout;
   aa->element_kind = StoredKindOf(kind, layout);
 }
@@ -87,6 +88,7 @@ void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from) {
   to->elem_width = from.elem_width;
   to->is_4state = from.is_4state;
   to->is_signed = from.is_signed;
+  to->elem_type_kind = from.elem_type_kind;
   to->element_kind = from.element_kind;
   to->element_layout = from.element_layout;
   to->element_shape = from.element_shape;

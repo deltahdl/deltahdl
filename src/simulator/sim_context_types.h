@@ -229,6 +229,7 @@ struct AssocArrayObject {
   std::vector<FixedDimShape> element_inner_dims;
   const PatternKeySubject* element_subject = nullptr;
   const Variable* element_shape = nullptr;
+  DataTypeKind elem_type_kind = DataTypeKind::kImplicit;
   ElementKind element_kind = ElementKind::kOther;
   const StructTypeInfo* element_layout = nullptr;
   std::map<AssocIndex, QueueObject*> int_element_queues;
