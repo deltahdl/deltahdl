@@ -2098,10 +2098,8 @@ jobs:
       CCACHE_MAXSIZE: '0'
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-scan
       - assert-cpp-definition-is-used-in-lib-cpp-verdict
       - cache-googletest
-      - lint-tests-with-clang-tidy-cache
       - lint-tests-with-clang-tidy-scan-verdict
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
