@@ -39,9 +39,9 @@ class NameCollector {
       names_.values.push_back(
           {formal.name, &formal.data_type, &formal.unpacked_dims});
     }
-    for (const Stmt* s : func.func_body_stmts) {
-      if (ReachesCall(s)) break;
-    }
+    bool reached = false;
+    for (const Stmt* s : func.func_body_stmts)
+      reached = reached || ReachesCall(s);
     return std::move(names_);
   }
 

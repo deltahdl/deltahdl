@@ -115,17 +115,21 @@ std::string PatternText(const ElabTaskArg& arg, const Logic4Vec& value) {
                                          : FormatArg(value, 'd');
 }
 
+std::string TimeText(const FormatConversion& conversion, const Logic4Vec& value,
+                     const ElabMessage& message) {
+  TimeFormatSpec time_format;
+  time_format.units_number = message.precision_order;
+  return FormatTime(value, conversion, time_format, message.time_order);
+}
+
 std::string ConstArgText(const FormatConversion& conversion,
                          const ElabTaskArg& arg, const Logic4Vec& value,
                          const ElabMessage& message) {
   switch (conversion.letter) {
     case 'p':
       return PatternText(arg, value);
-    case 't': {
-      TimeFormatSpec time_format;
-      time_format.units_number = message.precision_order;
-      return FormatTime(value, conversion, time_format, message.time_order);
-    }
+    case 't':
+      return TimeText(conversion, value, message);
     case 'v':
       return {};
     default:

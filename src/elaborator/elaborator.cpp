@@ -402,7 +402,7 @@ void Elaborator::RunPreElaborationValidations() {
   ValidateSpecifyBlocks();
 }
 
-bool Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
+void Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
                                      RtlirDesign* design) {
   for (auto* mod_decl : top_decls) {
     std::string saved_path = std::move(current_inst_path_);
@@ -437,7 +437,6 @@ bool Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
   typedefs_ = all_typedefs_;
   cu_param_scope_ = all_cu_param_scope_;
   td_array_dims_ = all_td_array_dims_;
-  return true;
 }
 
 void Elaborator::ProcessPendingBatch() {
@@ -484,7 +483,7 @@ RtlirDesign* Elaborator::ElaborateTops(
     const std::vector<ModuleDecl*>& top_decls) {
   if (WritesADefparam(*unit_)) LearnFinalParamValues(top_decls);
   RtlirDesign* design = ElaborateTopsOnce(top_decls);
-  if (design != nullptr) PrintElabMessages(*design);
+  PrintElabMessages(*design);
   return design;
 }
 
@@ -510,7 +509,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
       });
   AdoptUnitTypedefDims();
 
-  if (!ElaborateTopModules(top_decls, design)) return nullptr;
+  ElaborateTopModules(top_decls, design);
 
   defparam_top_roots_ = design->top_modules;
   ResolveDefparamsAndGenerates(design);

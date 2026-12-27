@@ -90,7 +90,7 @@ class Elaborator : public ElaboratorClassRules {
   RtlirDesign* ElaborateTops(const std::vector<ModuleDecl*>& top_decls);
   void LearnFinalParamValues(const std::vector<ModuleDecl*>& top_decls);
   RtlirDesign* ElaborateTopsOnce(const std::vector<ModuleDecl*>& top_decls);
-  bool ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
+  void ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
                            RtlirDesign* design);
   void ResolveDefparamsAndGenerates(RtlirDesign* design);
 

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -299,6 +301,56 @@ TEST(ElabSeverityTask, EachInstanceFoldsItsConstantFunctionItself) {
                       "elaboration INFO in scope 't.v.f': n=2",
                       "elaboration INFO in scope 't.w[0].f': n=1",
                       "elaboration INFO in scope 't.w[1].f': n=1"}));
+}
+
+TEST(ElabSeverityTask, EachCallOfAConstantFunctionShowsTheValuesOfItsOwn) {
+  EXPECT_EQ(ElabMessagesOf("module t;\n"
+                           "  function automatic int f(int n);\n"
+                           "    $info(\"n=%0d\", n);\n"
+                           "    return n;\n"
+                           "  endfunction\n"
+                           "  localparam int P = f(1), Q = f(2);\n"
+                           "endmodule\n"),
+            (Messages{"elaboration INFO in scope 't.f': n=1",
+                      "elaboration INFO in scope 't.f': n=2"}));
+}
+
+TEST(ElabSeverityTask, EachArgumentThatIsNoConstantIsReported) {
+  struct Case {
+    const char* arguments;
+    uint32_t errors;
+  };
+  for (const Case& each : {Case{.arguments = "v, 3", .errors = 1},
+                           Case{.arguments = "3, v", .errors = 1},
+                           Case{.arguments = "v, v", .errors = 2},
+                           Case{.arguments = "3, 3", .errors = 0}}) {
+    ElabFixture ef;
+    ElaborateSrc(std::format("module t;\n"
+                             "  int v;\n"
+                             "  $info(\"%0d %0d\", {});\n"
+                             "endmodule\n",
+                             each.arguments),
+                 ef, "t");
+    EXPECT_EQ(ef.diag.ErrorCount(), each.errors) << each.arguments;
+    EXPECT_EQ(ReportedError(ef.diag.Diagnostics(),
+                            "argument to $info must be a constant expression",
+                            3, "20.10.1"),
+              each.errors != 0)
+        << each.arguments;
+  }
+}
+
+TEST(ElabSeverityTask, AMessageIsPrintedBesideAnInstanceOfNoKnownModule) {
+  ElabFixture ef;
+  EXPECT_EQ(ElabMessagesOf("module sub; $info(\"x\"); endmodule\n"
+                           "module t;\n"
+                           "  nosuch u();\n"
+                           "  sub v();\n"
+                           "  $info(\"x\");\n"
+                           "endmodule\n",
+                           ef),
+            InfosIn({"t", "t.v"}));
+  EXPECT_EQ(ef.diag.ErrorCount(), 1U);
 }
 
 TEST(ElabSeverityTask, AFunctionOfAPackageOrTheUnitHasOneScopeInEveryModule) {
