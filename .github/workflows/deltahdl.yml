@@ -2461,7 +2461,11 @@ jobs:
           mkdir -p .unit-results bodies "$RUNNER_TEMP/unfinished"
           cut -f1 "$RUNNER_TEMP/select/keys" | sort > "$RUNNER_TEMP/current"
           ls .unit-results | sort | comm -23 - "$RUNNER_TEMP/current" \
-            | sed 's|^|.unit-results/|' | xargs -r rm
+            | sed 's|^|.unit-results/|' | xargs -r rm -v
+          while IFS=$'\t' read -r key file; do
+            echo "${file#"$GITHUB_WORKSPACE/"}, as an earlier run found it:"
+            cat ".unit-results/$key"
+          done < "$RUNNER_TEMP/select/hits"
           awk -F'\t' 'FILENAME == ARGV[1] { kept[$1]; next } !($1 in kept)' \
             "$RUNNER_TEMP/select/hits" "$RUNNER_TEMP/select/keys" \
             > "$RUNNER_TEMP/todo"
@@ -2469,19 +2473,24 @@ jobs:
           xargs -r -d '\n' -P "$(( $(nproc) - 1 ))" -n 1 sh -c '
             key=$(printf "%s\n" "$2" | cut -f1)
             file=$(printf "%s\n" "$2" | cut -f2)
+            name=${file#"$GITHUB_WORKSPACE/"}
             found="$RUNNER_TEMP/unfinished/$key"
-            if ! "clang-query-$1" -p build -f "$RUNNER_TEMP/query" "$file" \
-              > "$found"; then
-              cat "$found"
-              echo "::error::clang-query failed on $file"
+            flock "$RUNNER_TEMP/print.lock" echo "Querying $name"
+            "clang-query-$1" -p build -f "$RUNNER_TEMP/query" "$file" \
+              > "$found"
+            status=$?
+            { echo "$name, as clang-query finds it:"; cat "$found"; } \
+              | flock "$RUNNER_TEMP/print.lock" cat
+            if [ "$status" -ne 0 ]; then
+              echo "::error::clang-query exited with $status on $name"
               exit 1
             fi
             mv "$found" ".unit-results/$key"' \
             sh "${{ steps.llvm.outputs.major }}" < "$RUNNER_TEMP/todo"
           while IFS=$'\t' read -r key file; do
-            cp ".unit-results/$key" "bodies/$(printf %s "$file" | tr / _).out"
+            cp -v ".unit-results/$key" \
+              "bodies/$(printf %s "$file" | tr / _).out"
           done < "$RUNNER_TEMP/select/keys"
-          cat bodies/*.out
       - if: ${{ always() && steps.entries.outputs.cache-primary-key != '' }}
         name: Keep the bodies for later runs
         uses: actions/cache/save@v6
