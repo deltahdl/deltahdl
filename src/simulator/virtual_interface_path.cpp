@@ -37,10 +37,6 @@ constexpr std::array kOperandLists = {&Expr::args, &Expr::elements};
 
 using Operand = decltype(kOperands)::value_type;
 
-bool IsAPathStep(const Expr* e) {
-  return e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution;
-}
-
 bool IsNamed(const Expr* e) {
   return e->kind == ExprKind::kIdentifier && NamesStorageKey(e->text);
 }
@@ -106,25 +102,22 @@ bool ActsWhenRead(const Expr* e, SimContext& ctx) {
 }
 
 bool BaseActsWhenRead(const Expr* base, SimContext& ctx) {
-  while (base->kind != ExprKind::kIdentifier) {
+  const auto kActs = [&ctx](const Expr* e) { return ActsWhenRead(e, ctx); };
+  while (base->kind == ExprKind::kMemberAccess ||
+         base->kind == ExprKind::kSelect) {
     if (base->kind == ExprKind::kMemberAccess) {
       base = base->lhs;
-    } else if (base->kind != ExprKind::kSelect ||
-               AnySubExpr(base->index, [&ctx](const Expr* e) {
-                 return ActsWhenRead(e, ctx);
-               })) {
-      return true;
     } else {
+      if (AnySubExpr(base->index, kActs)) return true;
       base = base->base;
     }
   }
-  return false;
+  return base->kind != ExprKind::kIdentifier;
 }
 
 bool HoldsStorage(std::string_view name, SimContext& ctx) {
   return ctx.FindVariable(name) != nullptr ||
-         ctx.FindArrayInfo(name) != nullptr || ctx.FindQueue(name) != nullptr ||
-         ctx.FindAssocArray(name) != nullptr || ctx.FindNet(name) != nullptr;
+         ctx.FindArrayInfo(name) != nullptr;
 }
 
 template <typename Statement, typename Fn>
@@ -147,8 +140,7 @@ void ForEachExprOf(Statement& stmt, const Fn& fn) {
 
 bool WaitsBeforeItAssigns(const Stmt& stmt) {
   return stmt.kind == StmtKind::kBlockingAssign &&
-         (stmt.delay != nullptr || stmt.cycle_delay != nullptr ||
-          !stmt.events.empty());
+         (stmt.delay != nullptr || !stmt.events.empty());
 }
 
 class PathNamer {
@@ -296,7 +288,7 @@ NamedPath PathNamer::OfSelect(const Expr* select) {
 NamedPath PathNamer::Walk(const Expr* e) {
   if (!names_.LeavesAPathToName(e) || StaysAsWritten(e, ctx_)) return {};
   if (e == target_) return named_target_;
-  if (IsAPathStep(e)) return OfMember(e);
+  if (e->kind == ExprKind::kMemberAccess) return OfMember(e);
   if (e->kind == ExprKind::kSelect && e->base != nullptr) return OfSelect(e);
   Expr* named = WithOperandsNamed(e);
   const bool kCallsNothing = e->kind == ExprKind::kCall && named != nullptr &&

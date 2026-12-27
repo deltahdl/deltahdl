@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -37,6 +38,15 @@ struct RhsWatcherSpec {
   std::shared_ptr<Logic4Snapshot> last_rhs;
   std::shared_ptr<Process> scope;
   ProcContAssignWindow window;
+};
+
+struct FollowedRhs {
+  Variable* var;
+  const Expr* rhs;
+  SimContext& ctx;
+  Arena& arena;
+  RhsWatcherSpec spec;
+  std::shared_ptr<std::unordered_set<const Expr*>> watched;
 };
 
 struct HeldRhs {
@@ -83,20 +93,42 @@ static void RecomputeRhsInto(Variable* var, const Expr* rhs, SimContext& ctx,
   var->NotifyWatchers();
 }
 
+static bool FollowRhs(const FollowedRhs& followed);
+
+static void WatchOnce(const Expr* read, const FollowedRhs& followed) {
+  if (!followed.watched->insert(read).second) return;
+  WatchReadsOf(read, followed.var, followed.ctx,
+               [followed]() { return FollowRhs(followed); });
+}
+
+static void WatchNamedRhs(const FollowedRhs& followed) {
+  const CallerStandIn kStandIn(followed.spec.scope.get(), followed.ctx);
+  WatchOnce(WithComponentsNamed(followed.rhs, followed.ctx, followed.arena),
+            followed);
+}
+
+static bool FollowRhs(const FollowedRhs& followed) {
+  const RhsWatcherSpec& spec = followed.spec;
+  if (!spec.still_valid()) return true;
+  RecomputeRhsInto(followed.var, followed.rhs, followed.ctx, followed.arena,
+                   spec);
+  if (spec.net != nullptr) spec.net->Resolve(followed.arena);
+  WatchNamedRhs(followed);
+  return false;
+}
+
 static void InstallRhsWatchers(Variable* var, const Expr* rhs, SimContext& ctx,
                                Arena& arena, const RhsWatcherSpec& spec) {
+  const FollowedRhs kFollowed{
+      .var = var,
+      .rhs = rhs,
+      .ctx = ctx,
+      .arena = arena,
+      .spec = spec,
+      .watched = std::make_shared<std::unordered_set<const Expr*>>()};
   const CallerStandIn kStandIn(spec.scope.get(), ctx);
-  auto* ctx_ptr = &ctx;
-  auto* arena_ptr = &arena;
-  const std::function<bool()> kFollow = [var, rhs, ctx_ptr, arena_ptr, spec]() {
-    if (!spec.still_valid()) return true;
-    RecomputeRhsInto(var, rhs, *ctx_ptr, *arena_ptr, spec);
-    if (spec.net != nullptr) spec.net->Resolve(*arena_ptr);
-    return false;
-  };
-  WatchReadsOf(rhs, var, ctx, kFollow);
-  const Expr* named = WithComponentsNamed(rhs, ctx, arena);
-  if (named != rhs) WatchReadsOf(named, var, ctx, kFollow);
+  WatchOnce(rhs, kFollowed);
+  WatchNamedRhs(kFollowed);
 }
 
 static bool WindowsOverlap(const ProcContAssignWindow& a,

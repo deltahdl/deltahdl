@@ -6,42 +6,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_virtual_interface.h"
 
 using namespace delta;
 
 namespace {
-
-constexpr char kNullReport[] = "reference through a null virtual interface";
-
-constexpr char kInterface[] = R"sv(
-interface leaf; int w; endinterface
-interface bus;
-  typedef struct { int a, b; } pair_t;
-  pair_t st;
-  int x, arr[4];
-  logic [7:0] vec;
-  logic clk = 0;
-  event done;
-  leaf s();
-  function int f(); return x + 1; endfunction
-endinterface
-package pk; virtual interface bus v, many[2], list[$]; endpackage
-)sv";
-
-constexpr char kTop[] = R"sv({}module top;
-  bus b(), b2();
-  virtual bus v = b, w;
-  {}
-  initial begin
-    {}
-  end
-endmodule
-)sv";
-
-std::string RunStatements(std::string_view declarations,
-                          std::string_view statements, SimFixture& f) {
-  return RunCapture(std::format(kTop, kInterface, declarations, statements), f);
-}
 
 TEST(VirtualInterfaceSim, AnObjectInAContainerHoldsTheHandle) {
   SimFixture f;
@@ -138,7 +107,7 @@ module top;
   end
 endmodule
 )sv",
-                                   kInterface),
+                                   kBusInterface),
                        f),
             "3 4 5\n3 4 5\n");
 }
@@ -453,21 +422,6 @@ TEST(VirtualInterfaceSim, AnOperandNotSkippedReachesItsComponent) {
             "1 1\n0 1\n10\nf0\nthree\n");
 }
 
-void ExpectNullReference(std::string_view declarations,
-                         std::string_view statement) {
-  SCOPED_TRACE(statement);
-  SimFixture f;
-  const std::string kSource =
-      std::format(kTop, kInterface, declarations,
-                  std::format("$display(\"before\");\n    {}\n    "
-                              "$display(\"after\");",
-                              statement));
-  EXPECT_EQ(RunCapture(kSource, f), "before\n");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNullReport,
-                            LineHolding(kSource, statement), "25.9"));
-  EXPECT_EQ(f.diag.ErrorCount(), 1u);
-}
-
 TEST(VirtualInterfaceSim, EveryUseOfANullHandleIsOneFatalError) {
   for (std::string_view statement : {"w.st.a = 1;",
                                      "w.st.a <= 1;",
@@ -499,7 +453,7 @@ TEST(VirtualInterfaceSim, EveryUseOfANullHandleIsOneFatalError) {
     ExpectNullReference(
         "int k; virtual bus va[2];\n"
         "  function automatic virtual bus none(); return null; endfunction",
-        statement);
+        statement, statement);
   }
 }
 
