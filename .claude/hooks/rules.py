@@ -372,6 +372,10 @@ def git_merge(root: Path, first: str, other: str) -> tuple[str, list[str]]:
     return tree, clashing
 
 
+def from_home(text: str) -> Path:
+    return Path(os.path.expanduser(text))
+
+
 def literal(path: str) -> str:
     return f":(literal){path}"
 

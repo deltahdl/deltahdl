@@ -53,6 +53,12 @@ def test_an_add_takes_in_every_changed_file_it_covers(
     assert taken(f"git {name} {arguments}") == {MAIN, NEW}
 
 
+def test_an_add_under_the_home_of_an_unknown_user_takes_in_the_file_named_so(
+    taken: Callable[..., set[str]],
+) -> None:
+    assert taken("git add ~nosuchuser/x") == {"~nosuchuser/x"}
+
+
 @pytest.mark.parametrize(
     "command",
     [

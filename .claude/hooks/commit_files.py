@@ -297,7 +297,7 @@ def message_file(call: GitCall, source: Token, root: Path) -> str | None:
     name = call.filled(source)
     if "$" in name or may_be_written(call, source):
         return None
-    paths = [(folder or root) / Path(name).expanduser() for folder in call.folders]
+    paths = [(folder or root) / rules.from_home(name) for folder in call.folders]
     return next((path.read_text(errors="replace") for path in paths if path.is_file()), None)
 
 
@@ -329,7 +329,7 @@ def status_paths(folder: Path, name: str, untracked: str = "all") -> set[str]:
 def named(
     call: GitCall, name: str, folder: Path | None, root: Path, written: Iterable[str]
 ) -> set[str]:
-    base, path = folder or root, Path(name).expanduser()
+    base, path = folder or root, rules.from_home(name)
     untracked = SYNTAX[call.name].untracked
     if folder is None and not path.is_absolute():
         raise Unread(f"which folder git {call.name} runs in, and so which file {name} is")

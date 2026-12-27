@@ -160,6 +160,28 @@ def test_each_source_file_is_named_from_the_repository_folder(
     assert written(command) == expected
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "rm ~nosuchuser/x",
+        "mv ~nosuchuser/x /tmp",
+        "cp a ~nosuchuser/x",
+        "echo hi > ~nosuchuser/x",
+        "git restore ~nosuchuser/x",
+        "cd ~nosuchuser && rm x",
+        "D=~nosuchuser; rm $D/x",
+    ],
+)
+def test_the_home_of_an_unknown_user_is_a_folder_of_that_name_in_the_current_one(
+    command: str,
+) -> None:
+    assert [written(command), written(command, ROOT / "src")] == [[], ["src/~nosuchuser/x"]]
+
+
+def test_a_patch_under_the_home_of_an_unknown_user_is_unread_where_there_is_none() -> None:
+    assert written("patch -p1 < ~nosuchuser/x") == [written_files.UNREAD_PATCH]
+
+
 def test_a_command_is_read_from_the_folder_it_starts_in() -> None:
     assert written("rm main.cpp", ROOT / "src") == [S]
 

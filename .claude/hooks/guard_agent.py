@@ -112,7 +112,7 @@ def in_repository(shell: shell_steps.Shell, text: str) -> bool:
     named = shell.variables.filled(text)
     if not named or "$" in named:
         return False
-    places = [shell_steps.moved(cwd, Path(named).expanduser()) for cwd in shell.command.cwds]
+    places = [shell_steps.moved(cwd, rules.from_home(named)) for cwd in shell.command.cwds]
     inside = {place is not None and place.is_relative_to(shell.root) for place in places}
     return inside == {True}
 

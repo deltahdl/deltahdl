@@ -62,6 +62,15 @@ def test_the_label_goes_on_with_a_body_that_answers_for_every_clause(
     assert refusal(command) == ""
 
 
+def test_a_body_under_the_home_of_an_unknown_user_is_read_from_the_current_folder(
+    refusal: Callable[..., str], research: Callable[..., None], repository: Path
+) -> None:
+    research()
+    (repository / "~nosuchuser").mkdir()
+    (repository / "~nosuchuser/x.md").write_text(BODY)
+    assert refusal(f"{PUT_ON} --body-file ~nosuchuser/x.md") == ""
+
+
 def test_a_question_about_uvm_is_answered_for_from_its_own_standard(
     refusal: Callable[..., str], research: Callable[..., None]
 ) -> None:

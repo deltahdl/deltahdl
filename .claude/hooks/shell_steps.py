@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Self
 
 import decisions
+import rules
 import shell_reader
 import shell_variables
 from shell_reader import Token
@@ -109,7 +110,7 @@ def folder_targets(
 def folder_named(text: str, quoted: bool) -> Path | None:
     if not text and not quoted:
         return Path.home()
-    return None if "$" in text else Path(text).expanduser()
+    return None if "$" in text else rules.from_home(text)
 
 
 def moved(cwd: Path | None, target: Path | None) -> Path | None:
@@ -197,9 +198,9 @@ class Shell:
     def read(self, name: str) -> list[str] | None:
         files = []
         for cwd in self.command.cwds:
-            if cwd is None and not Path(name).expanduser().is_absolute():
+            if cwd is None and not rules.from_home(name).is_absolute():
                 return None
-            files.append((cwd or self.root) / Path(name).expanduser())
+            files.append((cwd or self.root) / rules.from_home(name))
         texts = [path.read_text(errors="replace") for path in files if path.is_file()]
         return texts or None
 

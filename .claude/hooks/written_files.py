@@ -6,6 +6,7 @@ from pathlib import Path
 
 import citations
 import commit_files
+import rules
 import shell_looks
 import shell_reader
 import shell_steps
@@ -239,7 +240,7 @@ def destinations(words: Sequence[str], shell: Shell) -> list[str]:
 def scope_path(path: str, cwd: Path, root: Path) -> str | None:
     if not path:
         return None
-    full = Path(os.path.normpath(cwd / Path(path).expanduser()))
+    full = Path(os.path.normpath(cwd / rules.from_home(path)))
     try:
         parts = full.relative_to(Path(os.path.normpath(root))).parts
     except ValueError:
@@ -255,7 +256,7 @@ def scope_path(path: str, cwd: Path, root: Path) -> str | None:
 def may_reach_scope(text: str, cwd: Path | None, root: Path) -> bool:
     known, _, rest = text.partition("$")
     folder, slash, start = known.rpartition("/")
-    parent = Path(folder + slash).expanduser()
+    parent = rules.from_home(folder + slash)
     if not known or ".." in rest.split("/") or cwd is None and not parent.is_absolute():
         return True
     reached = os.path.join(os.path.normpath((cwd or root) / parent), start)
@@ -279,7 +280,7 @@ def scoped(shell: Shell, written: Iterable[str]) -> set[str]:
 def scoped_text(shell: Shell, path: str, text: str, cwd: Path | None) -> str | None:
     if "$" in text:
         return path + UNNAMED if may_reach_scope(text, cwd, shell.root) else None
-    if cwd is None and not Path(text).expanduser().is_absolute():
+    if cwd is None and not rules.from_home(text).is_absolute():
         return path + UNRESOLVED
     return scope_path(text, cwd or shell.root, shell.root)
 

@@ -31,6 +31,22 @@ def test_what_was_shown_is_recorded_in_the_scratchpad(
     assert rules.stamp_dir(data) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("~", Path.home()),
+        ("~/x", Path.home() / "x"),
+        ("a/~", Path("a/~")),
+        ("~nosuchuser", Path("~nosuchuser")),
+        ("~nosuchuser/x", Path("~nosuchuser/x")),
+    ],
+)
+def test_the_home_of_a_user_the_machine_does_not_know_stays_as_written(
+    text: str, expected: Path
+) -> None:
+    assert rules.from_home(text) == expected
+
+
 def test_without_a_scratchpad_a_rule_is_always_shown() -> None:
     assert [rules.first_time({}, "a"), rules.first_time({}, "a")] == [True, True]
 

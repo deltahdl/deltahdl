@@ -107,7 +107,7 @@ def heredoc(inputs: Iterable[tuple[Token, Token]]) -> str | None:
 
 
 def file_text(name: str, folder: Path) -> str | None:
-    path = folder / Path(name).expanduser()
+    path = folder / rules.from_home(name)
     return path.read_text(errors="replace") if path.is_file() else None
 
 

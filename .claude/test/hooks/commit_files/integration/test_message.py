@@ -74,6 +74,14 @@ def test_a_message_file_that_may_be_written_before_the_commit_is_not_read(
     assert message(repository, command) is None
 
 
+def test_a_message_file_under_the_home_of_an_unknown_user_is_read_from_the_current_folder(
+    repository: Path,
+) -> None:
+    (repository / "~nosuchuser").mkdir()
+    (repository / "~nosuchuser/x").write_text("Another title\n")
+    assert message(repository, "git commit -F ~nosuchuser/x") == "Another title\n"
+
+
 @pytest.mark.parametrize("name", ["$M", "$S/message.txt", "\"$(ls message.txt)\"", "missing.txt"])
 def test_a_message_file_that_cannot_be_found_is_not_read(repository: Path, name: str) -> None:
     assert message(repository, f"git commit -F {name}") is None

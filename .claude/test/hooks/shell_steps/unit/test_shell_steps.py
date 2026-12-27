@@ -121,6 +121,7 @@ def test_a_command_given_to_env_as_one_word_is_unknown(command: str) -> None:
         ("cd src && cd - && rm a", inside("", "src")),
         ("cd src && popd && rm a", inside("", "src")),
         ("pushd src && pushd +1 && rm a", inside("", "src")),
+        ("cd ~nosuchuser && rm a", inside("~nosuchuser")),
         ("cd $D && rm a", inside(None)),
         ("cd $D && cd src && rm a", inside(None)),
         ("cd $D && cd /tmp && rm a", {Path("/tmp")}),
