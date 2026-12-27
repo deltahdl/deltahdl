@@ -4,12 +4,12 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
-import citations
 import commit_files
 import rules
 import shell_looks
 import shell_reader
 import shell_steps
+import source_reach
 from shell_reader import Token
 from shell_steps import Shell, Texts
 
@@ -78,6 +78,7 @@ CONTAINERS = {"docker", "podman"}
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
 WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
+GIT_PATHSPECS = {"checkout", "restore", "rm"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
 WRITERS = WHOLE_PATH | OPAQUE | {"git", "patch", "cp", "sed", "clang-format"}
 
@@ -142,6 +143,11 @@ def git_patch_destinations(
     )
 
 
+def pathspec(text: str) -> str:
+    known, star, _ = text.partition("*")
+    return known + source_reach.ANY if star else text
+
+
 def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
     folders, rest = commit_files.git_parts(rest)
     folder = os.path.join("", *folders)
@@ -151,6 +157,8 @@ def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
     after = rest[rest.index(words[0]) + 1:]
     if shell_looks.git_leaves_files(words[0], after, shell.variables.filled):
         return []
+    if words[0] in GIT_PATHSPECS:
+        return under(folder, map(pathspec, words[1:]))
     if words[0] in GIT_WHOLE_PATH:
         return under(folder, words[1:])
 
@@ -237,33 +245,6 @@ def destinations(words: Sequence[str], shell: Shell) -> list[str]:
     return finders[name](rest) if name in finders else []
 
 
-def scope_path(path: str, cwd: Path, root: Path) -> str | None:
-    if not path:
-        return None
-    full = Path(os.path.normpath(cwd / rules.from_home(path)))
-    try:
-        parts = full.relative_to(Path(os.path.normpath(root))).parts
-    except ValueError:
-        return None
-    joined = "/".join(parts) + "/"
-    if parts and any(
-        joined.startswith(scope) or scope.startswith(joined) for scope in citations.CHANGE_SCOPE
-    ):
-        return joined[:-1]
-    return None
-
-
-def may_reach_scope(text: str, cwd: Path | None, root: Path) -> bool:
-    known, _, rest = text.partition("$")
-    folder, slash, start = known.rpartition("/")
-    parent = rules.from_home(folder + slash)
-    if not known or ".." in rest.split("/") or cwd is None and not parent.is_absolute():
-        return True
-    reached = os.path.join(os.path.normpath((cwd or root) / parent), start)
-    scopes = [f"{root}/{scope}" for scope in citations.CHANGE_SCOPE]
-    return any(scope.startswith(reached) or reached.startswith(scope) for scope in scopes)
-
-
 def scoped(shell: Shell, written: Iterable[str]) -> set[str]:
     found: set[str] = set()
     for path in filter(None, written):
@@ -271,18 +252,15 @@ def scoped(shell: Shell, written: Iterable[str]) -> set[str]:
             found.add(path)
             continue
         for text, cwd in itertools.product(shell.variables.expanded(path), shell.command.cwds):
-            place = scoped_text(shell, path, text, cwd)
-            if place is not None:
-                found.add(place)
+            found |= placed(path, text, cwd, shell.root)
     return found
 
 
-def scoped_text(shell: Shell, path: str, text: str, cwd: Path | None) -> str | None:
-    if "$" in text:
-        return path + UNNAMED if may_reach_scope(text, cwd, shell.root) else None
+def placed(path: str, text: str, cwd: Path | None, root: Path) -> set[str]:
     if cwd is None and not rules.from_home(text).is_absolute():
-        return path + UNRESOLVED
-    return scope_path(text, cwd or shell.root, shell.root)
+        return {path + (UNNAMED if "$" in text else UNRESOLVED)}
+    names = source_reach.reached(text, cwd or root, root)
+    return {path + UNNAMED} if names and "$" in text else names
 
 
 def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, Sequence[str]]]:

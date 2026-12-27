@@ -178,6 +178,48 @@ def test_the_home_of_an_unknown_user_is_a_folder_of_that_name_in_the_current_one
     assert [written(command), written(command, ROOT / "src")] == [[], ["src/~nosuchuser/x"]]
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("rm -r *", ["lib", "src", "test"]),
+        ("rm -r s*", ["src"]),
+        ("rm */main.cpp", [S]),
+        ("rm {src,lib}/main.cpp", [S]),
+        ("sed -i.bak s/a/b/ {src,lib/cpp}/*", ["src/*", "lib/cpp/*"]),
+        ("mv s*/a.cpp /tmp", ["src/a.cpp"]),
+        ("cp /tmp/a.cpp s*", ["src"]),
+        ("tee {src,docs}/a < b", ["src/a"]),
+        ("echo x > sr?/main.cpp", [S]),
+        ("clang-format -i [a-z]rc/*.h", ["src/*.h"]),
+        ("git rm -r s*", ["src"]),
+        ("git mv {src,docs}/a b", ["src/a"]),
+        ("git restore '*.cpp'", ["src", "lib/cpp", "test/src"]),
+        ("git restore '*'", ["src", "lib/cpp", "test/src"]),
+        ("git checkout -- 'te*.cpp'", ["test/src"]),
+        ("git rm 'src/*.cpp'", ["src"]),
+    ],
+)
+def test_a_pattern_that_can_stand_for_a_source_folder_names_it(
+    command: str, expected: list[str]
+) -> None:
+    assert written(command) == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "rm *.log",
+        "cp /tmp/*.md .",
+        "rm {docs,scripts}/a",
+        "git restore 'docs/*.md'",
+        "cd /tmp && rm -r *",
+        "cd scripts && rm -r * && git restore '*.py'",
+    ],
+)
+def test_a_pattern_that_can_stand_for_no_source_folder_names_none(command: str) -> None:
+    assert written(command) == []
+
+
 def test_a_patch_under_the_home_of_an_unknown_user_is_unread_where_there_is_none() -> None:
     assert written("patch -p1 < ~nosuchuser/x") == [written_files.UNREAD_PATCH]
 
