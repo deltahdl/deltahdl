@@ -4,6 +4,7 @@ from pathlib import Path
 
 import autopilot
 import commit_files
+import design_tests
 import guard_bash
 import guard_task
 import red_runs
@@ -114,7 +115,10 @@ def problems(data: rules.Event, root: Path, pushes: Iterable[str]) -> list[str]:
         return [wrong]
     number = guard_task.first(tasks)
     task = tasks[number]
-    left = lacking(root, tips, changes, issues_of(root, task.text, skipped))
+    left = [
+        *lacking(root, tips, changes, issues_of(root, task.text, skipped)),
+        *design_tests.missing(root, tips, rules.scratch_dir(data)),
+    ]
     return [HALF.format(number=number, subject=task.subject), *left, WHOLE] if left else []
 
 

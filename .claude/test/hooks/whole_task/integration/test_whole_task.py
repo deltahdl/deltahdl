@@ -10,6 +10,7 @@ PUSH = "git push origin main"
 SHOWN = "- [ ] it returns — Main.Returns\n"
 HALF = "One push finishes the whole task in progress, #1 (Mend #70), and this one does not:"
 UNTESTED = "name no test that is in the pushed tree"
+UNSHOWN = "are in no test of the pushed tree: one.sv."
 
 
 def tracked(
@@ -93,6 +94,18 @@ def test_each_case_left_names_a_test_of_the_pushed_tree(
     github(tracked(body=body))
     mend("Mend it\n\nRefs #70")
     assert (UNTESTED in send()) is expected
+
+
+@pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("text", "expected"), [("module top; endmodule\n", True), ("// Shown by Main.Returns\n", False)]
+)
+def test_a_design_tried_by_hand_is_in_the_pushed_tests(
+    mend: Callable[..., None], send: Callable[..., str], scratch: Path, text: str, expected: bool
+) -> None:
+    (scratch / "one.sv").write_text(text)
+    mend("Mend it\n\nRefs #70")
+    assert (UNSHOWN in send()) is expected
 
 
 @pytest.mark.usefixtures("begun")
