@@ -398,6 +398,7 @@ TEST(ImplicitConnectionInAGenerateBlock, IsJudgedByTheNearestDeclaration) {
       {kOpen + "    logic [7:0] y;\n    if (1) begin : h\n      sink s(@);\n"
                "    end\n  end\n",
        "", 0},
+      {kOfModule + kOpen + "    typedef logic [3:0] x;\n" + kConnect, "", 0},
   };
   ExpectBlockConnections(kForms, ".y", "23.3.2.3");
   ExpectBlockConnections(kForms, ".*", "23.3.2.4");
@@ -443,6 +444,12 @@ TEST(ImplicitConnectionToAConstant, IsJudgedByTheConstantsType) {
       {"  localparam bit [7:0] y = 5;\n  sink s(@);\n", kSigning, 17},
       {"  localparam y = 8'sh05;\n  sink s(@);\n", kSigning, 17},
       {"  localparam logic [7:0] y = 5;\n  sink s(@);\n", "", 0},
+      {"  localparam logic [3:0] x = 5;\n  localparam logic [7:0] y = 5;\n"
+       "  sink s(@);\n",
+       "", 0},
+      {"  localparam logic [7:0] y = 5;\n  localparam logic [3:0] x = 5;\n"
+       "  sink s(@);\n",
+       "", 0},
       {"  localparam y = 8'h05;\n  sink s(@);\n", "", 0},
       {"  localparam y = 1.5;\n  sink s(@);\n",
        "requires equivalent data types (port width 8, signal width 64)", 17},
