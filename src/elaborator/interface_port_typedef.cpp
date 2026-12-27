@@ -33,6 +33,11 @@ std::string_view NamedInstance(const Expr* conn) {
   return conn != nullptr ? conn->text : std::string_view{};
 }
 
+bool IsForwardTypedef(const ModuleItem& item) {
+  return item.typedef_type.kind == DataTypeKind::kImplicit &&
+         item.typedef_type.type_ref_expr == nullptr;
+}
+
 }  // namespace
 
 std::string_view InterfaceTypeOfPort(std::string_view port_name,
@@ -60,11 +65,13 @@ InterfacePortType InterfacePortTypedef(
   if (kType.empty()) return found;
   found.iface = find_module(kType);
   if (found.iface == nullptr) return found;
-  auto it = std::ranges::find_if(found.iface->items, [&](const ModuleItem* i) {
-    return i->kind == ModuleItemKind::kTypedef &&
-           i->name == item.typedef_type.type_name;
-  });
-  if (it != found.iface->items.end()) found.typedef_item = *it;
+  for (const ModuleItem* declared : found.iface->items) {
+    if (declared->kind != ModuleItemKind::kTypedef ||
+        declared->name != item.typedef_type.type_name)
+      continue;
+    found.typedef_item = declared;
+    if (!IsForwardTypedef(*declared)) break;
+  }
   return found;
 }
 
