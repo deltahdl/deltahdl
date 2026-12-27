@@ -42,6 +42,11 @@ LABEL = re.compile(
 )
 
 
+def reaches(path: str) -> bool:
+    folder = f"{path}/".removeprefix("./")
+    return folder.startswith(CHANGE_SCOPE) or any(each.startswith(folder) for each in CHANGE_SCOPE)
+
+
 def ledger_path(data: rules.Event) -> Path | None:
     stamps = rules.stamp_dir(data)
     return stamps / LEDGER if stamps is not None else None

@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import commit_files
 import written_files
 
 ROOT = Path("/work/repository")
@@ -73,7 +74,7 @@ def test_what_lands_in_the_root_or_above_it_is_judged_by_its_name(
 
 @pytest.mark.parametrize("command", ["cp -r $D .", "for f in $(ls); do cp -r $f .; done"])
 def test_a_source_whose_name_is_not_known_may_land_on_a_source_folder(command: str) -> None:
-    assert [path.endswith(written_files.UNNAMED) for path in written(command)] == [True]
+    assert [path.endswith(commit_files.UNNAMED) for path in written(command)] == [True]
 
 
 @pytest.mark.parametrize("command", [

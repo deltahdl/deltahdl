@@ -164,6 +164,57 @@ def test_a_file_the_command_writes_itself_counts_as_changed(
 @pytest.mark.parametrize(
     ("command", "expected"),
     [
+        ("git commit -a", {MAIN, "src"}),
+        ("git add src", {MAIN, NEW, "src"}),
+        ("git add src/unit", {"src/unit"}),
+        (f"git add {SPARE}", {SPARE}),
+        ("git add scripts", set()),
+    ],
+)
+def test_a_folder_the_command_writes_as_a_whole_counts_as_changed(
+    taken: Callable[..., set[str]], repository: Path, command: str, expected: set[str]
+) -> None:
+    (repository / "src/unit").mkdir()
+    assert taken(command, written=("src",)) == expected
+
+
+@pytest.mark.parametrize("unsure", [
+    "${F} (a path the hook cannot resolve)",
+    "main.cpp (from a folder the hook cannot resolve)",
+    "the files of a patch the hook cannot read",
+])
+@pytest.mark.parametrize(
+    ("command", "name"),
+    [
+        ("git commit -a", "commit"),
+        ("git add -A", "add"),
+        ("git add .", "add"),
+        ("git add src", "add"),
+        ("git commit test", "commit"),
+        ("git add '*.cpp'", "add"),
+    ],
+)
+def test_a_file_written_under_a_name_the_hook_cannot_tell_is_said_to_be_unknown(
+    taken: Callable[..., set[str]], command: str, name: str, unsure: str
+) -> None:
+    told = f"which files this command writes for git {name} to take in: {unsure}"
+    with pytest.raises(commit_files.Unread, match=re.escape(told)):
+        taken(command, written=(SPARE, unsure))
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [("git commit -m x", set()), (f"git add {SPARE}", {SPARE}), ("git add scripts", set())],
+)
+def test_a_commit_that_cannot_take_an_unknown_file_in_goes_through(
+    taken: Callable[..., set[str]], command: str, expected: set[str]
+) -> None:
+    assert taken(command, written=("${F} (a path the hook cannot resolve)",)) == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
         ("git commit $F", "which files ${F} names in git commit"),
         ('git add -- "$F/main.cpp"', "which files ${F}/main.cpp names in git add"),
         ("git add $(ls)", "which files $() names in git add"),

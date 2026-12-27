@@ -19,6 +19,7 @@ import shell_reader
 import shell_steps
 import shell_variables
 import source_reach
+from commit_files import UNNAMED, UNREAD_PATCH, UNRESOLVED
 from program_writes import COVERED, Target
 from script_files import ScriptFile
 from shell_reader import Token
@@ -50,10 +51,6 @@ OPAQUE = {
     "source",
     ".",
 }
-UNREAD_PATCH = "the files of a patch the hook cannot read"
-UNRESOLVED = " (from a folder the hook cannot resolve)"
-UNNAMED = " (a path the hook cannot resolve)"
-UNSURE = (UNRESOLVED, UNNAMED)
 PATCH_NAME = r'(?:"(?:[^"\\\n]|\\.)*"|\S+)'
 PATCH_HEADER = re.compile(
     rf"^(?:diff --git (?:({PATCH_NAME}) ({PATCH_NAME})|(?:\S*?/)??(.+) (?:\S*?/)??\3)"

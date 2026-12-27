@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import commit_files
 import written_files
 
 ROOT = Path("/work/repository")
@@ -90,10 +91,10 @@ def test_a_work_tree_named_from_outside_is_where_the_files_are(
 @pytest.mark.parametrize(
     ("command", "end"),
     [
-        (f"git --work-tree=$R restore {S}", written_files.UNNAMED),
-        (f"git -C {ROOT} restore :/$D", written_files.UNNAMED),
-        ("git -C $R restore :/", written_files.UNNAMED),
-        ("cd $R && git restore :/", written_files.UNRESOLVED),
+        (f"git --work-tree=$R restore {S}", commit_files.UNNAMED),
+        (f"git -C {ROOT} restore :/$D", commit_files.UNNAMED),
+        ("git -C $R restore :/", commit_files.UNNAMED),
+        ("cd $R && git restore :/", commit_files.UNRESOLVED),
     ],
 )
 def test_a_place_that_is_not_known_may_be_the_repository(command: str, end: str) -> None:

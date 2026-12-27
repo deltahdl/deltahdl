@@ -17,6 +17,10 @@ NAMES_END = {"--", "--end-of-options"}
 UNREADABLE = re.compile(r"\$|^-|\{[^{}]*(?:,|\.\.)[^{}]*\}")
 PATTERN = re.compile(r"^:|[*?\[]")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
+UNREAD_PATCH = "the files of a patch the hook cannot read"
+UNRESOLVED = " (from a folder the hook cannot resolve)"
+UNNAMED = " (a path the hook cannot resolve)"
+UNSURE = (UNRESOLVED, UNNAMED)
 TRAILER = re.compile(r"([A-Za-z0-9-]+)[ \t]*[=:]")
 TESTS = {"[", "[[", "test"}
 KNOWN = ("rev-parse", "--verify", "--quiet")
@@ -307,6 +311,14 @@ def status_paths(folder: Path, name: str, untracked: str = "all") -> set[str]:
     return {entry[3:] for entry in listing.split("\0") if entry}
 
 
+def settled(call: GitCall, written: Iterable[str]) -> set[str]:
+    found = set(written)
+    unsure = next((name for name in sorted(found) if name.endswith((*UNSURE, UNREAD_PATCH))), None)
+    if unsure is not None:
+        raise Unread(f"which files this command writes for git {call.name} to take in: {unsure}")
+    return found
+
+
 def named(
     call: GitCall, name: str, folder: Path | None, root: Path, written: Iterable[str]
 ) -> set[str]:
@@ -316,15 +328,17 @@ def named(
         raise Unread(f"which folder git {call.name} runs in, and so which file {name} is")
     if PATTERN.search(name):
         known = status_paths(base, name, untracked) if base.is_dir() else set[str]()
-        return known.union(written)
+        return known.union(settled(call, written))
     place = base / path
     place = place.resolve() if place.is_dir() else place.parent.resolve() / place.name
     named_so = rules.place_in(root, place, citations.PLACES)
     if named_so is None:
         return set()
     if place.is_dir():
-        inside = {each for each in written if rules.place_in(place, root / each)}
-        return status_paths(place, ".", untracked) | inside
+        sure = settled(call, written) if citations.reaches(named_so) else {*written}
+        inside = {each for each in sure if rules.place_in(place, root / each)}
+        around = {named_so for each in sure if rules.place_in(root / each, place)}
+        return status_paths(place, ".", untracked) | inside | around
     return {named_so}
 
 
@@ -346,7 +360,7 @@ def taken_by(call: GitCall, root: Path, written: Iterable[str]) -> set[str]:
         raise Unread(f"which files {unread} names in git {call.name}")
     found: set[str] = set()
     if EVERYTHING & given.keys() or not names and syntax.picks & given.keys():
-        found = status_paths(root, ".", syntax.untracked).union(written)
+        found = status_paths(root, ".", syntax.untracked) | settled(call, written)
     for name, folder in itertools.product(names, folders):
         found |= named(call, name, folder, root, written)
     return found

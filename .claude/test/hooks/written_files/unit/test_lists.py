@@ -4,6 +4,7 @@ import pytest
 
 import shell_steps
 import shell_variables
+import commit_files
 import written_files
 from program_writes import Target
 from shell_reader import Token
@@ -81,7 +82,7 @@ def test_a_command_given_to_env_as_one_word_is_searched(command: str) -> None:
     ],
 )
 def test_a_program_started_in_another_folder_has_its_files_unresolved(command: str) -> None:
-    assert f"main.cpp{written_files.UNRESOLVED}" in written(command)
+    assert f"main.cpp{commit_files.UNRESOLVED}" in written(command)
 
 
 @pytest.mark.parametrize(
@@ -239,7 +240,7 @@ def test_a_request_for_help_is_relied_on_only_in_front(options: str) -> None:
     "option", ["--continue", "--skip", "--abort", "--quit", "--resolved", "-r", "--retry"]
 )
 def test_a_patch_series_taken_up_again_is_unread(option: str) -> None:
-    assert written(f"git am {option}") == [written_files.UNREAD_PATCH]
+    assert written(f"git am {option}") == [commit_files.UNREAD_PATCH]
 
 
 @pytest.mark.parametrize(

@@ -59,3 +59,19 @@ def test_a_clause_named_in_a_sentence_or_a_heading_is_no_label(text: str) -> Non
 def test_a_line_that_opens_with_a_clause_as_its_label_is_reported(text: str) -> None:
     problems = citations.label_problems("It", text)
     assert ["opens a line with a clause as its label" in problem for problem in problems] == [True]
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("src", True),
+    ("src/main.cpp", True),
+    ("test/src/unit", True),
+    ("test", True),
+    ("lib", True),
+    (".", True),
+    ("srcs", False),
+    ("test/hooks", False),
+    ("lib/python/a", False),
+    ("docs/src", False),
+])
+def test_a_path_reaches_deltahdl_from_within_and_from_above(path: str, expected: bool) -> None:
+    assert citations.reaches(path) is expected

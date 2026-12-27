@@ -229,7 +229,7 @@ def tree_findings(root: Path, entries: Iterable[citations.Entry]) -> tuple[list[
 
 
 def touches_scope(entries: Iterable[citations.Entry]) -> bool:
-    return any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries)
+    return any(citations.reaches(path) for path, _, _, _ in entries)
 
 
 def scope_commit_problems(
@@ -248,7 +248,7 @@ def scope_commit_problems(
 
 
 def no_clause_problems(commit: commit_files.Commit, root: Path) -> list[str]:
-    unstaged = sorted(path for path in commit.taken if path.startswith(citations.CHANGE_SCOPE))
+    unstaged = sorted(filter(citations.reaches, commit.taken))
     if unstaged:
         return [
             f"The commit adds {', '.join(unstaged[:SHOWN_PATHS])} as it runs, so the no-clause"
@@ -431,7 +431,7 @@ def write_problems(data: rules.Event, command: str) -> list[str]:
         return []
     more = f" and {len(written) - SHOWN_PATHS} more" if len(written) > SHOWN_PATHS else ""
     shown = ", ".join(written[:SHOWN_PATHS]) + more
-    unsure = all(path.endswith(written_files.UNSURE) for path in written)
+    unsure = all(path.endswith(commit_files.UNSURE) for path in written)
     if unsure and citations.change_problems(data, "This command"):
         return [
             f"This command writes {shown}, which may be one of deltahdl's source files."

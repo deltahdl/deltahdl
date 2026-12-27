@@ -275,6 +275,25 @@ def test_a_commit_is_held_by_the_files_it_takes_in_as_it_runs(
 
 
 @pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("rm -r src; git commit -am 'Mend it'", "This commit names none of them"),
+        ("cp -r /away src; git add src; git commit -m 'Mend it'", "This commit names none of them"),
+        ("rm $F; git commit -am 'Mend it'", "The hook cannot tell which files this command writes"),
+        ("git apply /no; git commit -am a", "The hook cannot tell which files this command writes"),
+        ("rm -r docs; git commit -am 'Mend it'", ""),
+    ],
+)
+def test_a_commit_is_held_by_the_files_its_own_command_writes(
+    ask: Callable[..., str], red: Callable[..., None], command: str, expected: str
+) -> None:
+    red("Suite.Case")
+    said = ask("Bash", command).removeprefix(f"{FAILS}Suite.Case. ")
+    assert (said.startswith(expected), bool(said)) == (True, bool(expected))
+
+
+@pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize("command", [f"rm --quiet {SPARE}", f"mv {SPARE} spare.cpp"])
 def test_a_commit_that_takes_a_source_file_away_is_held(
     ask: Callable[..., str], red: Callable[..., None], repository: Path, git: Callable[..., str],

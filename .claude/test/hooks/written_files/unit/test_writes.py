@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import commit_files
 import written_files
 
 ROOT = Path("/repository")
@@ -254,7 +255,7 @@ def test_the_value_of_another_option_is_no_folder(command: str) -> None:
 
 
 def test_a_patch_under_the_home_of_an_unknown_user_is_unread_where_there_is_none() -> None:
-    assert written("patch -p1 < ~nosuchuser/x") == [written_files.UNREAD_PATCH]
+    assert written("patch -p1 < ~nosuchuser/x") == [commit_files.UNREAD_PATCH]
 
 
 def test_a_command_is_read_from_the_folder_it_starts_in() -> None:
@@ -269,18 +270,18 @@ def test_a_command_is_read_from_the_folder_it_starts_in() -> None:
     ("D=src; cd $D; rm main.cpp; echo $(date)", S),
     ("T=main; sed -i '' s/a/b/ src/$T.cpp", S),
     ("D=/tmp/a && cd \"$D\"; rm src/main.cpp", S),
-    ("rm $D/main.cpp", f"${{D}}/main.cpp{written_files.UNNAMED}"),
-    ("rm $1", f"$1{written_files.UNNAMED}"),
-    ("echo x > $(mktemp)", f"$(){written_files.UNNAMED}"),
-    ("D=/tmp/a; D=src; rm $D/main.cpp", f"${{D}}/main.cpp{written_files.UNNAMED}"),
-    ("rm src/$n.cpp", f"src/${{n}}.cpp{written_files.UNNAMED}"),
-    ("rm s$n", f"s${{n}}{written_files.UNNAMED}"),
-    ("rm /tmp/$n/../a", f"/tmp/${{n}}/../a{written_files.UNNAMED}"),
-    ("cd $D; rm out$n", f"out${{n}}{written_files.UNNAMED}"),
-    ("cd $D; rm main.cpp", f"main.cpp{written_files.UNRESOLVED}"),
-    ("cd $D; rm main.cpp; echo $(date)", f"main.cpp{written_files.UNRESOLVED}"),
-    ("cd $(mktemp -d); rm main.cpp", f"main.cpp{written_files.UNRESOLVED}"),
-    ("source x; rm main.cpp", f"main.cpp{written_files.UNRESOLVED}"),
+    ("rm $D/main.cpp", f"${{D}}/main.cpp{commit_files.UNNAMED}"),
+    ("rm $1", f"$1{commit_files.UNNAMED}"),
+    ("echo x > $(mktemp)", f"$(){commit_files.UNNAMED}"),
+    ("D=/tmp/a; D=src; rm $D/main.cpp", f"${{D}}/main.cpp{commit_files.UNNAMED}"),
+    ("rm src/$n.cpp", f"src/${{n}}.cpp{commit_files.UNNAMED}"),
+    ("rm s$n", f"s${{n}}{commit_files.UNNAMED}"),
+    ("rm /tmp/$n/../a", f"/tmp/${{n}}/../a{commit_files.UNNAMED}"),
+    ("cd $D; rm out$n", f"out${{n}}{commit_files.UNNAMED}"),
+    ("cd $D; rm main.cpp", f"main.cpp{commit_files.UNRESOLVED}"),
+    ("cd $D; rm main.cpp; echo $(date)", f"main.cpp{commit_files.UNRESOLVED}"),
+    ("cd $(mktemp -d); rm main.cpp", f"main.cpp{commit_files.UNRESOLVED}"),
+    ("source x; rm main.cpp", f"main.cpp{commit_files.UNRESOLVED}"),
 ])
 def test_a_file_a_variable_names_is_found_or_reported_as_unknown(
     command: str, expected: str
@@ -311,20 +312,20 @@ def test_a_variable_that_leads_elsewhere_is_harmless(command: str) -> None:
         ),
         ("git apply --stat x.patch", []),
         ("git am --show-current-patch", []),
-        ("git am --continue", [written_files.UNREAD_PATCH]),
-        ("git apply /no/such.patch", [written_files.UNREAD_PATCH]),
-        ("git apply < /no/such.patch", [written_files.UNREAD_PATCH]),
-        ('git apply <<< "$(cat x)"', [written_files.UNREAD_PATCH]),
+        ("git am --continue", [commit_files.UNREAD_PATCH]),
+        ("git apply /no/such.patch", [commit_files.UNREAD_PATCH]),
+        ("git apply < /no/such.patch", [commit_files.UNREAD_PATCH]),
+        ('git apply <<< "$(cat x)"', [commit_files.UNREAD_PATCH]),
         (f"git apply <<< '--- a/{S}'", [S]),
-        ("git apply <<EOF\n$(cat x)\nEOF", [written_files.UNREAD_PATCH]),
+        ("git apply <<EOF\n$(cat x)\nEOF", [commit_files.UNREAD_PATCH]),
         ("git apply <<'EOF'\n--- /dev/null\n+++ b/README.md\nEOF", []),
         ("patch --dry-run -p1 < x", []),
         (f"patch {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
         (f"patch -p1 -o {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
         (f"patch -p1 --output={S} --verbose <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
         ("patch -d src -p1 <<'EOF'\nrename from main.cpp\nEOF", [S]),
-        ("patch -i /no/such.patch", [written_files.UNREAD_PATCH]),
-        ("cd $D; git apply x.patch", [written_files.UNREAD_PATCH]),
+        ("patch -i /no/such.patch", [commit_files.UNREAD_PATCH]),
+        ("cd $D; git apply x.patch", [commit_files.UNREAD_PATCH]),
     ],
 )
 def test_a_patch_writes_the_files_it_names(command: str, expected: list[str]) -> None:
