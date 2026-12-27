@@ -119,14 +119,18 @@ class Reader:
 
     def commands(self, call: ast.Call) -> Iterator[str]:
         for value in argument(call, 0, "args", "command"):
-            words = list(self.values.found(value, (None,)))
-            whole = self.each([value])
-            if whole == [UNKNOWN] and any(words):
-                said = [self.each([word]) if word else [UNKNOWN] for word in words]
-                whole = [" ".join(quoted(each) for texts in said for each in texts)]
-            folders = [each.value for each in call.keywords if each.arg == "cwd"]
-            moves = [f"cd {quoted(folder)} && " for folder in self.each(folders)]
-            yield from (move + command for move in moves or [""] for command in whole)
+            for chosen in self.values.spread(value):
+                yield from self.command(call, chosen)
+
+    def command(self, call: ast.Call, value: ast.expr) -> Iterator[str]:
+        words = list(self.values.found(value, (None,)))
+        whole = self.each([value])
+        if whole == [UNKNOWN] and any(words):
+            said = [self.each([word]) if word else [UNKNOWN] for word in words]
+            whole = [" ".join(quoted(each) for texts in said for each in texts)]
+        folders = [each.value for each in call.keywords if each.arg == "cwd"]
+        moves = [f"cd {quoted(folder)} && " for folder in self.each(folders)]
+        yield from (move + command for move in moves or [""] for command in whole)
 
 
 def quoted(word: str) -> str:

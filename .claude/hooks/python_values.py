@@ -107,6 +107,8 @@ class Values:
         for call in self.calls:
             if isinstance(call.func, ast.Name) and call.func.id == function.name:
                 given += zip(names, call.args)
+                rest = ast.Tuple(call.args[len(names):])
+                given += [(each.arg, rest) for each in [function.args.vararg] if each]
                 given += [(each.arg or "", each.value) for each in call.keywords]
         for name, value in given:
             self.bound.setdefault(name, []).append((value, ()))
@@ -224,6 +226,21 @@ class Values:
                 for key, each in zip(mapping.keys, mapping.values):
                     pair = ast.Tuple([key or ast.Constant(UNKNOWN), each])
                     yield {"items": pair, "values": each}.get(method, pair.elts[0]), ()
+
+    def spread(self, value: ast.expr) -> Iterator[ast.expr]:
+        for found in self.found(value):
+            words = found.elts if isinstance(found, ast.List | ast.Tuple) else []
+            choices = [[*self.star(word)] for word in words]
+            if any(isinstance(word, ast.Starred) for word in words):
+                for chosen in itertools.islice(itertools.product(*choices), MOST):
+                    yield ast.List([*itertools.chain(*chosen)])
+            else:
+                yield found or value
+
+    def star(self, word: ast.expr) -> Iterator[list[ast.expr]]:
+        known = [*self.found(word.value)] if isinstance(word, ast.Starred) else []
+        listed = [each.elts for each in known if isinstance(each, ast.List | ast.Tuple)]
+        yield from listed if listed and len(listed) == len(known) else [[word]]
 
     def texts(self, value: ast.expr) -> set[str]:
         found: set[str] = set()

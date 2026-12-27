@@ -19,6 +19,8 @@ import mechanical
 import push_runs
 import red_runs
 import rules
+import run_texts
+import script_files
 import shell_looks
 import shell_reader
 import shell_steps
@@ -45,6 +47,7 @@ CALLS = {
     )
     for name in ("commit", "push")
 }
+MAKES = re.compile(r"\bgit\b[\s\S]*\b(?:commit|push)\b")
 REPEATS = re.compile(
     rf"{COMMAND_START}(?:(?:for|function|select|until|while)\b|[\w-]+\s*\(\s*\))", re.M
 )
@@ -116,6 +119,15 @@ def build_problems(command: str) -> list[str]:
         return local_builds.problems(outside_heredocs(command), None, None)
     filled, words = shell_variables.Variables(tokens).filled, shell_steps.program_words(tokens)
     return local_builds.problems(outside_heredocs(command), words, filled)
+
+
+def inner_problems(command: str, cwd: Path, root: Path) -> list[str]:
+    tokens, _ = shell_reader.attempt(command)
+    problems: list[str] = []
+    for at, words in run_texts.every_run(Shell.first(tokens, cwd, root), tokens):
+        problems += local_builds.problems("", [words], at.variables.filled)
+        problems += local_checks.problems("", [words])
+    return problems
 
 
 def local_check_problems(command: str) -> list[str]:
@@ -368,25 +380,36 @@ def git_call(
         )
         for script in map(filled, commit_makers.executed(name, rest[1:])):
             around = (*before(texts, words[0]), script)
-            yield from git_calls_in(*started(script, at), around, f"git {name}")
+            yield from git_calls_in(*run_texts.started(script, at, None), around, f"git {name}")
 
 
-def handed(words: Iterable[Token], at: Shell, piped: Iterable[str]) -> list[str]:
+def handed(words: Sequence[Token], at: Shell, piped: Iterable[str]) -> list[str]:
     name, *given = map(at.variables.filled, words)
-    return [" ".join(given)] if name == "eval" else [*given, *piped]
+    sure = run_texts.handed_on(words, at)
+    may_be = [" ".join(given)] if name == "eval" else [*given, *piped]
+    return [text for text in may_be if text in sure or len(text.split()) > 1]
 
 
-def started(text: str, at: Shell) -> tuple[Shell, list[Token]]:
-    tokens, _ = shell_reader.attempt(text)
-    variables = shell_variables.Variables(tokens)
-    return Shell(at.command.cwds, at.seen, at.root, variables), tokens
+def scripted(
+    words: Sequence[Token], at: Shell, texts: Sequence[str], by: str
+) -> Iterator[commit_files.GitCall]:
+    typed = [(text, None) for text in run_texts.python_runs(words, at)]
+    for text, file in [*typed, *run_texts.in_files(words, at)]:
+        around = (*before(texts, words[0]), text)
+        sure = MAKES.search(file.text if file else texts[-1])
+        python = file is None or text != file.text
+        runner = by or (program_name(words[0], at) if python else "")
+        for call in git_calls_in(*run_texts.started(text, at, file), around, runner):
+            if sure or "$" not in call.name:
+                yield call
 
 
 def git_calls_in(
     shell: Shell, tokens: Iterable[Token], texts: Sequence[str], by: str
 ) -> Iterator[commit_files.GitCall]:
     piped: list[str] = []
-    for at, _, readings in shell_steps.steps(shell, tokens):
+    for at, targets, readings in shell_steps.steps(shell, tokens):
+        script_files.keep(targets, readings, at)
         if at is shell and at.operator not in shell_looks.PIPES:
             piped = []
         if readings:
@@ -396,7 +419,9 @@ def git_calls_in(
         for runner, words in runs(readings, at, SHELLS):
             for inner in handed(words, at, piped):
                 around = (*before(texts, words[0]), inner)
-                yield from git_calls_in(*started(inner, at), around, by or runner)
+                yield from git_calls_in(*run_texts.started(inner, at, None), around, by or runner)
+        for words in readings if shell_steps.UNKNOWN not in by else ():
+            yield from scripted(words, at, texts, by)
         piped += [" ".join(map(at.variables.filled, words[1:])) for words in readings[:1]]
 
 
@@ -449,6 +474,7 @@ def main() -> None:
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + build_problems(command)
     problems += local_check_problems(command)
+    problems += inner_problems(command, Path(data.get("cwd") or root), root)
     problems += commit_makers.problems(
         git_calls(command, Path(data.get("cwd") or root), root), root
     )

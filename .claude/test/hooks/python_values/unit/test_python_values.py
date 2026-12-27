@@ -155,3 +155,25 @@ def test_an_argument_of_the_script_is_the_word_given(text: str, expected: set[st
 def test_what_has_too_many_values_is_not_known(text: str) -> None:
     joined = text.replace("x[0]", "x[i]")
     assert UNKNOWN in asked(joined)
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("def f(*a):\n    show(['ls', *a])\nf('a')\nf('b', 'c')", [["ls", "a"], ["ls", "b", "c"]]),
+    ("def f(at, *a):\n    show([*a])\nf('x', 'push')", [["push"]]),
+    ("def f(*a):\n    show(a)\nf('ls', '-l')", [["ls", "-l"]]),
+    ("A = ['add', '.']\nshow(['git', *A])", [["git", "add", "."]]),
+    ("for w in (['a'], ['b']):\n    show([*w, 'c'])", [["a", "c"], ["b", "c"]]),
+    ("show(['git', *unknown])", [["git", "$"]]),
+    ("show(unknown)", []),
+])
+def test_the_words_a_star_stands_for_are_those_of_each_call(
+    text: str, expected: list[list[str]]
+) -> None:
+    values = python_values.Values(ast.parse(text), ["-"], str)
+    call = next(each for each in values.calls if values.called(each.func) == "show")
+    found = [
+        [word for each in chosen.elts for word in sorted(values.texts(each))]
+        for chosen in values.spread(call.args[0])
+        if isinstance(chosen, ast.List | ast.Tuple)
+    ]
+    assert found == expected
