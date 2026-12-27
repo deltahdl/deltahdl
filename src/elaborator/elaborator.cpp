@@ -483,7 +483,9 @@ void Elaborator::LearnFinalParamValues(
 RtlirDesign* Elaborator::ElaborateTops(
     const std::vector<ModuleDecl*>& top_decls) {
   if (WritesADefparam(*unit_)) LearnFinalParamValues(top_decls);
-  return ElaborateTopsOnce(top_decls);
+  RtlirDesign* design = ElaborateTopsOnce(top_decls);
+  if (design != nullptr) PrintElabMessages(*design);
+  return design;
 }
 
 void Elaborator::CheckEarlyResolutionAmbiguities(const RtlirDesign* design) {
@@ -556,7 +558,6 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
       TypeNameSources{typedefs_, aggregate_typedef_names_, arena_});
   RecordDesignAttributes(*design, diag_, cu_param_scope_);
   UnitScopeTables::PopulateUnitTypeFacts(*this, design);
-  PrintElabMessages(*design);
   return design;
 }
 

@@ -108,8 +108,8 @@ std::string PatternText(const ElabTaskArg& arg, const Logic4Vec& value) {
     return "\"" + FormatValueAsString(value) + "\"";
   const auto kNamed = std::ranges::find_if(
       arg.enumeration,
-      [kValue = LongintValue(value)](const RtlirEnumMember& member) {
-        return member.xz_value == nullptr && member.value == kValue;
+      [wanted = LongintValue(value)](const RtlirEnumMember& member) {
+        return member.xz_value == nullptr && member.value == wanted;
       });
   return kNamed != arg.enumeration.end() ? std::string(kNamed->name)
                                          : FormatArg(value, 'd');
