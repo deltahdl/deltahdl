@@ -15,5 +15,6 @@ Two restrictions hold from the moment a push starts `deltahdl.yml` until that ru
 
 - Only the user lifts or loosens either. A run of another workflow holds nothing up.
 - What the user asks for in a message sent during a run is done in the turn it starts, and nothing beyond it. A push asked for then is made once the run has ended, and the user is told so.
+- Autopilot's continue reminder may be scheduled, listed and deleted at any time, a run or no run, as the user decided on 2026-12-27. It is still dropped when it comes due during a run.
 - Everything the next turn needs is written before the push, and no build or other background command is left running behind it.
 - The hook knows of a run by the lock `judge_run.py` holds while it watches. When that script has died during a run, start it again on the same commit at once. A run started by hand, as with `gh workflow run`, is not seen: do nothing while it goes on all the same.

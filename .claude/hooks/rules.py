@@ -241,7 +241,8 @@ Autopilot is on, so check CronList for the continue reminder: one recurring Cron
 it exists and the task list, continue whatever is unfinished, and if nothing is in hand stay idle \
 and take on nothing new. Keep its first words as they stand here: by them \
 .claude/hooks/ci_wait.py drops it while a run of deltahdl.yml is going. When CronList shows none, \
-schedule it. It carries no rules, and it lives only while autopilot is on."""
+schedule it, during a run too: no hook refuses the calls that keep it. It carries no rules, and it \
+lives only while autopilot is on."""
 
 REMINDER_OFF_RULES = """\
 Autopilot is off: call CronList and CronDelete every job it shows, the continue reminder included, \

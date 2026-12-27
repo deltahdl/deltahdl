@@ -10,6 +10,7 @@ ASKED = "deltahdl_run.asked"
 QUEUE_ROW = "queue-operation"
 COMMAND_START = "<command-"
 NOTICES = ("<task-notification>", "<agent-message", "<cross-session")
+SCHEDULE_TOOLS = {"CronCreate", "CronDelete", "CronList"}
 
 
 def asked_path(root: Path) -> Path:
@@ -54,7 +55,19 @@ def waiting_prompts(transcript: Path) -> list[str]:
     return waiting
 
 
+def keeps_reminder(data: rules.Event) -> bool:
+    tool, given = data.get("tool_name"), data.get("tool_input") or {}
+    if tool == "CronCreate":
+        return str(given.get("prompt")).startswith(rules.CONTINUE_START)
+    if tool == "ToolSearch":
+        wanted = str(given.get("query")).removeprefix("select:").split(",")
+        return {name.strip() for name in wanted} <= SCHEDULE_TOOLS
+    return tool in SCHEDULE_TOOLS
+
+
 def hook_pre(root: Path, data: rules.Event) -> None:
+    if keeps_reminder(data):
+        return
     if red_runs.deltahdl_runs(root) and not asked(root, str(data.get("session_id"))):
         rules.deny([rules.CI_RULES], [])
 

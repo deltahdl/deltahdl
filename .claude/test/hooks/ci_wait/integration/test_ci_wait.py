@@ -85,12 +85,34 @@ def test_a_call_goes_through_once_the_watch_has_ended(
         {"tool_name": "Write", "tool_input": {"file_path": "notes.md"}},
         {"tool_name": "Bash", "tool_input": {"command": "git log --oneline -5"}},
         {"tool_name": "Bash", "tool_input": {"command": "gh issue view 5"}},
+        {"tool_name": "CronCreate", "tool_input": {"prompt": "Look at the run"}},
+        {"tool_name": "ToolSearch", "tool_input": {"query": "select:CronList,TaskList"}},
+        {"tool_name": "ToolSearch", "tool_input": {"query": "issue tracker"}},
     ],
 )
 def test_every_call_is_refused_while_deltahdl_yml_runs(
     refused: Callable[..., bool], event: dict[str, Any]
 ) -> None:
     assert refused(**event)
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+@pytest.mark.parametrize(
+    "event",
+    [
+        {
+            "tool_name": "CronCreate",
+            "tool_input": {"prompt": f"{rules.CONTINUE_START}: read the state file"},
+        },
+        {"tool_name": "CronList"},
+        {"tool_name": "CronDelete", "tool_input": {"id": "a1"}},
+        {"tool_name": "ToolSearch", "tool_input": {"query": "select:CronCreate, CronList"}},
+    ],
+)
+def test_the_reminder_is_kept_up_while_deltahdl_yml_runs(
+    refused: Callable[..., bool], event: dict[str, Any]
+) -> None:
+    assert not refused(**event)
 
 
 @pytest.mark.usefixtures("ci_runs")
