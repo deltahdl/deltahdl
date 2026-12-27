@@ -311,7 +311,7 @@ struct BlockEnumWalk {
                                           const DataType& t) {
       auto* key = arena.Create<std::string>(BlockEnumKey(td, path));
       if (ctx.FindEnumType(*key) == nullptr)
-        Register(*key, t, TakesTheTypeOfAnExpression(t));
+        Register(*key, t, TakesATypeDeclaredElsewhere(t));
       if (!path.empty()) return;
       aliases[td->name] = {*key, nullptr, nullptr, {}};
       ctx.RegisterTypeDeclaration(*key, td);
@@ -407,7 +407,7 @@ struct BlockEnumWalk {
     auto* key = arena.Create<std::string>(WrittenEnumKey(type));
     if (ctx.FindEnumType(*key) != nullptr) return;
     Register(*key, type,
-             !declares_constants || TakesTheTypeOfAnExpression(type));
+             !declares_constants || TakesATypeDeclaredElsewhere(type));
   }
 
   void RegisterMemberEnums(const DataType& type) {
@@ -426,7 +426,7 @@ struct BlockEnumWalk {
     auto* key = arena.Create<std::string>(BlockVarEnumKey(s));
     if (ctx.FindEnumType(*key) == nullptr) {
       Register(*key, s->var_decl_type,
-               TakesTheTypeOfAnExpression(s->var_decl_type));
+               TakesATypeDeclaredElsewhere(s->var_decl_type));
       auto* item = arena.Create<ModuleItem>();
       item->kind = ModuleItemKind::kTypedef;
       item->name = *key;
@@ -696,7 +696,7 @@ void ForEachBlockEnumMember(const Stmt* stmt, SimContext& ctx,
                             const EnumMemberVisitor& fn) {
   if (stmt->kind == StmtKind::kVarDecl &&
       stmt->var_decl_type.kind == DataTypeKind::kEnum &&
-      !TakesTheTypeOfAnExpression(stmt->var_decl_type)) {
+      !TakesATypeDeclaredElsewhere(stmt->var_decl_type)) {
     ForEachMemberOf(ctx.FindEnumType(BlockVarEnumKey(stmt)), fn);
     return;
   }

@@ -314,7 +314,7 @@ static void CheckEnumAutoIncrement(bool next_increments, int64_t next_val,
 
 void Elaborator::ValidateEnumDecl(const DataType& dtype, SourceLoc loc,
                                   bool declares_its_constants) {
-  if (TakesTheTypeOfAnExpression(dtype)) return;
+  if (TakesATypeDeclaredElsewhere(dtype)) return;
   CheckEnumBaseType(dtype, loc, typedefs_, diag_);
   auto base_width = EvalTypeWidth(EnumArrayElement(dtype), typedefs_);
   bool is_2state = !Is4stateType(dtype, typedefs_);

@@ -17,7 +17,7 @@
 namespace delta {
 
 static bool RefersToAnEnumeration(const DataType& type) {
-  return type.kind == DataTypeKind::kEnum && TakesTheTypeOfAnExpression(type);
+  return type.kind == DataTypeKind::kEnum && TakesATypeDeclaredElsewhere(type);
 }
 
 std::vector<RtlirEnumMember> MembersReferredTo(

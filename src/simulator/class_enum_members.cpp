@@ -54,7 +54,7 @@ static void CollectEnumMembers(const ClassEnumScope& scope,
       EvalTypeWidth(EnumArrayElement(decl_type), TypedefMap{}, scope.constants);
   type.is_4state = Is4stateType(decl_type, TypedefMap{});
   type.is_signed = IsSignedType(decl_type, TypedefMap{});
-  type.is_reference = TakesTheTypeOfAnExpression(decl_type);
+  type.is_reference = TakesATypeDeclaredElsewhere(decl_type);
   for (const RtlirEnumMember& m :
        FoldEnumMembers(decl_type.enum_members, scope.constants, arena)) {
     EnumMemberInfo member = EnumMemberInfoOf(m, type.width, ctx, arena);

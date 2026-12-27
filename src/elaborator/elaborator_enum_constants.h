@@ -18,7 +18,7 @@ namespace delta {
 struct ClassDecl;
 struct ClassMember;
 
-bool TakesTheTypeOfAnExpression(const DataType& type);
+bool TakesATypeDeclaredElsewhere(const DataType& type);
 
 const std::vector<EnumMember>& EnumMembersWrittenIn(const DataType& type);
 

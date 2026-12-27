@@ -825,7 +825,7 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
 
   var.attrs = ResolveAttributes(item->attrs, diag_, BuildConstantScope(mod));
   bool writes_its_type = adopted_array_typedef.empty() &&
-                         !TakesTheTypeOfAnExpression(item->data_type);
+                         !TakesATypeDeclaredElsewhere(item->data_type);
   ValidateVarDeclTypes(item, BuildParamScope(mod), writes_its_type);
   EmitDeclarationEnumMembers(item, writes_its_type, mod);
   mod->variables.push_back(var);
