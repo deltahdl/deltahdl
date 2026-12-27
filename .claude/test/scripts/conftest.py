@@ -110,7 +110,6 @@ def after(name):
 def configure():
     folder = Path(after("-B"))
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "compile_commands.json").write_text(json.dumps(world["units"]))
     if "-G" in words:
         compiler = next(word.split("=", 1)[1] for word in words if \
 word.startswith("-DCMAKE_CXX_COMPILER="))
@@ -132,35 +131,12 @@ test.')!r})\\nsys.exit({world['targets'][target].get('code', 0)})\\n")
             path.chmod(0o755)
 
 
-if words[:2] == ["docker", "info"]:
-    print(world["docker"])
-elif "deltahdl-lint:base" in words and words[1] == "run":
-    print(world["policy"])
-elif "run-clang-tidy" in words:
-    sys.exit(world["tidy"].get(Path(next(word for word in words if \
-word.startswith("-config-file="))).name, 0))
-elif "clang-include-cleaner" in words:
-    text, code = world["includes"].get(Path(words[-1]).name, ["", 0])
-    print(text)
-    sys.exit(code)
-elif "--build" in words:
+if "--build" in words:
     build()
 elif "cmake" in words and "-B" in words:
     configure()
 """
-README = """| Image | Label |
-| Ubuntu 26.04<br>![badge](https://example.com/26) | x64 | `ubuntu-latest` or `ubuntu-26.04` |
-| Ubuntu 26.04 Arm64<br>![badge](https://example.com/26-arm) | arm64 | `ubuntu-26.04-arm` |
-| Ubuntu 24.04<br>![badge](https://example.com/24) | x64 | `ubuntu-24.04` |
-"""
-RELEASES = {
-    "repos/google/googletest/releases/latest": "v1.17.0",
-    "repos/llvm/llvm-project/releases/latest": "llvmorg-23.1.2",
-    "repos/actions/runner-images/readme": README,
-    "repos/actions/runner-images/contents/images/ubuntu/toolsets/toolset-2604.json": (
-        '{"gcc": {"versions": ["g++-9", "g++-15", "g++-14"]}}'
-    ),
-}
+RELEASES = {"repos/google/googletest/releases/latest": "v1.17.0"}
 
 
 @pytest.fixture(name="run_script")
@@ -306,19 +282,11 @@ def tools(
     monkeypatch.setenv("DELTAHDL_GOOGLETEST_URL", "")
     monkeypatch.delenv("DELTAHDL_GOOGLETEST_URL")
     github(api=RELEASES)
-    for name in ("cmake", "docker", "ninja"):
+    for name in ("cmake", "ninja"):
         program(name, TOOL)
 
     def serve(**given: Any) -> None:
-        standard = {
-            "units": [],
-            "targets": {},
-            "docker": "8 4000000000",
-            "policy": "clang-tidy-23:\n  Installed: (none)\n  Candidate: 1:23.1.2~1\n",
-            "tidy": {},
-            "includes": {},
-        }
-        world.write_text(json.dumps({**standard, **given}))
+        world.write_text(json.dumps({"targets": {}, **given}))
 
     serve()
     return SimpleNamespace(

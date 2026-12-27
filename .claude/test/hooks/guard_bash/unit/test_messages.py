@@ -4,7 +4,7 @@ import pytest
 
 import guard_bash
 import local_builds
-import local_tidy
+import local_checks
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -76,8 +76,6 @@ def test_a_command_that_builds_nothing_or_only_chosen_targets_passes(command: st
 @pytest.mark.parametrize(
     "command",
     [
-        "python3 .claude/scripts/local_build.py tidy --since origin/main",
-        "cd x && local_build.py tidy src/a.cpp",
         "clang-tidy -p build src/a.cpp",
         "/opt/homebrew/opt/llvm/bin/clang-tidy src/a.cpp",
         "run-clang-tidy -p build",
@@ -89,10 +87,13 @@ def test_a_command_that_builds_nothing_or_only_chosen_targets_passes(command: st
         "pip install clang-tidy",
         "cmake --build build --target clang-tidy",
         "clang-tidy 'unclosed",
+        "assert-cpp-definition-is-used src",
+        "cd x && python3 -m assert_cpp_definition_is_used src",
+        "PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier filter",
     ],
 )
-def test_a_local_clang_tidy_run_is_refused(command: str) -> None:
-    assert guard_bash.tidy_problems(command) == [local_tidy.NO_LOCAL_TIDY]
+def test_a_local_run_of_a_check_left_to_ci_is_refused(command: str) -> None:
+    assert guard_bash.local_check_problems(command) == [local_checks.NO_LOCAL_CHECKS]
 
 
 @pytest.mark.parametrize(
@@ -103,11 +104,14 @@ def test_a_local_clang_tidy_run_is_refused(command: str) -> None:
         "python3 .claude/scripts/local_build.py sync --stage d",
         "cat <<EOF\nclang-tidy src/a.cpp\nEOF",
         "gh run view 1 --log | grep 'lint-src-with-clang-tidy'",
+        "gh run view 1 --log | grep 'assert-cpp-definition-is-used-in-src'",
+        "gh run view 1 --log | grep 'assert-unit-tests-are-unit-tests'",
+        "cat scripts/assert_tests_are_in_their_tier/__main__.py",
         "grep 'unclosed etc/clang_tidy/src.yml",
     ],
 )
-def test_a_command_that_only_names_clang_tidy_passes(command: str) -> None:
-    assert not guard_bash.tidy_problems(command)
+def test_a_command_that_only_names_such_a_check_passes(command: str) -> None:
+    assert not guard_bash.local_check_problems(command)
 
 
 @pytest.mark.parametrize(

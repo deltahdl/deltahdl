@@ -92,8 +92,9 @@ the outcome the standard requires. Before a change to deltahdl is committed, bui
 test targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> \
 for each file changed, lays it over HEAD, then local_build.py test <target> ... builds and runs \
 the targets it names, as many as the change needs, in the background. The commit says which were \
-run. Any other local build is refused, and so is clang-tidy: CI builds and tests the rest, and its \
-run of the push gives the verdict.
+run. Any other local build is refused, and so are clang-tidy, the assert-cpp-* programs and \
+assert_tests_are_in_their_tier: CI builds, tests and checks the rest, and its run of the push \
+gives the verdict.
 - After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
 watch for each workflow wakes you as soon as a job of its run fails, that of deltahdl.yml once its \
 run has ended, and one runs .claude/scripts/judge_run.py and wakes you with the verdict on all the \

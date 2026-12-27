@@ -1,4 +1,3 @@
-import json
 import os
 import subprocess
 from collections.abc import Callable
@@ -10,10 +9,6 @@ import pytest
 import local_build
 
 URL = "DELTAHDL_GOOGLETEST_URL"
-
-
-def named(version: str, label: str = "ubuntu-latest") -> str:
-    return f"| Ubuntu {version}<br>![badge](https://example.com) | x64 | `{label}` |\n"
 
 
 @pytest.fixture(name="answer")
@@ -161,97 +156,3 @@ def test_googletest_comes_from_its_latest_release_unless_one_is_named(
         monkeypatch.delenv(URL)
     local_build.resolve_googletest()
     assert os.environ[URL] == expected
-
-
-@pytest.mark.parametrize(
-    ("docker", "jobs"),
-    [
-        ("8 4000000000\n", 4),
-        ("2 64000000000", 2),
-        ("8 3999999999", 3),
-        ("8 500000000", 1),
-        ("1 1000000000", 1),
-    ],
-)
-def test_as_much_is_linted_at_a_time_as_docker_has_cores_and_memory_for(
-    answer: Callable[..., list[list[str]]], docker: str, jobs: int
-) -> None:
-    answer(docker)
-    assert local_build.lint_jobs() == jobs
-
-
-@pytest.mark.parametrize("docker", ["0 0", "0 4000000000", "8 0"])
-def test_docker_that_is_not_running_is_reported(
-    answer: Callable[..., list[list[str]]], refusal: Callable[..., str], docker: str
-) -> None:
-    answer(docker)
-    assert refusal(local_build.lint_jobs).endswith(
-        "so it is not running; start it with: docker desktop start"
-    )
-
-
-def test_the_ubuntu_release_is_the_one_ci_runs_on(answer: Callable[..., list[list[str]]]) -> None:
-    answer(
-        named("26.04 Arm64", "ubuntu-26.04-arm") + named("24.04", "ubuntu-24.04") + named("26.04")
-    )
-    assert local_build.runner_ubuntu() == "26.04"
-
-
-@pytest.mark.parametrize(
-    ("readme", "count"), [(named("24.04", "ubuntu-24.04"), 0), (named("24.04") + named("26.04"), 2)]
-)
-def test_a_readme_that_names_no_single_release_is_refused(
-    answer: Callable[..., list[list[str]]], refusal: Callable[..., str], readme: str, count: int
-) -> None:
-    answer(readme)
-    assert (
-        refusal(local_build.runner_ubuntu)
-        == f"the README of actions/runner-images names {count} Ubuntu releases as ubuntu-latest,"
-        " not one"
-    )
-
-
-def test_the_newest_compiler_of_the_runner_is_taken_by_number(
-    answer: Callable[..., list[list[str]]],
-) -> None:
-    asked = answer(json.dumps({"gcc": {"versions": ["g++-9", "g++-15", "g++-14"]}}))
-    assert (local_build.runner_gxx("26.04"), "toolset-2604.json" in asked[0][2]) == ("g++-15", True)
-
-
-def test_the_llvm_build_is_the_one_the_server_would_install(
-    answer: Callable[..., list[list[str]]],
-) -> None:
-    answer("clang-tidy-23:\n  Installed: (none)\n  Candidate: 1:23.1.2~++2026\n  Version table:\n")
-    assert local_build.served_llvm("23") == "1:23.1.2~++2026"
-
-
-@pytest.mark.parametrize(
-    "policy", ["clang-tidy-23:\n  Candidate: (none)\n", "N: Unable to locate package"]
-)
-def test_an_llvm_the_server_does_not_have_is_reported(
-    answer: Callable[..., list[list[str]]], refusal: Callable[..., str], policy: str
-) -> None:
-    answer(policy)
-    assert refusal(local_build.served_llvm, "23").startswith(
-        "apt.llvm.org serves no clang-tidy-23 for this Ubuntu: "
-    )
-
-
-def test_a_release_without_a_major_version_is_refused(
-    monkeypatch: pytest.MonkeyPatch, refusal: Callable[..., str]
-) -> None:
-    monkeypatch.setattr(local_build, "runner_ubuntu", lambda: "26.04")
-    monkeypatch.setattr(local_build, "latest_release", lambda repository: "v23")
-    assert (
-        refusal(local_build.build_lint_image)
-        == "LLVM's latest release is tagged v23, which names no major version"
-    )
-
-
-def test_the_lint_container_sees_the_build_folder_under_its_own_path() -> None:
-    root = str(local_build.ROOT)
-    words = [str(word) for word in local_build.in_lint_image("cmake", "-B")]
-    assert (
-        (words[words.index("-v") + 1], words[-3:])
-        == (f"{root}:{root}", ["deltahdl-lint:lint", "cmake", "-B"])
-    )

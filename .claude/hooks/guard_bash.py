@@ -16,7 +16,7 @@ import commit_files
 import commit_makers
 import decisions
 import local_builds
-import local_tidy
+import local_checks
 import mechanical
 import push_runs
 import red_runs
@@ -224,10 +224,10 @@ def build_problems(command: str) -> list[str]:
     return local_builds.problems(outside_heredocs(command), program_words(tokens), filled)
 
 
-def tidy_problems(command: str) -> list[str]:
+def local_check_problems(command: str) -> list[str]:
     tokens, broken = shell_reader.attempt(command)
     words = None if broken else program_words(tokens)
-    return local_tidy.problems(outside_heredocs(command), words)
+    return local_checks.problems(outside_heredocs(command), words)
 
 
 def short_sha_problems(command: str) -> list[str]:
@@ -958,7 +958,7 @@ def main() -> None:
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + build_problems(command)
-    problems += tidy_problems(command)
+    problems += local_check_problems(command)
     problems += commit_makers.problems(
         git_calls(command, Path(data.get("cwd") or root), root), root
     )

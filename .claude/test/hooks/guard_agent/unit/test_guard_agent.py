@@ -78,8 +78,8 @@ def test_an_agent_may_change_what_is_outside_the_repository(command: str) -> Non
     ("gh issue --repo a/b close 5", "gh issue close"),
     ("gh issue close -R", "gh issue close"),
     ("gh label clone a/b", "gh label clone"),
-    ("cmake --build x", "a build, a test run or clang-tidy"),
-    ("clang-tidy x.cpp", "a build, a test run or clang-tidy"),
+    ("cmake --build x", "a build, a test run or a check left to CI"),
+    ("clang-tidy x.cpp", "a build, a test run or a check left to CI"),
     ("echo 'a", guard_agent.UNREAD),
 ])
 def test_what_changes_or_builds_something_is_named(command: str, expected: str | None) -> None:

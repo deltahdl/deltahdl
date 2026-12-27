@@ -3,11 +3,11 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
-REFUSED_STEPS = {"run", "tidy"}
+REFUSED_STEPS = {"run"}
 LOCAL_BUILD = re.compile(
     r"(?:(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
     r"|\b(?:python3?(?:\.\d+)?|bash|sh|zsh)\s+(?:-\w+\s+)*)"
-    r"[\w./-]*local_build\.py[\"']?\s+(build|test|run|tidy)\b",
+    r"[\w./-]*local_build\.py[\"']?\s+(build|test|run)\b",
     re.M,
 )
 BUILD_PROGRAM = re.compile(
@@ -15,17 +15,17 @@ BUILD_PROGRAM = re.compile(
 )
 INTERPRETER = re.compile(r"python3?(?:\.\d+)?|bash|sh|zsh")
 SCRIPT_BUILD = re.compile(
-    r"local_build\.py\W+(?:build|test|run|tidy)\b"
+    r"local_build\.py\W+(?:build|test|run)\b"
     r"|^\s*(?:exec\s+)?(?:\S*/)?(?:cmake|ctest|ninja|g?make)\b",
     re.M,
 )
 BUILD_MENTION = re.compile(r"(?<![\w.-])(?:cmake|ctest|ninja)(?![\w.-])")
 ONLY_CHOSEN_TARGETS = (
     "On this machine deltahdl is built only by local_build.py build and test, for single targets,"
-    " by the user's choice: local_build.py run and tidy are refused, and so is any cmake, ctest,"
-    " ninja, make or compiler run, typed here or inside a script this command runs, and a script"
-    " that calls local_build.py. Name the test targets the change touches in local_build.py test"
-    " typed here, as many as it needs, and let CI's run of the push build and test the rest."
+    " by the user's choice: local_build.py run is refused, and so is any cmake, ctest, ninja, make"
+    " or compiler run, typed here or inside a script this command runs, and a script that calls"
+    " local_build.py. Name the test targets the change touches in local_build.py test typed here,"
+    " as many as it needs, and let CI's run of the push build and test the rest."
 )
 
 

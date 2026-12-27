@@ -82,23 +82,6 @@ def test_the_environment_chooses_the_compiler_and_the_sanitizers(
     assert {"-DCMAKE_CXX_COMPILER=my-clang++", "-DDELTAHDL_SANITIZERS=ON"} <= set(tools.calls()[0])
 
 
-def test_a_changed_file_is_linted(
-    local: Callable[..., SimpleNamespace], repository: Path, tools: SimpleNamespace, tmp_path: Path
-) -> None:
-    changed = tmp_path / "a.cpp"
-    changed.write_text("int main() { return 0; }\n")
-    local("sync", "--file", f"src/a.cpp={changed}")
-    unit = str(repository / "build-local/tree/src/a.cpp")
-    tools.serve(
-        units=[{"directory": "/lint", "file": unit, "command": "clang++"}], tidy={"src.yml": 1}
-    )
-    result = local("tidy")
-    assert (
-        (result.code, result.err)
-        == (1, "clang-tidy reported findings under etc/clang_tidy/src.yml")
-    )
-
-
 def test_deltahdl_is_run_with_the_arguments_given(
     local: Callable[..., SimpleNamespace], tools: SimpleNamespace
 ) -> None:
