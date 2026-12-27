@@ -389,4 +389,75 @@ TEST(StructureNumberedLikeAnObject, ALocalHandleHidingAStructureNamesAnObject) {
             "4 6 0\n");
 }
 
+constexpr std::string_view kUnitClasses =
+    "class C; int z = 7; function int f(); return z + 1; endfunction endclass\n"
+    "class V #(int W = 1); logic [W-1:0] x; endclass\n";
+
+void ExpectForEachSpelling(std::string_view declared, std::string_view run,
+                           std::string_view output) {
+  for (std::string_view scope : {"", "$unit::"}) {
+    std::string member(declared);
+    member.replace(member.find('@'), 1, scope);
+    EXPECT_EQ(RunClean(std::string(kUnitClasses)
+                           .append(member)
+                           .append("  initial begin ")
+                           .append(run)
+                           .append(" end\nendmodule\n")),
+              output)
+        << member;
+  }
+}
+
+TEST(UnitClassMemberOfAStructure, AnObjectMadeInItIsReadWrittenAndCalled) {
+  ExpectForEachSpelling(
+      "module m; typedef struct { @C c; int a; } t; t v;\n",
+      "v.a = 3; v.c = new; $write(\"%0d %0d \", v.c.z, v.c.f());"
+      " v.c.z = 20; $display(\"%0d %0d %0d\", v.c.z, v.c.f(), v.a);",
+      "7 8 20 21 3\n");
+}
+
+TEST(UnitClassMemberOfAStructure, AHandleAssignedToItReachesItsObject) {
+  ExpectForEachSpelling(
+      "module m; typedef struct { @C c; int a; } t; t v; C l = new;\n",
+      "$write(\"%0d \", v.c == null); l.z = 5; v.c = l; v.c.z += 1;"
+      " $display(\"%0d %0d\", v.c.z, l.z);",
+      "1 6 6\n");
+}
+
+TEST(UnitClassMemberOfAStructure, TheStructureMayStandAnywhere) {
+  constexpr std::string_view kRun = "v.c = new; $display(\"%0d\", v.c.z);";
+  ExpectForEachSpelling("module m; struct { @C c; int a; } v;\n", kRun, "7\n");
+  ExpectForEachSpelling("typedef struct { @C c; int a; } t;\nmodule m; t v;\n",
+                        kRun, "7\n");
+  ExpectForEachSpelling("module m; typedef struct { @C c; int a; } t;\n",
+                        "automatic t v; v.c = new; $display(\"%0d\", v.c.z);",
+                        "7\n");
+  ExpectForEachSpelling(
+      "module m; typedef struct { @C c; int a; } t;\n"
+      "  class H; t v; endclass H h = new; C l;\n",
+      "h.v.c = new; l = h.v.c; $display(\"%0d\", l.z);", "7\n");
+  ExpectForEachSpelling(
+      "module m; typedef struct { @C c; int a; } s;\n"
+      "  typedef struct { s x; int b; } t; t v;\n",
+      "v.x.c = new; v.b = 4; $display(\"%0d %0d\", v.x.c.z, v.b);", "7 4\n");
+}
+
+TEST(UnitClassMemberOfAStructure, AParameterizedClassKeepsItsArgument) {
+  ExpectForEachSpelling(
+      "module m; typedef struct { @V #(4) c; int a; } t;"
+      " t v;\n",
+      "v.c = new; v.c.x = '1; $display(\"%0d\", v.c.x);", "15\n");
+  ExpectForEachSpelling("module m; typedef struct { @V c; int a; } t; t v;\n",
+                        "v.c = new; v.c.x = '1; $display(\"%0d\", v.c.x);",
+                        "1\n");
+}
+
+TEST(UnitClassMemberOfAStructure, AnArrayOfHandlesReachesEachObject) {
+  ExpectForEachSpelling(
+      "module m; typedef struct { @C c [2]; int a; } t; t v; C l;\n",
+      "v.c[0] = new; v.c[1] = new; v.c[1].z = 9; l = v.c[1];"
+      " $display(\"%0d %0d %0d\", l.z, v.c[0].f(), v.c[1].f());",
+      "9 8 10\n");
+}
+
 }  // namespace

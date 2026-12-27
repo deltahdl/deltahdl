@@ -40,7 +40,9 @@ static std::string_view MemberTypeName(const StructMember& m, SimContext& ctx,
                                        Arena& arena) {
   const std::string_view kWritten = NestedLayoutName(m, arena);
   const std::string_view kObject = ObjectTypeNamed(kWritten, ctx);
-  return kObject.empty() ? kWritten : kObject;
+  if (!kObject.empty()) return kObject;
+  const bool kIsUnitClass = m.sized_as_handle && m.scope_name == "$unit";
+  return kIsUnitClass ? m.type_name : kWritten;
 }
 
 static DataTypeKind FieldKind(const StructMember& m, std::string_view name,
