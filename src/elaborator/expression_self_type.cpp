@@ -449,6 +449,9 @@ std::optional<DataType> CastToWrittenType(const Expr* cast,
   const Expr* target = cast->rhs;
   if (target->kind == ExprKind::kTypeRef)
     return scope.type_ref ? scope.type_ref(target) : std::nullopt;
+  if (scope.cast_type) {
+    if (std::optional<DataType> named = scope.cast_type(target)) return named;
+  }
   if (target->kind == ExprKind::kIdentifier &&
       IsTypeName(target->text, scope.typedefs)) {
     return TypeNameToDataType(target->text);

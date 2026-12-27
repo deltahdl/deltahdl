@@ -78,6 +78,7 @@ struct ValueSymbol {
   SymbolKind kind = SymbolKind::kOther;
   const DataType* type = nullptr;
   std::size_t dims = 0;
+  const std::vector<Expr*>* written_dims = nullptr;
   const NameScope* where = nullptr;
   const ClassDecl* cls = nullptr;
   std::string_view module = {};
@@ -491,8 +492,8 @@ void DeclareResult(const ModuleItem& function, NameScope& scope);
 
 void DeclareOther(std::string_view name, NameScope& scope);
 
-void DeclareData(std::string_view name, const DataType& type, std::size_t dims,
-                 NameScope& scope);
+void DeclareData(std::string_view name, const DataType& type,
+                 const std::vector<Expr*>& dims, NameScope& scope);
 
 bool IsBuiltinMethodNameWithoutArguments(std::string_view name);
 

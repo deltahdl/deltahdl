@@ -377,7 +377,7 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
   RecordNestedClassNames(*item->class_decl, item->class_decl->name, unit_,
                          class_names_, arena_);
   module_classes_[item->class_decl->name] = item->class_decl;
-  ResolveClassInterfaceTypedefs(*item->class_decl);
+  ResolveClassInterfaceTypedefs(*item->class_decl, mod);
   if (!gen_block_path_.empty()) {
     mod->gen_block_classes.push_back(
         {item->class_decl, gen_block_path_, gen_prefix_scopes_});

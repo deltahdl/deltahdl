@@ -154,6 +154,25 @@ TEST(UserDefinedIndexAssocArraySimulation,
 }
 
 TEST(UserDefinedIndexAssocArraySimulation,
+     DISABLED_AFixedSizeArrayKeysItsEntry) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module top;\n"
+      "  typedef logic [3:0] d [2];\n"
+      "  int v [d];\n"
+      "  d a, b;\n"
+      "  initial begin\n"
+      "    a[0] = 1; a[1] = 2; b[0] = 1; b[1] = 3;\n"
+      "    v[a] = 3; v[b] = 5;\n"
+      "    $display(\"%0d %0d %0d\", v.num(), v[a], v[b]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "2 3 5\n");
+  EXPECT_EQ(WarningCount(f.diag), 0u);
+}
+
+TEST(UserDefinedIndexAssocArraySimulation,
      OrderWithoutARelationalOperatorIsStableWithinARun) {
   SimFixture f;
   std::string out = RunCapture(

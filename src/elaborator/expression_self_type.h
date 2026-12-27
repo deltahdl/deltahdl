@@ -44,6 +44,7 @@ struct ExprTypeScope {
   std::function<std::optional<DeclaredValue>(std::string_view prefix,
                                              std::string_view name)>
       scoped_value = {};
+  std::function<std::optional<DataType>(const Expr*)> cast_type = {};
 };
 
 const DataType* PackedArrayType(const DataType& type,

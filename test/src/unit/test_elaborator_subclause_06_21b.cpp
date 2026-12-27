@@ -750,6 +750,32 @@ TEST(DynamicElementLifetime, ClassMemberReadOutsideAProcedureReported) {
       LineHolding(src, "h.v"), "6.21"));
 }
 
+TEST(DynamicElementLifetime, DISABLED_ClassMemberInATypeOperandReported) {
+  constexpr std::string_view kMessage =
+      "member of a class object referenced outside a procedural block";
+  ExpectReportedOnEachLine(
+      "interface i;\n"
+      "  class C;\n"
+      "    logic [6:0] x;\n"
+      "    function logic [6:0] f(); return 0; endfunction\n"
+      "  endclass\n"
+      "  C h;\n"
+      "  logic r;\n"
+      "  typedef type({h.x, r}) t;\n"
+      "  typedef type({h.f(), r}) u;\n"
+      "endinterface\n"
+      "module top; i n(); endmodule\n",
+      kMessage, {"h.x", "h.f()"});
+  ExpectReportedOnEachLine(
+      "module top;\n"
+      "  semaphore s;\n"
+      "  mailbox m;\n"
+      "  typedef type(s.try_get()) t;\n"
+      "  typedef type(m.num()) u;\n"
+      "endmodule\n",
+      kMessage, {"s.try_get()", "m.num()"});
+}
+
 TEST(DynamicElementLifetime,
      FixedElementAndStaticMemberReadsOutsideAProcedureAccepted) {
   EXPECT_TRUE(

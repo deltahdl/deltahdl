@@ -804,6 +804,25 @@ TEST(ClassSim, DISABLED_SpecializationTypedefKeepsTheActualsDimensions) {
                     {"r11", 1u}});
 }
 
+TEST(ClassSim, DISABLED_ATypedefOfASpecializationsTypeIsAFixedSizeArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class H #(type T = int);\n"
+                       "  typedef T y;\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  typedef logic [3:0] n;\n"
+                       "  typedef n d [2];\n"
+                       "  typedef H #(d)::y t;\n"
+                       "  t v;\n"
+                       "  initial begin\n"
+                       "    v[1] = 9;\n"
+                       "    $display(\"%0d %0d\", v[1], $bits(t));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9 8\n");
+}
+
 TEST(ParameterizedClassEnumSim, AHandleReachesItsSpecializationsEnumNames) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

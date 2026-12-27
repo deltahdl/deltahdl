@@ -290,6 +290,7 @@ class Elaborator : public ElaboratorClassRules {
                            SourceLoc loc, RtlirModule* mod);
   void CarryOperandDims(std::vector<DataType>& args, SourceLoc loc,
                         RtlirModule* mod);
+  void CarryTakenOperandDims(DataType& type, SourceLoc loc, RtlirModule* mod);
   void CarryLocalOperandDims(Stmt* s, RtlirModule* mod);
   void CarryClassOperandDims(ClassDecl& cls, RtlirModule* mod);
   bool ReconcilePartialPort(std::string_view name, bool decl_signed,
@@ -329,8 +330,8 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateSpecparam(ModuleItem* item, RtlirModule* mod);
 
   void ElaborateTypedef(ModuleItem* item, RtlirModule* mod);
-  void ResolveInterfacePortTypedef(ModuleItem* item);
-  void ResolveClassInterfaceTypedefs(const ClassDecl& cls);
+  void ResolveInterfacePortTypedef(ModuleItem* item, RtlirModule* mod);
+  void ResolveClassInterfaceTypedefs(const ClassDecl& cls, RtlirModule* mod);
   bool IsDataPort(const PortDecl& port) const;
   const std::unordered_map<std::string_view, std::string_view>&
   CurrentGenericPortInterfaces() const;

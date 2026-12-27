@@ -28,6 +28,8 @@ namespace delta {
 
 namespace {
 
+const std::vector<Expr*> kNoDims;
+
 DataType TypeOfRanges(const std::vector<std::pair<Expr*, Expr*>>& ranges) {
   DataType type;
   if (ranges.empty()) return type;
@@ -313,7 +315,8 @@ void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
   }
   for (std::size_t i = 0; i < stmt.for_init_types.size(); ++i) {
     if (stmt.for_init_types[i].kind == DataTypeKind::kImplicit) continue;
-    DeclareData(stmt.for_inits[i]->lhs->text, stmt.for_init_types[i], 0, scope);
+    DeclareData(stmt.for_inits[i]->lhs->text, stmt.for_init_types[i], kNoDims,
+                scope);
     scope.names[stmt.for_inits[i]->lhs->text].is_variable = true;
   }
 }
@@ -422,7 +425,7 @@ void ScopedWalk::WalkPropertyOrSequence(const ModuleItem& item,
   for (std::size_t i = 0; i < item.prop_formals.size(); ++i) {
     if (item.prop_formal_types[i] != nullptr) {
       DeclareData(item.prop_formals[i], *item.prop_formal_types[i],
-                  item.prop_formal_unpacked_dims[i].size(), scope);
+                  item.prop_formal_unpacked_dims[i], scope);
     } else {
       DeclareOther(item.prop_formals[i], scope);
     }

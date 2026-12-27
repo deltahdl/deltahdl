@@ -445,7 +445,8 @@ bool Elaborator::IsDataPort(const PortDecl& port) const {
          NamesVisibleType(port.data_type.type_name);
 }
 
-void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {
+void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item,
+                                             RtlirModule* mod) {
   const ModuleDecl& decl = *module_decl_path_.back();
   const InterfacePortType kTaken = InterfacePortTypedef(
       *item, decl, CurrentGenericPortInterfaces(),
@@ -461,6 +462,7 @@ void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {
     item->typedef_type = taken.typedef_type;
     item->typedef_type.taken_through_port = true;
     item->unpacked_dims = taken.unpacked_dims;
+    CarryTakenOperandDims(item->typedef_type, item->loc, mod);
   } else if (kTaken.iface != nullptr) {
     diag_.ErrorOnce(
         item->loc,
@@ -470,16 +472,17 @@ void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {
   }
 }
 
-void Elaborator::ResolveClassInterfaceTypedefs(const ClassDecl& cls) {
+void Elaborator::ResolveClassInterfaceTypedefs(const ClassDecl& cls,
+                                               RtlirModule* mod) {
   for (const ClassMember* member : cls.members) {
     if (member->nested_class != nullptr)
-      ResolveClassInterfaceTypedefs(*member->nested_class);
+      ResolveClassInterfaceTypedefs(*member->nested_class, mod);
     ModuleItem* const kItem = member->typedef_item;
     if (kItem == nullptr || kItem->typedef_ifc_port.empty()) continue;
     const auto [kAt, kFresh] = written_declarations_.try_emplace(kItem);
     if (kFresh) kAt->second = arena_.Create<ModuleItem>(*kItem);
     *kItem = *kAt->second;
-    ResolveInterfacePortTypedef(kItem);
+    ResolveInterfacePortTypedef(kItem, mod);
   }
 }
 
@@ -509,7 +512,7 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
   }
   if (!item->typedef_ifc_port.empty()) {
     interface_port_typedef_names_.insert(item->name);
-    ResolveInterfacePortTypedef(item);
+    ResolveInterfacePortTypedef(item, mod);
   }
   ScopeMap scope = BuildParamScope(mod);
   SpecializeClassScopedTypeDeclaration(item, unit_, scope, typedefs_, arena_);

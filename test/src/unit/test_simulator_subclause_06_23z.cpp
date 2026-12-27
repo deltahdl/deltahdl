@@ -267,4 +267,49 @@ TEST(ArrayTypeReferenceSim, AHeaderParameterTakesTheDimensionsInEachInstance) {
       "1 3 5\n7 9 5\n");
 }
 
+TEST(TypeOperatorOperandSim, DISABLED_ALetInstanceHasTheTypeOfItsBody) {
+  EXPECT_EQ(RunSource("module top;\n"
+                      "  logic [6:0] r;\n"
+                      "  let l(x) = {x, x};\n"
+                      "  typedef type(l(r)) t;\n"
+                      "  t v;\n"
+                      "  initial begin\n"
+                      "    v = '1;\n"
+                      "    $display(\"%0d %0d\", v, $bits(t));\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "16383 14\n");
+}
+
+TEST(TypeOperatorOperandSim, DISABLED_ATypedefOfThisNamesTheClassAroundIt) {
+  EXPECT_EQ(RunSource("module top;\n"
+                      "  class C;\n"
+                      "    logic [6:0] x;\n"
+                      "    typedef type(this) y;\n"
+                      "  endclass\n"
+                      "  typedef C::y t;\n"
+                      "  t v;\n"
+                      "  initial begin\n"
+                      "    v = new;\n"
+                      "    v.x = '1;\n"
+                      "    $display(\"%0d\", v.x);\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "127\n");
+}
+
+TEST(TypeOperatorOperandSim, DISABLED_EachTriggeredInAConcatenationIsABit) {
+  EXPECT_EQ(RunSource("module top;\n"
+                      "  event e;\n"
+                      "  typedef type({e.triggered, e.triggered,"
+                      " e.triggered}) t;\n"
+                      "  t v;\n"
+                      "  initial begin\n"
+                      "    v = '1;\n"
+                      "    $display(\"%0d %0d\", v, $bits(t));\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "7 3\n");
+}
+
 }  // namespace

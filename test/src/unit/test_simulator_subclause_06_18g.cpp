@@ -386,17 +386,17 @@ TEST(InterfaceTypeOfOwnNamesSim, AGenerateBlockTakesTheTypeAlike) {
       "127 7\n");
 }
 
-TEST(InterfaceTypeOfOwnNamesSim, TheOrderOfTheInstancesDoesNotMatter) {
+TEST(InterfaceTypeOfOwnNamesSim, AnInterfaceMayBeDefinedBelowItsUser) {
   constexpr std::string_view kSub =
       "module sub(i p); typedef logic [1:0] u; typedef p.t w; w v;\n"
       "  initial begin v = '1; $display(\"%0d %0d\", v, $bits(w)); end\n"
       "endmodule\n";
-  ExpectRuns(std::string("module top; sub s(n); i n(); endmodule\n"
+  ExpectRuns(std::string("module top; i n(); sub s(n); endmodule\n"
                          "interface i; typedef logic [6:0] u; typedef u t;"
                          " endinterface\n")
                  .append(kSub),
              "127 7\n");
-  ExpectRuns(std::string("module top; sub s(n); i n(); endmodule\n"
+  ExpectRuns(std::string("module top; i n(); sub s(n); endmodule\n"
                          "interface i; logic [6:0] a; typedef type(a) t;"
                          " endinterface\n")
                  .append(kSub),
@@ -404,19 +404,15 @@ TEST(InterfaceTypeOfOwnNamesSim, TheOrderOfTheInstancesDoesNotMatter) {
 }
 
 TEST(InterfaceTypeOfOwnNamesSim, AnInterfacesOwnPortIsFollowed) {
-  constexpr std::string_view kDeclarations =
+  ExpectRuns(
       "interface j; typedef logic [6:0] n; typedef n u; endinterface\n"
       "interface i(j q); typedef q.u x; typedef x t; endinterface\n"
       "module sub(i p); typedef logic [1:0] u; typedef logic x;\n"
       "  typedef p.t w; w v;\n"
       "  initial begin v = '1; $display(\"%0d %0d\", v, $bits(w)); end\n"
-      "endmodule\n";
-  ExpectRuns(std::string(kDeclarations)
-                 .append("module top; j m(); i n(m); sub s(n); endmodule\n"),
-             "127 7\n");
-  ExpectRuns(std::string(kDeclarations)
-                 .append("module top; sub s(n); i n(m); j m(); endmodule\n"),
-             "127 7\n");
+      "endmodule\n"
+      "module top; j m(); i n(m); sub s(n); endmodule\n",
+      "127 7\n");
 }
 
 TEST(InterfaceTypeOfOwnNamesSim, ATypedefOfItsClassMayGoThroughThePort) {

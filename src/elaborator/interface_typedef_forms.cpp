@@ -4,15 +4,23 @@
 #include <cstddef>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/interface_port_typedef.h"
+#include "elaborator/net_data_type.h"
+#include "elaborator/net_or_variable_type.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
+#include "elaborator/type_ref_walks.h"
+#include "elaborator/type_spelled_by.h"
 #include "elaborator/unpacked_array_type.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -41,6 +49,39 @@ bool IsInAParameterizedClass(const NameScope* scope) {
          (scope->cls == nullptr || scope->cls->params.empty()))
     scope = scope->outer;
   return scope != nullptr;
+}
+
+DataType OfOperator(const Expr& written) {
+  if (written.type_value != nullptr) return *written.type_value;
+  DataType type;
+  type.type_ref_expr = written.lhs;
+  return type;
+}
+
+std::optional<DataType> WrittenIndexType(const Expr* dim) {
+  if (dim != nullptr && dim->kind == ExprKind::kTypeRef)
+    return OfOperator(*dim);
+  return IndexDimType(dim);
+}
+
+bool IsOperator(const DataType& given) {
+  return given.type_ref_expr != nullptr &&
+         given.type_ref_expr->kind == ExprKind::kTypeRef;
+}
+
+Expr NameBehind(std::string_view prefix, std::string_view name) {
+  Expr written;
+  written.kind = ExprKind::kIdentifier;
+  written.scope_prefix = prefix;
+  written.text = name;
+  return written;
+}
+
+bool TakesTheTypeOfItsValue(const ValueSymbol& symbol) {
+  return symbol.constant == ConstantKind::kParameter &&
+         symbol.type->kind == DataTypeKind::kImplicit &&
+         symbol.type->type_ref_expr == nullptr &&
+         symbol.type->packed_dim_left == nullptr;
 }
 
 class InterfaceTypedefForms {
@@ -92,7 +133,7 @@ class InterfaceTypedefForms {
     const NamedType kNamed = walk_.NamedIn(type, at);
     if (kNamed.scope == nullptr) return nullptr;
     const std::vector<std::string_view> kPath = PathTo(kNamed, types_.names);
-    if (!kPath.empty() && !is_base_) {
+    if (!kPath.empty() && !follows_paths_) {
       PutBeforeName(kPath, type);
       return nullptr;
     }
@@ -131,21 +172,148 @@ class InterfaceTypedefForms {
 
   bool TakeOperand(DataType& type, std::vector<Expr*>& dims,
                    const TypeDefinition& at) {
-    const DataType kWritten = *walk_.Written(type);
     if (NamesAType(type, at)) {
+      const DataType kWritten = *walk_.Written(type);
       type = kWritten;
       return type.type_ref_expr == nullptr;
     }
-    const NameScope* const kDeclarer = walk_.NamedIn(kWritten, at).scope;
-    if (kDeclarer == nullptr || kDeclarer->module == nullptr) return false;
-    Append(ResolveScopeTypeRef(type, kDeclarer->module->items, arena_), at,
-           dims);
-    return type.type_ref_expr == nullptr;
+    const Expr& operand = *type.type_ref_expr;
+    std::optional<DeclaredValue> value =
+        operand.kind == ExprKind::kIdentifier
+            ? Declared(SymbolBehind(operand.scope_prefix, operand.text, at), at)
+            : ExpressionType(operand, at);
+    if (!value) return false;
+    AdoptReferencedType(type, value->type);
+    type.written_type_ref = nullptr;
+    dims.insert(dims.end(), value->dims.begin(), value->dims.end());
+    return true;
+  }
+
+  ValueSymbol SymbolBehind(std::string_view prefix, std::string_view name,
+                           const TypeDefinition& at) const {
+    return types_.scopes.SymbolNamedBy(NameBehind(prefix, name), *at.scope);
+  }
+
+  std::optional<UnpackedArrayType> MemberThrough(const DataType& handle,
+                                                 std::string_view name,
+                                                 const TypeDefinition& at) {
+    Expr cls = NameBehind(handle.scope_name, handle.type_name);
+    Expr member = NameBehind({}, name);
+    Expr access;
+    access.kind = ExprKind::kMemberAccess;
+    access.lhs = &cls;
+    access.rhs = &member;
+    return Declared(types_.scopes.SymbolNamedBy(access, *at.scope), at)
+        .transform([](DeclaredValue value) {
+          return UnpackedArrayType{std::move(value.type),
+                                   std::move(value.dims)};
+        });
+  }
+
+  std::optional<DeclaredValue> Declared(const ValueSymbol& symbol,
+                                        const TypeDefinition& at) {
+    if (symbol.type == nullptr || std::ranges::contains(read_, symbol.type))
+      return std::nullopt;
+    TypeDefinition declarer = at;
+    declarer.scope = symbol.where;
+    declarer.item = nullptr;
+    read_.push_back(symbol.type);
+    std::optional<DeclaredValue> value = DeclarationOf(symbol, declarer);
+    read_.pop_back();
+    return value;
+  }
+
+  std::optional<DeclaredValue> DeclarationOf(const ValueSymbol& symbol,
+                                             const TypeDefinition& declarer) {
+    if (TakesTheTypeOfItsValue(symbol)) return ValueOf(symbol, declarer);
+    const ValueSymbol kNamed =
+        SymbolBehind(symbol.type->scope_name, symbol.type->type_name, declarer);
+    if (kNamed.type != nullptr && kNamed.kind == SymbolKind::kNoData)
+      return NetValue(kNamed, *symbol.written_dims, declarer);
+    DeclaredValue value{OfLogicWhereImplicit(*symbol.type),
+                        *symbol.written_dims};
+    WriteType(value.type, value.dims, declarer);
+    return value;
+  }
+
+  std::optional<DeclaredValue> NetValue(const ValueSymbol& nettype,
+                                        const std::vector<Expr*>& dims,
+                                        const TypeDefinition& declarer) {
+    return Declared(nettype, declarer).transform([&](DeclaredValue value) {
+      value.dims.insert(value.dims.begin(), dims.begin(), dims.end());
+      return value;
+    });
+  }
+
+  std::optional<DeclaredValue> ValueOf(const ValueSymbol& parameter,
+                                       const TypeDefinition& declarer) {
+    if (parameter.is_overridable) return std::nullopt;
+    std::optional<DeclaredValue> value =
+        ExpressionType(*parameter.constant_value, declarer);
+    if (value && IsIntegralType(value->type.kind)) {
+      value->type = VectorType(
+          EvalTypeWidth(value->type),
+          value->type.is_signed || parameter.type->is_signed, true, arena_);
+    }
+    return value;
+  }
+
+  std::optional<DeclaredValue> ExpressionType(const Expr& operand,
+                                              const TypeDefinition& at) {
+    const bool kFollowedBefore = std::exchange(follows_paths_, true);
+    std::optional<DeclaredValue> value = TypeOfExpression(operand, at);
+    follows_paths_ = kFollowedBefore;
+    return value;
+  }
+
+  std::optional<DeclaredValue> TypeOfExpression(const Expr& operand,
+                                                const TypeDefinition& at) {
+    const TypedefMap kNoTypes;
+    const std::unordered_map<std::string_view, std::vector<Expr*>> kNoDims;
+    const std::unordered_set<std::string_view> kNoClasses;
+    const TypeShapeTables kTables{kNoTypes, kNoDims, kNoClasses};
+    const ScopeMap kNoConstants;
+    ExprTypeScope scope{
+        [&](std::string_view name) {
+          return Declared(SymbolBehind({}, name, at), at);
+        },
+        [&](const Expr* call) {
+          return Declared(types_.scopes.SymbolNamedBy(*call->lhs, *at.scope),
+                          at);
+        },
+        [&](const Expr* written) {
+          return WrittenOut(OfOperator(*written), at);
+        },
+        kNoTypes,
+        kNoConstants,
+        arena_};
+    scope.array_tables = &kTables;
+    scope.class_member = [&](const DataType& handle, std::string_view name) {
+      return MemberThrough(handle, name, at);
+    };
+    scope.scoped_value = [&](std::string_view prefix, std::string_view name) {
+      return Declared(SymbolBehind(prefix, name, at), at);
+    };
+    scope.cast_type = [&](const Expr* target) -> std::optional<DataType> {
+      const DataType kNamed = TypeSpelledBy(target);
+      if (!NamesAType(kNamed, at)) return std::nullopt;
+      return WrittenOut(kNamed, at);
+    };
+    return ExprSelfArrayType(&operand, scope)
+        .transform([](UnpackedArrayType type) {
+          return DeclaredValue{std::move(type.element), std::move(type.dims)};
+        });
+  }
+
+  DataType WrittenOut(DataType type, const TypeDefinition& at) {
+    std::vector<Expr*> dims;
+    WriteType(type, dims, at);
+    return type;
   }
 
   void WriteIndexTypes(std::vector<Expr*>& dims, const TypeDefinition& at) {
     for (Expr*& dim : dims) {
-      std::optional<DataType> index = IndexDimType(dim);
+      std::optional<DataType> index = WrittenIndexType(dim);
       if (!index) continue;
       const bool kIsWritten =
           index->type_ref_expr == nullptr &&
@@ -179,7 +347,11 @@ class InterfaceTypedefForms {
     const DataType kNamed = given;
     const bool kWholeBefore = is_whole_;
     const bool kLedBackBefore = std::exchange(leads_back_, false);
-    WriteType(given, given.operand_unpacked_dims, at);
+    std::vector<Expr*> dims;
+    if (IsOperator(given)) given = OfOperator(*given.type_ref_expr);
+    WriteType(given, dims, at);
+    given.operand_unpacked_dims = std::move(dims);
+    given.param_arg_name = kNamed.param_arg_name;
     if (leads_back_) {
       given = kNamed;
       is_whole_ = kWholeBefore;
@@ -190,12 +362,7 @@ class InterfaceTypedefForms {
   void WriteArguments(std::vector<DataType>& arguments,
                       const TypeDefinition& at) {
     for (DataType& given : arguments) {
-      if (NamesAType(given, at)) {
-        WriteArgument(given, at);
-      } else {
-        is_whole_ &= given.type_ref_expr != nullptr &&
-                     given.type_ref_expr->kind == ExprKind::kIntegerLiteral;
-      }
+      if (IsOperator(given) || NamesAType(given, at)) WriteArgument(given, at);
     }
   }
 
@@ -204,9 +371,9 @@ class InterfaceTypedefForms {
     base.packed_dim_left = type.packed_dim_left;
     base.packed_dim_right = type.packed_dim_right;
     std::vector<Expr*> none;
-    is_base_ = true;
+    const bool kFollowedBefore = std::exchange(follows_paths_, true);
     WriteType(base, none, at);
-    is_base_ = false;
+    follows_paths_ = kFollowedBefore;
     type.enum_base_kind = base.kind;
     type.enum_base_name = base.type_name;
     type.is_signed = base.is_signed;
@@ -219,8 +386,9 @@ class InterfaceTypedefForms {
   TypeNameWalk& walk_;
   Arena& arena_;
   std::vector<const TypeDefinition*> followed_;
+  std::vector<const DataType*> read_;
   bool is_whole_ = true;
-  bool is_base_ = false;
+  bool follows_paths_ = false;
   bool leads_back_ = false;
 };
 

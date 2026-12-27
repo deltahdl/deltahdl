@@ -24,12 +24,15 @@ namespace {
 
 constexpr int kDeepestChain = 64;
 
-ValueSymbol DataSymbol(const DataType& type, std::size_t dims,
+const std::vector<Expr*> kNoDims;
+
+ValueSymbol DataSymbol(const DataType& type, const std::vector<Expr*>& dims,
                        const NameScope& scope) {
   ValueSymbol symbol;
   symbol.kind = SymbolKind::kData;
   symbol.type = &type;
-  symbol.dims = dims;
+  symbol.dims = dims.size();
+  symbol.written_dims = &dims;
   symbol.where = &scope;
   return symbol;
 }
@@ -60,7 +63,7 @@ bool StdClassLacks(std::string_view std_class, std::string_view name) {
 }
 
 void DeclareFunction(const ModuleItem& function, NameScope& scope) {
-  ValueSymbol symbol = DataSymbol(function.return_type, 0, scope);
+  ValueSymbol symbol = DataSymbol(function.return_type, kNoDims, scope);
   symbol.kind = SymbolKind::kFunction;
   const bool kTask =
       function.kind == ModuleItemKind::kTaskDecl || function.dpi_is_task;
@@ -69,8 +72,7 @@ void DeclareFunction(const ModuleItem& function, NameScope& scope) {
 }
 
 void DeclareType(const ModuleItem& def, NameScope& scope) {
-  ValueSymbol symbol =
-      DataSymbol(def.typedef_type, def.unpacked_dims.size(), scope);
+  ValueSymbol symbol = DataSymbol(def.typedef_type, def.unpacked_dims, scope);
   symbol.kind = SymbolKind::kType;
   scope.names.insert_or_assign(def.name, symbol);
 }
@@ -93,7 +95,7 @@ void DeclareBodyParameter(const ModuleItem& param, NameScope& scope) {
   if (param.data_type.kind == DataTypeKind::kVoid) {
     DeclareType(param, scope);
   } else {
-    DeclareData(param.name, param.data_type, param.unpacked_dims.size(), scope);
+    DeclareData(param.name, param.data_type, param.unpacked_dims, scope);
   }
   DeclareParameterValue(param.name, param.init_expr, scope);
   scope.names[param.name].is_overridable = !param.is_localparam;
@@ -102,7 +104,7 @@ void DeclareBodyParameter(const ModuleItem& param, NameScope& scope) {
 void DeclareEnumConstants(const DataType& type, NameScope& scope) {
   for (const EnumMember& constant : EnumMembersWrittenIn(type)) {
     const auto [kAt, kAdded] =
-        scope.names.emplace(constant.name, DataSymbol(type, 0, scope));
+        scope.names.emplace(constant.name, DataSymbol(type, kNoDims, scope));
     if (!kAdded) continue;
     kAt->second.constant = ConstantKind::kEnumConstant;
     kAt->second.constant_value = constant.value;
@@ -124,9 +126,8 @@ void DeclareParamPorts(const Decl& decl, NameScope& scope) {
     } else {
       const auto kDims = decl.param_port_unpacked_dims.find(kName);
       DeclareData(kName, decl.param_types[i],
-                  kDims == decl.param_port_unpacked_dims.end()
-                      ? 0
-                      : kDims->second.size(),
+                  kDims == decl.param_port_unpacked_dims.end() ? kNoDims
+                                                               : kDims->second,
                   scope);
     }
     DeclareParameterValue(kName, decl.params[i].second, scope);
@@ -156,23 +157,22 @@ void DeclareOther(std::string_view name, NameScope& scope) {
   scope.names.insert_or_assign(name, ValueSymbol{});
 }
 
-void DeclareData(std::string_view name, const DataType& type, std::size_t dims,
-                 NameScope& scope) {
+void DeclareData(std::string_view name, const DataType& type,
+                 const std::vector<Expr*>& dims, NameScope& scope) {
   scope.names.insert_or_assign(name, DataSymbol(type, dims, scope));
 }
 
 void DeclareFormals(const std::vector<FunctionArg>& formals, NameScope& scope) {
   for (const FunctionArg& formal : formals) {
-    DeclareData(formal.name, formal.data_type, formal.unpacked_dims.size(),
-                scope);
+    DeclareData(formal.name, formal.data_type, formal.unpacked_dims, scope);
     scope.names[formal.name].is_variable = true;
   }
 }
 
 void DeclareResult(const ModuleItem& function, NameScope& scope) {
   if (function.kind == ModuleItemKind::kFunctionDecl) {
-    scope.names.insert_or_assign(function.name,
-                                 DataSymbol(function.return_type, 0, scope));
+    scope.names.insert_or_assign(
+        function.name, DataSymbol(function.return_type, kNoDims, scope));
     scope.names[function.name].is_variable = true;
   }
 }
@@ -204,7 +204,7 @@ void ValueScopes::DeclareModule(const ModuleDecl& decl,
   const bool kIsChecker = decl.decl_kind == ModuleDeclKind::kChecker;
   for (const auto* ports : {&decl.ports, &decl.port_expr_objects}) {
     for (const PortDecl& port : *ports) {
-      DeclareData(port.name, port.data_type, port.unpacked_dims.size(), scope);
+      DeclareData(port.name, port.data_type, port.unpacked_dims, scope);
       scope.names[port.name].is_variable = !kIsChecker;
       scope.names[port.name].is_checker_formal = kIsChecker;
       DeclareEnumConstants(port.data_type, scope);
@@ -218,8 +218,7 @@ void ValueScopes::DeclareClassMember(const ClassMember& member,
   switch (member.kind) {
     case ClassMemberKind::kProperty:
       DeclareEnumConstants(member.data_type, scope);
-      DeclareData(member.name, member.data_type, member.unpacked_dims.size(),
-                  scope);
+      DeclareData(member.name, member.data_type, member.unpacked_dims, scope);
       scope.names[member.name].mode =
           member.is_rand || member.is_randc ? "rand_mode" : "";
       if (member.is_param) {
@@ -297,7 +296,7 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) const {
       break;
     case ModuleItemKind::kVarDecl:
     case ModuleItemKind::kNetDecl:
-      DeclareData(item.name, item.data_type, item.unpacked_dims.size(), scope);
+      DeclareData(item.name, item.data_type, item.unpacked_dims, scope);
       scope.names[item.name].is_variable = !item.is_genvar;
       scope.names[item.name].declared_at = item.loc;
       break;
@@ -333,8 +332,13 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) const {
       if (!item.name.empty() && item.method_class.empty()) {
         const SymbolKind kKind = DeclaresNoData(item.kind) ? SymbolKind::kNoData
                                                            : SymbolKind::kOther;
-        scope.names.try_emplace(item.name,
-                                ValueSymbol{.kind = kKind, .where = &scope});
+        const bool kIsNettype = item.kind == ModuleItemKind::kNettypeDecl;
+        scope.names.try_emplace(
+            item.name,
+            ValueSymbol{.kind = kKind,
+                        .type = kIsNettype ? &item.typedef_type : nullptr,
+                        .written_dims = &kNoDims,
+                        .where = &scope});
       }
       break;
   }
@@ -376,8 +380,8 @@ void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
       DeclareItem(*stmt->decl_item, scope);
     } else if (stmt->kind == StmtKind::kVarDecl) {
       DeclareEnumConstants(stmt->var_decl_type, scope);
-      DeclareData(stmt->var_name, stmt->var_decl_type,
-                  stmt->var_unpacked_dims.size(), scope);
+      DeclareData(stmt->var_name, stmt->var_decl_type, stmt->var_unpacked_dims,
+                  scope);
       ValueSymbol& variable = scope.names[stmt->var_name];
       variable.is_variable = true;
       variable.declared_at = stmt->range.start;

@@ -41,6 +41,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_name_paths.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_ref_walks.h"
@@ -53,6 +54,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "parser/member_type.h"
 
 namespace delta {
 
@@ -636,6 +638,18 @@ void Elaborator::CarryOperandDims(std::vector<DataType>& args, SourceLoc loc,
     arg.operand_unpacked_dims.clear();
     FoldPackedDims(arg, BuildParamScope(mod), arena_);
     arg = ArgumentTypedef(arg, std::move(dims), loc, mod);
+  }
+}
+
+void Elaborator::CarryTakenOperandDims(DataType& type, SourceLoc loc,
+                                       RtlirModule* mod) {
+  CarryOperandDims(type.type_params, loc, mod);
+  for (DataType& scope : type.specialized_scopes)
+    CarryOperandDims(scope.type_params, loc, mod);
+  for (StructMember& member : type.struct_members) {
+    DataType of_member = TypeOfMember(member);
+    CarryTakenOperandDims(of_member, loc, mod);
+    GiveMemberType(member, of_member, arena_);
   }
 }
 
