@@ -89,19 +89,24 @@ class ImplicitTargetSearch {
     return std::nullopt;
   }
 
-  std::optional<ImplicitPortTarget> DeclaredBy(std::string_view block) const {
+  std::optional<ImplicitPortTarget> SignalOf(std::string_view block) const {
     const std::string kStored = std::string(block) + std::string(name_);
-    if (const std::optional<std::string_view> kSignal =
-            StoredSignal(kStored, scope_.mod)) {
-      const bool kIsConstant = std::ranges::any_of(
-          scope_.mod.variables, [&](const RtlirVariable& variable) {
-            return variable.is_enum_constant && variable.name == *kSignal;
-          });
-      return ImplicitPortTarget{
-          .kind = kIsConstant ? Kind::kConstant : Kind::kSignal,
-          .stored = *kSignal,
-          .type = TypeOfSignal(*kSignal, scope_.mod)};
-    }
+    const std::optional<std::string_view> kSignal =
+        StoredSignal(kStored, scope_.mod);
+    if (!kSignal) return std::nullopt;
+    const bool kIsConstant = std::ranges::any_of(
+        scope_.mod.variables, [&](const RtlirVariable& variable) {
+          return variable.is_enum_constant && variable.name == *kSignal;
+        });
+    return ImplicitPortTarget{
+        .kind = kIsConstant ? Kind::kConstant : Kind::kSignal,
+        .stored = *kSignal,
+        .type = TypeOfSignal(*kSignal, scope_.mod)};
+  }
+
+  std::optional<ImplicitPortTarget> DeclaredBy(std::string_view block) const {
+    std::optional<ImplicitPortTarget> signal = SignalOf(block);
+    if (signal) return signal;
     const auto kLoop = scope_.mod.loop_indices.find(block);
     if (kLoop != scope_.mod.loop_indices.end() && kLoop->second.name == name_) {
       return ImplicitPortTarget{

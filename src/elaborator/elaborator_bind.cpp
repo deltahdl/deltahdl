@@ -257,11 +257,8 @@ static bool BindNamesArrayElement(const RtlirModuleInst& elem,
   });
 }
 
-void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
-                             bool under_bind, BindWalkCtx& ctx) {
-  if (!ctx.visited.insert(mod).second) return;
-  ctx.path_modules.emplace(hier_path, mod->name);
-
+void Elaborator::BindIntoModule(RtlirModule* mod, const std::string& hier_path,
+                                bool under_bind, BindWalkCtx& ctx) {
   const std::size_t kFirstBound = mod->children.size();
   std::vector<const ModuleDecl*> bound;
   for (const auto& site : ctx.binds) {
@@ -277,6 +274,13 @@ void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
     if (decl != nullptr) bound.push_back(decl);
   }
   ConnectBoundInstances(mod, kFirstBound, bound);
+}
+
+void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
+                             bool under_bind, BindWalkCtx& ctx) {
+  if (!ctx.visited.insert(mod).second) return;
+  ctx.path_modules.emplace(hier_path, mod->name);
+  BindIntoModule(mod, hier_path, under_bind, ctx);
 
   for (auto& c : mod->children) {
     if (c.resolved &&

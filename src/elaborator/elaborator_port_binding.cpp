@@ -140,23 +140,24 @@ void CheckImplicitConnectionTypes(const PortBindCtx& ctx, bool is_wildcard,
   }
 }
 
+void ReportWildcardMeetsUnnamedPort(const PortBindScope& scope,
+                                    const RtlirPort& port, DiagEngine& diag) {
+  const RtlirModuleInst& inst = scope.inst;
+  diag.Error(
+      scope.item->loc,
+      std::format("implicit .* port connection cannot reach port {} "
+                  "of module '{}', which has no name",
+                  &port - inst.resolved->ports.data() + 1, inst.module_name),
+      Subclause("23.2.2.1"));
+}
+
 void ReportWildcardFindsNothing(const PortBindScope& scope,
                                 const RtlirPort& port, DiagEngine& diag) {
-  const RtlirModuleInst& inst = scope.inst;
-  if (port.name.empty()) {
-    diag.Error(
-        scope.item->loc,
-        std::format("implicit .* port connection cannot reach port {} "
-                    "of module '{}', which has no name",
-                    &port - inst.resolved->ports.data() + 1, inst.module_name),
-        Subclause("23.2.2.1"));
-    return;
-  }
   diag.Error(scope.item->loc,
              std::format("implicit .* port connection finds no declaration of "
                          "'{}' in the instantiating scope, and the port of "
                          "module '{}' has no default value",
-                         port.name, inst.module_name),
+                         port.name, scope.inst.module_name),
              Subclause("23.3.2.4"));
 }
 
@@ -806,7 +807,7 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
       binding.connection = expr;
     }
   } else if (port.name.empty()) {
-    ReportWildcardFindsNothing(scope, port, diag_);
+    ReportWildcardMeetsUnnamedPort(scope, port, diag_);
   } else if (const ImplicitPortTarget kTarget =
                  TargetNamed(scope, port.name, true);
              kTarget.Found()) {

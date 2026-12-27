@@ -305,13 +305,18 @@ TEST(CheckerImplicitConnection,
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, "pc u2(")));
 }
 
+std::string InstanceBetween(const std::string& before, const char* list,
+                            const std::string& after) {
+  return "module m;\n  logic clk, a;\n" + before + "c u(" + list + ");\n" +
+         after + "endmodule\n";
+}
+
 bool AcceptsEachImplicitForm(const std::string& checker,
                              const std::string& before,
                              const std::string& after) {
   bool accepted = true;
   for (const char* list : {".clk, .n", ".*", ".clk(clk), .n(n)"}) {
-    const std::string kSrc = checker + "module m;\n  logic clk, a;\n" + before +
-                             "c u(" + list + ");\n" + after + "endmodule\n";
+    const std::string kSrc = checker + InstanceBetween(before, list, after);
     ElabFixture f;
     ElaborateSrc(kSrc, f, "m");
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;

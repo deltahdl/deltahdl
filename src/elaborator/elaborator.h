@@ -894,6 +894,8 @@ class Elaborator : public ElaboratorClassRules {
   struct BindWalkCtx;
   void WalkForBind(RtlirModule* mod, const std::string& hier_path,
                    bool under_bind, BindWalkCtx& ctx);
+  void BindIntoModule(RtlirModule* mod, const std::string& hier_path,
+                      bool under_bind, BindWalkCtx& ctx);
   const ModuleDecl* CreateBoundInstance(BindDirective* bd, RtlirModule* target);
   void ConnectBoundInstances(RtlirModule* target, std::size_t first,
                              const std::vector<const ModuleDecl*>& bound);
