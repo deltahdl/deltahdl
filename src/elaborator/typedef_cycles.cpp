@@ -11,6 +11,8 @@
 #include "common/diagnostic.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/hidden_type_names.h"
+#include "elaborator/interface_typedef_forms.h"
+#include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -50,6 +52,13 @@ class DeclaredTypes {
   void NameHidden(Arena& arena) {
     TypeNameWalk walk(scopes_, definitions_);
     NameHiddenTypes(definitions_, walk, names_, arena);
+  }
+
+  void WriteOutInterfaces(Arena& arena) {
+    TypeNameWalk walk(scopes_, definitions_);
+    WriteOutInterfaceTypedefs(
+        {.scopes = scopes_, .definitions = definitions_, .names = names_}, walk,
+        arena);
   }
 
   void BreakCycles() {
@@ -214,6 +223,7 @@ void SettleTypedefNames(const std::vector<CompilationUnit*>& units,
     DeclaredTypes types(*unit, diag);
     types.BreakCycles();
     types.NameHidden(arena);
+    types.WriteOutInterfaces(arena);
   }
 }
 

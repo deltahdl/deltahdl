@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -21,11 +22,6 @@
 namespace delta {
 
 namespace {
-
-void PutBeforeName(const std::vector<std::string_view>& path, DataType& type) {
-  type.scope_name = path.back();
-  type.outer_scope_names.assign(path.begin(), path.end() - 1);
-}
 
 bool Encloses(const NameScope& outer, const NameScope* inner) {
   while (inner != nullptr && inner != &outer) inner = inner->outer;
@@ -64,17 +60,8 @@ class HiddenTypeNames {
     DataType type = TypeOfMember(member);
     const std::size_t kBefore = paths_written_;
     const bool kFound = AnyUse(type, use);
-    if (paths_written_ != kBefore) SetMember(member, type);
+    if (paths_written_ != kBefore) GiveMemberType(member, type, arena_);
     return kFound;
-  }
-
-  void SetMember(StructMember& member, const DataType& type) {
-    ApplyMemberType(member, type);
-    const bool kWhole = type.kind == DataTypeKind::kStruct ||
-                        type.kind == DataTypeKind::kUnion ||
-                        type.kind == DataTypeKind::kEnum ||
-                        type.type_ref_expr != nullptr;
-    member.nested_type = kWhole ? arena_.Create<DataType>(type) : nullptr;
   }
 
   bool AnyUse(DataType& type, const Use& use) {
@@ -113,7 +100,7 @@ class HiddenTypeNames {
       return kNamed.definition != nullptr && MeetsUnnamed(*kNamed.definition);
     }
     const std::vector<std::string_view> kPath =
-        PathTo(walk_.NamedIn(written, writer));
+        PathTo(walk_.NamedIn(written, writer), names_);
     if (kPath.empty()) return true;
     TakeWritten(written, type);
     PutBeforeName(kPath, type);
@@ -126,23 +113,6 @@ class HiddenTypeNames {
     const std::string_view kGivenTo = type.param_arg_name;
     type = written;
     type.param_arg_name = kGivenTo;
-  }
-
-  std::vector<std::string_view> PathTo(const NamedType& named) const {
-    const bool kIsParameter =
-        !named.is_class &&
-        (named.definition == nullptr || named.definition->is_parameter);
-    if (kIsParameter) return {};
-    std::vector<std::string_view> path;
-    const NameScope* at = named.scope;
-    for (; at->cls != nullptr; at = at->outer) {
-      if (!at->cls->params.empty()) return {};
-      path.insert(path.begin(), at->cls->name);
-    }
-    const auto kName = names_.find(at);
-    if (kName == names_.end()) return {};
-    path.insert(path.begin(), kName->second);
-    return path;
   }
 
   void TakeUnnamed(const TypeDefinition& hiding) {
@@ -164,7 +134,7 @@ class HiddenTypeNames {
     for (StructMember& member : type.struct_members) {
       DataType of_member = TypeOfMember(member);
       if (TakeType(of_member, member.unpacked_dims, *writer))
-        SetMember(member, of_member);
+        GiveMemberType(member, of_member, arena_);
     }
     for (DataType& given : type.type_params)
       TakeType(given, given.operand_unpacked_dims, *writer);

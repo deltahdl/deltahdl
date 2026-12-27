@@ -457,9 +457,11 @@ void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {
                     Subclause("6.18"));
   } else if (kTaken.typedef_item != nullptr) {
     interface_port_typedef_names_.insert(item->name);
-    item->typedef_type = kTaken.typedef_item->typedef_type;
+    const ModuleItem* const kForm = kTaken.typedef_item->typedef_through_port;
+    const ModuleItem& taken = kForm != nullptr ? *kForm : *kTaken.typedef_item;
+    item->typedef_type = taken.typedef_type;
     item->typedef_type.taken_through_port = true;
-    item->unpacked_dims = kTaken.typedef_item->unpacked_dims;
+    item->unpacked_dims = taken.unpacked_dims;
   } else if (kTaken.iface != nullptr) {
     diag_.ErrorOnce(
         item->loc,
