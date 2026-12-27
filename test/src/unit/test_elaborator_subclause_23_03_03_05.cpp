@@ -759,8 +759,26 @@ TEST(InterfaceArrayPort, ANestedModulesArrayIsNoneOfALikeNamedModule) {
   }
 }
 
+struct RefusedBound {
+  std::string_view range;
+  std::string_view report;
+  std::string_view subclause;
+};
+
+constexpr RefusedBound kRefusedBounds[] = {
+    {.range = "[n]",
+     .report = "instance array range bound must be a constant expression",
+     .subclause = "28.3.5"},
+    {.range = "[1:n]",
+     .report = "instance array range bound must be a constant expression",
+     .subclause = "28.3.5"},
+    {.range = "[0]",
+     .report = "instance array size must be a positive integer",
+     .subclause = "7.4.2"}};
+
 TEST(InterfaceArrayPort, AnArrayWhoseBoundIsRefusedIsNotReportedAgain) {
-  for (std::string_view range : {"[n]", "[1:n]", "[0]"}) {
+  for (const RefusedBound& bound : kRefusedBounds) {
+    SCOPED_TRACE(bound.range);
     ElabFixture f;
     ElaborateSrc(std::format("interface ifc; logic a; endinterface\n"
                              "module user(ifc p[2]); endmodule\n"
@@ -769,9 +787,11 @@ TEST(InterfaceArrayPort, AnArrayWhoseBoundIsRefusedIsNotReportedAgain) {
                              "  ifc ia{}();\n"
                              "  user u(ia);\n"
                              "endmodule\n",
-                             range),
+                             bound.range),
                  f, "t");
-    EXPECT_EQ(f.diag.ErrorCount(), 1U) << range;
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), bound.report, 5, bound.subclause));
+    EXPECT_EQ(f.diag.ErrorCount(), 1U);
   }
 }
 
