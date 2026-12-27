@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -104,6 +105,18 @@ void CheckInterfacePortsConnected(const PortBindCtx& ctx,
 
 void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent);
 
+struct SignalSigning {
+  bool is_signed;
+  bool is_4state;
+};
+
+struct ConnectedSignalType {
+  uint32_t width = 0;
+  std::optional<SignalSigning> signing = std::nullopt;
+};
+
+ConnectedSignalType TypeOfSignal(std::string_view name, const RtlirModule& mod);
+
 bool ImportBringsInSignal(const RtlirModule* mod, const CompilationUnit* unit,
                           std::string_view name, bool wildcard_counts);
 
@@ -113,7 +126,7 @@ bool PortAndSignalDiffer(const RtlirPort& port, std::string_view name,
 void ReportNonEquivalentImplicitConnection(DiagEngine& diag, SourceLoc loc,
                                            bool is_wildcard,
                                            const RtlirPort& port,
-                                           const RtlirModule* parent);
+                                           const ConnectedSignalType& signal);
 
 void ReportVariableOnInout(const PortBindCtx& ctx, std::string_view name,
                            std::string_view port_name, bool port_is_var);

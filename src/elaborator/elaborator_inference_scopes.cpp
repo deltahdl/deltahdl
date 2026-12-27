@@ -44,11 +44,16 @@ bool Elaborator::BlockSuppliesName(std::size_t depth, std::string_view name) {
          !ImportOriginAmong(items, name).empty();
 }
 
+std::size_t Elaborator::NearestSupplier(std::size_t outermost,
+                                        std::string_view name) {
+  std::size_t nearest = gen_body_owners_.size();
+  while (nearest > outermost && !BlockSuppliesName(nearest, name)) --nearest;
+  return nearest;
+}
+
 std::optional<std::string> Elaborator::PrefixDeclaring(std::size_t depth,
                                                        std::string_view name) {
-  std::size_t nearest = gen_body_owners_.size();
-  while (nearest > depth && !BlockSuppliesName(nearest, name)) --nearest;
-  if (nearest == depth) return std::string();
+  if (NearestSupplier(depth, name) == depth) return std::string();
   while (depth > 0 && !BlockSuppliesName(depth, name)) --depth;
   if (depth > 0 && gen_block_path_[depth - 1].genvar == name)
     return std::nullopt;

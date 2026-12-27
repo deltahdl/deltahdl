@@ -26,6 +26,18 @@ using GenBlockPrefixes = std::vector<std::string_view>;
 
 inline bool IsImportStep(std::string_view step) { return step.ends_with(':'); }
 
+template <typename Steps>
+std::string_view BlockAtDepth(const Steps& steps, std::size_t depth) {
+  std::string_view block;
+  for (const auto& step : steps) {
+    if (depth == 0) break;
+    if (IsImportStep(step)) continue;
+    block = step;
+    --depth;
+  }
+  return block;
+}
+
 inline std::string_view InnermostScope(const GenBlockPrefixes& scopes) {
   return scopes.empty() ? std::string_view{} : scopes.back();
 }

@@ -1,8 +1,10 @@
 #include "simulator/lowerer_child.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <functional>
 #include <map>
 #include <optional>
@@ -127,9 +129,21 @@ struct AliasScope {
   const GenBlockPrefixes& gen_blocks;
 };
 
+static std::string EnclosingObjectKey(const std::string& inst_prefix,
+                                      const GenBlockPrefixes& gen_blocks,
+                                      std::string_view marked) {
+  const std::string_view kDigits = marked.substr(kEnclosingScopeMarker.size());
+  std::size_t depth = 0;
+  std::from_chars(kDigits.data(), kDigits.data() + kDigits.size(), depth);
+  return std::format("{}{}{}", inst_prefix, BlockAtDepth(gen_blocks, depth),
+                     WithoutScopeMark(marked));
+}
+
 std::string GenBlockObjectKey(const std::string& inst_prefix,
                               const GenBlockPrefixes& gen_blocks,
                               std::string_view name, SimContext& ctx) {
+  if (name.starts_with(kEnclosingScopeMarker))
+    return EnclosingObjectKey(inst_prefix, gen_blocks, name);
   for (auto it = gen_blocks.rbegin(); it != gen_blocks.rend(); ++it) {
     std::string key = inst_prefix + std::string(*it) + std::string(name);
     if (ctx.FindVariable(key) != nullptr) return key;

@@ -95,6 +95,8 @@ void ResolveModuleSubroutineFormalTypes(const std::vector<ModuleItem*>& items,
 void ResolveUnitScopeFormalTypes(CompilationUnit* unit,
                                  const TypedefMap& typedefs, Arena& arena);
 
+std::optional<std::string_view> StoredSignal(std::string_view name,
+                                             const RtlirModule& mod);
 bool IsNameDeclared(std::string_view name, const RtlirModule* mod);
 
 std::unordered_set<std::string_view> NamesDeclaredIn(

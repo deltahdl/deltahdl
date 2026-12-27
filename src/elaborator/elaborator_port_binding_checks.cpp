@@ -340,11 +340,6 @@ static std::optional<ConnectedShape> InterfaceInstanceArrayShape(
   return shape;
 }
 
-struct SignalSigning {
-  bool is_signed;
-  bool is_4state;
-};
-
 static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
                                                       const RtlirModule* mod) {
   for (const auto& var : mod->variables) {
@@ -356,39 +351,47 @@ static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
   return std::nullopt;
 }
 
-static bool SigningOrStatesDiffer(const RtlirPort& port, std::string_view name,
-                                  const RtlirModule* parent) {
-  auto signal = FindSignalSigning(name, parent);
-  if (!signal) return false;
+ConnectedSignalType TypeOfSignal(std::string_view name,
+                                 const RtlirModule& mod) {
+  return {.width = FindSignalWidth(name, &mod),
+          .signing = FindSignalSigning(name, &mod)};
+}
+
+static bool WidthsDiffer(const RtlirPort& port,
+                         const ConnectedSignalType& signal) {
+  return signal.width != 0 && signal.width != port.width;
+}
+
+static bool SigningOrStatesDiffer(const RtlirPort& port,
+                                  const ConnectedSignalType& signal) {
+  if (!signal.signing) return false;
   const bool kPort4state = !port.is_var || port.is_4state;
-  return signal->is_signed != port.is_signed ||
-         signal->is_4state != kPort4state;
+  return signal.signing->is_signed != port.is_signed ||
+         signal.signing->is_4state != kPort4state;
 }
 
 bool PortAndSignalDiffer(const RtlirPort& port, std::string_view name,
                          const RtlirModule* parent) {
-  uint32_t sig_width = FindSignalWidth(name, parent);
-  return (sig_width != 0 && sig_width != port.width) ||
-         SigningOrStatesDiffer(port, name, parent);
+  const ConnectedSignalType kSignal = TypeOfSignal(name, *parent);
+  return WidthsDiffer(port, kSignal) || SigningOrStatesDiffer(port, kSignal);
 }
 
 void ReportNonEquivalentImplicitConnection(DiagEngine& diag, SourceLoc loc,
                                            bool is_wildcard,
                                            const RtlirPort& port,
-                                           const RtlirModule* parent) {
+                                           const ConnectedSignalType& signal) {
   std::string_view form = is_wildcard ? ".*" : "named";
   std::string_view rule = is_wildcard ? "23.3.2.4" : "23.3.2.3";
-  uint32_t sig_width = FindSignalWidth(port.name, parent);
-  if (sig_width != 0 && sig_width != port.width) {
+  if (WidthsDiffer(port, signal)) {
     diag.Error(loc,
                std::format("implicit {} port connection '.{}' requires "
                            "equivalent data types (port width {}, signal "
                            "width {})",
-                           form, port.name, port.width, sig_width),
+                           form, port.name, port.width, signal.width),
                Subclause(rule));
     return;
   }
-  if (!SigningOrStatesDiffer(port, port.name, parent)) return;
+  if (!SigningOrStatesDiffer(port, signal)) return;
   diag.Error(loc,
              std::format("implicit {} port connection '.{}' requires "
                          "equivalent data types (the port and the signal "

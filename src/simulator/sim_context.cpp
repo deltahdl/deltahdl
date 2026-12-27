@@ -193,18 +193,6 @@ std::vector<std::string> SimContext::ActiveGenBlocks() const {
                                            : std::vector<std::string>{};
 }
 
-static std::string_view EnclosingBlock(const std::vector<std::string>& steps,
-                                       size_t depth) {
-  std::string_view block;
-  for (const std::string& step : steps) {
-    if (depth == 0) break;
-    if (IsImportStep(step)) continue;
-    block = step;
-    --depth;
-  }
-  return block;
-}
-
 std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
   if (!name.starts_with(kEnclosingScopeMarker)) return {};
   std::string_view marked = name.substr(kEnclosingScopeMarker.size());
@@ -217,7 +205,7 @@ std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
   const std::vector<std::string>* prefixes =
       current_process_ != nullptr ? &current_process_->gen_prefixes
                                   : lowering_gen_prefixes_;
-  if (prefixes != nullptr) key += EnclosingBlock(*prefixes, depth);
+  if (prefixes != nullptr) key += BlockAtDepth(*prefixes, depth);
   key += name;
   return key;
 }

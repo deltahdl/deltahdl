@@ -2,6 +2,8 @@
 
 #include <string_view>
 
+#include "elaborator/implicit_port_target.h"
+
 namespace delta {
 
 struct ModuleItem;
@@ -25,6 +27,7 @@ struct ExplicitPortBind {
   std::string_view port_name;
   const RtlirPort* child_port;
   bool is_implicit;
+  ImplicitPortTarget target = {};
 };
 
 }  // namespace delta

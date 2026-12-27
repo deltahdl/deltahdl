@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "elaborator/sensitivity.h"
 #include "elaborator/type_eval.h"
@@ -341,6 +345,130 @@ TEST(ImplicitNamedPortConnectionElaboration,
 TEST(ImplicitNamedPortConnectionElaboration,
      APortOverAnElementIsJudgedByTheElementsType) {
   ExpectElementPortJudgedByItsType("named", ".x", "23.3.2.3");
+}
+
+struct BlockConnection {
+  std::string body;
+  std::string message;
+  uint32_t line;
+};
+
+const char* const kPortsNamedY =
+    "package r;\n  typedef logic [7:0] y;\nendpackage\n"
+    "package q;\n  parameter logic [7:0] y = 5;\nendpackage\n"
+    "module sink(input logic [7:0] y);\nendmodule\n"
+    "module leaf(output logic [7:0] y);\nendmodule\n"
+    "module count(input integer y);\nendmodule\n"
+    "module c(inout wand w);\nendmodule\n";
+
+void ExpectBlockConnections(const std::vector<BlockConnection>& forms,
+                            std::string_view connection,
+                            std::string_view subclause) {
+  for (const BlockConnection& form : forms) {
+    std::string body = form.body;
+    body.replace(body.find("(@)"), 3, std::format("({})", connection));
+    ElabFixture f;
+    ElaborateSrc(kPortsNamedY + ("module t;\n" + body) + "endmodule\n", f);
+    if (form.message.empty()) {
+      EXPECT_TRUE(f.diag.Diagnostics().empty()) << connection << body;
+    } else {
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), form.message, form.line,
+                                subclause))
+          << connection << body;
+    }
+  }
+}
+
+TEST(ImplicitConnectionInAGenerateBlock, IsJudgedByTheNearestDeclaration) {
+  const std::string kOfModule = "  logic [7:0] y;\n";
+  const std::string kOpen = "  if (1) begin : g\n";
+  const std::string kConnect = "    sink s(@);\n  end\n";
+  const std::string kWidths =
+      "requires equivalent data types (port width 8, signal width 4)";
+  const std::string kSigning = "differ in signing or in their number of states";
+  const std::vector<BlockConnection> kForms = {
+      {kOfModule + kOpen + "    logic [3:0] y;\n" + kConnect, kWidths, 19},
+      {kOpen + "    logic [3:0] y;\n" + kConnect, kWidths, 18},
+      {kOpen + "    wire [3:0] y;\n" + kConnect, kWidths, 18},
+      {kOfModule + kOpen + "    bit [7:0] y;\n" + kConnect, kSigning, 19},
+      {kOfModule + kOpen + "    logic signed [7:0] y;\n" + kConnect, kSigning,
+       19},
+      {kOfModule + kOpen + "    logic [7:0] y;\n" + kConnect, "", 0},
+      {"  logic [3:0] y;\n" + kOpen + "    logic [7:0] y;\n" + kConnect, "", 0},
+      {kOpen + "    logic [7:0] y;\n    if (1) begin : h\n      sink s(@);\n"
+               "    end\n  end\n",
+       "", 0},
+  };
+  ExpectBlockConnections(kForms, ".y", "23.3.2.3");
+  ExpectBlockConnections(kForms, ".*", "23.3.2.4");
+}
+
+TEST(ImplicitConnectionInAGenerateBlock, IsJudgedByTheNearestNetsType) {
+  const std::vector<BlockConnection> kForms = {
+      {"  wire w;\n  if (1) begin : g\n    wor w;\n    c u(@);\n  end\n",
+       "between dissimilar net types", 19},
+      {"  wor w;\n  if (1) begin : g\n    wand w;\n    c u(@);\n  end\n", "",
+       0},
+  };
+  ExpectBlockConnections(kForms, ".w", "23.3.2.3");
+  ExpectBlockConnections(kForms, ".*", "23.3.2.4");
+}
+
+TEST(ImplicitConnectionInAGenerateBlock, ANameNoVisibleScopeDeclaresIsAnError) {
+  const std::string kMessage = "requires signal 'y' to be declared";
+  ExpectBlockConnections(
+      {{"  if (1) begin : g\n    sink s(@);\n    logic [7:0] y;\n  end\n",
+        kMessage, 17},
+       {"  if (1) begin : g\n    logic [7:0] y;\n  end\n"
+        "  if (1) begin : h\n    sink s(@);\n  end\n",
+        kMessage, 20},
+       {"  logic [7:0] y;\n  if (1) begin : g\n    typedef logic [7:0] y;\n"
+        "    sink s(@);\n  end\n",
+        kMessage, 19},
+       {"  logic [7:0] y;\n  if (1) begin : g\n    typedef logic [7:0] y;\n"
+        "    if (1) begin : h\n      sink s(@);\n    end\n  end\n",
+        kMessage, 20},
+       {"  logic [7:0] y;\n  if (1) begin : g\n    import r::y;\n"
+        "    sink s(@);\n  end\n",
+        kMessage, 19},
+       {"  localparam type y = logic [7:0];\n  sink s(@);\n", kMessage, 17}},
+      ".y", "23.3.2.3");
+}
+
+TEST(ImplicitConnectionToAConstant, IsJudgedByTheConstantsType) {
+  const std::string kSigning = "differ in signing or in their number of states";
+  const std::vector<BlockConnection> kForms = {
+      {"  localparam logic [3:0] y = 5;\n  sink s(@);\n",
+       "requires equivalent data types (port width 8, signal width 4)", 17},
+      {"  localparam bit [7:0] y = 5;\n  sink s(@);\n", kSigning, 17},
+      {"  localparam y = 8'sh05;\n  sink s(@);\n", kSigning, 17},
+      {"  localparam logic [7:0] y = 5;\n  sink s(@);\n", "", 0},
+      {"  localparam y = 8'h05;\n  sink s(@);\n", "", 0},
+      {"  localparam y = 1.5;\n  sink s(@);\n",
+       "requires equivalent data types (port width 8, signal width 64)", 17},
+      {"  localparam string y = \"a\";\n  sink s(@);\n", kSigning, 17},
+      {"  for (genvar y = 0; y < 2; y++) begin : g\n    sink s(@);\n  end\n",
+       "requires equivalent data types (port width 8, signal width 32)", 17},
+      {"  for (genvar y = 0; y < 2; y++) begin : g\n    count s(@);\n  end\n",
+       "", 0},
+  };
+  ExpectBlockConnections(kForms, ".y", "23.3.2.3");
+  ExpectBlockConnections(kForms, ".*", "23.3.2.4");
+}
+
+TEST(ImplicitConnectionToAConstant, IsNoTargetOfAnOutputPort) {
+  const std::string kMessage = "requires signal 'y' to be declared";
+  ExpectBlockConnections(
+      {{"  localparam logic [7:0] y = 5;\n  leaf u(@);\n", kMessage, 17},
+       {"  typedef enum logic [7:0] {y} e_t;\n  leaf u(@);\n", kMessage, 17},
+       {"  import q::y;\n  leaf u(@);\n", kMessage, 17}},
+      ".y", "23.3.2.3");
+}
+
+TEST(ImplicitNamedConnectionRules, ANameThatIsNoPortIsReported) {
+  ExpectBlockConnections({{"  logic [7:0] z;\n  sink s(@);\n",
+                           "port 'z' not found on module 'sink'", 17}},
+                         ".z", "23.3.2.2");
 }
 
 }  // namespace

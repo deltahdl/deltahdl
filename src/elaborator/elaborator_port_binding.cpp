@@ -2,6 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -13,12 +15,16 @@
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/declared_constness.h"
+#include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_bind_scope.h"
 #include "elaborator/elaborator_gen_block_interfaces.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_port_binding_internal.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/implicit_port_target.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -115,17 +121,16 @@ struct IdentConnection {
 
 void CheckImplicitNamedPortNetTypes(const PortBindCtx& ctx,
                                     std::string_view port_name,
-                                    const Expr* conn_expr,
+                                    const ImplicitPortTarget& target,
                                     const RtlirPort* port_it) {
   ReportNonEquivalentImplicitConnection(ctx.diag, ctx.item->loc, false,
-                                        *port_it, ctx.parent_mod);
+                                        *port_it, target.type);
 
   NetType pnet = PortNetType(port_it->type_kind);
   if (pnet == NetType::kNone) return;
-  NetType snet = FindSignalNetType(conn_expr->text, ctx.parent_mod);
+  NetType snet = FindSignalNetType(target.stored, ctx.parent_mod);
   bool declared_interconnect =
-      ctx.interconnect_names.count(conn_expr->text) != 0 ||
-      port_it->is_interconnect;
+      ctx.interconnect_names.count(port_name) != 0 || port_it->is_interconnect;
   if (snet != NetType::kNone && snet != NetType::kInterconnect &&
       !declared_interconnect && DissimilarNetTypeRequiresWarning(pnet, snet)) {
     ctx.diag.Error(ctx.item->loc,
@@ -451,9 +456,7 @@ void Elaborator::PrepareExplicitConnNet(const PortBindScope& scope,
                           interface_inst_types_)
            .empty();
   if (bind.is_implicit) {
-    if (!IsNameDeclared(conn_expr->text, scope.parent_mod) &&
-        !ImportBringsInSignal(scope.parent_mod, unit_, conn_expr->text, true) &&
-        !names_interface) {
+    if (!bind.target.Found() && !names_interface) {
       diag_.Error(
           scope.item->loc,
           std::format("implicit named port connection '.{}' requires "
@@ -516,10 +519,8 @@ bool Elaborator::ResolveExplicitTarget(const PortBindScope& scope, size_t index,
   binding.direction = port->direction;
   binding.width = port->width;
   binding.port_expr = port->port_expr;
-  if (bind.is_implicit &&
-      IsNameDeclared(bind.conn_expr->text, scope.parent_mod)) {
-    CheckImplicitNamedPortNetTypes(kPortCtx, bind.port_name, bind.conn_expr,
-                                   port);
+  if (bind.is_implicit) {
+    CheckImplicitNamedPortNetTypes(kPortCtx, bind.port_name, bind.target, port);
   }
   CheckExplicitNamedPortNetTypes(kPortCtx, bind.is_implicit, bind.conn_expr,
                                  port, binding.port_name);
@@ -665,8 +666,14 @@ bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
 
   RtlirPortBinding binding;
   binding.connection = kConnExpr;
-  ExplicitPortBind bind{binding, kConnExpr, kPortName, nullptr,
-                        item->inst_ports_implicit[index]};
+  const bool kIsImplicit = item->inst_ports_implicit[index];
+  ExplicitPortBind bind{
+      binding,
+      kConnExpr,
+      kPortName,
+      nullptr,
+      kIsImplicit,
+      kIsImplicit ? TargetNamed(scope, kPortName, true) : ImplicitPortTarget{}};
 
   PrepareExplicitConnNet(scope, bind);
   if (!ResolveExplicitTarget(scope, index, bind)) return false;
@@ -678,8 +685,43 @@ bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   return true;
 }
 
+ImplicitPortTarget Elaborator::TargetNamed(const PortBindScope& scope,
+                                           std::string_view name,
+                                           bool wildcard_counts) {
+  using Kind = ImplicitPortTarget::Kind;
+  const std::function<std::optional<Kind>(std::string_view, std::string_view)>
+      kKindInPackage = [this](std::string_view package,
+                              std::string_view object) -> std::optional<Kind> {
+    const std::string_view kOrigin =
+        ProvidedNameOrigin(unit_, pkg_provided_names_, package, object);
+    if (kOrigin.empty()) return std::nullopt;
+    const std::optional<Constness> kConstness =
+        ConstnessAmong(FindPackage(unit_, kOrigin)->items, object, {});
+    if (!kConstness) return Kind::kNone;
+    return *kConstness == Constness::kWritable ? Kind::kSignal
+                                               : Kind::kConstant;
+  };
+  const ImplicitPortTarget kTarget = FindImplicitPortTarget(
+      name, {*scope.parent_mod, gen_prefix_scopes_, typedefs_, kKindInPackage},
+      wildcard_counts);
+  const auto& ports = scope.inst.resolved->ports;
+  const auto kPort = std::ranges::find(ports, name, &RtlirPort::name);
+  const bool kDriven =
+      kPort != ports.end() && kPort->direction != Direction::kInput;
+  return kDriven && kTarget.kind == Kind::kConstant ? ImplicitPortTarget{}
+                                                    : kTarget;
+}
+
+void Elaborator::NameTarget(Expr* name, const ImplicitPortTarget& target) {
+  if (NearestSupplier(target.block_depth, name->text) == target.block_depth)
+    return;
+  name->enclosing_scope_depth = static_cast<int>(target.block_depth);
+  names_bound_outward_.push_back(name);
+}
+
 void Elaborator::BindWildcardDeclaredPort(const PortBindScope& scope,
                                           const RtlirPort& port,
+                                          const ImplicitPortTarget& target,
                                           RtlirPortBinding& binding) {
   const ModuleItem* item = scope.item;
   RtlirModule* parent_mod = scope.parent_mod;
@@ -689,10 +731,10 @@ void Elaborator::BindWildcardDeclaredPort(const PortBindScope& scope,
       var_types_, net_names_, interconnect_names_, interface_inst_types_};
 
   ReportNonEquivalentImplicitConnection(diag_, item->loc, true, port,
-                                        parent_mod);
+                                        target.type);
   NetType pnet = PortNetType(port.type_kind);
   if (pnet != NetType::kNone) {
-    NetType snet = FindSignalNetType(port.name, parent_mod);
+    NetType snet = FindSignalNetType(target.stored, parent_mod);
     bool declared_interconnect =
         interconnect_names_.count(port.name) != 0 || port.is_interconnect;
     if (snet != NetType::kNone && snet != pnet &&
@@ -710,6 +752,8 @@ void Elaborator::BindWildcardDeclaredPort(const PortBindScope& scope,
   auto* expr = arena_.Create<Expr>();
   expr->kind = ExprKind::kIdentifier;
   expr->text = port.name;
+  expr->range.start = item->loc;
+  NameTarget(expr, target);
   binding.connection = expr;
   if (binding.direction != Direction::kInput &&
       binding.direction != Direction::kRef) {
@@ -721,7 +765,6 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
                                      const RtlirPort& port) {
   RtlirModuleInst& inst = scope.inst;
   const ModuleItem* item = scope.item;
-  RtlirModule* parent_mod = scope.parent_mod;
 
   RtlirPortBinding binding;
   binding.port_name = port.name;
@@ -736,16 +779,19 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
                               "generic interface port '{}' of module '{}'",
                               port.name, inst.module_name),
                   Subclause("25.3.3"));
-    } else if (interface_inst_types_.count(port.name)) {
+    } else if (!FindBlockInterface(port.name, gen_prefix_scopes_,
+                                   interface_inst_types_)
+                    .empty()) {
       auto* expr = arena_.Create<Expr>();
       expr->kind = ExprKind::kIdentifier;
       expr->text = port.name;
       expr->range.start = item->loc;
       binding.connection = expr;
     }
-  } else if (IsNameDeclared(port.name, parent_mod) ||
-             ImportBringsInSignal(parent_mod, unit_, port.name, false)) {
-    BindWildcardDeclaredPort(scope, port, binding);
+  } else if (const ImplicitPortTarget kTarget =
+                 TargetNamed(scope, port.name, false);
+             kTarget.Found()) {
+    BindWildcardDeclaredPort(scope, port, kTarget, binding);
   } else if (port.default_value) {
     binding.connection = port.default_value;
     binding.takes_default = true;

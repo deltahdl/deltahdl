@@ -596,6 +596,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/class_specialization_walk.cpp
     elaborator/constant_function_calls.cpp
     elaborator/constant_xz_bits.cpp
+    elaborator/implicit_port_target.cpp
     elaborator/nearest_declaration.cpp
     elaborator/outer_scope_order.cpp
     elaborator/registered_declaration.cpp

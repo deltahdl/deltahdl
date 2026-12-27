@@ -229,6 +229,7 @@ class Elaborator : public ElaboratorClassRules {
   std::string_view ImportOriginAmong(const std::vector<ModuleItem*>& items,
                                      std::string_view name);
   bool BlockSuppliesName(std::size_t depth, std::string_view name);
+  std::size_t NearestSupplier(std::size_t outermost, std::string_view name);
   std::optional<std::string> PrefixDeclaring(std::size_t depth,
                                              std::string_view name);
   void ResolveStaticAssertionClock(ModuleItem* item,
@@ -409,8 +410,12 @@ class Elaborator : public ElaboratorClassRules {
                                    const RtlirPort* child_port);
   void BindWildcardPorts(const PortBindScope& scope);
   void BindOneWildcardPort(const PortBindScope& scope, const RtlirPort& port);
+  ImplicitPortTarget TargetNamed(const PortBindScope& scope,
+                                 std::string_view name, bool wildcard_counts);
+  void NameTarget(Expr* name, const ImplicitPortTarget& target);
   void BindWildcardDeclaredPort(const PortBindScope& scope,
                                 const RtlirPort& port,
+                                const ImplicitPortTarget& target,
                                 RtlirPortBinding& binding);
   void BindTrailingInputPorts(const PortBindScope& scope);
 

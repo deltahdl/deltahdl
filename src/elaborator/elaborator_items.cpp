@@ -77,24 +77,33 @@ void Elaborator::ElaborateSpecparam(ModuleItem* item, RtlirModule* mod) {
   mod->specparam_names.push_back(var.name);
 }
 
-bool PortSelectsFrom(const RtlirPort& port, std::string_view name) {
-  if (port.selected_width == 0) return false;
+static std::string_view SelectedName(const RtlirPort& port) {
   const Expr* root = port.port_expr;
   while (root->kind == ExprKind::kSelect) root = root->base;
-  return root->text == name;
+  return root->text;
+}
+
+bool PortSelectsFrom(const RtlirPort& port, std::string_view name) {
+  return port.selected_width != 0 && SelectedName(port) == name;
+}
+
+std::optional<std::string_view> StoredSignal(std::string_view name,
+                                             const RtlirModule& mod) {
+  for (const auto& v : mod.variables) {
+    if (v.name == name) return v.name;
+  }
+  for (const auto& n : mod.nets) {
+    if (n.name == name) return n.name;
+  }
+  for (const auto& p : mod.ports) {
+    if (p.name == name) return p.name;
+    if (PortSelectsFrom(p, name)) return SelectedName(p);
+  }
+  return std::nullopt;
 }
 
 bool IsNameDeclared(std::string_view name, const RtlirModule* mod) {
-  for (const auto& v : mod->variables) {
-    if (v.name == name) return true;
-  }
-  for (const auto& n : mod->nets) {
-    if (n.name == name) return true;
-  }
-  for (const auto& p : mod->ports) {
-    if (p.name == name || PortSelectsFrom(p, name)) return true;
-  }
-  return false;
+  return StoredSignal(name, *mod).has_value();
 }
 
 static bool IsParamDeclared(std::string_view name, const RtlirModule* mod,
