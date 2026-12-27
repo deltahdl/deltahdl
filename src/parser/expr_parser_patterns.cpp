@@ -52,7 +52,7 @@ Expr* Parser::ParseTypeRefExpr() {
     ref->scope_prefix = dtype.scope_name;
     ref->type_value = arena_.Create<DataType>(dtype);
   } else {
-    ref->lhs = ParseExpr();
+    ref->lhs = ParseExprOrTypeName();
     if (IsNewExpr(ref->lhs)) {
       diag_.Error(ref->lhs->range.start,
                   "'new' is not an expression and cannot be the operand of "

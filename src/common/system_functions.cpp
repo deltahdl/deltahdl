@@ -1,6 +1,7 @@
 #include "common/system_functions.h"
 
 #include <algorithm>
+#include <iterator>
 #include <string_view>
 
 namespace delta {
@@ -111,6 +112,13 @@ bool IsStandardSystemFunction(std::string_view name) {
   return std::ranges::any_of(kFunctions, [name](std::string_view function) {
     return function == name;
   });
+}
+
+bool TakesADataType(std::string_view name) {
+  static constexpr std::string_view kFunctions[] = {
+      "$bits", "$typename",  "$left", "$right",      "$low",
+      "$high", "$increment", "$size", "$dimensions", "$unpacked_dimensions"};
+  return std::ranges::find(kFunctions, name) != std::end(kFunctions);
 }
 
 }  // namespace delta

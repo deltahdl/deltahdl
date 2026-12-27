@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common/source_loc.h"
+#include "common/system_functions.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 #include "parser/ast_module.h"
@@ -65,6 +66,11 @@ struct AssertionTextScan {
             prev.Is(TokenKind::kComma));
   }
 
+  bool OpensATypeOperand() const {
+    return prev.Is(TokenKind::kLParen) &&
+           (prev2.Is(TokenKind::kKwType) || TakesADataType(prev2.text));
+  }
+
   void Brace(const Token& t) {
     if (t.Is(TokenKind::kRBrace)) {
       if (!patterns.empty() && patterns.back() == braces) patterns.pop_back();
@@ -97,7 +103,8 @@ struct AssertionTextScan {
     if (const_bracket > 0) {
       item->assertion_const_names.push_back(t.text);
     }
-    item->assertion_reads.push_back({t.text, t.loc, next.Is(TokenKind::kDot)});
+    item->assertion_reads.push_back(
+        {t.text, t.loc, next.Is(TokenKind::kDot), OpensATypeOperand()});
   }
 
   void OpenParen(const Token& t) {

@@ -98,9 +98,12 @@ std::string TypenameOfVariable(const Variable& var, std::string_view name,
   return {};
 }
 
-std::string TypenameOfIdentifier(std::string_view name, TypenameWriter& writer,
+std::string TypenameOfIdentifier(const Expr& named, TypenameWriter& writer,
                                  SimContext& ctx) {
-  if (const Variable* var = ctx.FindVariable(name)) {
+  const std::string_view name = named.text;
+  const Variable* var =
+      named.names_outer_type ? nullptr : ctx.FindVariable(name);
+  if (var != nullptr) {
     return TypenameOfVariable(*var, name, writer);
   }
   if (const ClassObject* self = ctx.CurrentThis()) {
@@ -159,7 +162,7 @@ Logic4Vec EvalTypename(const Expr* expr, SimContext& ctx, Arena& arena) {
     return StringToLogic4Vec(arena, writer.OfType(*keyword, "", "type"));
   }
   std::string text = arg->kind == ExprKind::kIdentifier
-                         ? TypenameOfIdentifier(arg->text, writer, ctx)
+                         ? TypenameOfIdentifier(*arg, writer, ctx)
                          : TypenameOfElement(arg, writer, ctx);
   if (text.empty() && arg->kind != ExprKind::kIdentifier) {
     text = TypenameOfOperation(arg, env);

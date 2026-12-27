@@ -390,4 +390,57 @@ TEST(DeclaredBeforeUse, APackageSuppliesOnlyTheImportsItExports) {
   EXPECT_TRUE(UsedBeforeDeclared(f, "x", 6));
 }
 
+std::string WithLaterVariable(std::string_view type, std::string_view use) {
+  return std::format(
+      "module t;\n"
+      "  {}\n"
+      "  if (1) begin : g\n"
+      "    int y;\n"
+      "    {}\n"
+      "    int T;\n"
+      "  end\n"
+      "endmodule\n",
+      type, use);
+}
+
+TEST(TypeNamedLikeALaterVariable, IsNoDataToReadOrWriteAboveIt) {
+  for (std::string_view use :
+       {"initial y = T;", "initial T = 4;", "initial $display(\"%0d\", T);",
+        "initial y = $clog2(T);", "initial assert (T);",
+        "initial y = $bits(W[T:0]);", "assign y = T;"}) {
+    ElabFixture f;
+    ElaborateSrc(
+        WithLaterVariable("typedef byte T; typedef logic [7:0] W;", use), f,
+        "t");
+    EXPECT_TRUE(UsedBeforeDeclared(f, "T", 5)) << use;
+  }
+}
+
+TEST(TypeNamedLikeALaterVariable, IsNamedAboveItWhereATypeMayStand) {
+  for (std::string_view use :
+       {"initial y = $bits(T);", "localparam int K = $size(T);",
+        "initial assert ($bits(T) == 8);", "var type(T) z;",
+        "function type(T) f(); return 0; endfunction",
+        "initial y = $bits(T[1:0]);", "initial y = type(T) == type(byte);"}) {
+    EXPECT_TRUE(ElabOk(WithLaterVariable("typedef logic [7:0] T;", use)))
+        << use;
+  }
+  EXPECT_TRUE(ElabOk(WithLaterVariable(
+      "class T; endclass", "initial $display(\"%s\", $typename(T));")));
+}
+
+TEST(TypeNamedLikeALaterVariable, IsNotReachedWhereItIsDeclaredBelowTheUse) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  if (1) begin : g\n"
+      "    localparam int K = $bits(T);\n"
+      "    int T;\n"
+      "  end\n"
+      "  typedef byte T;\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(UsedBeforeDeclared(f, "T", 3));
+}
+
 }  // namespace

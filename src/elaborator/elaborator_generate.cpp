@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -250,20 +251,20 @@ static void TakeEnclosingEntry(
   map.erase(it);
 }
 
-static EnclosingTypedefs TakeEnclosingTypedefs(
-    const std::vector<ModuleItem*>& items, TypedefMap& typedefs,
-    ForwardTypedefKinds& forward_kinds, TypedefDims& td_dims) {
-  EnclosingTypedefs taken;
-  for (const auto* item : items) {
-    if (item->kind != ModuleItemKind::kTypedef &&
-        item->kind != ModuleItemKind::kClassDecl)
-      continue;
-    taken.block_names.push_back(item->name);
-    TakeEnclosingEntry(item->name, typedefs, taken.typedefs);
-    TakeEnclosingEntry(item->name, forward_kinds, taken.forward_kinds);
-    TakeEnclosingEntry(item->name, td_dims, taken.td_array_dims);
-  }
-  return taken;
+static void TakeTypedefHiddenBy(const ModuleItem& item, TypedefMap& typedefs,
+                                ForwardTypedefKinds& forward_kinds,
+                                TypedefDims& td_dims,
+                                EnclosingTypedefs& taken) {
+  if (item.kind != ModuleItemKind::kTypedef &&
+      item.kind != ModuleItemKind::kClassDecl)
+    return;
+  if (std::ranges::find(taken.block_names, item.name) !=
+      taken.block_names.end())
+    return;
+  taken.block_names.push_back(item.name);
+  TakeEnclosingEntry(item.name, typedefs, taken.typedefs);
+  TakeEnclosingEntry(item.name, forward_kinds, taken.forward_kinds);
+  TakeEnclosingEntry(item.name, td_dims, taken.td_array_dims);
 }
 
 static void RestoreEnclosingTypedefs(const EnclosingTypedefs& taken,
@@ -366,8 +367,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
   std::optional<RegisteredGenScopeGuard> gen_scope_guard(std::in_place,
                                                          gen_prefix_scopes_);
   GenBlockPrefixes entry_prefix_scopes = gen_prefix_scopes_;
-  EnclosingTypedefs enclosing_typedefs = TakeEnclosingTypedefs(
-      items, typedefs_, forward_typedef_kinds_, td_array_dims_);
+  EnclosingTypedefs enclosing_typedefs;
   std::unordered_map<std::string_view, const ModuleItem*> gen_func_decls;
   std::optional<ConstFuncRegistryGuard> gen_func_guard;
   if (CollectGenerateBlockFunctions(items, gen_func_decls)) {
@@ -389,6 +389,8 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
   ShadowedEntries var_arrays(var_array_info_, kDataNames);
   ShadowedEntries net_arrays(net_array_info_, kDataNames);
   for (auto* item : items) {
+    TakeTypedefHiddenBy(*item, typedefs_, forward_typedef_kinds_,
+                        td_array_dims_, enclosing_typedefs);
     switch (item->kind) {
       case ModuleItemKind::kGenerateIf:
         ElaborateGenerateIf(item, mod, BuildConstantScope(mod));

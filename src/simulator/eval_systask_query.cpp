@@ -205,9 +205,11 @@ static bool NamesAVariableWithoutDimensions(const Variable& v,
   return layout != nullptr && !layout->is_packed;
 }
 
-static bool DescribeNamedOperand(std::string_view name, SimContext& ctx,
+static bool DescribeNamedOperand(const Expr& named, SimContext& ctx,
                                  Arena& arena, QueryArgInfo& info) {
-  if (const Variable* v = ctx.FindVariable(name)) {
+  const std::string_view name = named.text;
+  const Variable* v = named.names_outer_type ? nullptr : ctx.FindVariable(name);
+  if (v != nullptr) {
     if (!NamesAVariableWithoutDimensions(*v, name, ctx)) return false;
     info.elem_width = 0;
     return true;
@@ -277,7 +279,7 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
     info.packed_dims = PackedDimsOf(arg0, arena, info, ctx);
   if (info.packed_dims.empty() && !info.has_unpacked &&
       arg0->kind == ExprKind::kIdentifier &&
-      DescribeNamedOperand(arg0->text, ctx, arena, info))
+      DescribeNamedOperand(*arg0, ctx, arena, info))
     return info;
   DescribeElement(arg0, ctx, arena, info);
   return info;

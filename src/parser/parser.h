@@ -638,6 +638,7 @@ class Parser {
   void ParseListOfArguments(Expr* call);
   void ParseCallArgs(Expr* call);
   Expr* ParseTypeOr(Expr* (Parser::*read)());
+  Expr* ParseExprOrTypeName();
   void ParseTrailingNamedArgs(Expr* call);
   Expr* ParseMemberAccessChain(Token tok);
   bool StartsShallowCopySource();

@@ -24,6 +24,8 @@ class LocalTypeSites {
 
   void OpenStmts(const std::vector<Stmt*>& stmts, const TypeSite& module);
 
+  void WalkTo(std::size_t item) { sites_.back().end = item; }
+
   void Restore(Depth depth);
 
   const TypeSite* Innermost() const {

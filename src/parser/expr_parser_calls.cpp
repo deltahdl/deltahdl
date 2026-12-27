@@ -7,6 +7,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/system_functions.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -123,7 +124,9 @@ void Parser::ParseSysCallArgs(Expr* call) {
   if (Check(TokenKind::kComma)) {
     call->args.push_back(nullptr);
   } else {
-    call->args.push_back(ParseTypeOr(&Parser::ParseExpr));
+    call->args.push_back(ParseTypeOr(TakesADataType(call->callee)
+                                         ? &Parser::ParseExprOrTypeName
+                                         : &Parser::ParseExpr));
   }
   while (Match(TokenKind::kComma)) {
     if (Check(TokenKind::kAt)) {

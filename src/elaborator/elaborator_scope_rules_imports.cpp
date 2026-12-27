@@ -43,7 +43,7 @@ std::unordered_set<std::string_view> ItemTypeNames(
   std::unordered_set<std::string_view> types;
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kTypedef ||
-        item->kind == ModuleItemKind::kClassDecl)
+        item->kind == ModuleItemKind::kClassDecl || DeclaresTypeParam(*item))
       types.insert(item->name);
   }
   return types;
@@ -155,6 +155,7 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
     } else {
       b.ref->scope_prefix = b.origin;
     }
+    b.ref->names_outer_type = b.names_a_type;
     if (!b.names_a_type) ctx.names_bound_outward.push_back(b.ref);
   }
   ctx.outer_bound.erase(bound);
@@ -580,7 +581,8 @@ void TrackEnumConstants(ImportRuleCtx& ctx, const DataType& type,
 
 void HandleDeclarationImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   TrackImportRuleDecl(ctx, item->name, item->loc);
-  if (item->kind == ModuleItemKind::kTypedef) ctx.type_names.insert(item->name);
+  if (item->kind == ModuleItemKind::kTypedef || DeclaresTypeParam(*item))
+    ctx.type_names.insert(item->name);
   TrackEnumConstants(ctx, item->typedef_type, item->loc);
   TrackEnumConstants(ctx, item->data_type, item->loc);
   WrittenNames refs;
@@ -695,7 +697,7 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
   wildcard_packages_.push_back("std");
 
   std::unordered_set<std::string_view> seen_decls;
-  std::unordered_set<std::string_view> type_names;
+  std::unordered_set<std::string_view> type_names = decl->type_param_names;
   std::unordered_set<std::string_view> subroutines =
       ItemSubroutineNames(decl->items);
   SeedImportRuleSeenDecls(decl, seen_decls);

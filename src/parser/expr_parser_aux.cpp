@@ -254,6 +254,13 @@ Expr* Parser::ParseTypeOr(Expr* (Parser::*read)()) {
   return ref;
 }
 
+Expr* Parser::ParseExprOrTypeName() {
+  Expr* operand = ParseExpr();
+  for (Expr* named = operand; named != nullptr; named = named->base)
+    named->may_name_type = true;
+  return operand;
+}
+
 void Parser::ParseParamValueAssignment(Expr* base) {
   if (Check(TokenKind::kDot)) {
     Consume();

@@ -1,5 +1,6 @@
 #include "elaborator/type_site_lookup.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string_view>
 #include <vector>
@@ -70,9 +71,28 @@ bool ClassHidesTypedef(const CompilationUnit& unit, const TypeSite& site,
              nullptr;
 }
 
+bool NamesTypedefAbove(const TypeSite& site, std::string_view name) {
+  return std::any_of(
+      site.items->begin(),
+      site.items->begin() + static_cast<std::ptrdiff_t>(site.end),
+      [name](const ModuleItem* item) {
+        return item->kind == ModuleItemKind::kTypedef && item->name == name;
+      });
+}
+
+TypeSite SearchedFor(TypeSite site, ModuleItemKind kind,
+                     std::string_view name) {
+  const bool kToTheEnd =
+      kind == ModuleItemKind::kFunctionDecl ||
+      kind == ModuleItemKind::kClassDecl ||
+      (kind == ModuleItemKind::kTypedef && NamesTypedefAbove(site, name));
+  if (kToTheEnd) site.end = site.items->size();
+  return site;
+}
+
 FoundItem SiteItem(const CompilationUnit& unit, const TypeSite& site,
                    ModuleItemKind kind, std::string_view name) {
-  FoundItem found = ItemBefore(site, kind, name);
+  FoundItem found = ItemBefore(SearchedFor(site, kind, name), kind, name);
   if (found.item == nullptr) {
     found = ImportedItem(unit, *site.items, site.end, kind, name);
   }

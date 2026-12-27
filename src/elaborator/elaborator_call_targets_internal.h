@@ -5,6 +5,7 @@
 #include <deque>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -33,6 +34,7 @@ struct DeclaredVar {
   const DataType* type = nullptr;
   const std::vector<Expr*>* unpacked = nullptr;
   const TypeSite* site = nullptr;
+  std::size_t end = std::numeric_limits<std::size_t>::max();
 
   std::size_t Dims() const {
     return unpacked == nullptr ? 0 : unpacked->size();
@@ -67,11 +69,24 @@ struct DataScope {
   bool in_module_process = false;
   const TypeShapeTables* tables = nullptr;
   std::unordered_set<std::string_view> module_types = {};
+  std::size_t walked = std::numeric_limits<std::size_t>::max();
 
-  TypeSite Site() const { return {&items, items.size(), site}; }
+  TypeSite Site() const {
+    return {&items, std::min(walked, items.size()), site};
+  }
 
   TypeSite SiteOf(const DeclaredVar& var) const {
-    return var.site != nullptr ? *var.site : Site();
+    TypeSite declared = var.site != nullptr ? *var.site : Site();
+    declared.end = std::min(declared.end, var.end);
+    return declared;
+  }
+
+  void WalkTo(std::size_t item) {
+    if (local_sites.Innermost() == nullptr) {
+      walked = item;
+    } else {
+      local_sites.WalkTo(item);
+    }
   }
 
   bool Names(std::string_view name) const {

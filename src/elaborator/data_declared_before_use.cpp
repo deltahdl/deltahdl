@@ -62,6 +62,26 @@ Declarations EnumConstantsOf(const std::vector<ModuleItem*>& items) {
   return found;
 }
 
+bool DeclaresType(const ModuleItem& item) {
+  return item.kind == ModuleItemKind::kTypedef ||
+         item.kind == ModuleItemKind::kClassDecl;
+}
+
+Declarations TypesOf(const std::vector<ModuleItem*>& items) {
+  Declarations found;
+  for (const ModuleItem* item : items)
+    if (DeclaresType(*item)) found.emplace(item->name, item->loc);
+  return found;
+}
+
+Declarations TypesOf(const std::vector<Stmt*>& stmts) {
+  Declarations found;
+  for (const Stmt* s : stmts)
+    if (s->decl_item != nullptr && DeclaresType(*s->decl_item))
+      found.emplace(s->decl_item->name, s->range.start);
+  return found;
+}
+
 Declarations EnumConstantsOf(const std::vector<Stmt*>& stmts) {
   Declarations found;
   for (const Stmt* s : stmts) {
@@ -199,6 +219,13 @@ bool IsAssertionItem(ModuleItemKind kind) {
   }
 }
 
+AssertionRead ReadOf(const Expr& use) {
+  return {.name = use.text,
+          .loc = use.range.start,
+          .heads_member_access = false,
+          .may_name_type = use.may_name_type};
+}
+
 void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
   if (s == nullptr) return;
   std::vector<const Expr*> reads;
@@ -208,7 +235,7 @@ void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
     CollectBareIdents(ev.signal, reads);
     CollectBareIdents(ev.iff_condition, reads);
   }
-  for (const Expr* read : reads) out.push_back({read->text, read->range.start});
+  for (const Expr* read : reads) out.push_back(ReadOf(*read));
   out.insert(out.end(), s->assertion_reads.begin(), s->assertion_reads.end());
   ForEachChildStmt(s,
                    [&](Stmt* const& sub) { CollectAssertionReads(sub, out); });
@@ -278,9 +305,11 @@ class UseBeforeDeclaration {
   void Scope(const std::vector<ModuleItem*>& items) {
     scopes_.push_back(DataDeclarationsOf(items));
     constants_.push_back(EnumConstantsOf(items));
+    types_.push_back(TypesOf(items));
     bodies_.push_back(&items);
     for (const ModuleItem* item : items) Item(*item);
     bodies_.pop_back();
+    types_.pop_back();
     constants_.pop_back();
     scopes_.pop_back();
   }
@@ -382,12 +411,14 @@ class UseBeforeDeclaration {
   void Locals(const std::vector<Stmt*>& stmts, Declarations around) {
     scopes_.push_back(LocalDeclarationsOf(stmts, std::move(around)));
     constants_.push_back(EnumConstantsOf(stmts));
+    types_.push_back(TypesOf(stmts));
     for (const Stmt* s : stmts) {
       std::vector<const Expr*> reads;
       CollectLocalDeclarationReads(*s, reads);
       for (const Expr* read : reads) Use(*read);
       Procedure(s, {});
     }
+    types_.pop_back();
     constants_.pop_back();
     scopes_.pop_back();
   }
@@ -406,7 +437,7 @@ class UseBeforeDeclaration {
     return false;
   }
 
-  void Use(const Expr& use) { Use({use.text, use.range.start}); }
+  void Use(const Expr& use) { Use(ReadOf(use)); }
 
   void Use(const AssertionRead& use) {
     if (class_ != nullptr && MayInherit(*class_, use.name)) return;
@@ -417,7 +448,7 @@ class UseBeforeDeclaration {
       if (!PrecedesInText(use.loc, it->second)) return;
       declared = true;
     }
-    if (!declared || NamesAConstantAbove(use) || ImportedAbove(use) ||
+    if (!declared || NamesAConstantOrTypeAbove(use) || ImportedAbove(use) ||
         outer_(use))
       return;
     diag_.ErrorOnce(
@@ -425,11 +456,17 @@ class UseBeforeDeclaration {
         Subclause("6.5"));
   }
 
-  bool NamesAConstantAbove(const AssertionRead& use) const {
-    return std::ranges::any_of(constants_, [&](const Declarations& scope) {
+  static bool AnyDeclaresAbove(const std::vector<Declarations>& scopes,
+                               const AssertionRead& use) {
+    return std::ranges::any_of(scopes, [&](const Declarations& scope) {
       auto it = scope.find(use.name);
       return it != scope.end() && PrecedesInText(it->second, use.loc);
     });
+  }
+
+  bool NamesAConstantOrTypeAbove(const AssertionRead& use) const {
+    return AnyDeclaresAbove(constants_, use) ||
+           (use.may_name_type && AnyDeclaresAbove(types_, use));
   }
 
   bool ImportedAbove(const AssertionRead& use) const {
@@ -444,6 +481,7 @@ class UseBeforeDeclaration {
   DiagEngine& diag_;
   std::vector<Declarations> scopes_;
   std::vector<Declarations> constants_;
+  std::vector<Declarations> types_;
   std::vector<const std::vector<ModuleItem*>*> bodies_;
   const ClassDecl* class_ = nullptr;
 };

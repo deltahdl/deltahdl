@@ -268,22 +268,26 @@ void ReportUnsizedNewOf(const Stmt& stmt, const DataScope& scope,
   }
 }
 
+void DeclareStmtVars(const std::vector<Stmt*>& stmts, DataScope& scope) {
+  scope.local_sites.OpenStmts(stmts, scope.Site());
+  std::size_t types_above = 0;
+  for (const Stmt* stmt : stmts) {
+    if (stmt->kind == StmtKind::kBlockItemDecl) ++types_above;
+    if (stmt->kind != StmtKind::kVarDecl) continue;
+    scope.blocks.emplace_back(
+        stmt->var_name,
+        DeclaredVar{&stmt->var_decl_type, &stmt->var_unpacked_dims,
+                    scope.local_sites.Innermost(), types_above});
+  }
+}
+
 void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
   if (stmt == nullptr) return;
   const std::size_t kOuter = scope.blocks.size();
   const LocalTypeSites::Depth kOuterSites = scope.local_sites.Here();
   if (stmt->kind == StmtKind::kBlock || stmt->kind == StmtKind::kFork) {
-    const std::vector<Stmt*>& items =
-        stmt->kind == StmtKind::kFork ? stmt->fork_stmts : stmt->stmts;
-    scope.local_sites.OpenStmts(items, scope.Site());
-    for (const Stmt* item : items) {
-      if (item->kind == StmtKind::kVarDecl) {
-        scope.blocks.emplace_back(
-            item->var_name,
-            DeclaredVar{&item->var_decl_type, &item->var_unpacked_dims,
-                        scope.local_sites.Innermost()});
-      }
-    }
+    DeclareStmtVars(
+        stmt->kind == StmtKind::kFork ? stmt->fork_stmts : stmt->stmts, scope);
   }
   DeclareLoopVars(*stmt, scope);
   if (stmt->kind == StmtKind::kExprStmt && !scope.array_methods_only) {
@@ -312,15 +316,7 @@ void CheckSubroutineCalls(const ModuleItem& item, DataScope& scope,
                               DeclaredVar{&arg.data_type, &arg.unpacked_dims,
                                           scope.local_sites.Innermost()});
   }
-  scope.local_sites.OpenStmts(item.func_body_stmts, scope.Site());
-  for (const Stmt* stmt : item.func_body_stmts) {
-    if (stmt->kind == StmtKind::kVarDecl) {
-      scope.blocks.emplace_back(
-          stmt->var_name,
-          DeclaredVar{&stmt->var_decl_type, &stmt->var_unpacked_dims,
-                      scope.local_sites.Innermost()});
-    }
-  }
+  DeclareStmtVars(item.func_body_stmts, scope);
   for (const Stmt* stmt : item.func_body_stmts) {
     CheckStmtCalls(stmt, scope, diag);
   }
@@ -351,10 +347,11 @@ void DeclareModuleVars(const ModuleDecl& decl, DataScope& scope) {
       DeclareEnumConstants(port.data_type, scope);
     }
   }
-  for (const ModuleItem* item : decl.items) {
+  for (std::size_t at = 0; at < decl.items.size(); ++at) {
+    const ModuleItem* item = decl.items[at];
     if (item->kind == ModuleItemKind::kVarDecl) {
       scope.module_vars[item->name] =
-          DeclaredVar{&item->data_type, &item->unpacked_dims};
+          DeclaredVar{&item->data_type, &item->unpacked_dims, nullptr, at};
     }
     DeclareEnumConstants(item->data_type, scope);
     DeclareEnumConstants(item->typedef_type, scope);
@@ -558,12 +555,13 @@ void CheckGenerateBlockCalls(const std::vector<ModuleItem*>& items,
   const bool kOuterGenerate = scope.in_generate;
   scope.in_generate = true;
   scope.local_sites.OpenItems(items, scope.Site());
-  for (const ModuleItem* item : items) {
+  for (std::size_t at = 0; at < items.size(); ++at) {
+    const ModuleItem* item = items[at];
     if (item->kind == ModuleItemKind::kVarDecl ||
         item->kind == ModuleItemKind::kNetDecl) {
       scope.blocks.emplace_back(
           item->name, DeclaredVar{&item->data_type, &item->unpacked_dims,
-                                  scope.local_sites.Innermost()});
+                                  scope.local_sites.Innermost(), at});
     } else if (IsSubroutineItem(*item)) {
       scope.subroutines.insert(item->name);
     }
@@ -593,7 +591,9 @@ const Expr* ItemValue(const ModuleItem& item) {
 
 void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
                     DiagEngine& diag) {
-  for (const ModuleItem* item : items) {
+  for (std::size_t at = 0; at < items.size(); ++at) {
+    const ModuleItem* item = items[at];
+    scope.WalkTo(at);
     scope.in_module_process =
         !scope.in_generate && (IsProceduralItemKind(item->kind) ||
                                item->kind == ModuleItemKind::kContAssign);
@@ -616,6 +616,7 @@ void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
       CheckDeclarationCalls(*item, scope, diag);
     }
   }
+  scope.WalkTo(items.size());
 }
 
 }  // namespace

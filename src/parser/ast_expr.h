@@ -112,6 +112,8 @@ struct Expr {
   std::vector<Attribute> attrs;
   Expr* stream_range = nullptr;
   bool asks_for_object_member = false;
+  bool may_name_type = false;
+  bool names_outer_type = false;
   int enclosing_scope_depth = -1;
 };
 

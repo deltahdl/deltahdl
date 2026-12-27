@@ -11,6 +11,7 @@ struct AssertionRead {
   std::string_view name;
   SourceLoc loc;
   bool heads_member_access = false;
+  bool may_name_type = false;
 };
 
 struct AssertionInstanceArg {

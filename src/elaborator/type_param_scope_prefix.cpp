@@ -11,6 +11,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "common/system_functions.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
@@ -750,10 +751,6 @@ const DataType* TypeRefThroughBoundPrefix(std::string_view prefix,
   return FindNamedType(written, typedefs);
 }
 
-constexpr std::array<std::string_view, 10> kTypeQueryFunctions = {
-    "$bits", "$typename",  "$left", "$right",      "$low",
-    "$high", "$increment", "$size", "$dimensions", "$unpacked_dimensions"};
-
 bool DeclaresBodyTypeParam(const ClassMember& m) {
   return m.kind == ClassMemberKind::kTypedef && m.typedef_item->is_localparam;
 }
@@ -809,8 +806,7 @@ std::vector<const std::vector<DataType>*> BaseArgumentLists(
 
 bool QueriesAType(const Expr* e) {
   return e->kind == ExprKind::kSystemCall && !e->args.empty() &&
-         std::ranges::find(kTypeQueryFunctions, e->callee) !=
-             kTypeQueryFunctions.end();
+         TakesADataType(e->callee);
 }
 
 void EmitPrefixRestricted(std::string_view prefix, SourceLoc loc,
