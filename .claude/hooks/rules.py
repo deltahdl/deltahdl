@@ -135,7 +135,9 @@ For this issue:
 corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
 and split off only one that needs a decision; merge one that repeats another open issue.
 - Every problem met that no open issue lists is filed as an issue at once, whenever and however \
-it is found, a failure the verdict lists included. Search the open issues first: a new case of a \
+it is found, a failure the verdict lists included. A lint error alone is never filed, whichever \
+linter reports it: it is fixed in a commit that names the job that failed, with no Refs line. \
+Search the open issues first: a new case of a \
 problem one of them holds is added to that issue instead. Its fix, with its tests, \
 waits until what is started is finished, unless a started issue cannot be finished without it: \
 then link it on GitHub as blocking that issue and work it first. One that needs a \
@@ -258,7 +260,8 @@ The last run is not green: a job other than assert-coverage-unit-tests and \
 assert-coverage-integration-tests fails. The failures of those jobs come first, and no batch of \
 the gaps those two gates report begins until a run passes every other job. Until the fix of each \
 is pushed, a commit that changes deltahdl and names none of these failures is refused, and so is \
-a push that holds one. A finding met on the way is filed as an issue the moment it is found. \
+a push that holds one. A finding met on the way is filed as an issue the moment it is found, \
+unless it is a lint error, which gets no issue. \
 A gap of assert-coverage-e2e-tests is one of these failures. \
 One kind alone holds nothing: a failure an open issue lists under '{WAITING_HEADING}', while \
 autopilot runs with --skip-label for a label that issue carries. Trace each failure to the code \

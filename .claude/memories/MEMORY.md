@@ -77,7 +77,7 @@ session and the files are recalled by relevance.
 
 ## Issues
 
-- [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and waits its turn, and work is taken nearest to done first.
+- [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and waits its turn, a lint error excepted, which gets no issue, and work is taken nearest to done first.
 - [Autopilot asks nothing](autopilot-asks-nothing.md) — while autopilot runs, decide and do; only a question the standard and the rules leave open reaches the user, through the label 'needs decision'.
 - [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
 - [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; fix both of two, splitting off only what needs a decision; merge repeats.

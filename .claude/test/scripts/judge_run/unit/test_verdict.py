@@ -30,7 +30,7 @@ STOPPED = (
     " without waiting for a run. The commit that fixes one names it, written as it stands here, and"
     " .claude/hooks/guard_bash.py refuses a push with a commit that changes src/, test/src/ or"
     " lib/cpp/ and names none. An open issue listed beside one joins the push that fixes it with"
-    " Refs #N; file an issue for each problem that has none:"
+    " Refs #N; file an issue for each problem that has none, but never for a lint error:"
 )
 BATCH = (
     "No other job is listed as failing, so the next batch of these gaps may begin, in the issues"

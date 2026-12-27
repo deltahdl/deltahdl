@@ -772,7 +772,7 @@ def say_names(stops: Sequence[Stop], watch: Watch) -> None:
             " stands here, and .claude/hooks/guard_bash.py refuses a push with a commit that"
             " changes src/, test/src/ or lib/cpp/ and names none. An open issue listed beside one"
             " joins the push that fixes it with Refs #N; file an issue for each problem that has"
-            " none:"
+            " none, but never for a lint error:"
         )
     else:
         say(
