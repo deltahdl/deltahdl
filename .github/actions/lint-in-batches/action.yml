@@ -5,9 +5,10 @@ description: >-
   that needs no lint any more, those the selection found unchanged and those
   linted here with exit code 0, and no other. They are written after each
   batch, so a job that is cancelled still holds what its finished batches
-  found clean. Nothing is saved to the Actions cache here, since a later run
-  restores one entry alone and would get one shard's part: the caller hands
-  the entries and the linter cache to the job that joins and saves them. A
+  found clean. Nothing is saved to the Actions cache here: a caller that lints
+  every unit saves the entries and the linter cache itself, and a caller that
+  is one of several shards hands them to the job that joins and saves them,
+  since a later run restores one entry alone and would get one shard's part. A
   unit that fails stops no batch, and the step fails at the end and names each
   one. A command that leaves a unit of its batch unlinted, or fails when every
   unit passed, ends the step with an error at once. Expects the runner's bash.
