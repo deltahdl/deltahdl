@@ -197,6 +197,30 @@ TEST(CheckerImplicitConnectionRun, SequenceAndPropertyFormalsTakeSignals) {
   }
 }
 
+TEST(CheckerImplicitConnectionRun, SequenceAndPropertyFormalsTakeBits) {
+  for (const char* instance : {"  ps u(.clk, .s, .p);\n", "  ps u(.*);\n"}) {
+    SCOPED_TRACE(instance);
+    EXPECT_EQ(SequenceCounts("  bit s, p;\n  assign s = a;\n  assign p = a;\n",
+                             instance),
+              kBoundToA);
+  }
+}
+
+TEST(CheckerImplicitConnectionRun, AnUntypedFormalTakesABit) {
+  for (const char* instance : {"  pu u(.b, .clk);\n", "  pu u(.*);\n"}) {
+    SCOPED_TRACE(instance);
+    EXPECT_EQ(
+        Counts(std::string("checker pu(b, logic clk);\n"
+                           "  int pass = 0, fail = 0;\n"
+                           "  a1: assert property (@(posedge clk) b) "
+                           "pass++; else fail++;\n"
+                           "endchecker\n") +
+                   Top("  bit b;\n  assign b = a;\n" + std::string(instance)),
+               "u"),
+        kBoundToA);
+  }
+}
+
 TEST(CheckerImplicitConnectionRun,
      DISABLED_SequenceAndPropertyFormalsTakeDecls) {
   for (const char* instance : {"  ps u(.clk, .s, .p);\n", "  ps u(.*);\n"}) {

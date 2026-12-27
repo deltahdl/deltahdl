@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fixture_elaborator.h"
@@ -337,7 +339,7 @@ void ExpectOmissionReported(const std::string& src, const std::string& formal) {
                             LineHolding(src, "c u("), "17.3"));
 }
 
-void ExpectNoOmissionReported(const std::string& src) {
+void ExpectNoErrors(const std::string& src) {
   SCOPED_TRACE(src);
   ElabFixture f;
   ElaborateSrc(src, f, "m");
@@ -358,11 +360,10 @@ TEST(CheckerOmittedActual, DISABLED_AnInputWithNoDefaultLeftOutIsReported) {
 TEST(CheckerOmittedActual, AnInputGivenAnActualOrADefaultIsAccepted) {
   for (const InputKind& kind : kInputKinds) {
     for (const char* instance : {"c u(a, b);\n", "c u(.x(a), .y(b));\n"}) {
-      ExpectNoOmissionReported(InModule(OmissionChecker(kind, ""), instance));
+      ExpectNoErrors(InModule(OmissionChecker(kind, ""), instance));
     }
     for (const char* instance : {"c u(a);\n", "c u(.x(a));\n"}) {
-      ExpectNoOmissionReported(
-          InModule(OmissionChecker(kind, " = b"), instance));
+      ExpectNoErrors(InModule(OmissionChecker(kind, " = b"), instance));
     }
   }
 }
@@ -395,8 +396,130 @@ TEST(CheckerOmittedActual, DISABLED_AnInputLeftOutIsReportedInEachPlace) {
 
 TEST(CheckerOmittedActual, AnInputGivenAnActualIsAcceptedInEachPlace) {
   for (const std::string& src : OmissionPlaces("c u(a, b);\n")) {
-    ExpectNoOmissionReported(src);
+    ExpectNoErrors(src);
   }
+}
+
+std::string CheckerOfX(std::string_view formals) {
+  return std::format(
+      "checker c({}, logic clk);\n"
+      "  a1: assert property (@(posedge clk) x);\n"
+      "endchecker\n",
+      formals);
+}
+
+std::string ConnectingX(std::string_view formals, std::string_view declaration,
+                        std::string_view instance) {
+  return std::format(
+      "{}"
+      "module m;\n"
+      "  logic clk, w;\n"
+      "  {}\n"
+      "  {}\n"
+      "endmodule\n",
+      CheckerOfX(formals), declaration, instance);
+}
+
+struct FormalOfX {
+  const char* formals;
+  const char* named;
+};
+
+TEST(CheckerImplicitConnection, AFormalWithNoDataTypeTakesAnyVariable) {
+  for (const FormalOfX& formal :
+       {FormalOfX{.formals = "x", .named = "c u(.x, .clk);"},
+        FormalOfX{.formals = "w, x", .named = "c u(.w, .x, .clk);"},
+        FormalOfX{.formals = "untyped x", .named = "c u(.x, .clk);"},
+        FormalOfX{.formals = "sequence x", .named = "c u(.x, .clk);"},
+        FormalOfX{.formals = "property x", .named = "c u(.x, .clk);"}}) {
+    for (const char* declaration :
+         {"bit x;", "bit [3:0] x;", "logic signed [3:0] x;", "logic [7:0] x;",
+          "int x;", "real x;", "parameter int x = 3;"}) {
+      ExpectNoErrors(ConnectingX(formal.formals, declaration, formal.named));
+      ExpectNoErrors(ConnectingX(formal.formals, declaration, "c u(.*);"));
+    }
+  }
+}
+
+TEST(CheckerImplicitConnection, AFormalWithNoDataTypeTakesAnyVariableAnywhere) {
+  for (const char* instance : {"c u(.x, .clk);", "c u(.*);"}) {
+    const std::string kItems =
+        std::format("  logic clk;\n  bit [3:0] x;\n  {}\n", instance);
+    for (const std::string& place :
+         {std::format("interface i;\n{}endinterface\n"
+                      "module m;\n  i u1();\nendmodule\n",
+                      kItems),
+          std::format("program p;\n{}endprogram\n"
+                      "module m;\n  p u1();\nendmodule\n",
+                      kItems),
+          std::format("checker outer;\n{}endchecker\n"
+                      "module m;\n  outer o();\nendmodule\n",
+                      kItems),
+          std::format("module m;\n  if (1) begin : g\n{}  end\nendmodule\n",
+                      kItems),
+          std::format("module m;\n  logic clk;\n  bit [3:0] x;\n"
+                      "  if (1) begin : g\n    {}\n  end\nendmodule\n",
+                      instance),
+          std::format("module m;\n  logic clk;\n  bit [3:0] x;\n"
+                      "  always @(posedge clk) begin\n    {}\n  end\n"
+                      "endmodule\n",
+                      instance)}) {
+      ExpectNoErrors(CheckerOfX("x") + place);
+    }
+  }
+}
+
+TEST(CheckerImplicitConnection, AFormalWithADataTypeNeedsAnEquivalentOne) {
+  struct Mismatch {
+    const char* declaration;
+    const char* difference;
+  };
+  for (const char* formals : {"logic [3:0] x", "w, logic [3:0] x"}) {
+    ExpectNoErrors(ConnectingX(formals, "logic [3:0] x;", "c u(.*);"));
+    for (const Mismatch& each :
+         {Mismatch{.declaration = "bit [7:0] x;",
+                   .difference = "(port width 4, signal width 8)"},
+          Mismatch{.declaration = "bit [3:0] x;",
+                   .difference = "(the port and the signal differ in signing "
+                                 "or in their number of states)"}}) {
+      ElabFixture wildcard;
+      ElaborateSrc(ConnectingX(formals, each.declaration, "c u(.*);"), wildcard,
+                   "m");
+      EXPECT_TRUE(ReportedError(
+          wildcard.diag.Diagnostics(),
+          std::format("implicit .* port connection '.x' requires equivalent "
+                      "data types {}",
+                      each.difference),
+          7, "23.3.2.4"));
+      ElabFixture named;
+      ElaborateSrc(ConnectingX(formals, each.declaration, "c u(.x, .*);"),
+                   named, "m");
+      EXPECT_TRUE(ReportedError(
+          named.diag.Diagnostics(),
+          std::format("implicit named port connection '.x' requires "
+                      "equivalent data types {}",
+                      each.difference),
+          7, "23.3.2.3"));
+    }
+  }
+}
+
+TEST(CheckerNettypeConnection, AFormalWithNoDataTypeTakesANetOfAnyNettype) {
+  const std::string kNettype = "nettype logic [7:0] nt;\n";
+  for (const char* instance : {"c u(x, clk);", "c u(.x(x), .clk(clk));",
+                               "c u(.x, .clk);", "c u(.*);"}) {
+    for (const char* formal :
+         {"x", "untyped x", "sequence x", "property x", "logic [7:0] x"}) {
+      ExpectNoErrors(kNettype + ConnectingX(formal, "nt x;", instance));
+    }
+  }
+  ElabFixture f;
+  ElaborateSrc(kNettype + ConnectingX("logic [3:0] x", "nt x;", "c u(x, clk);"),
+               f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'x' joins user-defined nettype 'nt' to a "
+                            "connection whose data type does not match it",
+                            8, "23.3.3"));
 }
 
 }  // namespace

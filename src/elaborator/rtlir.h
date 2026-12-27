@@ -60,6 +60,7 @@ struct RtlirPort {
   std::string_view enum_type_name;
   uint32_t width = 1;
   bool is_signed = false;
+  bool has_data_type = true;
 
   const DataType* dtype = nullptr;
 

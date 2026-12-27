@@ -355,6 +355,7 @@ static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
   if (!port.is_explicit_named && port.port_expr != nullptr) rp.name = {};
   rp.direction = port.direction;
   rp.type_kind = port.data_type.kind;
+  rp.has_data_type = port.formal_type == PropertyFormalType::kData;
   rp.declared_type = &port.data_type;
   SetPortWidth(port, width, rp);
   rp.port_expr = port.port_expr;

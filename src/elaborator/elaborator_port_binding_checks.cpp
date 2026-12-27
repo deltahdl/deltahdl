@@ -359,12 +359,12 @@ ConnectedSignalType TypeOfSignal(std::string_view name,
 
 static bool WidthsDiffer(const RtlirPort& port,
                          const ConnectedSignalType& signal) {
-  return signal.width != 0 && signal.width != port.width;
+  return port.has_data_type && signal.width != 0 && signal.width != port.width;
 }
 
 static bool SigningOrStatesDiffer(const RtlirPort& port,
                                   const ConnectedSignalType& signal) {
-  if (!signal.signing) return false;
+  if (!port.has_data_type || !signal.signing) return false;
   const bool kPort4state = !port.is_var || port.is_4state;
   return signal.signing->is_signed != port.is_signed ||
          signal.signing->is_4state != kPort4state;
