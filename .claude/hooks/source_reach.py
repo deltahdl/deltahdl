@@ -2,6 +2,7 @@ import dataclasses
 import fnmatch
 import glob
 import itertools
+import os
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -39,6 +40,17 @@ def alternatives(text: str) -> list[str]:
         return [text[:text.index("{")] + ANY]
     before, after = text[:found.start()], text[found.end():]
     return [each for part in listed(found[1]) for each in alternatives(before + part + after)]
+
+
+def holds(folder: Path, names: Sequence[str]) -> bool:
+    if not folder.is_dir():
+        return True
+    return any(
+        fnmatch.fnmatchcase(each.lower(), name.lower())
+        for _, folders, files in os.walk(folder)
+        for each in (*folders, *files)
+        for name in names
+    )
 
 
 def known_start(text: str) -> str | None:

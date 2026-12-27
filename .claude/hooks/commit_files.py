@@ -11,7 +11,7 @@ import shell_looks
 import shell_reader
 from shell_reader import Token
 
-JOINED = {"gpg-sign", "rebase", "untracked-files"}
+JOINED = {"gpg-sign", "in-place", "module", "rebase", "untracked-files"}
 EVERYTHING = {"all", "update"}
 NAMES_END = {"--", "--end-of-options"}
 UNREADABLE = re.compile(r"\$|^-|\{[^{}]*(?:,|\.\.)[^{}]*\}")

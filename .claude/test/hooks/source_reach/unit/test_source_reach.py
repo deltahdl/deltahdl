@@ -200,3 +200,18 @@ def test_a_disk_without_the_other_name_tells_the_letters_apart() -> None:
 def test_a_name_without_letters_says_nothing_about_the_disk(tmp_path: Path) -> None:
     (tmp_path / "1").mkdir()
     assert not source_reach.passes_over_case(tmp_path / "1")
+
+
+@pytest.mark.parametrize(("folder", "names", "expected"), [
+    ("src", ["*.cpp"], True),
+    ("src", ["*.CPP"], True),
+    ("src", ["*.md", "in*"], True),
+    ("src", ["*.md"], False),
+    ("src/none", ["*.md"], True),
+])
+def test_a_folder_holds_a_name_beneath_it_or_may_when_it_is_not_there(
+    folder: str, names: list[str], expected: bool, tmp_path: Path
+) -> None:
+    (tmp_path / "src/inner").mkdir(parents=True)
+    (tmp_path / "src/inner/a.cpp").touch()
+    assert source_reach.holds(tmp_path / folder, names) == expected

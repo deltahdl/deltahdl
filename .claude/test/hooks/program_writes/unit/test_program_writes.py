@@ -195,3 +195,23 @@ def test_rsync_names_what_it_fills_clears_and_takes_away(command: str, expected:
 ])
 def test_an_archive_names_what_it_may_unpack(command: str, expected: Found) -> None:
     assert found(command) == expected
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("perl -pi -e x a b", written("a", "b")),
+    ("perl -i.bak -pe x a", written("a")),
+    ("perl -i -E x a", written("a")),
+    ("perl -i a b", written("b")),
+    ("perl -Mstrict -pi -e x a", written("a")),
+    ("perl -ne x a", []),
+    ("ruby -pi -e x a", written("a")),
+    ("gawk -i inplace x a", written("a")),
+    ("gawk -i inplace -f x a", written("a")),
+    ("gawk --include inplace x a", written("a")),
+    ("gawk -i other x a", []),
+    ("awk x a", []),
+])
+def test_a_one_line_program_names_the_files_it_edits_in_place(
+    command: str, expected: Found
+) -> None:
+    assert found(command) == expected

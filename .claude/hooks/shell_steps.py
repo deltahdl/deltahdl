@@ -7,6 +7,7 @@ from typing import Self
 
 import decisions
 import rules
+import shell_looks
 import shell_reader
 import shell_variables
 from shell_reader import Token
@@ -123,6 +124,8 @@ def moved(cwd: Path | None, target: Path | None) -> Path | None:
 class Running:
     cwds: set[Path | None]
     inputs: Sequence[tuple[Token, Token]] = ()
+    words: Sequence[Token] = ()
+    piped: Sequence[Sequence[Token]] = ()
 
 
 class Shell:
@@ -175,7 +178,9 @@ class Shell:
     ) -> None:
         running = self.running()
         cwds = {cwd for cwd, _ in running}
-        self.command = Running(cwds, inputs)
+        joined = self.operator in shell_looks.PIPES
+        piped = (*self.command.piped, self.command.words) if joined else ()
+        self.command = Running(cwds, inputs, words, piped)
         name = os.path.basename(words[0]) if words else ""
         after: set[State] = {(cwd, "any") for cwd in cwds}
         if name in SHELL_CHANGES and cwds:

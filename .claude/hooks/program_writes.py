@@ -23,6 +23,7 @@ class Target:
     kind: str = WRITTEN
     sources: Sequence[str] = ()
     folds: bool = False
+    only: Sequence[str] = ()
 
     def whole(self, text: str) -> bool:
         itself = os.path.basename(text.rstrip("/")) in (".", "..")
@@ -146,6 +147,18 @@ def edited(_: Given, names: Iterable[Token]) -> list[Target]:
     return [Target(name) for name in names if not name.startswith("+")]
 
 
+def in_place(given: Given, names: Sequence[Token]) -> list[Target]:
+    if "in-place" not in given:
+        return []
+    return each(given, names if given.keys() & {"e", "E"} else names[1:])
+
+
+def included(given: Given, names: Sequence[Token]) -> list[Target]:
+    if "inplace" not in {*given.get("include", ())}:
+        return []
+    return each(given, names if given.keys() & {"file", "source"} else names[1:])
+
+
 def takes(letters: str, *names: str, **meant: str) -> Syntax:
     return Syntax(meant, (), (*letters, *names))
 
@@ -202,7 +215,10 @@ TAR = takes(
     f="file",
 )
 EDITOR = takes("STUWcituw")
+ONE_LINERS = takes("EIe", i="in-place", M="module", m="module")
+AWK = takes("Fv", "file", "include", "source", e="source", f="file", i="include")
 PROGRAMS: dict[str, tuple[Syntax, Callable[[Given, Sequence[Token]], list[Target]]]] = {
+    "awk": (AWK, included),
     "bsdtar": (TAR, tarred),
     "cp": (COPY, copied),
     "curl": (FETCH, fetched),
@@ -210,6 +226,7 @@ PROGRAMS: dict[str, tuple[Syntax, Callable[[Given, Sequence[Token]], list[Target
     "ditto": (takes("", "arch", "bom", "lang", "zlibCompressionLevel"), merged),
     "ed": (takes("p"), edited),
     "ex": (EDITOR, edited),
+    "gawk": (AWK, included),
     "gtar": (TAR, tarred),
     "gunzip": (takes("S", "suffix"), squeezed),
     "gzip": (takes("S", "suffix"), squeezed),
@@ -217,8 +234,10 @@ PROGRAMS: dict[str, tuple[Syntax, Callable[[Given, Sequence[Token]], list[Target
     "ln": (COPY, linked),
     "mv": (COPY, moved),
     "nvim": (EDITOR, edited),
+    "perl": (ONE_LINERS, in_place),
     "rm": (PLAIN, removed),
     "rsync": (SYNC, synced),
+    "ruby": (ONE_LINERS, in_place),
     "sort": (SORT, put_out),
     "split": (SPLIT, cut_up),
     "tar": (TAR, tarred),

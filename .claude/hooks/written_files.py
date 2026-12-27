@@ -6,12 +6,16 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
 import commit_files
+import file_lists
 import git_paths
+import other_scripts
 import program_writes
 import rules
+import script_writes
 import shell_looks
 import shell_reader
 import shell_steps
+import shell_variables
 import source_reach
 from program_writes import Target
 from shell_reader import Token
@@ -80,6 +84,8 @@ PATCH_VALUES = {
     "-x": "debug",
 }
 CONTAINERS = {"docker", "podman"}
+SHELLS = {"bash", "dash", "ksh", "sh", "zsh"}
+SCRIPT_FLAG = re.compile(r"-[a-z]*c")
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
 GIT_PATHSPECS = {"checkout", "restore", "rm"}
@@ -232,9 +238,11 @@ def sed_destinations(rest: Sequence[str]) -> list[str]:
 
 FINDERS: dict[str, Callable[[Sequence[Token], Shell], Iterable[Target]]] = {
     "clang-format": lambda rest, _: map(Target, formatted(rest)),
+    "find": lambda rest, shell: file_lists.acted_on(rest, shell, every),
     "git": git_destinations,
     "patch": lambda rest, shell: map(Target, patch_destinations(rest, shell)),
     "sed": lambda rest, _: map(Target, sed_destinations(rest)),
+    "xargs": lambda rest, shell: file_lists.handed(rest, shell, every),
 }
 WRITERS = program_writes.PROGRAMS.keys() | FINDERS.keys() | OPAQUE
 
@@ -244,11 +252,16 @@ def destinations(words: Sequence[Token], shell: Shell) -> list[Target]:
         return []
     name, rest = os.path.basename(words[0]), words[1:]
     inside = {os.path.basename(word) for word in rest} if name in CONTAINERS else set()
-    if name in OPAQUE or "$" in words[0] or inside & WRITERS:
+    if "$" in words[0] or inside & WRITERS:
         return [Target(shell_steps.UNKNOWN)]
+    opaque = name in OPAQUE | SHELLS or script_writes.PYTHON.fullmatch(name)
+    found = [Target(shell_steps.UNKNOWN)] if opaque else []
     if name in program_writes.PROGRAMS:
-        return program_writes.targets(name, rest)
-    return list(FINDERS[name](rest, shell)) if name in FINDERS else []
+        found += program_writes.targets(name, rest)
+    if name in FINDERS:
+        found += FINDERS[name](rest, shell)
+    script = script_writes.given(words, shell)
+    return [*found, *(script.targets if script else other_scripts.given(words, shell))]
 
 
 def scoped(shell: Shell, written: Iterable[Target]) -> set[str]:
@@ -274,6 +287,8 @@ def placed(shell: Shell, target: Target, text: str, cwd: Path | None) -> set[str
     where, root = cwd or shell.root, shell.root
     how = Reach(target.whole(text), target.folds)
     names = source_reach.reached(text, where, root, how)
+    if target.only:
+        names = {name for name in names if source_reach.holds(root / name, target.only)}
     if names:
         return {target.path + UNNAMED} if "$" in text else names
     for inner in program_writes.landed(text, map(shell.variables.filled, target.sources)):
@@ -282,10 +297,38 @@ def placed(shell: Shell, target: Target, text: str, cwd: Path | None) -> set[str
     return names
 
 
+def handed_on(words: Sequence[Token], shell: Shell) -> list[str]:
+    name, *rest = [shell.variables.filled(word) for word in words] or [""]
+    name = os.path.basename(name)
+    if name == "eval":
+        return [" ".join(rest)]
+    if name in SHELLS:
+        flags = [place for place, word in enumerate(rest) if SCRIPT_FLAG.fullmatch(word)]
+        fed = [text for given in shell.stdin_texts() for text in given or ()]
+        return rest[flags[0] + 1:][:1] if flags else fed
+    script = script_writes.given(words, shell)
+    return [*script.commands] if script else []
+
+
+def ran(text: str, shell: Shell) -> Iterator[tuple[Shell, list[Target]]]:
+    tokens, _ = shell_reader.attempt(text)
+    cwds, known = shell.command.cwds, shell_variables.Variables(tokens)
+    yield from writes(Shell(cwds, cwds, shell.root, known), tokens)
+
+
+def every(words: Sequence[Token], shell: Shell) -> Iterator[Target]:
+    yield from destinations(words, shell)
+    for text in handed_on(words, shell):
+        for _, found in ran(text, shell):
+            yield from found
+
+
 def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, list[Target]]]:
     for at, targets, readings in shell_steps.steps(shell, tokens):
         found = [target for words in readings for target in destinations(words, at)]
         yield at, [*map(Target, targets), *found]
+        for text in [text for words in readings for text in handed_on(words, at)]:
+            yield from ran(text, at)
 
 
 def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
