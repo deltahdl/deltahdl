@@ -99,6 +99,9 @@ def test_a_source_whose_name_is_not_known_may_land_on_a_source_folder(command: s
     "cp -r /tmp/new/src docs",
     "D=/tmp/new/docs; cp -r $D .",
     "O=/tmp/out; rm -f $O/*",
+    "D=docs; git restore ./$D",
+    "D=docs; cp -r /tmp/new/$D .",
+    "D=x; rm -rf ../$D",
     "S=/tmp/out; for f in a b; do cp $f $S/; done",
 ])
 def test_the_root_goes_through_where_no_source_file_changes(command: str) -> None:

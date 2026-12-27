@@ -258,14 +258,15 @@ def scoped(shell: Shell, written: Iterable[Target]) -> set[str]:
         if target.path == UNREAD_PATCH:
             found.add(target.path)
             continue
-        for text, cwd in itertools.product(filled(shell, [target.path]), shell.command.cwds):
-            emptied = text.startswith("/") and text != shell.variables.filled(target.path)
-            found |= placed(shell, Target(target.path) if emptied else target, text, cwd)
+        given = shell.variables.filled(target.path)
+        for text, cwd in itertools.product(filled(shell, target.path), shell.command.cwds):
+            asked = target if text == given else Target(target.path)
+            found |= placed(shell, asked, text, cwd)
     return found
 
 
-def filled(shell: Shell, texts: Iterable[str]) -> list[str]:
-    return [each for text in texts for each in sorted(shell.variables.expanded(text)) if each]
+def filled(shell: Shell, text: str) -> list[str]:
+    return [each for each in sorted(shell.variables.expanded(text)) if each]
 
 
 def placed(shell: Shell, target: Target, text: str, cwd: Path | None) -> set[str]:
@@ -275,7 +276,7 @@ def placed(shell: Shell, target: Target, text: str, cwd: Path | None) -> set[str
     names = source_reach.reached(text, where, root, target.whole(text))
     if names:
         return {target.path + UNNAMED} if "$" in text else names
-    for inner in program_writes.landed(text, filled(shell, target.sources)):
+    for inner in program_writes.landed(text, map(shell.variables.filled, target.sources)):
         inside = source_reach.reached(inner, where, root, whole=True)
         names |= {inner + UNNAMED} if inside and "$" in inner else inside
     return names
@@ -292,7 +293,7 @@ def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
     guessed = bool(broken)
     found: set[str] = set()
     for shell, written in writes(Shell.first(tokens, cwd, root), tokens):
-        guessed = guessed or any("$" in text for to in written for text in filled(shell, [to.path]))
+        guessed = guessed or any("$" in text for to in written for text in filled(shell, to.path))
         found |= scoped(shell, [to for to in written if to.path != shell_steps.UNKNOWN])
     return sorted(
         found | set(text_scope_paths(command)) if guessed else found,
