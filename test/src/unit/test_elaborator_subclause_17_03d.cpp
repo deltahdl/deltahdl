@@ -356,14 +356,25 @@ TEST(CheckerImplicitConnection, AnAssertionItemsDeclarationIsTheActual) {
   }
 }
 
+std::vector<std::string> ModulesDeclaringOutOfScope(
+    std::string_view declaration) {
+  const std::string kBlock =
+      std::format("if (1) begin : g\n{}end\n", declaration);
+  return {
+      "module m;\n  logic clk, a;\nc u(.*);\nendmodule\n",
+      std::format("module m;\n  logic clk, a;\n{}c u(.*);\nendmodule\n",
+                  kBlock),
+      std::format("module m;\n  logic clk, a;\n{}"
+                  "if (1) begin : h\nc u(.*);\nend\nendmodule\n",
+                  kBlock),
+  };
+}
+
 TEST(CheckerImplicitConnection, AnAssertionItemOutOfScopeIsNoActual) {
   for (const DeclaredActual& each : kDeclaredActuals) {
-    const std::string kDeclaration = each.declaration;
-    for (const std::string& before :
-         {std::string(), "if (1) begin : g\n" + kDeclaration + "end\n"}) {
-      const std::string kSrc = std::string(each.checker) +
-                               "module m;\n  logic clk, a;\n" + before +
-                               "c u(.*);\nendmodule\n";
+    for (const std::string& module :
+         ModulesDeclaringOutOfScope(each.declaration)) {
+      const std::string kSrc = each.checker + module;
       SCOPED_TRACE(kSrc);
       ElabFixture f;
       ElaborateSrc(kSrc, f, "m");

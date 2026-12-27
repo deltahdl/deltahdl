@@ -148,16 +148,16 @@ TEST(WildcardConnectionRun, DISABLED_ANamedConnectionBesideItImportsTheName) {
   EXPECT_EQ(WildcardImportRun(".*, .wd(wd)", f), "0 1\n");
 }
 
-std::string SinkShows(const std::string& items) {
+std::string SinkShows(const std::string& items,
+                      const std::string& unit_items = "") {
   SimFixture f;
   const std::string kSrc =
       "package p;\n  logic [7:0] y = 8'h66;\nendpackage\n"
       "package q;\n  logic [7:0] y = 8'h44;\nendpackage\n"
       "module sink(input logic [7:0] y = 8'h11, input logic [7:0] n = 8'h22);\n"
       "  initial #2 $display(\"%h\", y);\nendmodule\n"
-      "module quiet(input logic [7:0] y);\nendmodule\n"
-      "module t;\n" +
-      items + "endmodule\n";
+      "module quiet(input logic [7:0] y);\nendmodule\n" +
+      unit_items + "module t;\n" + items + "endmodule\n";
   const std::string kShown = RunCapture(kSrc, f);
   EXPECT_FALSE(f.diag.HasErrors()) << items;
   return kShown;
@@ -219,6 +219,18 @@ TEST(WildcardConnectionRun, ANameNoReferenceAheadHasImportedIsNotConnected) {
   };
   for (const SinkRun& each : kRuns) {
     EXPECT_EQ(SinkShows(each.items), each.shown) << each.items;
+  }
+}
+
+TEST(WildcardConnectionRun, AReferenceThatReachesTheUnitImportsNoName) {
+  for (const char* items :
+       {"  initial #1 $display(\"%h\", y);\n  import p::*;\n  sink u(.*);\n",
+        "  if (1) begin : g\n    initial #1 $display(\"%h\", y);\n  end\n"
+        "  import p::*;\n  sink u(.*);\n",
+        "  initial #1 $display(\"%h\", y);\n  import p::*;\n"
+        "  if (1) begin : g\n    sink u(.*);\n  end\n"}) {
+    EXPECT_EQ(SinkShows(items, "logic [7:0] y = 8'h99;\n"), "99\n11\n")
+        << items;
   }
 }
 
