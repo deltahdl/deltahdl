@@ -232,6 +232,27 @@ TEST(PortConnectionRulesForVariablesElaboration,
 }
 
 TEST(PortConnectionRulesForVariablesElaboration,
+     AVariableOnEitherSideOfAnInoutPortIsReportedForItsSide) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child(inout var logic a);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic v;\n"
+      "  child u(.a(v));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable data type is not permitted on inout "
+                            "port 'a'",
+                            1, "23.3.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' cannot be connected to inout port "
+                            "'a'",
+                            5, "23.3.3.2"));
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
      InoutPortWithVarKeywordErrors) {
   ElabFixture f;
   ElaborateSrc(

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -726,6 +727,35 @@ TEST(ImplicitDeclaration, ProceduralCheckerInstanceDeclaresNoImplicitNet) {
         f.diag.Diagnostics(),
         "reference to unresolved identifier '" + kName + "'", kLine, "23.9"));
   }
+}
+
+TEST(ImplicitDeclaration, AnImportServesItsOwnScopeAlone) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package k;\n"
+      "  wire w;\n"
+      "  logic b;\n"
+      "endpackage\n"
+      "module child(input logic a);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  import k::w;\n"
+      "  if (1) begin : g\n"
+      "    import k::b;\n"
+      "    child u1(w);\n"
+      "  end\n"
+      "  if (1) begin : h\n"
+      "    child u2(b);\n"
+      "  end\n"
+      "  child u3(w);\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
+  std::vector<std::string_view> nets;
+  nets.reserve(design->top_modules[0]->nets.size());
+  for (const auto& net : design->top_modules[0]->nets) nets.push_back(net.name);
+  EXPECT_EQ(nets, std::vector<std::string_view>{"h_b"});
 }
 
 TEST(ImplicitDeclaration, ImportedNamesNeedNoImplicitNetUnderNone) {

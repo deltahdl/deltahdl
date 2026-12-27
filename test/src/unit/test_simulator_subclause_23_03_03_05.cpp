@@ -431,6 +431,33 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
   EXPECT_EQ(out, "9 a\n");
 }
 
+TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
+     EachInstanceOfAnArrayFillsItsQueueFromItsOwnElement) {
+  constexpr std::pair<std::string_view, std::string_view> kSources[] = {
+      {"  int x [2][3] = '{'{1, 2, 3}, '{4, 5, 6}};\n", "313 346\n"},
+      {"  int x [2][$];\n"
+       "  initial begin\n"
+       "    x[0].push_back(5); x[1].push_back(6); x[1].push_back(7);\n"
+       "  end\n",
+       "155 267\n"}};
+  for (const auto& [kArray, kShown] : kSources) {
+    const std::string kSource = std::format(
+        "module child(input var int p [$], output int s);\n"
+        "  initial #1 s = p.size() * 100 + p[0] * 10 + p[$];\n"
+        "endmodule\n"
+        "module t;\n{}"
+        "  int s [2];\n"
+        "  child c [2](x, s);\n"
+        "  initial #2 $display(\"%0d %0d\", s[0], s[1]);\n"
+        "endmodule\n",
+        kArray);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), kShown);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 struct GenerateBlock {
   std::string_view opens;
   std::string_view closes;

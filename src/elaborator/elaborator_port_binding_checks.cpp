@@ -80,20 +80,16 @@ void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent) {
   }
 }
 
-static const RtlirPort* FindChildPortByName(
+static const RtlirPort& ChildPortNamed(
     const std::vector<RtlirPort>& child_ports, std::string_view name) {
-  auto port_it =
-      std::find_if(child_ports.begin(), child_ports.end(),
-                   [&](const RtlirPort& p) { return p.name == name; });
-  if (port_it == child_ports.end()) return nullptr;
-  return &*port_it;
+  return *std::ranges::find(child_ports, name, &RtlirPort::name);
 }
 
 static const RtlirPort* FindBoundChildPort(
     const std::vector<RtlirPort>& child_ports,
     const RtlirPortBinding& binding) {
   if (!binding.connection) return nullptr;
-  return FindChildPortByName(child_ports, binding.port_name);
+  return &ChildPortNamed(child_ports, binding.port_name);
 }
 
 static bool PortLeftUnconnected(const std::vector<RtlirPort>& child_ports,
@@ -102,11 +98,9 @@ static bool PortLeftUnconnected(const std::vector<RtlirPort>& child_ports,
   bool is_ordered =
       !item->inst_ports.empty() && item->inst_ports[0].first.empty();
   if (is_ordered) {
-    size_t idx = 0;
-    for (; idx < child_ports.size(); ++idx) {
-      if (child_ports[idx].name == port_name) break;
-    }
-    return idx >= item->inst_ports.size();
+    const auto kIndex = static_cast<size_t>(
+        &ChildPortNamed(child_ports, port_name) - child_ports.data());
+    return kIndex >= item->inst_ports.size();
   }
   for (const auto& [kPname, kConn] : item->inst_ports) {
     (void)kConn;
@@ -197,7 +191,7 @@ struct ConnectedShape {
 
 static void CheckUnpackedArrayPortBinding(
     DiagEngine& diag, const ModuleItem* item, const RtlirPortBinding& binding,
-    const RtlirPort* port_it, const std::optional<ConnectedShape>& conn) {
+    const RtlirPort& port, const std::optional<ConnectedShape>& conn) {
   if (!conn) {
     diag.Error(item->loc,
                std::format("unpacked array port '{}' requires a matching "
@@ -207,26 +201,24 @@ static void CheckUnpackedArrayPortBinding(
     return;
   }
 
-  if (conn->num_dims != port_it->num_unpacked_dims) {
+  if (conn->num_dims != port.num_unpacked_dims) {
     diag.Error(
         item->loc,
         std::format("unpacked array port '{}' has {} unpacked dimension(s) "
                     "but connection has {}",
-                    binding.port_name, port_it->num_unpacked_dims,
-                    conn->num_dims),
+                    binding.port_name, port.num_unpacked_dims, conn->num_dims),
         Subclause("23.3.3.5"));
     return;
   }
 
-  for (uint32_t d = 0; d < port_it->num_unpacked_dims; ++d) {
-    if (d < port_it->unpacked_dim_sizes.size() && d < conn->sizes.size() &&
-        conn->sizes[d] != 0 &&
-        port_it->unpacked_dim_sizes[d] != conn->sizes[d]) {
+  for (uint32_t d = 0; d < port.num_unpacked_dims; ++d) {
+    if (d < port.unpacked_dim_sizes.size() && d < conn->sizes.size() &&
+        conn->sizes[d] != 0 && port.unpacked_dim_sizes[d] != conn->sizes[d]) {
       diag.Error(
           item->loc,
           std::format("unpacked array port '{}' dimension {} has size {} "
                       "but connection has size {}",
-                      binding.port_name, d, port_it->unpacked_dim_sizes[d],
+                      binding.port_name, d, port.unpacked_dim_sizes[d],
                       conn->sizes[d]),
           Subclause("23.3.3.5"));
       break;
@@ -239,9 +231,7 @@ using ArrayInfoMap =
 static const Elaborator::VarArrayInfo* ConnectedArrayInfo(
     const Expr* connection, const ArrayInfoMap& vars,
     const ArrayInfoMap& nets) {
-  if (connection == nullptr || connection->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (connection->kind != ExprKind::kIdentifier) return nullptr;
   if (auto it = vars.find(connection->text); it != vars.end()) {
     return &it->second;
   }
@@ -417,12 +407,10 @@ void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
   ScopeMap scope = BuildParamScope(parent_mod);
 
   for (const auto& binding : inst.port_bindings) {
-    const RtlirPort* port_it =
-        FindChildPortByName(child_ports, binding.port_name);
-    if (port_it->is_interface_port || !ConnectsAnArrayPort(*port_it, binding))
-      continue;
+    const RtlirPort& port = ChildPortNamed(child_ports, binding.port_name);
+    if (port.is_interface_port || !ConnectsAnArrayPort(port, binding)) continue;
     CheckUnpackedArrayPortBinding(
-        diag_, item, binding, port_it,
+        diag_, item, binding, port,
         ConnectedArrayShape(binding.connection, var_array_info_,
                             net_array_info_, scope));
   }
@@ -433,9 +421,9 @@ void ReportInterfaceArraysOfAnotherShape(const RtlirModuleInst& inst,
                                          DiagEngine& diag) {
   if (inst.port_bindings.empty() || !inst.item->inst_dims.empty()) return;
   for (const RtlirPortBinding& binding : inst.port_bindings) {
-    const RtlirPort* port =
-        FindChildPortByName(inst.resolved->ports, binding.port_name);
-    if (!port->is_interface_port || !ConnectsAnArrayPort(*port, binding))
+    const RtlirPort& port =
+        ChildPortNamed(inst.resolved->ports, binding.port_name);
+    if (!port.is_interface_port || !ConnectsAnArrayPort(port, binding))
       continue;
     CheckUnpackedArrayPortBinding(
         diag, inst.item, binding, port,
@@ -443,49 +431,43 @@ void ReportInterfaceArraysOfAnotherShape(const RtlirModuleInst& inst,
   }
 }
 
-struct ConnArrayShape {
-  uint32_t num_dims;
-  const std::vector<uint32_t>* dim_sizes;
-};
-
 static void CheckInstanceArrayUnpackedConn(
     const PortBindCtx& ctx, const RtlirPortBinding& binding,
-    const RtlirPort* port_it, const ConnArrayShape& conn,
+    const RtlirPort& port, const Elaborator::VarArrayInfo& conn,
     const std::vector<uint32_t>& inst_dim_sizes) {
   uint32_t expected_dims =
-      static_cast<uint32_t>(inst_dim_sizes.size()) + port_it->num_unpacked_dims;
-  if (conn.num_dims != expected_dims) {
-    ctx.diag.Error(ctx.item->loc,
-                   std::format("unpacked array connection to port '{}' has {} "
-                               "dimension(s) but expected {}",
-                               binding.port_name, conn.num_dims, expected_dims),
-                   Subclause("23.3.3.5"));
+      static_cast<uint32_t>(inst_dim_sizes.size()) + port.num_unpacked_dims;
+  if (conn.num_unpacked_dims != expected_dims) {
+    ctx.diag.Error(
+        ctx.item->loc,
+        std::format("unpacked array connection to port '{}' has {} "
+                    "dimension(s) but expected {}",
+                    binding.port_name, conn.num_unpacked_dims, expected_dims),
+        Subclause("23.3.3.5"));
     return;
   }
-  if (!conn.dim_sizes) return;
   for (size_t d = 0; d < inst_dim_sizes.size(); ++d) {
-    if (d < conn.dim_sizes->size() &&
-        (*conn.dim_sizes)[d] != inst_dim_sizes[d]) {
+    if (d < conn.dim_sizes.size() && conn.dim_sizes[d] != inst_dim_sizes[d]) {
       ctx.diag.Error(ctx.item->loc,
                      std::format("unpacked array connection to port '{}' "
                                  "dimension {} has size {} but instance array "
                                  "has size {}",
-                                 binding.port_name, d, (*conn.dim_sizes)[d],
+                                 binding.port_name, d, conn.dim_sizes[d],
                                  inst_dim_sizes[d]),
                      Subclause("23.3.3.5"));
       return;
     }
   }
-  for (uint32_t d = 0; d < port_it->num_unpacked_dims; ++d) {
+  for (uint32_t d = 0; d < port.num_unpacked_dims; ++d) {
     uint32_t ci = static_cast<uint32_t>(inst_dim_sizes.size()) + d;
-    if (ci < conn.dim_sizes->size() && d < port_it->unpacked_dim_sizes.size() &&
-        (*conn.dim_sizes)[ci] != port_it->unpacked_dim_sizes[d]) {
+    if (ci < conn.dim_sizes.size() && d < port.unpacked_dim_sizes.size() &&
+        conn.dim_sizes[ci] != port.unpacked_dim_sizes[d]) {
       ctx.diag.Error(ctx.item->loc,
                      std::format("unpacked array connection to port '{}' "
                                  "port dimension {} has size {} but port "
                                  "expects {}",
-                                 binding.port_name, d, (*conn.dim_sizes)[ci],
-                                 port_it->unpacked_dim_sizes[d]),
+                                 binding.port_name, d, conn.dim_sizes[ci],
+                                 port.unpacked_dim_sizes[d]),
                      Subclause("23.3.3.5"));
       return;
     }
@@ -504,41 +486,27 @@ struct InstArrayConnEnv {
 
 void CheckOneInstanceArrayBinding(const PortBindCtx& ctx,
                                   const RtlirPortBinding& binding,
-                                  const RtlirPort* port_it,
+                                  const RtlirPort& port,
                                   const InstArrayConnEnv& env) {
-  bool conn_is_unpacked = false;
-  uint32_t conn_num_dims = 0;
-  const std::vector<uint32_t>* conn_dim_sizes_ptr = nullptr;
-  uint32_t conn_width = 0;
-
-  if (binding.connection->kind == ExprKind::kIdentifier) {
-    auto it = env.var_array_info.find(binding.connection->text);
-    if (it != env.var_array_info.end()) {
-      conn_is_unpacked = true;
-      conn_num_dims = it->second.num_unpacked_dims;
-      conn_dim_sizes_ptr = &it->second.dim_sizes;
-    }
-    conn_width = FindSignalWidth(binding.connection->text, env.parent_mod);
-  }
-
-  if (conn_is_unpacked) {
-    CheckInstanceArrayUnpackedConn(
-        ctx, binding, port_it,
-        ConnArrayShape{conn_num_dims, conn_dim_sizes_ptr}, env.inst_dim_sizes);
+  if (binding.connection->kind != ExprKind::kIdentifier) return;
+  auto it = env.var_array_info.find(binding.connection->text);
+  if (it != env.var_array_info.end()) {
+    CheckInstanceArrayUnpackedConn(ctx, binding, port, it->second,
+                                   env.inst_dim_sizes);
     return;
   }
-  if (conn_width != 0 && conn_width != port_it->width) {
-    uint32_t expected_width = port_it->width * env.total_instances;
-    if (conn_width != expected_width) {
-      ctx.diag.Error(
-          ctx.item->loc,
-          std::format("packed array connection to port '{}' has width {} "
-                      "but expected {} ({} instances * port width {})",
-                      binding.port_name, conn_width, expected_width,
-                      env.total_instances, port_it->width),
-          Subclause("23.3.3.5"));
-    }
-  }
+  const uint32_t kConnWidth =
+      FindSignalWidth(binding.connection->text, env.parent_mod);
+  if (kConnWidth == 0 || kConnWidth == port.width) return;
+  const uint32_t kExpectedWidth = port.width * env.total_instances;
+  if (kConnWidth == kExpectedWidth) return;
+  ctx.diag.Error(
+      ctx.item->loc,
+      std::format("packed array connection to port '{}' has width {} "
+                  "but expected {} ({} instances * port width {})",
+                  binding.port_name, kConnWidth, kExpectedWidth,
+                  env.total_instances, port.width),
+      Subclause("23.3.3.5"));
 }
 
 }  // namespace
@@ -547,7 +515,6 @@ void Elaborator::ValidateInstanceArrayPorts(
     const RtlirModuleInst& inst, const ModuleItem* item,
     RtlirModule* parent_mod, const std::vector<uint32_t>& inst_dim_sizes,
     uint32_t total_instances) {
-  if (!inst.resolved) return;
   const auto& child_ports = inst.resolved->ports;
   const PortBindCtx kPortCtx{
       diag_,      item,       parent_mod,          nettype_net_names_,
@@ -558,7 +525,7 @@ void Elaborator::ValidateInstanceArrayPorts(
   for (const auto& binding : inst.port_bindings) {
     const RtlirPort* port_it = FindBoundChildPort(child_ports, binding);
     if (!port_it) continue;
-    CheckOneInstanceArrayBinding(kPortCtx, binding, port_it, kEnv);
+    CheckOneInstanceArrayBinding(kPortCtx, binding, *port_it, kEnv);
   }
 }
 

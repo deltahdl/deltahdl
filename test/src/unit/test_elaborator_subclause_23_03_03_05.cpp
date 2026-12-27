@@ -346,6 +346,7 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
       "  sa u2(.p(r[i:j]));\n"
       "  sa u3(.p(r[1+:w]));\n"
       "  sa u4(.p(r[1:j]));\n"
+      "  sa u5(.p(r[1+:0]));\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "dimension 0 has size", 6,
@@ -356,6 +357,71 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
                              "23.3.3.5"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "dimension 0 has size", 9,
                              "23.3.3.5"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "dimension 0 has size", 10,
+                             "23.3.3.5"));
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
+     AnExpressionThatIsNoArrayIsReportedOnAnArrayPort) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module sa(input logic [3:0] p [2]);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic [3:0] v;\n"
+      "  sa u(.p(v + 4'd1));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' requires a matching "
+                            "unpacked array connection",
+                            5, "23.3.3.5"));
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
+     AnArrayOfInstancesTakesNoArrayOfAnotherNumberOfDimensions) {
+  for (const auto& [kShape, kReport] :
+       {std::pair<std::string_view, std::string_view>{"[4][5]", ""},
+        {"[6]",
+         "unpacked array connection to port 'i' has 1 dimension(s) but "
+         "expected 2"},
+        {"[4][5][2]",
+         "unpacked array connection to port 'i' has 3 dimension(s) but "
+         "expected 2"}}) {
+    SCOPED_TRACE(kShape);
+    ElabFixture f;
+    ElaborateSrc(std::format("module child(input logic i [5]);\n"
+                             "endmodule\n"
+                             "module top;\n"
+                             "  logic a {};\n"
+                             "  child c [4](.i(a));\n"
+                             "endmodule\n",
+                             kShape),
+                 f);
+    EXPECT_EQ(f.diag.ErrorCount(), kReport.empty() ? 0U : 1U);
+    if (!kReport.empty()) {
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kReport, 5, "23.3.3.5"));
+    }
+  }
+}
+
+TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
+     AnArrayWhoseSizeIsRefusedIsNotReportedAgainOnAnArrayOfInstances) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module child(input logic i);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  int n;\n"
+      "  logic a [n];\n"
+      "  child c [4](.i(a));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked dimension of 'a' reads 'n', which is no "
+                            "constant",
+                            5, "7.4.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
 }
 
 TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
