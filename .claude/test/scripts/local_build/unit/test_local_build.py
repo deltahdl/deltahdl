@@ -105,17 +105,9 @@ def test_a_command_that_fails_or_prints_nothing_is_no_answer(
 
 
 @pytest.mark.parametrize("more", [["test_0"], []])
-def test_as_many_targets_as_a_call_may_have_are_taken_once_each(more: list[str]) -> None:
-    names = [f"test_{number}" for number in range(local_build.MOST_TARGETS)]
+def test_any_number_of_targets_is_taken_once_each(more: list[str]) -> None:
+    names = [f"test_{number}" for number in range(3000)]
     assert local_build.single_targets([*names, *more]) == names
-
-
-def test_more_targets_than_a_call_may_have_are_left_to_ci(refusal: Callable[..., str]) -> None:
-    names = [f"test_{number}" for number in range(local_build.MOST_TARGETS + 1)]
-    assert refusal(local_build.single_targets, names) == (
-        "61 targets are more than the 60 a call may build on this machine; name those the change"
-        " touches, and CI builds and tests the rest"
-    )
 
 
 @pytest.mark.parametrize(

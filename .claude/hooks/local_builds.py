@@ -21,12 +21,11 @@ SCRIPT_BUILD = re.compile(
 )
 BUILD_MENTION = re.compile(r"(?<![\w.-])(?:cmake|ctest|ninja)(?![\w.-])")
 ONLY_CHOSEN_TARGETS = (
-    "On this machine deltahdl is built only by local_build.py build and test, for at most 60 single"
-    " targets a call, by the user's choice: local_build.py run and tidy are refused, and so is any"
-    " cmake, ctest, ninja, make or compiler run, typed here or inside a script this command runs,"
-    " and a script that calls local_build.py. Name the test targets the change touches in calls of"
-    " local_build.py test typed here, as many as they need, and let CI's run of the push build and"
-    " test the rest."
+    "On this machine deltahdl is built only by local_build.py build and test, for single targets,"
+    " by the user's choice: local_build.py run and tidy are refused, and so is any cmake, ctest,"
+    " ninja, make or compiler run, typed here or inside a script this command runs, and a script"
+    " that calls local_build.py. Name the test targets the change touches in local_build.py test"
+    " typed here, as many as it needs, and let CI's run of the push build and test the rest."
 )
 
 
