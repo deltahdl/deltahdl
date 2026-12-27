@@ -1582,6 +1582,7 @@ jobs:
             flock "$RUNNER_TEMP/traces/print.lock" cat "$out"
             exit "$failed"' trace-unit-test
     strategy:
+      fail-fast: false
       matrix:
         shard:
           - '00'
@@ -1858,6 +1859,7 @@ jobs:
           path: build.tar.zst
           retention-days: 1
     strategy:
+      fail-fast: false
       matrix:
         shard:
           - '00'
@@ -1969,6 +1971,7 @@ jobs:
           path: build.tar.zst
           retention-days: 1
     strategy:
+      fail-fast: false
       matrix:
         shard:
           - '00'
@@ -2258,6 +2261,7 @@ jobs:
           path: ccache-shard-${{ matrix.shard }}.tar
           retention-days: 1
     strategy:
+      fail-fast: false
       matrix:
         shard:
           - '00'
@@ -3824,6 +3828,7 @@ jobs:
           path: unit-shard-${{ matrix.shard }}.profdata
           retention-days: 1
     strategy:
+      fail-fast: false
       matrix:
         shard:
           - '00'
