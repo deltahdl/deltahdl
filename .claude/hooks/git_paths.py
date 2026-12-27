@@ -8,6 +8,7 @@ from pathlib import Path
 
 import commit_files
 import program_writes
+import rules
 import shell_steps
 import source_reach
 from program_writes import Target
@@ -99,7 +100,7 @@ def places(shell: Shell, given: Given) -> list[Place]:
             found.append(Place(start, start, top, held))
         else:
             top = led(start, tree)
-            inside = start is not None and top is not None and start.is_relative_to(top)
+            inside = start and top and rules.place_in(top, start)
             found.append(Place(start, start if inside else top, top, held))
     return found
 

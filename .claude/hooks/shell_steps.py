@@ -148,6 +148,9 @@ class Shell:
         given = shell_variables.Variables(tokens)
         return cls({start}, {start}, Path(os.path.normpath(root)), given)
 
+    def holds(self, path: Path | None) -> bool:
+        return path is not None and rules.place_in(self.root, path) is not None
+
     def inside(self) -> Self:
         cwds = {cwd for cwd, _ in self.running()}
         return type(self)(cwds, self.seen, self.root, self.variables)

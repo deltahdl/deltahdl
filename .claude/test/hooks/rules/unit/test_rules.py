@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,34 @@ def test_the_home_of_a_user_the_machine_does_not_know_stays_as_written(
     text: str, expected: Path
 ) -> None:
     assert rules.from_home(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("src/a.cpp", "src/a.cpp"),
+        ("SRC/a.cpp", "src/a.cpp"),
+        ("SRC/new/A.cpp", "src/new/A.cpp"),
+        ("../WORK/SRC/a.cpp", "src/a.cpp"),
+        ("../WORK/docs/a", "docs/a"),
+        ("src", "src"),
+        ("docs", "docs"),
+        (".", "."),
+        ("..", None),
+        ("../other/src", None),
+    ],
+)
+def test_a_path_is_placed_by_the_file_the_disk_gives_for_it(
+    other_case: Path, path: str, expected: str | None
+) -> None:
+    asked = Path(os.path.normpath(other_case / path))
+    assert rules.place_in(other_case, asked, ("src", "")) == expected
+
+
+@pytest.mark.parametrize(("path", "expected"), [("src/a", "src/a"), ("SRC/a", "SRC/a")])
+def test_a_folder_that_is_not_on_the_disk_is_told_by_its_letters(path: str, expected: str) -> None:
+    root = Path("/work/repository")
+    assert rules.place_in(root, root / path, ("src", "")) == expected
 
 
 def test_without_a_scratchpad_a_rule_is_always_shown() -> None:

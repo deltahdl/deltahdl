@@ -243,7 +243,7 @@ def keep_purpose(data: rules.Event, number: int, asked: Iterable[Call]) -> None:
 def place_of(data: rules.Event, root: Path) -> str:
     tool_input = data["tool_input"]
     path = Path(tool_input.get("file_path") or tool_input["notebook_path"]).resolve()
-    return path.relative_to(root).as_posix() if path.is_relative_to(root) else ""
+    return rules.place_in(root, path, citations.PLACES) or ""
 
 
 def file_call(data: rules.Event, root: Path) -> Iterator[Call]:

@@ -117,8 +117,7 @@ def in_repository(shell: shell_steps.Shell, text: str) -> bool:
     if not named or "$" in named:
         return False
     places = [shell_steps.moved(cwd, rules.from_home(named)) for cwd in shell.command.cwds]
-    inside = {place is not None and place.is_relative_to(shell.root) for place in places}
-    return inside == {True}
+    return bool(places) and all(map(shell.holds, places))
 
 
 def changes(shell: shell_steps.Shell, target: Target) -> bool:
@@ -142,8 +141,7 @@ def git_problem(words: Sequence[shell_reader.Token], shell: shell_steps.Shell) -
     if not rest or rest[0] not in GIT_CHANGES or GIT_LOOKS.match(" ".join(rest)):
         return None
     inside = [
-        any(folder and folder.is_relative_to(shell.root) for folder in place.folders())
-        for place in git_paths.places(shell, given)
+        any(map(shell.holds, place.folders())) for place in git_paths.places(shell, given)
     ]
     return f"git {rest[0]}" if rest[0] == "push" or inside and all(inside) else None
 

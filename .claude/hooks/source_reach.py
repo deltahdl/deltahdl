@@ -59,6 +59,11 @@ def components(text: str, cwd: Path) -> list[str]:
     return parts
 
 
+def passes_over_case(root: Path) -> bool:
+    other = root.with_name(root.name.swapcase())
+    return other != root and rules.same_place(other, root)
+
+
 def stands_for(pattern: str, name: str, folds: bool) -> bool:
     if folds:
         pattern, name = pattern.lower(), name.lower()
@@ -82,6 +87,7 @@ def met(parts: Sequence[str], root: Path, source: Sequence[str], how: Reach) -> 
 
 
 def reached(text: str, cwd: Path, root: Path, how: Reach = Reach()) -> set[str]:
+    how = dataclasses.replace(how, folds=how.folds or passes_over_case(root))
     found: set[str | None] = set()
     for each in alternatives(text):
         start = known_start(each)

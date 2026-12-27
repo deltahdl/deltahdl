@@ -376,6 +376,19 @@ def from_home(text: str) -> Path:
     return Path(os.path.expanduser(text))
 
 
+def same_place(one: Path, other: Path) -> bool:
+    return one == other or one.exists() and other.exists() and one.samefile(other)
+
+
+def place_in(root: Path, path: Path, folders: Iterable[str] = ("",)) -> str | None:
+    known = [*folders]
+    for around in (path, *path.parents):
+        for folder in known:
+            if same_place(around, root / folder):
+                return (Path(folder) / path.relative_to(around)).as_posix()
+    return None
+
+
 def literal(path: str) -> str:
     return f":(literal){path}"
 

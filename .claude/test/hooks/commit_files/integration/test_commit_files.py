@@ -53,6 +53,12 @@ def test_an_add_takes_in_every_changed_file_it_covers(
     assert taken(f"git {name} {arguments}") == {MAIN, NEW}
 
 
+def test_an_add_takes_in_the_file_the_disk_gives_for_the_name(
+    taken: Callable[..., set[str]], other_source: str
+) -> None:
+    assert taken(f"git add {other_source}") == {MAIN}
+
+
 def test_an_add_under_the_home_of_an_unknown_user_takes_in_the_file_named_so(
     taken: Callable[..., set[str]],
 ) -> None:

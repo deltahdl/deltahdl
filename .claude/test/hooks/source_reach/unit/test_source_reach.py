@@ -175,3 +175,28 @@ def test_letter_case_is_passed_over_where_it_makes_no_difference(
 ) -> None:
     found = [source_reach.reached(text, ROOT, ROOT, Reach(folds=folds)) for folds in (True, False)]
     assert found == [expected, set()]
+
+
+@pytest.mark.parametrize(
+    ("text", "folder", "expected"),
+    [
+        ("SRC/main.cpp", ".", {"src/main.cpp"}),
+        ("Src/Main.cpp", ".", {"src/Main.cpp"}),
+        ("a.cpp", "SRC", {"src/a.cpp"}),
+        ("../WORK/SRC", ".", {"src"}),
+        ("DOCS/a", ".", set()),
+    ],
+)
+def test_the_disk_says_whether_letter_case_makes_a_difference(
+    other_case: Path, text: str, folder: str, expected: set[str]
+) -> None:
+    assert source_reach.reached(text, other_case / folder, other_case) == expected
+
+
+def test_a_disk_without_the_other_name_tells_the_letters_apart() -> None:
+    assert not source_reach.passes_over_case(ROOT)
+
+
+def test_a_name_without_letters_says_nothing_about_the_disk(tmp_path: Path) -> None:
+    (tmp_path / "1").mkdir()
+    assert not source_reach.passes_over_case(tmp_path / "1")

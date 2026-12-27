@@ -139,6 +139,29 @@ def push_nothing(repository: Path, git: Callable[..., str]) -> Callable[[], str]
     return run
 
 
+@pytest.fixture(name="other_case")
+def fixture_other_case(tmp_path: Path) -> Path:
+    root = tmp_path / "work"
+    for folder in ("src", "test/src", "lib/cpp", "docs"):
+        (root / folder).mkdir(parents=True)
+    name_too(root / "SRC", root / "src")
+    name_too(tmp_path / "WORK", root)
+    return root
+
+
+def name_too(other: Path, plain: Path) -> None:
+    if not other.exists():
+        other.symlink_to(plain)
+
+
+@pytest.fixture(name="other_source")
+def fixture_other_source(repository: Path) -> str:
+    if not (repository / "SRC").exists():
+        (repository / ".git/info/exclude").write_text("SRC\n")
+        name_too(repository / "SRC", repository / "src")
+    return "SRC/main.cpp"
+
+
 @pytest.fixture(name="bash")
 def fixture_bash(
     answer: Callable[..., dict[str, Any]], repository: Path, scratch: Path

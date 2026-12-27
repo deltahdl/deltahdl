@@ -227,7 +227,7 @@ def places(call: GitCall, root: Path) -> list[Path | None]:
     return [
         folder
         for folder in call.folders
-        if folder is None or folder.resolve().is_relative_to(real)
+        if folder is None or rules.place_in(real, folder.resolve()) is not None
     ]
 
 
@@ -319,12 +319,13 @@ def named(
         return known.union(written)
     place = base / path
     place = place.resolve() if place.is_dir() else place.parent.resolve() / place.name
-    if not place.is_relative_to(root):
+    named_so = rules.place_in(root, place, citations.PLACES)
+    if named_so is None:
         return set()
     if place.is_dir():
-        inside = {each for each in written if (root / each).is_relative_to(place)}
+        inside = {each for each in written if rules.place_in(place, root / each)}
         return status_paths(place, ".", untracked) | inside
-    return {place.relative_to(root).as_posix()}
+    return {named_so}
 
 
 def taken_by(call: GitCall, root: Path, written: Iterable[str]) -> set[str]:

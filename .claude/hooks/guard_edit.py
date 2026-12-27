@@ -13,9 +13,8 @@ def main() -> None:
     tool_input = data.get("tool_input") or {}
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     root = rules.project_dir(data).resolve()
-    try:
-        relative = Path(path).resolve().relative_to(root).as_posix()
-    except ValueError:
+    relative = rules.place_in(root, Path(path).resolve(), citations.PLACES)
+    if relative is None:
         return
     problems = new_citation_problems(data, relative, Path(path), tool_input)
     if relative.startswith(citations.CHANGE_SCOPE):

@@ -127,6 +127,20 @@ def test_what_changes_or_builds_something_is_named(command: str, expected: str |
     assert guard_agent.bash_problems(command, ROOT, ROOT) == ([expected] if expected else [])
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("rm ../WORK/docs/a", ["a change to ../WORK/docs/a"]),
+        ("cd ../WORK; git reset a", ["git reset"]),
+        ("rm ../other/a", []),
+    ],
+)
+def test_the_repository_named_in_other_letter_case_is_the_repository(
+    other_case: Path, command: str, expected: list[str]
+) -> None:
+    assert guard_agent.bash_problems(command, other_case, other_case) == expected
+
+
 def test_every_problem_in_a_command_is_named_once() -> None:
     assert guard_agent.bash_problems("git add a; git add b; gh pr merge 5 > log", ROOT, ROOT) == [
         "git add",

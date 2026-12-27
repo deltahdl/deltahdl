@@ -45,6 +45,14 @@ def test_an_edit_with_no_clause_declared_is_refused(
     )
 
 
+def test_an_edit_that_names_a_source_file_in_other_letter_case_is_refused(
+    edit: Callable[..., dict[str, Any]], other_source: str
+) -> None:
+    assert edit(other_source)["permissionDecisionReason"].startswith(
+        f"This edit of {MAIN} changes deltahdl"
+    )
+
+
 def test_an_edit_waits_for_the_verdict_on_the_last_push(
     edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]], unjudged: str
 ) -> None:

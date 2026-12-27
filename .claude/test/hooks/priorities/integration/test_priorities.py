@@ -186,6 +186,17 @@ def test_work_on_deltahdl_names_the_failure_it_is_for(
     assert (waits, any(told)) == ([name == "Suite.Other"] * len(asked), name == "Suite.Other")
 
 
+def test_an_edit_that_names_a_source_file_in_other_letter_case_is_work_on_deltahdl(
+    ask: Callable[..., str],
+    red: Callable[..., None],
+    listed: Callable[..., None],
+    other_source: str,
+) -> None:
+    red("Suite.Case")
+    listed(1, "Mend what fails", about="Suite.Case")
+    assert "names none of them, so it waits" in ask("Edit", f"{{root}}/{other_source}")
+
+
 @pytest.mark.parametrize("name", ["70", "'task 3'", "72"])
 def test_work_on_deltahdl_names_an_open_task_or_its_issue(
     ask: Callable[..., str], listed: Callable[..., None], name: str

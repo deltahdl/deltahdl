@@ -16,6 +16,7 @@ LEDGER = "lrm_read.txt"
 SESSION_LEDGER = "lrm_shown.txt"
 WORK = "lrm_work.json"
 CHANGE_SCOPE = ("src/", "test/src/", "lib/cpp/")
+PLACES = (*CHANGE_SCOPE, "")
 SHOWN_LIMIT = 25000
 DEFAULT_DOC = "1800-2023"
 UVM_DOC = "1800.2-2020"
