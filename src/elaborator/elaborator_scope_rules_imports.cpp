@@ -43,7 +43,7 @@ std::unordered_set<std::string_view> ItemTypeNames(
   std::unordered_set<std::string_view> types;
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kTypedef ||
-        item->kind == ModuleItemKind::kClassDecl || DeclaresTypeParam(*item))
+        item->kind == ModuleItemKind::kClassDecl)
       types.insert(item->name);
   }
   return types;

@@ -303,4 +303,24 @@ TEST(TypeNameAboveAVariableOfThatName, IsReadInEveryPlaceThatTakesAType) {
   }
 }
 
+TEST(TypeNameAboveAVariableOfThatName, IsReadByATypeOperatorInAnAssertion) {
+  for (std::string_view assertion :
+       {"assert property (@(posedge clk) $bits(type(T)) == 8)",
+        "assert property (@(posedge clk) type(T) == type(logic [7:0]))",
+        "assert property (@(posedge clk) type(T) != type(int))",
+        "property p; @(posedge clk) $bits(type(T)) == 8; endproperty "
+        "assert property (p)"}) {
+    EXPECT_EQ(RunInTop(std::format("  typedef logic [7:0] T;\n"
+                                   "  if (1) begin : g\n"
+                                   "    bit clk;\n"
+                                   "    initial #1 clk = 1;\n"
+                                   "    {} $display(\"held\");\n"
+                                   "    int T;\n"
+                                   "  end\n",
+                                   assertion)),
+              "held\n")
+        << assertion;
+  }
+}
+
 }  // namespace
