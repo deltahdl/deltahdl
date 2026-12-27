@@ -101,6 +101,7 @@ def test_a_script_named_through_a_variable_is_read(tmp_path: Path) -> None:
         (f"{SCRIPT} test 'unclosed", None),
         (f"x; {SCRIPT} run a.sv", []),
         (f"{SCRIPT} test a; {SCRIPT} tidy", []),
+        (f"for name in a b; do {SCRIPT} run $name; done", []),
         ("ninja -C build", [["ninja", "-C", "build"]]),
     ],
 )
@@ -119,8 +120,8 @@ def test_any_other_local_build_is_refused(visible: str, programs: list[list[str]
         f"xargs {SCRIPT} test < names",
     ],
 )
-def test_the_targets_of_a_command_are_named_in_one_call(visible: str) -> None:
-    assert local_builds.problems(visible, [], same) == [local_builds.ONE_CALL]
+def test_a_command_may_build_and_test_as_often_as_it_needs(visible: str) -> None:
+    assert not local_builds.problems(visible, [], same)
 
 
 @pytest.mark.parametrize(

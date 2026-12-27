@@ -90,9 +90,10 @@ writes it, and one that does a task names the task's issue.
 - Read the whole change before it goes, and trace each new test through the code it reaches to \
 the outcome the standard requires. Before a change to deltahdl is committed, build and run the \
 test targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> \
-for each file changed, lays it over HEAD, then one local_build.py test <target> ... runs at most \
-60 targets, in the background. The commit says which were run. Any other local build is refused, \
-and so is clang-tidy: CI builds and tests the rest, and its run of the push gives the verdict.
+for each file changed, lays it over HEAD, then local_build.py test <target> ... runs at most 60 \
+targets a call, in the background, called as often as the targets need, in one command or in \
+several. The commit says which were run. Any other local build is refused, and so is clang-tidy: \
+CI builds and tests the rest, and its run of the push gives the verdict.
 - After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
 watch for each workflow wakes you as soon as a job of its run fails, that of deltahdl.yml once its \
 run has ended, and one runs .claude/scripts/judge_run.py and wakes you with the verdict on all the \

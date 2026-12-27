@@ -10,7 +10,6 @@ LOCAL_BUILD = re.compile(
     r"[\w./-]*local_build\.py[\"']?\s+(build|test|run|tidy)\b",
     re.M,
 )
-REPEATER = re.compile(r"[;\n]\s*do\b|\bxargs\b|\bparallel\s")
 BUILD_PROGRAM = re.compile(
     r"(?:cmake|ctest|ninja|g?make|clang(?:\+\+)?|gcc|g\+\+|c\+\+|cc)(?:-\d+(?:\.\d+)*)?"
 )
@@ -25,14 +24,9 @@ ONLY_CHOSEN_TARGETS = (
     "On this machine deltahdl is built only by local_build.py build and test, for at most 60 single"
     " targets a call, by the user's choice: local_build.py run and tidy are refused, and so is any"
     " cmake, ctest, ninja, make or compiler run, typed here or inside a script this command runs,"
-    " and a script that calls local_build.py. Name the test targets the change touches in one call"
-    " of local_build.py test typed here, and let CI's run of the push build and test the rest."
-)
-ONE_CALL = (
-    "This command calls local_build.py build or test more than once, or from a loop or xargs, which"
-    " gets round the 60 targets a call may have. Name every target the change touches in one call,"
-    " which builds them together and runs them as many at a time as there are cores, and leave what"
-    " does not fit to CI."
+    " and a script that calls local_build.py. Name the test targets the change touches in calls of"
+    " local_build.py test typed here, as many as they need, and let CI's run of the push build and"
+    " test the rest."
 )
 
 
@@ -75,6 +69,4 @@ def problems(
         return [ONLY_CHOSEN_TARGETS] if steps or BUILD_MENTION.search(visible) else []
     if REFUSED_STEPS & set(steps) or any(runs_refused_build(words, filled) for words in programs):
         return [ONLY_CHOSEN_TARGETS]
-    if len(steps) > 1 or steps and REPEATER.search(visible):
-        return [ONE_CALL]
     return []
