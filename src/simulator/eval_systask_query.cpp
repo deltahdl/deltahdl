@@ -207,14 +207,16 @@ static bool NamesAVariableWithoutDimensions(const Variable& v,
 
 static bool DescribeNamedOperand(const Expr& named, SimContext& ctx,
                                  Arena& arena, QueryArgInfo& info) {
-  const std::string_view name = named.text;
-  const Variable* v = named.names_outer_type ? nullptr : ctx.FindVariable(name);
+  const std::string_view kName = named.text;
+  const Variable* v =
+      named.names_outer_type ? nullptr : ctx.FindVariable(kName);
   if (v != nullptr) {
-    if (!NamesAVariableWithoutDimensions(*v, name, ctx)) return false;
+    if (!NamesAVariableWithoutDimensions(*v, kName, ctx)) return false;
     info.elem_width = 0;
     return true;
   }
-  std::optional<std::vector<PackedRange>> dims = TypeNameDims(name, ctx, arena);
+  std::optional<std::vector<PackedRange>> dims =
+      TypeNameDims(kName, ctx, arena);
   if (!dims.has_value()) return false;
   info.packed_dims = *dims;
   if (dims->empty()) info.elem_width = 0;

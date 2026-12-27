@@ -100,28 +100,28 @@ std::string TypenameOfVariable(const Variable& var, std::string_view name,
 
 std::string TypenameOfIdentifier(const Expr& named, TypenameWriter& writer,
                                  SimContext& ctx) {
-  const std::string_view name = named.text;
+  const std::string_view kName = named.text;
   const Variable* var =
-      named.names_outer_type ? nullptr : ctx.FindVariable(name);
+      named.names_outer_type ? nullptr : ctx.FindVariable(kName);
   if (var != nullptr) {
-    return TypenameOfVariable(*var, name, writer);
+    return TypenameOfVariable(*var, kName, writer);
   }
   if (const ClassObject* self = ctx.CurrentThis()) {
     if (const ClassMember* member = PropertyDeclaration(
-            self->LevelRunning(ctx.CurrentMethodClass()), name)) {
-      return writer.OfType(member->data_type, "", name);
+            self->LevelRunning(ctx.CurrentMethodClass()), kName)) {
+      return writer.OfType(member->data_type, "", kName);
     }
     if (const DataType* actual =
-            TypeParamActual(self, self->type->decl, name)) {
-      return writer.OfType(*actual, "", name);
+            TypeParamActual(self, self->type->decl, kName)) {
+      return writer.OfType(*actual, "", kName);
     }
   }
-  if (ctx.FindTypeDeclaration(name) != nullptr ||
-      !ctx.FindPackageTypedefKey(name).empty()) {
+  if (ctx.FindTypeDeclaration(kName) != nullptr ||
+      !ctx.FindPackageTypedefKey(kName).empty()) {
     DataType reference;
     reference.kind = DataTypeKind::kNamed;
-    reference.type_name = name;
-    return writer.OfType(reference, "", name);
+    reference.type_name = kName;
+    return writer.OfType(reference, "", kName);
   }
   return {};
 }
