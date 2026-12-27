@@ -151,6 +151,15 @@ bool DeclaresNoData(ModuleItemKind kind) {
   }
 }
 
+ValueSymbol OtherSymbol(const ModuleItem& item, const NameScope& scope) {
+  const bool kIsNettype = item.kind == ModuleItemKind::kNettypeDecl;
+  return {.kind = DeclaresNoData(item.kind) ? SymbolKind::kNoData
+                                            : SymbolKind::kOther,
+          .type = kIsNettype ? &item.typedef_type : nullptr,
+          .written_dims = &kNoDims,
+          .where = &scope};
+}
+
 }  // namespace
 
 void DeclareOther(std::string_view name, NameScope& scope) {
@@ -330,15 +339,7 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) const {
       break;
     default:
       if (!item.name.empty() && item.method_class.empty()) {
-        const SymbolKind kKind = DeclaresNoData(item.kind) ? SymbolKind::kNoData
-                                                           : SymbolKind::kOther;
-        const bool kIsNettype = item.kind == ModuleItemKind::kNettypeDecl;
-        scope.names.try_emplace(
-            item.name,
-            ValueSymbol{.kind = kKind,
-                        .type = kIsNettype ? &item.typedef_type : nullptr,
-                        .written_dims = &kNoDims,
-                        .where = &scope});
+        scope.names.try_emplace(item.name, OtherSymbol(item, scope));
       }
       break;
   }

@@ -44,7 +44,7 @@ void ExpectReported(std::string_view declared, std::string_view line,
   ElabFixture f;
   ElaborateSrc(kSrc, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message,
-                            LineHolding(kSrc, std::string(line)), subclause));
+                            LineHolding(kSrc, line), subclause));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
