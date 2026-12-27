@@ -5,6 +5,7 @@ import pytest
 import shell_steps
 import shell_variables
 import written_files
+from shell_reader import Token
 
 ROOT = Path("/repository")
 S = "src/main.cpp"
@@ -134,7 +135,7 @@ def test_a_program_that_runs_its_text_has_that_text_searched(program: str) -> No
 def test_a_program_that_writes_is_found_inside_a_container(container: str, program: str) -> None:
     shell = shell_steps.Shell([ROOT], [ROOT], ROOT, shell_variables.Variables([]))
     assert shell_steps.UNKNOWN in written_files.destinations(
-        [container, "run", "image", program, S], shell
+        [Token(word) for word in (container, "run", "image", program, S)], shell
     )
 
 

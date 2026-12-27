@@ -169,7 +169,9 @@ def reserved(name: str, words: Sequence[str]) -> list[str]:
     return sorted({name} & (CHECKERS | SESSION_SCRIPTS) | modules & CHECKERS)
 
 
-def program_problems(words: Sequence[str], shell: shell_steps.Shell) -> list[str]:
+def program_problems(
+    words: Sequence[shell_reader.Token], shell: shell_steps.Shell
+) -> list[str]:
     name = os.path.basename(words[0]) if words else ""
     if name in ("git", "gh"):
         problem = git_problem(words[1:], shell) if name == "git" else gh_problem(words[1:])

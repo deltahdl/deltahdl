@@ -10,6 +10,7 @@ import shell_looks
 import shell_reader
 import shell_steps
 import source_reach
+from commit_files import Syntax
 from shell_reader import Token
 from shell_steps import Shell, Texts
 
@@ -77,10 +78,11 @@ PATCH_VALUES = {
 CONTAINERS = {"docker", "podman"}
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
-WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
+WHOLE_PATH = {"tee", "rm", "unlink"}
 GIT_PATHSPECS = {"checkout", "restore", "rm"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
-WRITERS = WHOLE_PATH | OPAQUE | {"git", "patch", "cp", "sed", "clang-format"}
+COPY = Syntax({"S": "suffix", "t": "target-directory"}, (), ("suffix", "target-directory"))
+WRITERS = WHOLE_PATH | OPAQUE | {"clang-format", "cp", "git", "mv", "patch", "sed"}
 
 
 def text_scope_paths(command: str) -> list[str]:
@@ -219,17 +221,17 @@ def sed_destinations(rest: Sequence[str]) -> list[str]:
     return files if scripted else files[1:]
 
 
-def cp_destinations(rest: Sequence[str]) -> list[str]:
-    for index, word in enumerate(rest):
-        if word == "-t" and index + 1 < len(rest):
-            return [rest[index + 1]]
-        if word.startswith("--target-directory="):
-            return [word.split("=", 1)[1]]
-    paths = [word for word in rest if not word.startswith("-")]
-    return paths[-1:] if len(paths) > 1 else []
+def copied(rest: Iterable[Token]) -> list[Token]:
+    given, names = commit_files.options(rest, COPY)
+    folders = given.get("target-directory", [])
+    return folders[-1:] or names[1:][-1:]
 
 
-def destinations(words: Sequence[str], shell: Shell) -> list[str]:
+def moved(rest: Sequence[Token]) -> list[Token]:
+    return commit_files.options(rest, COPY)[1] + copied(rest)
+
+
+def destinations(words: Sequence[Token], shell: Shell) -> Sequence[str]:
     if not words:
         return []
     name, rest = os.path.basename(words[0]), words[1:]
@@ -241,7 +243,9 @@ def destinations(words: Sequence[str], shell: Shell) -> list[str]:
         return [word for word in rest if not word.startswith("-")]
     if name in ("git", "patch"):
         return git_destinations(rest, shell) if name == "git" else patch_destinations(rest, shell)
-    finders = {"cp": cp_destinations, "sed": sed_destinations}
+    finders: dict[str, Callable[[Sequence[Token]], Sequence[str]]] = {
+        "cp": copied, "mv": moved, "sed": sed_destinations
+    }
     return finders[name](rest) if name in finders else []
 
 

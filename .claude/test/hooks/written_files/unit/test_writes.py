@@ -220,6 +220,39 @@ def test_a_pattern_that_can_stand_for_no_source_folder_names_none(command: str) 
     assert written(command) == []
 
 
+FOLDER_OPTIONS = (
+    "-t {0}",
+    "-t{0}",
+    "-ft {0}",
+    "-ft{0}",
+    "--target-directory={0}",
+    "--target-directory {0}",
+    "--target={0}",
+    "--target {0}",
+)
+
+
+@pytest.mark.parametrize("option", FOLDER_OPTIONS)
+@pytest.mark.parametrize("program", ["cp", "mv"])
+@pytest.mark.parametrize(("folder", "expected"), [("src", ["src"]), ("/tmp", [])])
+def test_the_folder_an_option_names_is_where_the_files_go(
+    program: str, option: str, folder: str, expected: list[str]
+) -> None:
+    assert written(f"{program} {option.format(folder)} /tmp/a.cpp") == expected
+
+
+@pytest.mark.parametrize("option", FOLDER_OPTIONS)
+def test_a_file_moved_into_a_folder_an_option_names_leaves_its_own(option: str) -> None:
+    assert written(f"mv {option.format('/tmp')} {S}") == [S]
+
+
+@pytest.mark.parametrize(
+    "command", [f"cp -S src {S} /tmp/a", f"cp --suffix src {S} /tmp/a", f"cp -- -t src {S} /tmp/a"]
+)
+def test_the_value_of_another_option_is_no_folder(command: str) -> None:
+    assert written(command) == []
+
+
 def test_a_patch_under_the_home_of_an_unknown_user_is_unread_where_there_is_none() -> None:
     assert written("patch -p1 < ~nosuchuser/x") == [written_files.UNREAD_PATCH]
 
