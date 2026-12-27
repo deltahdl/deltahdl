@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import commit_files
+import design_readings
 import guard_bash
 import local_builds
 import rules
@@ -81,6 +82,20 @@ STAYS_HERE = (
     " way, work on a git clone in a folder outside the repository, or report what has to be done."
 )
 UNREAD = "quoting that the hook cannot read, which a script file of its own would settle"
+READER_ASKS = {(".claude/scripts/lrm.py", asked) for asked in ("related", "search", "show")} | {
+    (".claude/hooks/design_readings.py", "read")
+}
+READER_SEES = (
+    "You read a design against IEEE 1800-2023 alone: open the files you were given, and run"
+    " python3 .claude/scripts/lrm.py show, search or related, or python3"
+    " .claude/hooks/design_readings.py read, one plain command to a call. Nothing else is open to"
+    " you, so that your reading owes nothing to deltahdl or to the session."
+)
+READER_IS_TOLD = (
+    "An lrm-reader reads a design without knowing what anyone expects of it. Its prompt is the"
+    " paths that python3 .claude/hooks/design_readings.py hand prints and nothing else, and no"
+    " message follows it: start a new one instead."
+)
 
 
 class SureShell(guard_bash.Shell):
@@ -177,7 +192,28 @@ def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def was_handed(scratch: Path | None, name: str) -> bool:
+    place = Path(name)
+    return (
+        scratch is not None and place.is_file()
+        and place.resolve().parent == design_readings.folder(scratch).resolve()
+    )
+
+
+def reader_may(data: rules.Event) -> bool:
+    given = data.get("tool_input") or {}
+    if data.get("tool_name") == "Read":
+        return was_handed(rules.scratch_dir(data), given.get("file_path") or "")
+    tokens, broken = shell_reader.attempt(given.get("command") or "")
+    is_plain = not broken and all(
+        isinstance(token, shell_reader.Word) and not token.nested for token in tokens
+    )
+    return is_plain and tokens[:1] == ["python3"] and tuple(tokens[1:3]) in READER_ASKS
+
+
 def agent_problems(data: rules.Event) -> list[str]:
+    if data.get("agent_type") == design_readings.READER:
+        return [] if reader_may(data) else [READER_SEES]
     tool, given = data.get("tool_name") or "", data.get("tool_input") or {}
     if tool not in AGENT_TOOLS:
         return [NO_TOOL.format(tools=", ".join(sorted(AGENT_TOOLS)), tool=tool)]
@@ -186,10 +222,21 @@ def agent_problems(data: rules.Event) -> list[str]:
     return [STAYS_HERE.format(found="; ".join(found))] if found else []
 
 
-def start_problems(tool_input: rules.Event) -> list[str]:
-    if tool_input.get("isolation"):
+def start_problems(data: rules.Event) -> list[str]:
+    given, scratch = data.get("tool_input") or {}, rules.scratch_dir(data)
+    if given.get("isolation"):
         return ["An agent runs here, without isolation, so that these hooks see what it does."]
+    told = (given.get("prompt") or "").split()
+    is_reader = given.get("subagent_type") == design_readings.READER
+    if is_reader and not (told and all(was_handed(scratch, name) for name in told)):
+        return [READER_IS_TOLD]
     return []
+
+
+def message_problems(data: rules.Event) -> list[str]:
+    scratch, to = rules.scratch_dir(data), (data.get("tool_input") or {}).get("to")
+    is_reader = scratch and to and (design_readings.folder(scratch) / str(to)).is_dir()
+    return [READER_IS_TOLD] if is_reader else []
 
 
 def main() -> None:
@@ -197,7 +244,9 @@ def main() -> None:
     if rules.from_agent(data):
         problems = agent_problems(data)
     elif data.get("tool_name") == "Agent":
-        problems = start_problems(data.get("tool_input") or {})
+        problems = start_problems(data)
+    elif data.get("tool_name") == "SendMessage":
+        problems = message_problems(data)
     else:
         problems = []
     if problems:

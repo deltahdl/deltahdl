@@ -156,4 +156,83 @@ def test_an_agent_is_told_what_stays_with_the_session(tool: str, command: str, t
 def test_an_agent_is_started_only_where_the_hooks_see_it(
     tool_input: dict[str, Any], refused: bool
 ) -> None:
-    assert bool(guard_agent.start_problems(tool_input)) is refused
+    assert bool(guard_agent.start_problems({"tool_input": tool_input})) is refused
+
+
+@pytest.fixture(name="handed")
+def fixture_handed(scratch: Path) -> Path:
+    design = scratch / "readings/abc.sv"
+    (scratch / "readings/a1").mkdir(parents=True)
+    design.write_text("module top; endmodule\n")
+    (scratch / "readings.jsonl").write_text("{}\n")
+    return design
+
+
+@pytest.mark.parametrize(
+    ("command", "refused"),
+    [
+        ("python3 .claude/scripts/lrm.py show 6.18", False),
+        ("python3 .claude/scripts/lrm.py search 'forward (type|typedef)'", False),
+        ("python3 .claude/scripts/lrm.py related 6.18 --term '$unit'", False),
+        ("python3 .claude/hooks/design_readings.py read x 'prints \"7\"' --clause 6.18", False),
+        ("python3 .claude/scripts/lrm.py work 6.18", True),
+        ("python3 .claude/hooks/design_readings.py hand --scratch x y", True),
+        ("python3 .claude/scripts/lrm.py show 6.18; cat x", True),
+        ("python3 .claude/scripts/lrm.py show 6.18 > x", True),
+        ("python3 .claude/scripts/lrm.py show $(cat x)", True),
+        ("python3 .claude/scripts/lrm.py show '6.18", True),
+        ("build-local/out/src/deltahdl x.sv", True),
+        ("", True),
+    ],
+)
+def test_a_reader_asks_the_standard_alone(command: str, refused: bool) -> None:
+    data = {
+        "agent_type": "lrm-reader", "tool_name": "Bash", "tool_input": {"command": command}
+    }
+    assert bool(guard_agent.agent_problems(data)) is refused
+
+
+@pytest.mark.parametrize(
+    ("name", "refused"),
+    [("readings/abc.sv", False), ("readings/none.sv", True), ("readings.jsonl", True)],
+)
+def test_a_reader_opens_only_what_it_was_handed(
+    handed: Path, scratch: Path, name: str, refused: bool
+) -> None:
+    data = {
+        "agent_type": "lrm-reader",
+        "scratchpad_dir": str(handed.parents[1]),
+        "tool_name": "Read",
+        "tool_input": {"file_path": str(scratch / name)},
+    }
+    assert bool(guard_agent.agent_problems(data)) is refused
+
+
+@pytest.mark.parametrize(
+    ("kind", "prompt", "refused"),
+    [
+        ("lrm-reader", "{path}", False),
+        ("lrm-reader", "{path}\n{path}\n", False),
+        ("lrm-reader", "{path} prints 7", True),
+        ("lrm-reader", "", True),
+        ("researcher", "Find it", False),
+    ],
+)
+def test_a_reader_is_told_nothing_but_the_paths(
+    handed: Path, scratch: Path, kind: str, prompt: str, refused: bool
+) -> None:
+    given = {"subagent_type": kind, "prompt": prompt.format(path=handed)}
+    data = {"scratchpad_dir": str(scratch), "tool_input": given}
+    assert bool(guard_agent.start_problems(data)) is refused
+
+
+@pytest.mark.usefixtures("handed")
+@pytest.mark.parametrize(("to", "refused"), [("a1", True), ("a2", False), (None, False)])
+def test_no_message_follows_a_reader(scratch: Path, to: str | None, refused: bool) -> None:
+    data = {"scratchpad_dir": str(scratch), "tool_input": {"to": to}}
+    assert bool(guard_agent.message_problems(data)) is refused
+
+
+def test_a_reader_is_started_with_paths_only_where_there_is_a_scratchpad(handed: Path) -> None:
+    given = {"subagent_type": "lrm-reader", "prompt": str(handed)}
+    assert guard_agent.start_problems({"tool_input": given}) == [guard_agent.READER_IS_TOLD]

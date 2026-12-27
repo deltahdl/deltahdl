@@ -126,10 +126,11 @@ of the deltahdl program from its command line.
 - Write each case's test before its fix and see it fail with the test alone laid over HEAD: for \
 the reason its issue names, or it has found another defect, which is filed as an issue when no \
 open one lists it and waits its turn.
-- A design tried by hand in the scratchpad is a case like any other and becomes a test in the same \
-task, a DISABLED_ one where deltahdl gets it wrong: .claude/hooks/whole_task.py refuses the push \
-until every design there names a test of the pushed tree in a line '// Shown by Suite.Name', or \
-'// Shown by Suite.DISABLED_Name, left to #N' with the open issue that lists it.
+- A design tried by hand in the scratchpad becomes a test in the same task, a DISABLED_ one where \
+deltahdl gets it wrong, once its outcome was read out of the standard twice, by you before you \
+look at deltahdl's output and by an lrm-reader agent that sees neither, with the same result. \
+Where the standard leaves it open there is no test: a question for a person is filed. \
+.claude/hooks/design_tests.py refuses the push until then and says how each design records it.
 - No comments; a file holds at most 1000 lines, and a split family of test files takes letter \
 suffixes."""
 

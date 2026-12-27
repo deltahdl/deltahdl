@@ -28,6 +28,8 @@ import pytest
         ),
         ({"tool_name": "Agent", "tool_input": {"isolation": "worktree"}}, True),
         ({"tool_name": "Agent"}, False),
+        ({"tool_name": "SendMessage", "tool_input": {"to": "a1"}}, False),
+        ({"agent_id": "a1", "agent_type": "lrm-reader", "tool_name": "Bash"}, True),
         ({"tool_name": "Edit"}, False),
     ],
 )
