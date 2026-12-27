@@ -11,7 +11,6 @@
 #include <utility>
 #include <vector>
 
-#include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
@@ -27,6 +26,7 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/unit_scope_switch.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -262,6 +262,8 @@ void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
   if (!ctx.visited.insert(mod).second) return;
   ctx.path_modules.emplace(hier_path, mod->name);
 
+  const std::size_t kFirstBound = mod->children.size();
+  std::vector<const ModuleDecl*> bound;
   for (const auto& site : ctx.binds) {
     if (!BindAppliesToModule(site, mod, hier_path, unit_, ctx)) continue;
     ctx.applied.insert(site.bd);
@@ -271,8 +273,10 @@ void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
                   Subclause("23.11"));
       continue;
     }
-    ApplyBindInstance(site.bd, mod);
+    const ModuleDecl* decl = CreateBoundInstance(site.bd, mod);
+    if (decl != nullptr) bound.push_back(decl);
   }
+  ConnectBoundInstances(mod, kFirstBound, bound);
 
   for (auto& c : mod->children) {
     if (c.resolved &&
@@ -351,49 +355,6 @@ static bool ValidateBindPortConnections(const BindDirective* bd,
   return true;
 }
 
-static void BuildBoundPortBindings(const ModuleItem* item,
-                                   RtlirModuleInst& inst, DiagEngine& diag) {
-  inst.ports_by_name =
-      item->inst_ports.empty() || !item->inst_ports[0].first.empty();
-  for (size_t i = 0; i < item->inst_ports.size(); ++i) {
-    const RtlirPort* port = FindConnectedPort(inst, item, i, diag);
-    if (port == nullptr) return;
-    RtlirPortBinding binding;
-    binding.port_name = port->name;
-    binding.direction = port->direction;
-    binding.connection = item->inst_ports[i].second;
-    binding.width = port->width;
-    inst.port_bindings.push_back(binding);
-  }
-}
-
-static void BuildBoundWildcardBindings(const ModuleItem* item,
-                                       const RtlirModule* resolved,
-                                       const RtlirModule* target, Arena& arena,
-                                       RtlirModuleInst& inst) {
-  for (const auto& port : resolved->ports) {
-    bool explicit_conn =
-        std::any_of(item->inst_ports.begin(), item->inst_ports.end(),
-                    [&](const auto& conn) { return conn.first == port.name; });
-    if (explicit_conn) continue;
-    RtlirPortBinding binding;
-    binding.port_name = port.name;
-    binding.direction = port.direction;
-    binding.width = port.width;
-    if (TargetHasSignal(target, port.name)) {
-      auto* expr = arena.Create<Expr>();
-      expr->kind = ExprKind::kIdentifier;
-      expr->text = port.name;
-      expr->range.start = item->loc;
-      binding.connection = expr;
-    } else {
-      binding.connection = port.default_value;
-      binding.unconnected = true;
-    }
-    if (binding.connection) inst.port_bindings.push_back(binding);
-  }
-}
-
 static InterfaceInstTypes InterfacesOf(const RtlirModule& target) {
   InterfaceInstTypes interfaces;
   for (const RtlirModuleInst& child : target.children) {
@@ -405,7 +366,8 @@ static InterfaceInstTypes InterfacesOf(const RtlirModule& target) {
   return interfaces;
 }
 
-void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
+const ModuleDecl* Elaborator::CreateBoundInstance(BindDirective* bd,
+                                                  RtlirModule* target) {
   auto* item = bd->instantiation;
   auto* child_decl = FindModule(item->inst_module);
   if (!child_decl) {
@@ -413,7 +375,7 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
         bd->loc,
         std::format("bind refers to unknown module '{}'", item->inst_module),
         Subclause("23.3.2"));
-    return;
+    return nullptr;
   }
 
   auto* target_decl = FindModule(target->name);
@@ -425,7 +387,7 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
                               "into interface '{}'",
                               item->inst_module, target->name),
                   Subclause("23.11"));
-      return;
+      return nullptr;
     }
   }
 
@@ -435,12 +397,12 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
                             "existing name in target scope '{}'",
                             item->inst_name, target->name),
                 Subclause("23.11"));
-    return;
+    return nullptr;
   }
 
   if (!ValidateBindPortConnections(bd, item, {target, child_decl, unit_},
                                    diag_)) {
-    return;
+    return nullptr;
   }
 
   ParamList child_params;
@@ -459,15 +421,19 @@ void Elaborator::ApplyBindInstance(BindDirective* bd, RtlirModule* target) {
   inst.simple_inst_name = item->inst_name;
   inst.is_bound = true;
 
-  BuildBoundPortBindings(item, inst, diag_);
-  if (item->inst_wildcard) {
-    BuildBoundWildcardBindings(item, inst.resolved, target, arena_, inst);
-  }
-  InterfaceInstTypes interfaces = InterfacesOf(*target);
-  ResolveElementActuals(
-      inst, {target->ports, interfaces, target_scope, false, arena_, diag_});
-
   target->children.push_back(inst);
+  return child_decl;
+}
+
+void Elaborator::ConnectBoundInstances(
+    RtlirModule* target, std::size_t first,
+    const std::vector<const ModuleDecl*>& bound) {
+  if (bound.empty()) return;
+  const UnitScopeTables::Switch kInItsUnit(*this, target->decl);
+  const FinishedModuleScope kInTarget(*this, *target, InterfacesOf(*target));
+  for (std::size_t i = 0; i < bound.size(); ++i) {
+    ConnectBoundInstance(target->children[first + i], bound[i], target);
+  }
 }
 
 namespace {

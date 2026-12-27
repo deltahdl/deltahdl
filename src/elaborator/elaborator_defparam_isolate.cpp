@@ -8,6 +8,7 @@
 #include "common/arena.h"
 #include "elaborator/elab_messages.h"
 #include "elaborator/elaborator_data.h"
+#include "elaborator/module_scope_names.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_design.h"
@@ -37,6 +38,8 @@ RtlirModule* ElaboratorData::CopyModuleTree(
     std::vector<ElabMessage> copied = messages->second;
     elab_messages_[copy] = std::move(copied);
   }
+  ModuleScopeNames names = module_scope_names_[mod];
+  module_scope_names_[copy] = std::move(names);
   const std::size_t kQueued = pending_generates_.size();
   for (std::size_t i = 0; i < kQueued; ++i) {
     if (pending_generates_[i].mod != mod) continue;

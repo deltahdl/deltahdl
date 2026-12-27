@@ -123,6 +123,25 @@ class ElaboratorData {
     InferenceFuncs calls_;
   };
 
+  class FinishedModuleScope {
+   public:
+    FinishedModuleScope(
+        ElaboratorData& e, const RtlirModule& mod,
+        std::unordered_map<std::string_view, std::string_view> interfaces);
+    ~FinishedModuleScope();
+    FinishedModuleScope(const FinishedModuleScope&) = delete;
+    FinishedModuleScope& operator=(const FinishedModuleScope&) = delete;
+
+   private:
+    ElaboratorData& e_;
+    const RtlirModule& mod_;
+    ModuleScopeNames names_;
+    std::vector<const ModuleDecl*> decls_;
+    std::vector<const RtlirModule*> modules_;
+    std::unordered_map<std::string_view, std::string_view> interfaces_;
+    std::unordered_set<std::string_view> nettype_nets_;
+  };
+
   struct GenerateScopeSaver {
     explicit GenerateScopeSaver(ElaboratorData& e)
         : e_(e),

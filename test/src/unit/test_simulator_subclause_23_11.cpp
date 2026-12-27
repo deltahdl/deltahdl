@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
 #include "fixture_simulator.h"
 
@@ -270,6 +271,103 @@ TEST(BindInstantiation, AModuleNestedInTheBoundOneIsInstantiatedInEachBind) {
                        f),
             "3 6\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct BoundRun {
+  const char* bound;
+  const char* target;
+  const char* bind;
+  const char* shown;
+};
+
+void ExpectBoundRuns(const std::vector<BoundRun>& runs) {
+  for (const BoundRun& run : runs) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string(run.bound) + "\n" + run.target +
+                             "\nmodule top; cpu c(); endmodule\n" + run.bind,
+                         f),
+              run.shown)
+        << run.target << "\n"
+        << run.bind;
+    EXPECT_FALSE(f.diag.HasErrors()) << run.bind;
+  }
+}
+
+TEST(BindConnectionRun, AnInputLeftOutTakesItsDefault) {
+  const char* const kProbe =
+      "module probe(input var integer x = 5, input wire a,\n"
+      "             input wire z = 1, input var integer w = 6);\n"
+      "  initial #1 $display(\"%0d %b %b %0d\", x, a, z, w);\n"
+      "endmodule";
+  const char* const kCpu = "module cpu; wire a = 1; endmodule";
+  ExpectBoundRuns({
+      {kProbe, kCpu, "bind cpu probe p(.a(a));", "5 1 1 6\n"},
+      {kProbe, kCpu, "bind cpu probe p(, a);", "5 1 1 6\n"},
+      {kProbe, kCpu, "bind cpu probe p(7, a, , 8);", "7 1 1 8\n"},
+      {kProbe, kCpu, "bind cpu probe p(.a(a), .z(), .w());", "5 1 z x\n"},
+  });
+}
+
+TEST(BindConnectionRun, APortWithAnExpressionReachesWhatItNames) {
+  const char* const kCpu =
+      "module cpu; wire a = 1; wire [1:0] n = 2; wire b;\n"
+      "  initial #2 $display(\"%b\", b);\n"
+      "endmodule";
+  ExpectBoundRuns({
+      {"module probe(.p(q), .o(r)); input q; output r; assign r = ~q;\n"
+       "  initial #1 $display(\"%b\", q);\n"
+       "endmodule",
+       kCpu, "bind cpu probe u(.p(a), .o(b));", "1\n0\n"},
+      {"module probe(input .p(q), output .o(r)); wire q; wire r;\n"
+       "  assign r = ~q;\n"
+       "  initial #1 $display(\"%b\", q);\n"
+       "endmodule",
+       kCpu, "bind cpu probe u(a, b);", "1\n0\n"},
+      {"module probe(.p({q, r}), .o(s)); input q, r; output s;\n"
+       "  assign s = r;\n"
+       "  initial #1 $display(\"%b%b\", q, r);\n"
+       "endmodule",
+       kCpu, "bind cpu probe u(.p(n), .o(b));", "10\n0\n"},
+  });
+}
+
+TEST(BindConnectionRun, AWildcardTakesWhatTheTargetDeclaresOrImports) {
+  const char* const kProbe =
+      "package pk; logic [3:0] k = 3; endpackage\n"
+      "module probe(input logic [3:0] k = 9);\n"
+      "  initial #1 $display(\"%0d\", k);\n"
+      "endmodule";
+  ExpectBoundRuns({
+      {kProbe, "module cpu; localparam logic [3:0] k = 4; endmodule",
+       "bind cpu probe p(.*);", "4\n"},
+      {kProbe, "module cpu; import pk::k; endmodule", "bind cpu probe p(.*);",
+       "3\n"},
+      {kProbe, "module cpu; import pk::*; wire w = k[0]; endmodule",
+       "bind cpu probe p(.*);", "3\n"},
+      {kProbe, "module cpu; import pk::*; endmodule", "bind cpu probe p(.*);",
+       "9\n"},
+  });
+}
+
+TEST(BindConnectionRun, AnInstanceALaterBindMakesIsConnected) {
+  const char* const kProbe =
+      "interface ifc; logic r = 1; endinterface\n"
+      "module probe(ifc p); initial #1 $display(\"%b\", p.r); endmodule";
+  ExpectBoundRuns({
+      {kProbe, "module cpu; endmodule",
+       "bind cpu probe u(.*); bind cpu ifc p();", "1\n"},
+      {kProbe, "module cpu; endmodule",
+       "bind cpu ifc p(); bind cpu probe u(.*);", "1\n"},
+  });
+}
+
+TEST(BindConnectionRun, AnInoutTakesTheDominatingNetType) {
+  ExpectBoundRuns({
+      {"module probe(inout wand w); assign w = 1; endmodule",
+       "module cpu; wire w; assign w = 0; initial #1 $display(\"%b\", w);\n"
+       "endmodule",
+       "bind cpu probe u(.w(w));", "0\n"},
+  });
 }
 
 }  // namespace

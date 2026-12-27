@@ -541,6 +541,25 @@ void Elaborator::CheckInstanceConnections(
   CoerceDrivenInputPorts(inst, mod);
 }
 
+void Elaborator::ConnectInstance(RtlirModuleInst& inst, const ModuleItem* item,
+                                 const ModuleDecl* child_decl,
+                                 RtlirModule* mod) {
+  BindPorts(inst, item, mod, child_decl);
+  BindCheckerTreeActuals(inst, checker_tree_actuals_);
+  CheckCheckerArguments(item, child_decl, mod);
+  RecordInstanceNettypeDrivers(inst, item, child_decl, mod);
+}
+
+void Elaborator::ConnectBoundInstance(RtlirModuleInst& inst,
+                                      const ModuleDecl* child_decl,
+                                      RtlirModule* target) {
+  ConnectInstance(inst, inst.item, child_decl, target);
+  std::vector<uint32_t> dim_sizes;
+  const uint32_t kInstances = InstanceCount(
+      InstanceArrayDims(inst.item, BuildParamScope(target), diag_), dim_sizes);
+  CheckInstanceConnections(inst, inst.item, target, dim_sizes, kInstances);
+}
+
 void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
   std::string_view scoped_inst_name =
       item->inst_name.empty() ? item->inst_name : ScopedName(item->inst_name);
@@ -579,10 +598,7 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
   const UnitUwireCounts kUwireCounts =
       CountUnitUwireDrivers(unit_uwire_drivers_);
   ElaborateChildInstance(inst, item, child_decl, mod, parent_scope);
-  BindPorts(inst, item, mod, child_decl);
-  BindCheckerTreeActuals(inst, checker_tree_actuals_);
-  CheckCheckerArguments(item, child_decl, mod);
-  RecordInstanceNettypeDrivers(inst, item, child_decl, mod);
+  ConnectInstance(inst, item, child_decl, mod);
 
   const std::vector<InstArrayDim> kDims =
       InstanceArrayDims(item, parent_scope, diag_);

@@ -375,6 +375,10 @@ class Elaborator : public ElaboratorClassRules {
                               const ScopeMap& parent_scope);
   void CheckInstancePorts(RtlirModuleInst& inst, const ModuleItem* item,
                           RtlirModule* mod);
+  void ConnectBoundInstance(RtlirModuleInst& inst, const ModuleDecl* child_decl,
+                            RtlirModule* target);
+  void ConnectInstance(RtlirModuleInst& inst, const ModuleItem* item,
+                       const ModuleDecl* child_decl, RtlirModule* mod);
   void CheckInstanceConnections(RtlirModuleInst& inst, const ModuleItem* item,
                                 RtlirModule* mod,
                                 const std::vector<uint32_t>& inst_dim_sizes,
@@ -890,7 +894,9 @@ class Elaborator : public ElaboratorClassRules {
   struct BindWalkCtx;
   void WalkForBind(RtlirModule* mod, const std::string& hier_path,
                    bool under_bind, BindWalkCtx& ctx);
-  void ApplyBindInstance(BindDirective* bd, RtlirModule* target);
+  const ModuleDecl* CreateBoundInstance(BindDirective* bd, RtlirModule* target);
+  void ConnectBoundInstances(RtlirModule* target, std::size_t first,
+                             const std::vector<const ModuleDecl*>& bound);
 
   void ValidateInterfaceConnections(RtlirModule* top);
   void WalkInterfaceConnections(RtlirModule* mod,

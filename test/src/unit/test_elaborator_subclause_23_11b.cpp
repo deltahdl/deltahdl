@@ -413,9 +413,8 @@ TEST(BindConnection, ABlankConnectionLeavesItsPortUnconnected) {
     ASSERT_NE(bound, nullptr) << name;
     ASSERT_EQ(bound->port_bindings.size(), 2u) << name;
     for (const auto& binding : bound->port_bindings) {
-      if (binding.port_name == "x") {
-        EXPECT_EQ(binding.connection, nullptr) << name;
-      } else {
+      EXPECT_EQ(binding.unconnected, binding.port_name == "x") << name;
+      if (binding.port_name == "y") {
         ASSERT_NE(binding.connection, nullptr) << name;
         EXPECT_EQ(binding.connection->text, "w") << name;
       }
@@ -443,6 +442,85 @@ TEST(BindConnection, AnOrderedConnectionPastTheLastPortIsReported) {
   const RtlirModuleInst* bound = BoundIntoCpu(design, "p");
   ASSERT_NE(bound, nullptr);
   EXPECT_EQ(bound->port_bindings.size(), 2u);
+}
+
+struct BoundConnectionRule {
+  const char* bound;
+  const char* target;
+  const char* refused;
+  const char* accepted;
+  const char* message;
+  const char* subclause;
+};
+
+std::string DesignWithBind(const BoundConnectionRule& rule, const char* bind) {
+  return std::string(rule.bound) + "\nmodule cpu; " + rule.target +
+         " endmodule\nmodule top; cpu c[2](); endmodule\n" + bind;
+}
+
+void ExpectBoundRules(const std::vector<BoundConnectionRule>& rules) {
+  for (const BoundConnectionRule& rule : rules) {
+    ElabFixture refused;
+    EXPECT_FALSE(ElabOk(DesignWithBind(rule, rule.refused), refused))
+        << rule.target << rule.refused;
+    EXPECT_TRUE(ReportedError(refused.diag.Diagnostics(), rule.message, 4,
+                              rule.subclause))
+        << rule.target << rule.refused;
+    EXPECT_TRUE(ElabOk(DesignWithBind(rule, rule.accepted)))
+        << rule.target << rule.accepted;
+  }
+}
+
+TEST(BindConnection, EachRuleOfAnOrdinaryInstanceHolds) {
+  ExpectBoundRules({
+      {"module m(input wire x, input wire y); endmodule", "wire a, b;",
+       "bind cpu m u(.x(a), .x(b), .y(b));", "bind cpu m u(.x(a), .y(a));",
+       "port 'x' of module 'm' is connected more than once", "23.3.2.2"},
+      {"module m(input wire x, input wire y); endmodule", "wire x;",
+       "bind cpu m u(.*);", "bind cpu m u(.*, .y());",
+       "implicit .* port connection finds no declaration of 'y'", "23.3.2.4"},
+      {"module m(input logic [3:0] k); endmodule", "logic [7:0] k;",
+       "bind cpu m u(.*);", "bind cpu m u(.k(k));",
+       "implicit .* port connection '.k' requires equivalent data types",
+       "23.3.2.4"},
+      {"module m(input logic [3:0] k); endmodule", "logic [7:0] k;",
+       "bind cpu m u(.k);", "bind cpu m u(.k(k[3:0]));",
+       "implicit named port connection '.k' requires equivalent data types",
+       "23.3.2.3"},
+      {"module m(inout wand w); endmodule", "wor w;", "bind cpu m u(.*);",
+       "bind cpu m u(.w(w));",
+       "implicit .* port connection '.w' between dissimilar net types",
+       "23.3.2.4"},
+      {"module m(ref logic v); endmodule", "logic v;", "bind cpu m u();",
+       "bind cpu m u(.v(v));", "ref port 'v' of module 'm' cannot be left",
+       "23.3.3.2"},
+      {"interface ifc; endinterface module m(ifc p); endmodule", "ifc p();",
+       "bind cpu m u();", "bind cpu m u(.*);",
+       "interface port 'p' of module 'm' cannot be left unconnected",
+       "23.3.3.4"},
+      {"module m(input logic x [2]); endmodule", "logic a [3]; logic b [2];",
+       "bind cpu m u(.x(a));", "bind cpu m u(.x(b));",
+       "unpacked array port 'x' dimension 0 has size 2", "23.3.3.5"},
+      {"nettype real nt; module m(input nt x); endmodule", "nt x; wire y;",
+       "bind cpu m u(.x(y));", "bind cpu m u(.*);",
+       "port 'x' joins user-defined nettype 'nt'", "23.3.3"},
+  });
+}
+
+TEST(BindConnection, AVariableTakesOneOutputAlone) {
+  const char* const kDriver =
+      "module m(output var logic o); assign o = 1; endmodule";
+  const char* const kMessage = "variable 'o' driven by multiple outputs";
+  ExpectBoundRules({
+      {kDriver, "logic o, n;", "bind cpu m u(.o(o)); bind cpu m v(.o(o));",
+       "bind cpu m u(.o(o)); bind cpu m v(.o(n));", kMessage, "23.3.3.2"},
+      {kDriver, "logic o, n; m own(.o(o));", "bind cpu m u(.o(o));",
+       "bind cpu m u(.o(n));", kMessage, "23.3.3.2"},
+      {kDriver, "logic o, n; if (1) begin : g m own(.o(o)); end",
+       "bind cpu m u(.o(o));", "bind cpu m u(.o(n));", kMessage, "23.3.3.2"},
+      {kDriver, "logic o, n; m own(.o(o));", "bind top.c[1] m u(.o(o));",
+       "bind top.c[1] m u(.o(n));", kMessage, "23.3.3.2"},
+  });
 }
 
 }  // namespace

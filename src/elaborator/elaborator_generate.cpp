@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -49,6 +50,38 @@ void ElaboratorData::SwapModuleScopeNames(ModuleScopeNames& names) {
   std::swap(var_array_info_, names.var_arrays);
   std::swap(net_array_info_, names.net_arrays);
   std::swap(output_port_targets_, names.output_targets);
+}
+
+static std::unordered_set<std::string_view> NettypeNetsOf(
+    const RtlirModule& mod) {
+  std::unordered_set<std::string_view> names;
+  for (const RtlirNet& net : mod.nets) {
+    if (net.is_user_nettype) names.insert(net.name);
+  }
+  return names;
+}
+
+ElaboratorData::FinishedModuleScope::FinishedModuleScope(
+    ElaboratorData& e, const RtlirModule& mod,
+    std::unordered_map<std::string_view, std::string_view> interfaces)
+    : e_(e),
+      mod_(mod),
+      names_(std::move(e.module_scope_names_[&mod])),
+      decls_(std::exchange(e.module_decl_path_, {mod.decl})),
+      modules_(std::exchange(e.module_path_, {&mod})),
+      interfaces_(
+          std::exchange(e.interface_inst_types_, std::move(interfaces))),
+      nettype_nets_(std::exchange(e.nettype_net_names_, NettypeNetsOf(mod))) {
+  e.SwapModuleScopeNames(names_);
+}
+
+ElaboratorData::FinishedModuleScope::~FinishedModuleScope() {
+  e_.SwapModuleScopeNames(names_);
+  e_.module_scope_names_[&mod_] = std::move(names_);
+  e_.module_decl_path_ = std::move(decls_);
+  e_.module_path_ = std::move(modules_);
+  e_.interface_inst_types_ = std::move(interfaces_);
+  e_.nettype_net_names_ = std::move(nettype_nets_);
 }
 
 void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
