@@ -10,6 +10,8 @@ import guard_bash
 import local_builds
 import rules
 import shell_reader
+import shell_steps
+import written_files
 
 AGENT_TOOLS = {"Bash", "Glob", "Grep", "Read", "ToolSearch", "WebFetch", "WebSearch"}
 CHECKERS = {"mypy", "py.test", "pylint", "pytest"}
@@ -98,24 +100,24 @@ READER_IS_TOLD = (
 )
 
 
-class SureShell(guard_bash.Shell):
+class SureShell(shell_steps.Shell):
 
     def after_move(
         self, words: Sequence[shell_reader.Token], cwds: set[Path | None]
-    ) -> set[guard_bash.State]:
+    ) -> set[shell_steps.State]:
         return {state for state in super().after_move(words, cwds) if state[1] == "ok"}
 
 
-def in_repository(shell: guard_bash.Shell, text: str) -> bool:
+def in_repository(shell: shell_steps.Shell, text: str) -> bool:
     named = shell.variables.filled(text)
     if not named or "$" in named:
         return False
-    places = [guard_bash.moved(cwd, Path(named).expanduser()) for cwd in shell.command.cwds]
+    places = [shell_steps.moved(cwd, Path(named).expanduser()) for cwd in shell.command.cwds]
     inside = {place is not None and place.is_relative_to(shell.root) for place in places}
     return inside == {True}
 
 
-def git_problem(words: Sequence[str], shell: guard_bash.Shell) -> str | None:
+def git_problem(words: Sequence[str], shell: shell_steps.Shell) -> str | None:
     folders, rest = commit_files.git_parts(words)
     folder = os.path.join(".", *map(shell.variables.filled, folders))
     if not rest or rest[0] not in GIT_CHANGES or GIT_LOOKS.match(" ".join(rest)):
@@ -167,12 +169,12 @@ def reserved(name: str, words: Sequence[str]) -> list[str]:
     return sorted({name} & (CHECKERS | SESSION_SCRIPTS) | modules & CHECKERS)
 
 
-def program_problems(words: Sequence[str], shell: guard_bash.Shell) -> list[str]:
+def program_problems(words: Sequence[str], shell: shell_steps.Shell) -> list[str]:
     name = os.path.basename(words[0]) if words else ""
     if name in ("git", "gh"):
         problem = git_problem(words[1:], shell) if name == "git" else gh_problem(words[1:])
         return [problem] if problem else []
-    written = guard_bash.destinations(words, shell)
+    written = written_files.destinations(words, shell)
     return [f"a run of {run}" for run in reserved(name, words)] + [
         f"a change to {path}" for path in written if in_repository(shell, path)
     ]
@@ -185,7 +187,7 @@ def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
     built = guard_bash.build_problems(command) or guard_bash.local_check_problems(command)
     found = ["a build, a test run or a check left to CI"] if built else []
     first = SureShell.first(tokens, cwd, root)
-    for shell, targets, readings in guard_bash.steps(first, tokens):
+    for shell, targets, readings in shell_steps.steps(first, tokens):
         found += [f"a change to {path}" for path in targets if in_repository(shell, path)]
         for words in readings:
             found += program_problems(words, shell)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-import guard_bash
+import written_files
 
 MAIN = "src/main.cpp"
 ODD = ("src/with space.cpp", 'src/a"b.cpp', "src/a\tb.cpp", "src/na\u00efve.cpp")
@@ -14,7 +14,7 @@ ODD = ("src/with space.cpp", 'src/a"b.cpp', "src/a\tb.cpp", "src/na\u00efve.cpp"
 def fixture_changed(repository: Path) -> Callable[[str, str], list[str]]:
     def read(command: str, patch: str) -> list[str]:
         (repository / "change.patch").write_text(patch)
-        return guard_bash.written_scope_paths(command, repository, repository)
+        return written_files.written_scope_paths(command, repository, repository)
 
     return read
 

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-import guard_bash
+import written_files
 
 ROOT = Path("/repository")
 S = "src/main.cpp"
@@ -10,7 +10,7 @@ SCRIPT = "python3 - <<'EOF'\nopen('/tmp/a', 'w').write('x')\nEOF"
 
 
 def written(command: str, cwd: Path = ROOT) -> list[str]:
-    return guard_bash.written_scope_paths(command, cwd, ROOT)
+    return written_files.written_scope_paths(command, cwd, ROOT)
 
 
 @pytest.mark.parametrize("command", [
@@ -172,18 +172,18 @@ def test_a_command_is_read_from_the_folder_it_starts_in() -> None:
     ("D=src; cd $D; rm main.cpp; echo $(date)", S),
     ("T=main; sed -i '' s/a/b/ src/$T.cpp", S),
     ("D=/tmp/a && cd \"$D\"; rm src/main.cpp", S),
-    ("rm $D/main.cpp", f"${{D}}/main.cpp{guard_bash.UNNAMED}"),
-    ("rm $1", f"$1{guard_bash.UNNAMED}"),
-    ("echo x > $(mktemp)", f"$(){guard_bash.UNNAMED}"),
-    ("D=/tmp/a; D=src; rm $D/main.cpp", f"${{D}}/main.cpp{guard_bash.UNNAMED}"),
-    ("rm src/$n.cpp", f"src/${{n}}.cpp{guard_bash.UNNAMED}"),
-    ("rm s$n", f"s${{n}}{guard_bash.UNNAMED}"),
-    ("rm /tmp/$n/../a", f"/tmp/${{n}}/../a{guard_bash.UNNAMED}"),
-    ("cd $D; rm out$n", f"out${{n}}{guard_bash.UNNAMED}"),
-    ("cd $D; rm main.cpp", f"main.cpp{guard_bash.UNRESOLVED}"),
-    ("cd $D; rm main.cpp; echo $(date)", f"main.cpp{guard_bash.UNRESOLVED}"),
-    ("cd $(mktemp -d); rm main.cpp", f"main.cpp{guard_bash.UNRESOLVED}"),
-    ("source x; rm main.cpp", f"main.cpp{guard_bash.UNRESOLVED}"),
+    ("rm $D/main.cpp", f"${{D}}/main.cpp{written_files.UNNAMED}"),
+    ("rm $1", f"$1{written_files.UNNAMED}"),
+    ("echo x > $(mktemp)", f"$(){written_files.UNNAMED}"),
+    ("D=/tmp/a; D=src; rm $D/main.cpp", f"${{D}}/main.cpp{written_files.UNNAMED}"),
+    ("rm src/$n.cpp", f"src/${{n}}.cpp{written_files.UNNAMED}"),
+    ("rm s$n", f"s${{n}}{written_files.UNNAMED}"),
+    ("rm /tmp/$n/../a", f"/tmp/${{n}}/../a{written_files.UNNAMED}"),
+    ("cd $D; rm out$n", f"out${{n}}{written_files.UNNAMED}"),
+    ("cd $D; rm main.cpp", f"main.cpp{written_files.UNRESOLVED}"),
+    ("cd $D; rm main.cpp; echo $(date)", f"main.cpp{written_files.UNRESOLVED}"),
+    ("cd $(mktemp -d); rm main.cpp", f"main.cpp{written_files.UNRESOLVED}"),
+    ("source x; rm main.cpp", f"main.cpp{written_files.UNRESOLVED}"),
 ])
 def test_a_file_a_variable_names_is_found_or_reported_as_unknown(
     command: str, expected: str
@@ -214,20 +214,20 @@ def test_a_variable_that_leads_elsewhere_is_harmless(command: str) -> None:
         ),
         ("git apply --stat x.patch", []),
         ("git am --show-current-patch", []),
-        ("git am --continue", [guard_bash.UNREAD_PATCH]),
-        ("git apply /no/such.patch", [guard_bash.UNREAD_PATCH]),
-        ("git apply < /no/such.patch", [guard_bash.UNREAD_PATCH]),
-        ('git apply <<< "$(cat x)"', [guard_bash.UNREAD_PATCH]),
+        ("git am --continue", [written_files.UNREAD_PATCH]),
+        ("git apply /no/such.patch", [written_files.UNREAD_PATCH]),
+        ("git apply < /no/such.patch", [written_files.UNREAD_PATCH]),
+        ('git apply <<< "$(cat x)"', [written_files.UNREAD_PATCH]),
         (f"git apply <<< '--- a/{S}'", [S]),
-        ("git apply <<EOF\n$(cat x)\nEOF", [guard_bash.UNREAD_PATCH]),
+        ("git apply <<EOF\n$(cat x)\nEOF", [written_files.UNREAD_PATCH]),
         ("git apply <<'EOF'\n--- /dev/null\n+++ b/README.md\nEOF", []),
         ("patch --dry-run -p1 < x", []),
         (f"patch {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
         (f"patch -p1 -o {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
         (f"patch -p1 --output={S} --verbose <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
         ("patch -d src -p1 <<'EOF'\nrename from main.cpp\nEOF", [S]),
-        ("patch -i /no/such.patch", [guard_bash.UNREAD_PATCH]),
-        ("cd $D; git apply x.patch", [guard_bash.UNREAD_PATCH]),
+        ("patch -i /no/such.patch", [written_files.UNREAD_PATCH]),
+        ("cd $D; git apply x.patch", [written_files.UNREAD_PATCH]),
     ],
 )
 def test_a_patch_writes_the_files_it_names(command: str, expected: list[str]) -> None:

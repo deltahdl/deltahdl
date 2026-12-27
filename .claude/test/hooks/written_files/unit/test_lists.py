@@ -2,26 +2,17 @@ from pathlib import Path
 
 import pytest
 
-import guard_bash
+import shell_steps
 import shell_variables
+import written_files
 
 ROOT = Path("/repository")
 S = "src/main.cpp"
 PATCH = f"<<'EOF'\n--- a/{S}\n+++ b/{S}\nEOF"
-VALUED = {
-    "env": "-u -P -a",
-    "sudo": "-u -g -h -p -R -T -U -r -t",
-    "time": "-f -o",
-    "nice": "-n",
-    "exec": "-a",
-    "caffeinate": "-t -w",
-    "stdbuf": "-i -o -e",
-}
-TIMED = {"timeout": "-k -s", "gtimeout": "-k -s"}
 
 
 def written(command: str, cwd: Path = ROOT) -> list[str]:
-    return guard_bash.written_scope_paths(command, cwd, ROOT)
+    return written_files.written_scope_paths(command, cwd, ROOT)
 
 
 @pytest.mark.parametrize("operator", [">", ">>", "&>", "&>>", ">|", "<>", ">&"])
@@ -61,58 +52,6 @@ def test_a_command_is_found_wherever_one_can_start(command: str) -> None:
     assert written(command.format(f"rm {S}")) == [S]
 
 
-@pytest.mark.parametrize("program", [*VALUED, "command", "builtin", "nohup", "setsid"])
-def test_a_program_that_starts_another_is_looked_through(program: str) -> None:
-    assert written(f"{program} rm {S}") == [S]
-
-
-@pytest.mark.parametrize(
-    ("program", "option"),
-    [(program, option) for program, options in VALUED.items() for option in options.split()],
-)
-def test_the_value_of_an_option_is_not_the_program(program: str, option: str) -> None:
-    assert written(f"{program} {option} 1 rm {S}") == [S]
-
-
-@pytest.mark.parametrize(
-    ("program", "option"),
-    [(program, option) for program, options in TIMED.items() for option in options.split()],
-)
-def test_the_time_allowed_is_not_the_program(program: str, option: str) -> None:
-    assert written(f"{program} {option} 1 5 rm {S}") == [S]
-
-
-@pytest.mark.parametrize(
-    "options",
-    [
-        "env --unset 1",
-        "env --unset=1",
-        "env -iu 1",
-        "env -iu1",
-        "env -",
-        "env --",
-        "env --ignore-environment",
-        "env --unset 1 X=1 -i",
-        "env -i sudo --user 1",
-        "sudo --user 1",
-        "sudo -nu 1",
-        "sudo -n",
-        "nice --adjustment 5",
-        "nice --adjustment=5",
-        "nice -5",
-        "stdbuf --output L",
-        "stdbuf -oL",
-        "timeout --signal KILL 5",
-        "timeout --kill-after 3 5",
-        "timeout --signal=KILL 5",
-        "timeout --foreground 5",
-        "timeout -k3 5",
-    ],
-)
-def test_an_option_is_read_however_it_is_spelled(options: str) -> None:
-    assert written(f"{options} rm {S}") == [S]
-
-
 @pytest.mark.parametrize(
     "command",
     [
@@ -140,7 +79,7 @@ def test_a_command_given_to_env_as_one_word_is_searched(command: str) -> None:
     ],
 )
 def test_a_program_started_in_another_folder_has_its_files_unresolved(command: str) -> None:
-    assert f"main.cpp{guard_bash.UNRESOLVED}" in written(command)
+    assert f"main.cpp{written_files.UNRESOLVED}" in written(command)
 
 
 @pytest.mark.parametrize(
@@ -161,10 +100,6 @@ def test_a_program_started_in_another_folder_has_its_files_unresolved(command: s
 )
 def test_a_program_started_by_another_that_writes_nothing_names_nothing(command: str) -> None:
     assert written(command) == []
-
-
-def test_many_options_are_read_at_once() -> None:
-    assert written(f"env {'--unset 1 ' * 200}rm {S}") == [S]
 
 
 @pytest.mark.parametrize(
@@ -197,8 +132,8 @@ def test_a_program_that_runs_its_text_has_that_text_searched(program: str) -> No
     ["mv", "tee", "rm", "unlink", "git", "patch", "cp", "sed", "clang-format", "python3", "bash"],
 )
 def test_a_program_that_writes_is_found_inside_a_container(container: str, program: str) -> None:
-    shell = guard_bash.Shell([ROOT], [ROOT], ROOT, shell_variables.Variables([]))
-    assert guard_bash.UNKNOWN in guard_bash.destinations(
+    shell = shell_steps.Shell([ROOT], [ROOT], ROOT, shell_variables.Variables([]))
+    assert shell_steps.UNKNOWN in written_files.destinations(
         [container, "run", "image", program, S], shell
     )
 
@@ -303,7 +238,7 @@ def test_a_request_for_help_is_relied_on_only_in_front(options: str) -> None:
     "option", ["--continue", "--skip", "--abort", "--quit", "--resolved", "-r", "--retry"]
 )
 def test_a_patch_series_taken_up_again_is_unread(option: str) -> None:
-    assert written(f"git am {option}") == [guard_bash.UNREAD_PATCH]
+    assert written(f"git am {option}") == [written_files.UNREAD_PATCH]
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-import guard_bash
+import written_files
 
 ROOT = Path("/repository")
 MAIN = "src/main.cpp"
@@ -15,7 +15,7 @@ OLD_WHEN = "Thu Dec 25 19:00:00 2025"
 
 def changed(*lines: str) -> list[str]:
     patch = "\n".join(lines)
-    return guard_bash.written_scope_paths(f"git apply <<'EOF'\n{patch}\nEOF", ROOT, ROOT)
+    return written_files.written_scope_paths(f"git apply <<'EOF'\n{patch}\nEOF", ROOT, ROOT)
 
 
 @pytest.mark.parametrize(

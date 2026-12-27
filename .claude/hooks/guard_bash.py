@@ -1,13 +1,10 @@
-import dataclasses
-import itertools
 import os
 import re
 import shlex
 import shutil
 import subprocess
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import Self
 
 import autopilot
 import citations
@@ -23,12 +20,11 @@ import red_runs
 import rules
 import shell_looks
 import shell_reader
+import shell_steps
 import shell_variables
+import written_files
 from shell_reader import Token
-
-State = tuple[Path | None, str]
-Texts = list[list[str] | None]
-Read = Callable[[str], list[str] | None]
+from shell_steps import Shell
 
 CLOSING = re.compile(
     r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b:?\s+(?:[\w.-]+/[\w.-]+)?#(\d+)"
@@ -55,104 +51,16 @@ GH_ISSUE = re.compile(
     r"(?:\S*/)?gh (?:-\S+ (?:[^-\s]\S* )?)*issue (?:create|edit|view|close|reopen|comment)\b"
 )
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
-WRITE_HINT = re.compile(
-    r"open\([^)]*[\"'][wa]b?\+?[\"']|\bsed\s+-i|clang-format\s[^|;&\n]*-i\b|\btee\s|\bcp\s|\bmv\s"
-    r"|\bgit\s+(?:checkout|restore|apply|update-index)\b|\bpatch\s"
-)
-REDIRECT = re.compile(r">>?\s*[\"']?([^\s\"';&|]+)")
-DELETE_HINT = re.compile(r"(?<![-\w])rm\s|\bgit\s+rm\b|\bunlink\b")
-SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test/src|lib/cpp)/[\w./+-]+\.\w+)")
-OPAQUE = {
-    "python",
-    "python3",
-    "perl",
-    "ruby",
-    "node",
-    "sh",
-    "bash",
-    "zsh",
-    "awk",
-    "gawk",
-    "xargs",
-    "find",
-    "eval",
-    "source",
-    ".",
-}
-FOLDER_CHANGES = {"cd", "pushd", "popd"}
-SHELL_CHANGES = {"source", ".", "eval"}
 SHELLS = {"bash", "dash", "eval", "ksh", "sh", "zsh"}
 RUNS_NONE = shell_looks.LOOKS | {
     "[", "[[", "case", "eval", "for", "gh", "printf", "select", "test"
 }
-BACK = "-"
-GATES = {"&&": "fail", "||": "ok"}
-UNREAD_PATCH = "the files of a patch the hook cannot read"
-UNRESOLVED = " (from a folder the hook cannot resolve)"
-UNNAMED = " (a path the hook cannot resolve)"
 WRITE_IT_OUT = (
     "Write the path out in full, or in a variable that this command sets to one plain value, so"
     " that the hook can tell which file it is. If it is a source file, show the clauses the change"
     " is held against and declare them with python3 .claude/scripts/lrm.py work first."
 )
 SHOWN_PATHS = 6
-PATCH_NAME = r'(?:"(?:[^"\\\n]|\\.)*"|\S+)'
-PATCH_HEADER = re.compile(
-    rf"^(?:diff --git (?:({PATCH_NAME}) ({PATCH_NAME})|(?:\S*?/)??(.+) (?:\S*?/)??\3)"
-    r"|(?:rename|copy) (?:from|to) (.+)"
-    rf"|(?:---|\+\+\+|\*\*\*|Index:) (?:([^\t\n]+)\t.*|(({PATCH_NAME}).*)))$",
-    re.M,
-)
-GIT_PATCHES = {"apply", "am"}
-GIT_HELP = {"--help", "-h"}
-GIT_LOOKS = {"--check", "--stat", "--numstat", "--summary", "--show-current-patch"}
-AM_RESUMES = {"--continue", "--skip", "--abort", "--quit", "--resolved", "-r", "--retry"}
-PATCH_LOOKS = {"--dry-run", "-C", "--check"}
-PATCH_VALUES = {
-    "-p": "strip",
-    "-i": "input",
-    "-o": "output",
-    "-d": "directory",
-    "-r": "reject",
-    "--strip": "strip",
-    "--input": "input",
-    "--output": "output",
-    "--directory": "directory",
-    "--reject-file": "reject",
-    "-B": "prefix",
-    "-D": "define",
-    "-F": "fuzz",
-    "-V": "version",
-    "-Y": "basename",
-    "-z": "suffix",
-    "-g": "get",
-    "-x": "debug",
-}
-ASSIGNMENT = re.compile(r"^\w+=")
-UNKNOWN = "$"
-RUNNERS = {
-    "env": ("aCPu", 0),
-    "sudo": ("CDghpRrTtUu", 0),
-    "command": ("", 0),
-    "builtin": ("", 0),
-    "nohup": ("", 0),
-    "setsid": ("", 0),
-    "time": ("fo", 0),
-    "nice": ("n", 0),
-    "exec": ("a", 0),
-    "caffeinate": ("tw", 0),
-    "stdbuf": ("eio", 0),
-    "timeout": ("ks", 1),
-    "gtimeout": ("ks", 1),
-}
-FOLDER_OPTION = re.compile(r"-[a-z0]*[CD]|--ch")
-SPLIT_OPTION = re.compile(r"-[0iv]*S|--s")
-CONTAINERS = {"docker", "podman"}
-SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
-SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
-WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
-GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
-WRITERS = WHOLE_PATH | OPAQUE | {"git", "patch", "cp", "sed", "clang-format"}
 REMOVED_TEST = re.compile(r"^-\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_TEST = re.compile(r"^\+\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_DISABLED = re.compile(r"^\+.*\b(DISABLED_\w+)", re.M)
@@ -193,40 +101,25 @@ def message_problems(label: str, message: str) -> list[str]:
     return problems
 
 
-def program_calls(tokens: Iterable[Token]) -> Iterator[decisions.Call]:
-    for item in shell_reader.items(tokens):
-        if isinstance(item, str) or not item:
-            continue
-        for inner in [tokens for word in item for tokens in word.nested]:
-            yield from program_calls(inner)
-        args, targets, inputs = shell_reader.split_redirects(item)
-        for words in program_readings(args):
-            yield words, targets, inputs
-
-
-def program_words(tokens: Iterable[Token]) -> Iterator[Sequence[Token]]:
-    return (words for words, _, _ in program_calls(tokens))
-
-
 def decision_problems(data: rules.Event, command: str) -> list[str]:
     tokens, broken = shell_reader.attempt(command)
     if broken:
         return decisions.unread_problems(command)
     expanded = shell_variables.Variables(tokens).expanded
-    return decisions.problems(data, command, program_calls(tokens), expanded)
+    return decisions.problems(data, command, shell_steps.program_calls(tokens), expanded)
 
 
 def build_problems(command: str) -> list[str]:
     tokens, broken = shell_reader.attempt(command)
     if broken:
         return local_builds.problems(outside_heredocs(command), None, None)
-    filled = shell_variables.Variables(tokens).filled
-    return local_builds.problems(outside_heredocs(command), program_words(tokens), filled)
+    filled, words = shell_variables.Variables(tokens).filled, shell_steps.program_words(tokens)
+    return local_builds.problems(outside_heredocs(command), words, filled)
 
 
 def local_check_problems(command: str) -> list[str]:
     tokens, broken = shell_reader.attempt(command)
-    words = None if broken else program_words(tokens)
+    words = None if broken else shell_steps.program_words(tokens)
     return local_checks.problems(outside_heredocs(command), words)
 
 
@@ -429,412 +322,9 @@ def change_findings(
 
 def issue_blocks(data: rules.Event, command: str) -> list[str]:
     tokens, _ = shell_reader.attempt(command)
-    if any(GH_ISSUE.match(" ".join(words)) for words in program_words(tokens)):
+    if any(GH_ISSUE.match(" ".join(words)) for words in shell_steps.program_words(tokens)):
         return rules.once(data, [rules.ISSUE_RULES, rules.CLOSE_RULES, rules.LRM_RULES])
     return []
-
-
-def text_scope_paths(command: str) -> list[str]:
-    text = shell_looks.beside_looks(command)
-    hinted = WRITE_HINT.search(text) or DELETE_HINT.search(text)
-    paths = set(SCOPED.findall(text)) if hinted else set()
-    for target in REDIRECT.findall(text):
-        paths.update(SCOPED.findall(" " + target))
-    return sorted(paths)
-
-
-def option_widths(word: str, valued: str) -> tuple[int, ...]:
-    if not word.startswith("-") or word == "--" or word.startswith("--") and "=" in word:
-        return (1,)
-    if word.startswith("--"):
-        return (1, 2)
-    at = next((at for at, letter in enumerate(word) if letter in valued), None)
-    return (2,) if at == len(word) - 1 else (1,)
-
-
-def program_starts(args: Sequence[str], valued: str) -> list[int]:
-    waiting = {0}
-    starts: set[int] = set()
-    while waiting:
-        at = min(waiting)
-        waiting.remove(at)
-        if at < len(args) and (args[at].startswith("-") or ASSIGNMENT.match(args[at])):
-            waiting |= {at + width for width in option_widths(args[at], valued)}
-        else:
-            starts.add(min(at, len(args)))
-    return sorted(starts)
-
-
-def program_readings(args: Sequence[Token]) -> list[Sequence[Token]]:
-    while args and (args[0] in shell_reader.KEYWORDS or ASSIGNMENT.match(args[0])):
-        args = args[1:]
-    name = os.path.basename(args[0]) if args else ""
-    if name not in RUNNERS:
-        return [args]
-    valued, positional = RUNNERS[name]
-    readings: list[Sequence[Token]] = []
-    for start in program_starts(args[1:], valued):
-        if name == "env" and any(SPLIT_OPTION.match(word) for word in args[1:1 + start]):
-            readings.append([Token(UNKNOWN)])
-        else:
-            readings += program_readings(args[1 + start + positional:])
-    return readings
-
-
-def changes_folder(args: Sequence[Token], readings: Iterable[Sequence[Token]]) -> bool:
-    return any(FOLDER_OPTION.match(word) for word in args[:len(args) - min(map(len, readings))])
-
-
-def folder_targets(
-    words: Sequence[Token], variables: shell_variables.Variables
-) -> set[Path | str | None]:
-    name = os.path.basename(words[0])
-    rest = [word for word in words[1:] if word == "-" or not word.startswith("-")]
-    if name == "cd" and not rest:
-        return {Path.home()}
-    if name == "popd" or not rest or rest[0] == BACK or rest[0].startswith("+"):
-        return {BACK}
-    return {folder_named(text, rest[0].quoted) for text in variables.expanded(rest[0])}
-
-
-def folder_named(text: str, quoted: bool) -> Path | None:
-    if not text and not quoted:
-        return Path.home()
-    return None if "$" in text else Path(text).expanduser()
-
-
-def moved(cwd: Path | None, target: Path | None) -> Path | None:
-    if target is not None and (target.is_absolute() or cwd is not None):
-        return Path(os.path.normpath((cwd or Path("/")) / target))
-    return None
-
-
-@dataclasses.dataclass(frozen=True)
-class Running:
-    cwds: set[Path | None]
-    inputs: Sequence[tuple[Token, Token]] = ()
-
-
-class Shell:
-
-    def __init__(
-        self,
-        cwds: Iterable[Path | None],
-        seen: Iterable[Path | None],
-        root: Path,
-        variables: shell_variables.Variables,
-    ) -> None:
-        self.root = root
-        self.variables = variables
-        self.states = {(cwd, "any") for cwd in cwds}
-        self.seen = set(seen)
-        self.groups: list[tuple[set[State], set[Path | None]]] = []
-        self.operator = ";"
-        self.command = Running(set())
-
-    @classmethod
-    def first(cls, tokens: Iterable[Token], cwd: Path, root: Path) -> Self:
-        start = Path(os.path.normpath(cwd))
-        given = shell_variables.Variables(tokens)
-        return cls({start}, {start}, Path(os.path.normpath(root)), given)
-
-    def inside(self) -> Self:
-        cwds = {cwd for cwd, _ in self.running()}
-        return type(self)(cwds, self.seen, self.root, self.variables)
-
-    def running(self) -> set[State]:
-        return {state for state in self.states if state[1] != GATES.get(self.operator)}
-
-    def follow(self, token: str) -> None:
-        if token == "(":
-            running = self.running()
-            self.groups.append((self.states - running, {cwd for cwd, _ in running}))
-            self.states, self.operator = running, ";"
-        elif token == ")" and self.groups:
-            skipped, cwds = self.groups.pop()
-            statuses = {status for _, status in self.states}
-            self.states = skipped | {(cwd, status) for cwd in cwds for status in statuses}
-        elif token != ")":
-            self.operator = token
-
-    def step(
-        self, words: Sequence[Token], inputs: Sequence[tuple[Token, Token]], negated: bool
-    ) -> None:
-        running = self.running()
-        cwds = {cwd for cwd, _ in running}
-        self.command = Running(cwds, inputs)
-        name = os.path.basename(words[0]) if words else ""
-        after: set[State] = {(cwd, "any") for cwd in cwds}
-        if name in SHELL_CHANGES and cwds:
-            after.add((None, "any"))
-        if name in FOLDER_CHANGES:
-            after = self.after_move(words, cwds)
-        if negated:
-            after = {(cwd, "any") for cwd, _ in after}
-        self.states = (self.states - running) | after
-        self.seen |= {cwd for cwd, _ in after}
-
-    def after_move(self, words: Sequence[Token], cwds: set[Path | None]) -> set[State]:
-        targets = folder_targets(words, self.variables)
-        landed = {
-            moved(cwd, target)
-            for target in targets
-            if not isinstance(target, str)
-            for cwd in cwds
-        }
-        landed |= self.seen if BACK in targets else set()
-        return {(cwd, "fail") for cwd in cwds} | {(cwd, "ok") for cwd in landed if cwds}
-
-    def read(self, name: str) -> list[str] | None:
-        files = []
-        for cwd in self.command.cwds:
-            if cwd is None and not Path(name).expanduser().is_absolute():
-                return None
-            files.append((cwd or self.root) / Path(name).expanduser())
-        texts = [path.read_text(errors="replace") for path in files if path.is_file()]
-        return texts or None
-
-    def stdin_texts(self) -> Texts:
-        return [self.fed(operator, word) for operator, word in self.command.inputs]
-
-    def fed(self, operator: str, word: Token) -> list[str] | None:
-        if operator in shell_reader.HEREDOCS:
-            return None if word.nested or word.body is None else [word.body]
-        if operator == "<<<":
-            return None if "$" in word else [word]
-        return self.read(word)
-
-    def scoped(self, written: Iterable[str]) -> set[str]:
-        found: set[str] = set()
-        for path in filter(None, written):
-            if path == UNREAD_PATCH:
-                found.add(path)
-                continue
-            for text, cwd in itertools.product(self.variables.expanded(path), self.command.cwds):
-                place = self.scoped_text(path, text, cwd)
-                if place is not None:
-                    found.add(place)
-        return found
-
-    def scoped_text(self, path: str, text: str, cwd: Path | None) -> str | None:
-        if "$" in text:
-            return path + UNNAMED if may_reach_scope(text, cwd, self.root) else None
-        if cwd is None and not Path(text).expanduser().is_absolute():
-            return path + UNRESOLVED
-        return scope_path(text, cwd or self.root, self.root)
-
-
-def path_suffixes(name: str) -> list[str]:
-    parts = Path(name).parts
-    return [name] + ["/".join(parts[index:]) for index in range(1, len(parts))]
-
-
-def unquoted(name: str) -> str:
-    if not name.startswith('"'):
-        return name
-    escaped = name[1:-1].encode().decode("unicode_escape", "replace")
-    return escaped.encode("latin-1", "replace").decode(errors="replace")
-
-
-def patch_names(read: Read, sources: Sequence[str], stdin_texts: Callable[[], Texts]) -> list[str]:
-    parts = [read(source) for source in sources] if sources else stdin_texts()
-    texts = [text for part in parts for text in part or ()]
-    if not parts or None in parts:
-        return [UNREAD_PATCH]
-    names = {
-        unquoted(name)
-        for text in texts
-        for match in PATCH_HEADER.finditer(text)
-        for name in match.groups()
-        if name
-    }
-    names.discard("/dev/null")
-    return [suffix for name in sorted(names) for suffix in path_suffixes(name)]
-
-
-def under(folder: str, paths: Iterable[str]) -> list[str]:
-    return [path if path == UNREAD_PATCH else os.path.join(folder, path) for path in paths]
-
-
-def git_patch_destinations(
-    sub: str, args: Sequence[str], read: Read, stdin_texts: Callable[[], Texts]
-) -> list[str]:
-    if not GIT_HELP.isdisjoint(args[:1]):
-        return []
-    options = {word.partition("=")[0] for word in args if word.startswith("-")}
-    if options & GIT_LOOKS and "--apply" not in options:
-        return []
-    if sub == "am" and options & AM_RESUMES:
-        return [UNREAD_PATCH]
-    directory = next(
-        (word.partition("=")[2] for word in args if word.startswith("--directory=")), ""
-    )
-    return under(
-        directory,
-        patch_names(read, [word for word in args if not word.startswith("-")], stdin_texts),
-    )
-
-
-def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
-    folders, rest = commit_files.git_parts(rest)
-    folder = os.path.join("", *folders)
-    words = [word for word in rest if not word.startswith("-")]
-    if not words or words[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
-        return []
-    after = rest[rest.index(words[0]) + 1:]
-    if shell_looks.git_leaves_files(words[0], after, shell.variables.filled):
-        return []
-    if words[0] in GIT_WHOLE_PATH:
-        return under(folder, words[1:])
-
-    def read(name: str) -> list[str] | None:
-        return shell.read(os.path.join(folder, name))
-
-    return under(folder, git_patch_destinations(words[0], after, read, shell.stdin_texts))
-
-
-def patch_options(rest: Iterable[str]) -> tuple[dict[str, str], list[str], set[str]]:
-    values: dict[str, str] = {}
-    positional: list[str] = []
-    flags: set[str] = set()
-    stream = iter(rest)
-    for word in stream:
-        name, equals, value = word.partition("=")
-        if word in PATCH_VALUES:
-            values[PATCH_VALUES[word]] = next(stream, "")
-        elif equals and name in PATCH_VALUES:
-            values[PATCH_VALUES[name]] = value
-        elif not word.startswith("--") and word[:2] in PATCH_VALUES and len(word) > 2:
-            values[PATCH_VALUES[word[:2]]] = word[2:]
-        elif word.startswith("-"):
-            flags.add(word)
-        else:
-            positional.append(word)
-    return values, positional, flags
-
-
-def patch_destinations(rest: Iterable[str], shell: Shell) -> list[str]:
-    values, positional, flags = patch_options(rest)
-    if flags & PATCH_LOOKS:
-        return []
-    directory = values.get("directory", "")
-    sources = [values["input"]] if "input" in values else positional[1:2]
-    names = patch_names(
-        lambda name: shell.read(os.path.join(directory, name)), sources, shell.stdin_texts
-    )
-    return under(
-        directory,
-        positional[:1] + [values[key] for key in ("output", "reject") if key in values] + names,
-    )
-
-
-def sed_destinations(rest: Sequence[str]) -> list[str]:
-    if not any(SED_IN_PLACE.match(word) for word in rest):
-        return []
-    files: list[str] = []
-    scripted, stream = False, iter(rest)
-    for word in stream:
-        if word in SED_SCRIPTS:
-            next(stream, None)
-            scripted = True
-        elif word.startswith(("-e", "-f", "--expression=", "--file=")):
-            scripted = True
-        elif word and not word.startswith("-"):
-            files.append(word)
-    return files if scripted else files[1:]
-
-
-def cp_destinations(rest: Sequence[str]) -> list[str]:
-    for index, word in enumerate(rest):
-        if word == "-t" and index + 1 < len(rest):
-            return [rest[index + 1]]
-        if word.startswith("--target-directory="):
-            return [word.split("=", 1)[1]]
-    paths = [word for word in rest if not word.startswith("-")]
-    return paths[-1:] if len(paths) > 1 else []
-
-
-def destinations(words: Sequence[str], shell: Shell) -> list[str]:
-    if not words:
-        return []
-    name, rest = os.path.basename(words[0]), words[1:]
-    if name in OPAQUE or "$" in words[0]:
-        return [UNKNOWN]
-    if name in CONTAINERS:
-        return [UNKNOWN for word in rest if os.path.basename(word) in WRITERS]
-    if name in WHOLE_PATH or name == "clang-format" and "-i" in rest:
-        return [word for word in rest if not word.startswith("-")]
-    if name in ("git", "patch"):
-        return git_destinations(rest, shell) if name == "git" else patch_destinations(rest, shell)
-    finders = {"cp": cp_destinations, "sed": sed_destinations}
-    return finders[name](rest) if name in finders else []
-
-
-def scope_path(path: str, cwd: Path, root: Path) -> str | None:
-    if not path:
-        return None
-    full = Path(os.path.normpath(cwd / Path(path).expanduser()))
-    try:
-        parts = full.relative_to(Path(os.path.normpath(root))).parts
-    except ValueError:
-        return None
-    joined = "/".join(parts) + "/"
-    if parts and any(
-        joined.startswith(scope) or scope.startswith(joined) for scope in citations.CHANGE_SCOPE
-    ):
-        return joined[:-1]
-    return None
-
-
-def may_reach_scope(text: str, cwd: Path | None, root: Path) -> bool:
-    known, _, rest = text.partition("$")
-    folder, slash, start = known.rpartition("/")
-    parent = Path(folder + slash).expanduser()
-    if not known or ".." in rest.split("/") or cwd is None and not parent.is_absolute():
-        return True
-    reached = os.path.join(os.path.normpath((cwd or root) / parent), start)
-    scopes = [f"{root}/{scope}" for scope in citations.CHANGE_SCOPE]
-    return any(scope.startswith(reached) or reached.startswith(scope) for scope in scopes)
-
-
-def steps(
-    shell: Shell, tokens: Iterable[Token]
-) -> Iterator[tuple[Shell, Sequence[Token], Sequence[Sequence[Token]]]]:
-    for item in shell_reader.items(tokens):
-        if isinstance(item, str):
-            shell.follow(item)
-        elif item:
-            for inner in [tokens for word in item for tokens in word.nested]:
-                yield from steps(shell.inside(), inner)
-            args, targets, inputs = shell_reader.split_redirects(item)
-            readings = program_readings(args)
-            shell.step(readings[0], inputs, "!" in args)
-            yield shell, targets, []
-            if changes_folder(args, readings):
-                shell.command = dataclasses.replace(
-                    shell.command, cwds={None for _ in shell.command.cwds}
-                )
-            yield shell, [], readings
-
-
-def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, Sequence[str]]]:
-    for at, targets, readings in steps(shell, tokens):
-        yield at, [*targets, *(path for words in readings for path in destinations(words, at))]
-
-
-def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
-    tokens, broken = shell_reader.attempt(command)
-    guessed = bool(broken)
-    found: set[str] = set()
-    for shell, written in writes(Shell.first(tokens, cwd, root), tokens):
-        guessed = guessed or any(
-            "$" in text for path in written for text in shell.variables.expanded(path)
-        )
-        found |= shell.scoped([path for path in written if path != UNKNOWN])
-    return sorted(
-        found | set(text_scope_paths(command)) if guessed else found,
-        key=lambda path: (len(path), path),
-    )
 
 
 def program_name(word: Token, at: Shell) -> str:
@@ -847,7 +337,7 @@ def named_at(words: Iterable[Token], at: Shell, programs: set[str]) -> list[int]
     if not names or names[0] in RUNS_NONE - programs:
         return []
     found = [place for place, name in enumerate(names) if name in programs][:1]
-    return [0, *found] if UNKNOWN in names[0] else found
+    return [0, *found] if shell_steps.UNKNOWN in names[0] else found
 
 
 def runs(
@@ -857,7 +347,7 @@ def runs(
     for starts, words in sorted(found, key=lambda each: each[0][-1])[:1]:
         program = program_name(words[0], at)
         for start in starts:
-            yield program if start or UNKNOWN in program else "", words[start:]
+            yield program if start or shell_steps.UNKNOWN in program else "", words[start:]
 
 
 def before(texts: Sequence[str], word: Token) -> tuple[str, ...]:
@@ -870,7 +360,8 @@ def git_call(
     filled, places = at.variables.filled, at.command.cwds
     folders, rest = commit_files.git_parts(words[1:])
     for folder in folders:
-        places = {moved(place, folder_named(filled(folder), True)) for place in places}
+        target = shell_steps.folder_named(filled(folder), True)
+        places = {shell_steps.moved(place, target) for place in places}
     if rest:
         name, inputs = program_name(rest[0], at), at.command.inputs
         yield commit_files.GitCall(
@@ -896,7 +387,7 @@ def git_calls_in(
     shell: Shell, tokens: Iterable[Token], texts: Sequence[str], by: str
 ) -> Iterator[commit_files.GitCall]:
     piped: list[str] = []
-    for at, _, readings in steps(shell, tokens):
+    for at, _, readings in shell_steps.steps(shell, tokens):
         if at is shell and at.operator not in shell_looks.PIPES:
             piped = []
         if readings:
@@ -931,17 +422,17 @@ def read_commit(data: rules.Event, command: str, root: Path) -> commit_files.Com
     texts = {text for call in calls for text in call.texts}
     run_again = any(REPEATS.search(outside_heredocs(text)) for text in texts)
     order = [*calls, *calls] if run_again else calls
-    return commit_files.read(order, root, written_scope_paths(command, cwd, root))
+    return commit_files.read(order, root, written_files.written_scope_paths(command, cwd, root))
 
 
 def write_problems(data: rules.Event, command: str) -> list[str]:
     root = rules.project_dir(data)
-    written = written_scope_paths(command, Path(data.get("cwd") or root), root)
+    written = written_files.written_scope_paths(command, Path(data.get("cwd") or root), root)
     if not written:
         return []
     more = f" and {len(written) - SHOWN_PATHS} more" if len(written) > SHOWN_PATHS else ""
     shown = ", ".join(written[:SHOWN_PATHS]) + more
-    unsure = all(path.endswith((UNRESOLVED, UNNAMED)) for path in written)
+    unsure = all(path.endswith(written_files.UNSURE) for path in written)
     if unsure and citations.change_problems(data, "This command"):
         return [
             f"This command writes {shown}, which may be one of deltahdl's source files."
