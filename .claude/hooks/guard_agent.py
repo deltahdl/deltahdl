@@ -10,6 +10,7 @@ import guard_bash
 import local_builds
 import program_writes
 import rules
+import run_texts
 import script_files
 import shell_reader
 import shell_steps
@@ -203,10 +204,7 @@ def program_problems(
     if name in ("git", "gh"):
         problem = git_problem(words[1:], shell) if name == "git" else gh_problem(words[1:])
         return [problem] if problem else []
-    written = written_files.every(words, shell)
-    return [f"a run of {run}" for run in reserved(name, words)] + [
-        f"a change to {target.path}" for target in written if changes(shell, target)
-    ]
+    return [f"a run of {run}" for run in reserved(name, words)]
 
 
 def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
@@ -221,6 +219,10 @@ def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
         found += [f"a change to {path}" for path in targets if in_repository(shell, path)]
         for words in readings:
             found += program_problems(words, shell)
+            for at, inner in run_texts.inner_runs(words, shell):
+                found += program_problems(inner, at)
+            written = written_files.every(words, shell) if words[:1] != ["git"] else ()
+            found += [f"a change to {each.path}" for each in written if changes(shell, each)]
     return list(dict.fromkeys(found))
 
 

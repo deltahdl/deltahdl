@@ -307,3 +307,31 @@ def test_a_script_an_agent_runs_changes_nothing_of_the_repository(
 ) -> None:
     (tmp_path / "a.sh").write_text(text)
     assert sorted(guard_agent.bash_problems(f"bash {tmp_path}/a.sh", ROOT, ROOT)) == expected
+
+
+@pytest.mark.parametrize("form", [
+    "bash -c '{}'",
+    "bash <<'EOF'\n{}\nEOF",
+    "eval {}",
+    "python3 -c 'import os; os.system(\"{}\")'",
+    "echo '{}' > /tmp/new.sh; bash /tmp/new.sh",
+    "bash {folder}/a.sh",
+    "{folder}/a.sh",
+    "python3 {folder}/a.py",
+])
+@pytest.mark.parametrize(("said", "expected"), [
+    ("git push origin main", ["git push"]),
+    ("git add docs", ["git add"]),
+    ("gh issue close 5", ["gh issue close"]),
+    ("mypy docs", ["a run of mypy"]),
+    ("git log -1", []),
+    ("gh issue view 5", []),
+    ("git -C /tmp/x commit -m a", []),
+])
+def test_a_text_an_agent_hands_on_is_held_to_the_same_rules(
+    form: str, said: str, expected: list[str], tmp_path: Path
+) -> None:
+    (tmp_path / "a.sh").write_text(f"{said}\n")
+    (tmp_path / "a.py").write_text(f"import subprocess\nsubprocess.run({said.split()})\n")
+    command = form.replace("{folder}", str(tmp_path)).replace("{}", said)
+    assert guard_agent.bash_problems(command, ROOT, ROOT) == expected
