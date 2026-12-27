@@ -427,7 +427,6 @@ def test_a_commit_is_refused_when_another_git_command_may_stage_for_it(
     ("command", "expected"),
     [
         ("git cherry-pick main", "git cherry-pick would make a commit unjudged"),
-        ("git cherry-pick --no-commit main", ""),
         ("bash -c 'git merge main'", "git merge would make a commit unjudged"),
         ("git rebase --exec 'git revert HEAD' main", "git revert would make a commit unjudged"),
         ("git rebase --exec 'git commit --amend' main", "what git rebase leaves staged"),
@@ -439,6 +438,15 @@ def test_a_commit_that_git_commit_does_not_make_is_refused(
 ) -> None:
     said = reasons(command)
     assert (expected in said, bool(said)) == (True, bool(expected))
+
+
+@pytest.mark.parametrize(("name", "refused"), [("README.md", False), (MAIN, True)])
+def test_a_commit_applied_without_a_new_one_is_held_for_the_source_files_it_changes(
+    reasons: Callable[..., str], repository: Path, git: Callable[..., str], name: str, refused: bool
+) -> None:
+    (repository / name).write_text("Changed.\n")
+    git(repository, "commit", "--quiet", "--all", "--message", "Change")
+    assert ("changes deltahdl" in reasons("git cherry-pick --no-commit HEAD")) is refused
 
 
 def test_a_commit_is_checked_from_the_folder_claude_code_names(

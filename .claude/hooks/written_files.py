@@ -7,6 +7,7 @@ from pathlib import Path
 import commit_files
 import file_lists
 import git_paths
+import git_trees
 import other_scripts
 import program_writes
 import python_values
@@ -155,12 +156,13 @@ def git_patch_destinations(
 
 def git_destinations(rest: Sequence[Token], shell: Shell) -> list[Target]:
     given, rest = git_paths.parts(rest)
-    if not rest or rest[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
+    if not rest or shell_looks.git_leaves_files(rest[0], rest[1:], shell.variables.filled):
         return []
-    if shell_looks.git_leaves_files(rest[0], rest[1:], shell.variables.filled):
-        return []
+    if rest[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
+        return git_trees.changed(shell, given, rest)
     if rest[0] in GIT_PATHSPECS:
-        return git_paths.covered(shell, given, rest)
+        found = git_trees.changed(shell, given, rest)
+        return found + git_paths.covered(shell, given, rest)
     return [
         dataclasses.replace(target, path=path)
         for folder in git_paths.bases(shell, given)[0]
@@ -303,6 +305,8 @@ def handed_on(words: Sequence[Token], shell: Shell) -> list[str]:
     name = os.path.basename(name)
     if name == "eval":
         return [" ".join(rest)]
+    if name == "git":
+        return git_trees.runs(words[1:])
     if name in script_files.SHELLS:
         flags = [place for place, word in enumerate(rest) if SCRIPT_FLAG.fullmatch(word)]
         fed = [text for given in shell.stdin_texts() for text in given or ()]

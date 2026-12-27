@@ -89,7 +89,7 @@ def keep(targets: Sequence[Token], readings: Sequence[Sequence[Token]], shell: S
     for words in readings:
         if words and os.path.basename(words[0]) == "tee":
             into += [word for word in words[1:] if not word.startswith("-")]
-    for text in printed(shell.command.words, shell) if into else ():
-        for name in into:
-            for path in places(shell.variables.filled(name), shell):
-                shell.command.files.texts.setdefault(path, []).append(text)
+    texts = printed(shell.command.words, shell) if into else []
+    for name in into:
+        for path in places(shell.variables.filled(name), shell):
+            shell.command.files.texts.setdefault(path, []).extend(texts)
