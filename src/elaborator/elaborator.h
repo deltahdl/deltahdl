@@ -330,6 +330,7 @@ class Elaborator : public ElaboratorClassRules {
 
   void ElaborateTypedef(ModuleItem* item, RtlirModule* mod);
   void ResolveInterfacePortTypedef(ModuleItem* item);
+  void ResolveClassInterfaceTypedefs(const ClassDecl& cls);
   bool IsDataPort(const PortDecl& port) const;
   const std::unordered_map<std::string_view, std::string_view>&
   CurrentGenericPortInterfaces() const;

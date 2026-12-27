@@ -456,7 +456,6 @@ void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {
                                 item->typedef_ifc_port, decl.name),
                     Subclause("6.18"));
   } else if (kTaken.typedef_item != nullptr) {
-    interface_port_typedef_names_.insert(item->name);
     const ModuleItem* const kForm = kTaken.typedef_item->typedef_through_port;
     const ModuleItem& taken = kForm != nullptr ? *kForm : *kTaken.typedef_item;
     item->typedef_type = taken.typedef_type;
@@ -468,6 +467,19 @@ void Elaborator::ResolveInterfacePortTypedef(ModuleItem* item) {
         std::format("interface port '{}' names no type '{}'",
                     item->typedef_ifc_port, item->typedef_type.type_name),
         Subclause("6.18"));
+  }
+}
+
+void Elaborator::ResolveClassInterfaceTypedefs(const ClassDecl& cls) {
+  for (const ClassMember* member : cls.members) {
+    if (member->nested_class != nullptr)
+      ResolveClassInterfaceTypedefs(*member->nested_class);
+    ModuleItem* const kItem = member->typedef_item;
+    if (kItem == nullptr || kItem->typedef_ifc_port.empty()) continue;
+    const auto [kAt, kFresh] = written_declarations_.try_emplace(kItem);
+    if (kFresh) kAt->second = arena_.Create<ModuleItem>(*kItem);
+    *kItem = *kAt->second;
+    ResolveInterfacePortTypedef(kItem);
   }
 }
 
@@ -495,7 +507,10 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
                             item->name, TypedefKindName(it->second)),
                 Subclause("6.18"));
   }
-  if (!item->typedef_ifc_port.empty()) ResolveInterfacePortTypedef(item);
+  if (!item->typedef_ifc_port.empty()) {
+    interface_port_typedef_names_.insert(item->name);
+    ResolveInterfacePortTypedef(item);
+  }
   ScopeMap scope = BuildParamScope(mod);
   SpecializeClassScopedTypeDeclaration(item, unit_, scope, typedefs_, arena_);
   AdoptMemberTypedefDims(item->typedef_type, td_array_dims_);
