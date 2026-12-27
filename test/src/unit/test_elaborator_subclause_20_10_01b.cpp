@@ -350,6 +350,8 @@ TEST(ElabSeverityTask, AMessageIsPrintedBesideAnInstanceOfNoKnownModule) {
                            "endmodule\n",
                            ef),
             InfosIn({"t", "t.v"}));
+  EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(), "unknown module 'nosuch'", 3,
+                            "23.3.2"));
   EXPECT_EQ(ef.diag.ErrorCount(), 1U);
 }
 
