@@ -218,65 +218,6 @@ jobs:
               build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
-  assert-cpp-definition-is-used-in-lib-cpp-report:
-    if: always() && needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'skipped'
-    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - if: needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'success'
-        name: Restore the unit scans earlier runs kept
-        uses: actions/cache/restore@v6
-        with:
-          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: lib-cpp-definition-cache
-          restore-keys: |
-            lib-cpp-definition-cache-
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          path: definition-shards
-          pattern: lib-cpp-definition-scan-shard-*
-      - name: Join the unit scans the shards kept
-        run: |
-          mkdir -p lib-cpp-definition-cache definition-shards definition-scans
-          find definition-shards -name shard.tar.zst -print | sort \
-            > "$RUNNER_TEMP/archives"
-          while IFS= read -r archive; do
-            echo "Unpacking ${archive}"
-            tar --zstd -xf "${archive}"
-            rm "${archive}"
-          done < "$RUNNER_TEMP/archives"
-          ls -l definition-scans
-          find lib-cpp-definition-cache -name '*.json' | wc -l
-      - name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: lib-cpp-definition-cache
-      - if: needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'cancelled'
-        name: Assert every lib/cpp definition is reached from a test
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          $LIB_CPP_DEFINITION_SCOPE
-          --merge definition-scans/*.json
   assert-cpp-definition-is-used-in-lib-cpp-scan:
     name: assert-cpp-definition-is-used-in-lib-cpp-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs: determine-which-files-to-scan-for-lib-cpp-definitions
@@ -345,6 +286,65 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-lib-cpp-definitions.outputs.shards) }}
+  assert-cpp-definition-is-used-in-lib-cpp-verdict:
+    if: always() && needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'skipped'
+    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - if: needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'success'
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+          restore-keys: |
+            lib-cpp-definition-cache-
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: definition-shards
+          pattern: lib-cpp-definition-scan-shard-*
+      - name: Join the unit scans the shards kept
+        run: |
+          mkdir -p lib-cpp-definition-cache definition-shards definition-scans
+          find definition-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+            rm "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          ls -l definition-scans
+          find lib-cpp-definition-cache -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+      - if: needs.assert-cpp-definition-is-used-in-lib-cpp-scan.result != 'cancelled'
+        name: Assert every lib/cpp definition is reached from a test
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          $LIB_CPP_DEFINITION_SCOPE
+          --merge definition-scans/*.json
   assert-cpp-definition-is-used-in-src:
     runs-on: ubuntu-latest
     steps:
@@ -2098,11 +2098,11 @@ jobs:
       CCACHE_MAXSIZE: '0'
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-report
       - assert-cpp-definition-is-used-in-lib-cpp-scan
+      - assert-cpp-definition-is-used-in-lib-cpp-verdict
       - cache-googletest
-      - lint-tests-with-clang-tidy-report
-      - lint-tests-with-clang-tidy-scan
+      - lint-tests-with-clang-tidy-cache
+      - lint-tests-with-clang-tidy-scan-verdict
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2961,9 +2961,9 @@ jobs:
             ${{ steps.entries.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
-  lint-tests-with-clang-tidy-report:
-    if: always() && needs.lint-tests-with-clang-tidy-scan.result != 'skipped'
-    needs: lint-tests-with-clang-tidy-scan
+  lint-tests-with-clang-tidy-cache:
+    if: always() && needs.lint-tests-with-clang-tidy-scan-verdict.result != 'skipped'
+    needs: lint-tests-with-clang-tidy-scan-verdict
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3007,7 +3007,7 @@ jobs:
         with:
           key: >-
             ${{ steps.ctcache.outputs.cache-primary-key }}.${{
-            github.run_id }}.${{ github.run_attempt }}.report
+            github.run_id }}.${{ github.run_attempt }}
           path: .ctcache
       - name: Save the test files found clean
         uses: actions/cache/save@v6
@@ -3016,12 +3016,12 @@ jobs:
             unit-results-tidy-test-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}.${{
-            github.run_id }}.${{ github.run_attempt }}.report
+            github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
-  lint-tests-with-clang-tidy-scan:
+  lint-tests-with-clang-tidy-scan-verdict:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-tests-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    name: lint-tests-with-clang-tidy-scan-verdict${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs: determine-which-test-files-to-lint
     runs-on: ubuntu-latest
     steps:
@@ -3186,16 +3186,16 @@ jobs:
   prune-ccache:
     if: always() && github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-report
       - assert-cpp-definition-is-used-in-lib-cpp-scan
+      - assert-cpp-definition-is-used-in-lib-cpp-verdict
       - assert-cpp-definition-is-used-in-src
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers
       - determine-testing-tier-of-source-code
       - lint-src-with-clang-tidy
-      - lint-tests-with-clang-tidy-report
-      - lint-tests-with-clang-tidy-scan
+      - lint-tests-with-clang-tidy-cache
+      - lint-tests-with-clang-tidy-scan-verdict
     permissions:
       actions: write
       contents: read
@@ -3224,7 +3224,7 @@ jobs:
   prune-pip-caches:
     if: always() && github.ref_name == 'main'
     needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-report
+      - assert-cpp-definition-is-used-in-lib-cpp-verdict
       - assert-cpp-definition-is-used-in-src
       - assert-every-dataclass-field-is-read
       - assert-no-comments

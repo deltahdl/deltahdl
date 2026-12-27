@@ -246,7 +246,7 @@ def test_what_already_fails_on_main_is_looked_up_at_most_once(
         ("supplemental-e2e-test-2", True),
         ("test-hooks", True),
         ("build-unit-tests-for-coverage", False),
-        ("lint-tests-with-clang-tidy-scan", False),
+        ("lint-tests-with-clang-tidy-scan-verdict", False),
         ("assert-unit-tests-are-unit-tests", False),
     ],
 )
@@ -604,10 +604,10 @@ def printed_test(name: str, ending: str) -> list[str]:
     [
         ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed in deltahdl")]),
         (
-            "assert-cpp-definition-is-used-in-lib-cpp-report",
+            "assert-cpp-definition-is-used-in-lib-cpp-verdict",
             "failure",
             [f"  Dead: {DEAD_ALIAS}", "##[error]Process completed with exit code 1."],
-            [("assert-cpp-definition-is-used-in-lib-cpp-report", "p_t", DEAD_ALIAS)],
+            [("assert-cpp-definition-is-used-in-lib-cpp-verdict", "p_t", DEAD_ALIAS)],
         ),
         (
             TEST,
