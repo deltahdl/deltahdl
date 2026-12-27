@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -295,27 +296,36 @@ TEST(ElabSeverityTask, AConstantFunctionShowsItsEnumeratedLocalsByName) {
            Body{.text = "enum {C[2]} y; y = C1; $info(\"%p%p\", y, C0);",
                 .shown = "C1C0"},
        }) {
-    const std::string kFunction = "function automatic e_t f(e_t x);\n" +
-                                  each.text +
-                                  "\nreturn x;\n"
-                                  "endfunction\n";
-    EXPECT_EQ(ElabMessagesOf("module t;\n" + kEnum + kFunction +
-                             "localparam e_t P = f(B);\nendmodule\n"),
+    const std::string kFunction = std::format(
+        "function automatic e_t f(e_t x);\n"
+        "{}\n"
+        "return x;\n"
+        "endfunction\n",
+        each.text);
+    EXPECT_EQ(ElabMessagesOf(std::format("module t;\n"
+                                         "{}{}"
+                                         "localparam e_t P = f(B);\n"
+                                         "endmodule\n",
+                                         kEnum, kFunction)),
               std::vector<std::string>{"elaboration INFO in scope 't.f': " +
                                        each.shown})
         << each.text;
-    EXPECT_EQ(ElabMessagesOf("package pk;\n" + kEnum + kFunction +
-                             "endpackage\n"
-                             "module t;\n"
-                             "localparam pk::e_t P = pk::f(pk::B);\n"
-                             "endmodule\n"),
-              std::vector<std::string>{"elaboration INFO in scope 'pk::f': " +
-                                       each.shown})
+    EXPECT_EQ(
+        ElabMessagesOf(std::format("package pk;\n"
+                                   "{}{}"
+                                   "endpackage\n"
+                                   "module t;\n"
+                                   "localparam pk::e_t P = pk::f(pk::B);\n"
+                                   "endmodule\n",
+                                   kEnum, kFunction)),
+        std::vector<std::string>{"elaboration INFO in scope 'pk::f': " +
+                                 each.shown})
         << each.text;
-    EXPECT_EQ(ElabMessagesOf(kEnum + kFunction +
-                             "module t;\n"
-                             "localparam e_t P = f(B);\n"
-                             "endmodule\n"),
+    EXPECT_EQ(ElabMessagesOf(std::format("{}{}"
+                                         "module t;\n"
+                                         "localparam e_t P = f(B);\n"
+                                         "endmodule\n",
+                                         kEnum, kFunction)),
               std::vector<std::string>{
                   "elaboration INFO in scope '$unit::f': " + each.shown})
         << each.text;
