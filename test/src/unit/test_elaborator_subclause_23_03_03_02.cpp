@@ -708,11 +708,17 @@ TEST(PortConnectionRulesForVariablesElaboration,
       "  if (1) begin : g\n",
       kDrivenLeaf);
   for (const std::string kConnection : {".y", ".*"}) {
+    const std::string kLeaf = std::format("leaf u({});", kConnection);
     ElabFixture alone;
-    EXPECT_TRUE(ElabOk(kOpen + "    logic y;\n    leaf u(" + kConnection +
-                           ");\n  end\n" +
-                           "  if (1) begin : h\n    logic y;\n    leaf u(" +
-                           kConnection + ");\n  end\nendmodule\n",
+    EXPECT_TRUE(ElabOk(std::format("{0}    logic y;\n"
+                                   "    {1}\n"
+                                   "  end\n"
+                                   "  if (1) begin : h\n"
+                                   "    logic y;\n"
+                                   "    {1}\n"
+                                   "  end\n"
+                                   "endmodule\n",
+                                   kOpen, kLeaf),
                        alone))
         << kConnection;
     for (const SecondWriter& writer :
@@ -732,16 +738,22 @@ TEST(PortConnectionRulesForVariablesElaboration,
       if (const auto kAt = second.find('@'); kAt != std::string::npos)
         second.replace(kAt, 1, kConnection);
       ElabFixture f;
-      ElaborateSrc(kOpen + "    logic y;\n    leaf u(" + kConnection + "); " +
-                       second + "\n  end\nendmodule\n",
+      ElaborateSrc(std::format("{}    logic y;\n"
+                               "    {} {}\n"
+                               "  end\n"
+                               "endmodule\n",
+                               kOpen, kLeaf, second),
                    f);
       EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), writer.message, 7,
                                 writer.subclause))
           << kConnection << " " << second;
     }
     ElabFixture initialized;
-    ElaborateSrc(kOpen + "    logic y = 1'b0;\n    leaf u(" + kConnection +
-                     ");\n  end\nendmodule\n",
+    ElaborateSrc(std::format("{}    logic y = 1'b0;\n"
+                             "    {}\n"
+                             "  end\n"
+                             "endmodule\n",
+                             kOpen, kLeaf),
                  initialized);
     EXPECT_TRUE(
         ReportedError(initialized.diag.Diagnostics(), kInitialized, 7, "6.5"))
