@@ -57,7 +57,7 @@ def stands_for(pattern: str, name: str) -> bool:
     return any(fnmatch.fnmatchcase(name[:end], start) for end in ends)
 
 
-def met(parts: Sequence[str], root: Path, source: Sequence[str]) -> str | None:
+def met(parts: Sequence[str], root: Path, source: Sequence[str], whole: bool) -> str | None:
     folder = [*root.parts, *source]
     for pattern, name in zip(parts, folder):
         if not stands_for(pattern, name):
@@ -65,15 +65,23 @@ def met(parts: Sequence[str], root: Path, source: Sequence[str]) -> str | None:
         if ANY in pattern:
             return "/".join(source)
     below = len(parts) - len(root.parts)
+    if below <= 0:
+        return "/".join(source) if whole else None
     named = itertools.takewhile(lambda part: ANY not in part, parts[len(folder):])
-    return "/".join([*source[:below], *named]) if below > 0 else None
+    return "/".join([*source[:below], *named])
 
 
-def reached(text: str, cwd: Path, root: Path) -> set[str]:
+def reached(
+    text: str,
+    cwd: Path,
+    root: Path,
+    whole: bool = False,
+    sources: Sequence[Sequence[str]] = SOURCES,
+) -> set[str]:
     found: set[str | None] = set()
     for each in alternatives(text):
         start = known_start(each)
         if start is None:
-            return {"/".join(source) for source in SOURCES}
-        found |= {met(components(start, cwd), root, source) for source in SOURCES}
+            return {"/".join(source) for source in sources}
+        found |= {met(components(start, cwd), root, source, whole) for source in sources}
     return {name for name in found if name is not None}

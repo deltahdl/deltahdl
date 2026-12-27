@@ -131,3 +131,30 @@ def test_braces_reach_what_each_of_their_words_can_stand_for(
 )
 def test_what_is_not_known_can_stand_for_anything(text: str, expected: set[str]) -> None:
     assert reached(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (".", ALL),
+        ("..", ALL),
+        ("/", ALL),
+        ("/work", ALL),
+        ("/work/repository/", ALL),
+        ("../r*", ALL),
+        ("test", {"test"}),
+        ("src", {"src"}),
+        ("src/a.cpp", {"src/a.cpp"}),
+        ("../other", set()),
+        ("docs", set()),
+    ],
+)
+def test_a_folder_taken_whole_reaches_every_source_folder_beneath_it(
+    text: str, expected: set[str]
+) -> None:
+    assert source_reach.reached(text, ROOT, ROOT, whole=True) == expected
+
+
+@pytest.mark.parametrize(("text", "expected"), [("a", {"a"}), (".", {""}), ("../other", set())])
+def test_the_folders_to_be_reached_may_be_given(text: str, expected: set[str]) -> None:
+    assert source_reach.reached(text, ROOT, ROOT, True, [[]]) == expected

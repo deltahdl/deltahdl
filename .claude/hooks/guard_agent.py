@@ -8,10 +8,13 @@ import commit_files
 import design_readings
 import guard_bash
 import local_builds
+import program_writes
 import rules
 import shell_reader
 import shell_steps
+import source_reach
 import written_files
+from program_writes import Target
 
 AGENT_TOOLS = {"Bash", "Glob", "Grep", "Read", "ToolSearch", "WebFetch", "WebSearch"}
 CHECKERS = {"mypy", "py.test", "pylint", "pytest"}
@@ -117,6 +120,21 @@ def in_repository(shell: shell_steps.Shell, text: str) -> bool:
     return inside == {True}
 
 
+def changes(shell: shell_steps.Shell, target: Target) -> bool:
+    if in_repository(shell, target.path):
+        return True
+    text = shell.variables.filled(target.path)
+    inner = program_writes.landed(text, map(shell.variables.filled, target.sources))
+    asked = [(text, target.whole(text)), *((each, True) for each in inner)]
+    known = [(each, whole) for each, whole in asked if each and "$" not in each]
+    return bool(shell.command.cwds) and all(
+        cwd is not None and any(
+            source_reach.reached(each, cwd, shell.root, whole, [[]]) for each, whole in known
+        )
+        for cwd in shell.command.cwds
+    )
+
+
 def git_problem(words: Sequence[str], shell: shell_steps.Shell) -> str | None:
     folders, rest = commit_files.git_parts(words)
     folder = os.path.join(".", *map(shell.variables.filled, folders))
@@ -178,7 +196,7 @@ def program_problems(
         return [problem] if problem else []
     written = written_files.destinations(words, shell)
     return [f"a run of {run}" for run in reserved(name, words)] + [
-        f"a change to {path}" for path in written if in_repository(shell, path)
+        f"a change to {target.path}" for target in written if changes(shell, target)
     ]
 
 

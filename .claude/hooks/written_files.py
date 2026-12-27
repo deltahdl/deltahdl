@@ -1,3 +1,4 @@
+import dataclasses
 import itertools
 import os
 import re
@@ -5,12 +6,13 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
 import commit_files
+import program_writes
 import rules
 import shell_looks
 import shell_reader
 import shell_steps
 import source_reach
-from commit_files import Syntax
+from program_writes import Target
 from shell_reader import Token
 from shell_steps import Shell, Texts
 
@@ -78,11 +80,8 @@ PATCH_VALUES = {
 CONTAINERS = {"docker", "podman"}
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
-WHOLE_PATH = {"tee", "rm", "unlink"}
 GIT_PATHSPECS = {"checkout", "restore", "rm"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
-COPY = Syntax({"S": "suffix", "t": "target-directory"}, (), ("suffix", "target-directory"))
-WRITERS = WHOLE_PATH | OPAQUE | {"clang-format", "cp", "git", "mv", "patch", "sed"}
 
 
 def text_scope_paths(command: str) -> list[str]:
@@ -150,7 +149,7 @@ def pathspec(text: str) -> str:
     return known + source_reach.ANY if star else text
 
 
-def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
+def git_destinations(rest: Sequence[Token], shell: Shell) -> list[Target]:
     folders, rest = commit_files.git_parts(rest)
     folder = os.path.join("", *folders)
     words = [word for word in rest if not word.startswith("-")]
@@ -160,14 +159,21 @@ def git_destinations(rest: Sequence[str], shell: Shell) -> list[str]:
     if shell_looks.git_leaves_files(words[0], after, shell.variables.filled):
         return []
     if words[0] in GIT_PATHSPECS:
-        return under(folder, map(pathspec, words[1:]))
+        paths = under(folder, map(pathspec, words[1:]))
+        return [Target(path, program_writes.COVERED) for path in paths]
+    if words[0] == "mv":
+        return [
+            dataclasses.replace(target, path=os.path.join(folder, target.path))
+            for target in program_writes.moved(*commit_files.options(after, program_writes.PLAIN))
+        ]
     if words[0] in GIT_WHOLE_PATH:
-        return under(folder, words[1:])
+        return list(map(Target, under(folder, words[1:])))
 
     def read(name: str) -> list[str] | None:
         return shell.read(os.path.join(folder, name))
 
-    return under(folder, git_patch_destinations(words[0], after, read, shell.stdin_texts))
+    patched = git_patch_destinations(words[0], after, read, shell.stdin_texts)
+    return list(map(Target, under(folder, patched)))
 
 
 def patch_options(rest: Iterable[str]) -> tuple[dict[str, str], list[str], set[str]]:
@@ -205,6 +211,10 @@ def patch_destinations(rest: Iterable[str], shell: Shell) -> list[str]:
     )
 
 
+def formatted(rest: Sequence[str]) -> list[str]:
+    return [word for word in rest if not word.startswith("-")] if "-i" in rest else []
+
+
 def sed_destinations(rest: Sequence[str]) -> list[str]:
     if not any(SED_IN_PLACE.match(word) for word in rest):
         return []
@@ -221,55 +231,60 @@ def sed_destinations(rest: Sequence[str]) -> list[str]:
     return files if scripted else files[1:]
 
 
-def copied(rest: Iterable[Token]) -> list[Token]:
-    given, names = commit_files.options(rest, COPY)
-    folders = given.get("target-directory", [])
-    return folders[-1:] or names[1:][-1:]
+FINDERS: dict[str, Callable[[Sequence[Token], Shell], Iterable[Target]]] = {
+    "clang-format": lambda rest, _: map(Target, formatted(rest)),
+    "git": git_destinations,
+    "patch": lambda rest, shell: map(Target, patch_destinations(rest, shell)),
+    "sed": lambda rest, _: map(Target, sed_destinations(rest)),
+}
+WRITERS = program_writes.PROGRAMS.keys() | FINDERS.keys() | OPAQUE
 
 
-def moved(rest: Sequence[Token]) -> list[Token]:
-    return commit_files.options(rest, COPY)[1] + copied(rest)
-
-
-def destinations(words: Sequence[Token], shell: Shell) -> Sequence[str]:
+def destinations(words: Sequence[Token], shell: Shell) -> list[Target]:
     if not words:
         return []
     name, rest = os.path.basename(words[0]), words[1:]
-    if name in OPAQUE or "$" in words[0]:
-        return [shell_steps.UNKNOWN]
-    if name in CONTAINERS:
-        return [shell_steps.UNKNOWN for word in rest if os.path.basename(word) in WRITERS]
-    if name in WHOLE_PATH or name == "clang-format" and "-i" in rest:
-        return [word for word in rest if not word.startswith("-")]
-    if name in ("git", "patch"):
-        return git_destinations(rest, shell) if name == "git" else patch_destinations(rest, shell)
-    finders: dict[str, Callable[[Sequence[Token]], Sequence[str]]] = {
-        "cp": copied, "mv": moved, "sed": sed_destinations
-    }
-    return finders[name](rest) if name in finders else []
+    inside = {os.path.basename(word) for word in rest} if name in CONTAINERS else set()
+    if name in OPAQUE or "$" in words[0] or inside & WRITERS:
+        return [Target(shell_steps.UNKNOWN)]
+    if name in program_writes.PROGRAMS:
+        return program_writes.targets(name, rest)
+    return list(FINDERS[name](rest, shell)) if name in FINDERS else []
 
 
-def scoped(shell: Shell, written: Iterable[str]) -> set[str]:
+def scoped(shell: Shell, written: Iterable[Target]) -> set[str]:
     found: set[str] = set()
-    for path in filter(None, written):
-        if path == UNREAD_PATCH:
-            found.add(path)
+    for target in written:
+        if target.path == UNREAD_PATCH:
+            found.add(target.path)
             continue
-        for text, cwd in itertools.product(shell.variables.expanded(path), shell.command.cwds):
-            found |= placed(path, text, cwd, shell.root)
+        for text, cwd in itertools.product(filled(shell, [target.path]), shell.command.cwds):
+            emptied = text.startswith("/") and text != shell.variables.filled(target.path)
+            found |= placed(shell, Target(target.path) if emptied else target, text, cwd)
     return found
 
 
-def placed(path: str, text: str, cwd: Path | None, root: Path) -> set[str]:
+def filled(shell: Shell, texts: Iterable[str]) -> list[str]:
+    return [each for text in texts for each in sorted(shell.variables.expanded(text)) if each]
+
+
+def placed(shell: Shell, target: Target, text: str, cwd: Path | None) -> set[str]:
     if cwd is None and not rules.from_home(text).is_absolute():
-        return {path + (UNNAMED if "$" in text else UNRESOLVED)}
-    names = source_reach.reached(text, cwd or root, root)
-    return {path + UNNAMED} if names and "$" in text else names
+        return {target.path + (UNNAMED if "$" in text else UNRESOLVED)}
+    where, root = cwd or shell.root, shell.root
+    names = source_reach.reached(text, where, root, target.whole(text))
+    if names:
+        return {target.path + UNNAMED} if "$" in text else names
+    for inner in program_writes.landed(text, filled(shell, target.sources)):
+        inside = source_reach.reached(inner, where, root, whole=True)
+        names |= {inner + UNNAMED} if inside and "$" in inner else inside
+    return names
 
 
-def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, Sequence[str]]]:
+def writes(shell: Shell, tokens: Iterable[Token]) -> Iterator[tuple[Shell, list[Target]]]:
     for at, targets, readings in shell_steps.steps(shell, tokens):
-        yield at, [*targets, *(path for words in readings for path in destinations(words, at))]
+        found = [target for words in readings for target in destinations(words, at)]
+        yield at, [*map(Target, targets), *found]
 
 
 def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
@@ -277,10 +292,8 @@ def written_scope_paths(command: str, cwd: Path, root: Path) -> list[str]:
     guessed = bool(broken)
     found: set[str] = set()
     for shell, written in writes(Shell.first(tokens, cwd, root), tokens):
-        guessed = guessed or any(
-            "$" in text for path in written for text in shell.variables.expanded(path)
-        )
-        found |= scoped(shell, [path for path in written if path != shell_steps.UNKNOWN])
+        guessed = guessed or any("$" in text for to in written for text in filled(shell, [to.path]))
+        found |= scoped(shell, [to for to in written if to.path != shell_steps.UNKNOWN])
     return sorted(
         found | set(text_scope_paths(command)) if guessed else found,
         key=lambda path: (len(path), path),
