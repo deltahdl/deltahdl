@@ -2683,82 +2683,6 @@ jobs:
           run-supplemental-e2e-tests scripts/run_supplemental_e2e_tests/ lib/python/run_tests_common/ test/scripts/run_supplemental_e2e_tests/
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
-  determine-which-src-files-to-lint:
-    outputs:
-      llvm-major: ${{ steps.llvm.outputs.major }}
-      to-run: ${{ steps.select.outputs.to-run }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - id: llvm
-        name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          packages: >-
-            clang-@MAJOR@ clang-tidy-@MAJOR@ clang-format-@MAJOR@ lld-@MAJOR@
-            llvm-@MAJOR@ libclang-rt-@MAJOR@-dev clang-tools-@MAJOR@
-      - name: Generate compile_commands.json
-        run: |
-          cmake -B build \
-            -DBUILD_TESTING=OFF \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for each source file
-        run: |
-          mkdir -p build/tidy
-          jq '[.[] | select(.file | (test("/test/") | not)
-                                    and test("\\.cpp$"))]' \
-            build/compile_commands.json > build/tidy/compile_commands.json
-          count=$(jq length build/tidy/compile_commands.json)
-          echo "${count}"
-          if [ "${count}" -eq 0 ]; then
-            echo "::error::src holds no source file to lint"
-            exit 1
-          fi
-      - name: Write clang-tidy's version
-        run: clang-tidy --version | tee "$RUNNER_TEMP/clang-tidy-version"
-      - id: entries
-        name: Restore the source files earlier runs found clean
-        uses: actions/cache/restore@v6
-        with:
-          key: >-
-            unit-results-tidy-src-${{
-            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}
-          path: .unit-results
-          restore-keys: |
-            unit-results-tidy-src-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
-      - id: select
-        name: Select the source files not found clean
-        uses: ./.github/actions/select-changed-units
-        with:
-          database: build/tidy/compile_commands.json
-          entries: .unit-results
-          identity: >-
-            run-clang-tidy -config-file=etc/clang_tidy/src.yml
-            -extra-arg=-ferror-limit=0 -extra-arg=-w -warnings-as-errors='*'
-          identity-files: >-
-            etc/clang_tidy/src.yml ${{ runner.temp }}/clang-tidy-version
-          output: ${{ runner.temp }}/select
-          scan-deps: clang-scan-deps
-      - name: Upload the selection for the job that lints
-        uses: actions/upload-artifact@v7
-        with:
-          if-no-files-found: error
-          name: lint-src-selection
-          overwrite: true
-          path: |
-            ${{ runner.temp }}/clang-tidy-version
-            ${{ runner.temp }}/select/hits
-            ${{ runner.temp }}/select/keys
-            ${{ runner.temp }}/select/todo/compile_commands.json
-          retention-days: 1
   determine-which-test-files-to-lint:
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
@@ -2927,7 +2851,6 @@ jobs:
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    needs: determine-which-src-files-to-lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2939,7 +2862,6 @@ jobs:
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.determine-which-src-files-to-lint.outputs.llvm-major }}
           packages: >-
             clang-@MAJOR@ clang-tidy-@MAJOR@ clang-format-@MAJOR@ lld-@MAJOR@
             llvm-@MAJOR@ libclang-rt-@MAJOR@-dev clang-tools-@MAJOR@
@@ -2970,15 +2892,47 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Download the selection
-        uses: actions/download-artifact@v8
+      - name: Write a compile command for each source file
+        run: |
+          mkdir -p build/tidy
+          jq '[.[] | select(.file | (test("/test/") | not)
+                                    and test("\\.cpp$"))]' \
+            build/compile_commands.json > build/tidy/compile_commands.json
+          count=$(jq length build/tidy/compile_commands.json)
+          echo "${count}"
+          if [ "${count}" -eq 0 ]; then
+            echo "::error::src holds no source file to lint"
+            exit 1
+          fi
+      - name: Write clang-tidy's version
+        run: clang-tidy --version | tee "$RUNNER_TEMP/clang-tidy-version"
+      - id: entries
+        name: Restore the source files earlier runs found clean
+        uses: actions/cache/restore@v6
         with:
-          name: lint-src-selection
-          path: ${{ runner.temp }}
-      - name: Compare clang-tidy's version with the selection's
-        run: clang-tidy --version | diff "$RUNNER_TEMP/clang-tidy-version" -
+          key: >-
+            unit-results-tidy-src-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-tidy-src-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - id: select
+        name: Select the source files not found clean
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: build/tidy/compile_commands.json
+          entries: .unit-results
+          identity: >-
+            run-clang-tidy -config-file=etc/clang_tidy/src.yml
+            -extra-arg=-ferror-limit=0 -extra-arg=-w -warnings-as-errors='*'
+          identity-files: >-
+            etc/clang_tidy/src.yml ${{ runner.temp }}/clang-tidy-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps
       - id: lint
-        if: needs.determine-which-src-files-to-lint.outputs.to-run != '0'
+        if: steps.select.outputs.to-run != '0'
         name: Run clang-tidy (src)
         uses: ./.github/actions/lint-in-batches
         with:
@@ -3008,9 +2962,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           key: >-
-            unit-results-tidy-src-${{
-            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}.${{
+            ${{ steps.entries.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
   lint-tests-with-clang-tidy-report:
