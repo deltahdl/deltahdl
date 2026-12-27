@@ -346,9 +346,6 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-lib-cpp-definitions.outputs.shards) }}
   assert-cpp-definition-is-used-in-src:
-    needs:
-      - lint-tests-with-clang-tidy-report
-      - lint-tests-with-clang-tidy-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
