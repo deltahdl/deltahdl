@@ -1,6 +1,6 @@
 ---
 name: finish-what-is-started
-description: "Finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way, a lint error excepted, is filed as an issue at once and waits its turn, and what is started is taken nearest to done first."
+description: "Finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way, a lint error excepted, is filed as an issue at once and waits its turn, one about the hooks goes first, and what is started is taken nearest to done first."
 metadata:
   type: feedback
 ---
@@ -11,6 +11,7 @@ What is begun is brought to an end before anything else is begun. `.claude/hooks
 
 - Among the started ones, take first those nearest to done: one a passing run already shows solved is closed, then one short of a test or a few gaps, then the rest.
 - A problem met on the way is filed as an issue the moment it is found, and so is a trace or lead put down unfinished, with what it found and what is still to find out. Its fix waits. Neither a task nor a commit is made for it to get it past the hook. A lint error is the exception, by the user's choice of 2026-12-27: it gets no issue and is fixed as the failing job it is.
+- An issue labelled `hooks` doesn't wait for what is started, by the user's choice of 2026-12-27: `priorities.py` puts it before all new work on deltahdl, a failing run's fix included, and only a change of deltahdl not pushed yet is finished before it. Its task goes to the front of the list as soon as it is filed.
 - It is linked as blocking a started issue only when that one truly cannot be finished without it ([[a-blocking-issue-is-linked-on-github]]).
 - What the user requests directly is done at once, unless they place it elsewhere.
 

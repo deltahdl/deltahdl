@@ -74,6 +74,7 @@ def fixture_tracker(
         name=name,
         push=push,
         started=lambda: started_issues.started(repository, frozenset(["later"])),
+        about_hooks=lambda: started_issues.about_hooks(repository, frozenset(["later"])),
         **vars(github),
     )
 
@@ -162,6 +163,29 @@ def test_issues_are_counted_from_the_commit_the_rule_began_at(
     tracker.name(6)
     tracker.answer(said({"i6": issue()}))
     assert tracker.started().names == ("6",)
+
+
+@pytest.mark.parametrize(
+    ("answer", "left"),
+    [
+        (blocker(7, "hooks"), ["7", "9"]),
+        (blocker(7, "hooks", "needs decision"), ["9"]),
+        (blocker(7, "hooks", "later"), ["9"]),
+        ({**issue("hooks", by=(blocker(8),)), "number": 7}, ["9"]),
+        ({**issue("hooks", by=(blocker(8, state="CLOSED"),)), "number": 7}, ["7", "9"]),
+    ],
+)
+def test_an_issue_about_the_hooks_counts_though_no_commit_names_it(
+    tracker: SimpleNamespace, answer: dict[str, Any], left: list[str]
+) -> None:
+    tracker.answer(said({"issues": {"nodes": [answer, blocker(9, "hooks")]}}))
+    assert tracker.about_hooks() == left
+
+
+def test_the_open_issues_with_the_hooks_label_are_asked_for(tracker: SimpleNamespace) -> None:
+    tracker.answer(said({"issues": {"nodes": []}}))
+    asked = 'issues(labels: ["hooks"], states: OPEN,'
+    assert (tracker.about_hooks(), asked in tracker.asked()[0]) == ([], True)
 
 
 def test_a_number_github_knows_no_issue_by_holds_nothing(tracker: SimpleNamespace) -> None:

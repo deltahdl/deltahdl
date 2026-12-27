@@ -12,6 +12,10 @@ WORK = "python3 .claude/scripts/lrm.py work"
 MINE = f"{WORK} --for 'task 1' 6.18"
 OUTSIDE = "Work outside src/, lib/cpp/ and test/src/ comes first, and this is open: "
 FAILS = "What fails in deltahdl.yml comes before tasks and autopilot, and this fails: "
+HOOKS = (
+    "The open issues labelled 'hooks' come before new work on deltahdl, whether or not they are"
+    " started, and these are open: #7, #9."
+)
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
 STARTED = "What is started is finished before anything new"
 PUSH = "All of that is committed, so push it now"
@@ -25,8 +29,10 @@ def fixture_ask(
     repository: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    on_github: Callable[..., None],
 ) -> Callable[..., str]:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    on_github()
 
     def run(tool: str, given: str, **more: Any) -> str:
         key = {"Bash": "command", "Agent": "prompt", "NotebookEdit": "notebook_path"}
@@ -121,6 +127,44 @@ def test_the_first_level_with_open_work_holds_back_the_rest(
 ) -> None:
     leave_open(kinds)
     assert ask("Bash", f"{WORK} 6.18").startswith(expected)
+
+
+@pytest.mark.parametrize(
+    ("kinds", "expected"),
+    [("file, failure, task", f"{OUTSIDE}README.md."), ("failure, task", HOOKS), ("task", HOOKS)],
+)
+def test_an_issue_about_the_hooks_comes_before_new_work_on_deltahdl(
+    ask: Callable[..., str], leave_open: Callable[[str], None], on_github: Callable[..., None],
+    kinds: str, expected: str,
+) -> None:
+    leave_open(kinds)
+    on_github(7, 9)
+    asked = [("Bash", f"{WORK} --for 70 6.18"), ("Edit", f"{{root}}/{MAIN}"),
+             ("Agent", f"For #70, read {MAIN}")]
+    assert [ask(*each).startswith(expected) for each in asked] == [True] * len(asked)
+
+
+@pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize("committed", [False, True])
+def test_a_change_of_deltahdl_not_pushed_yet_is_finished_before_an_issue_about_the_hooks(
+    ask: Callable[..., str], commit: Callable[..., None], on_github: Callable[..., None],
+    repository: Path, committed: bool,
+) -> None:
+    on_github(7, 9)
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    if committed:
+        commit(MAIN, "Change it")
+    assert ask("Bash", MINE) == ""
+
+
+@pytest.mark.usefixtures("begun")
+def test_an_issue_about_the_hooks_holds_back_no_reading_and_no_work_on_the_hooks(
+    ask: Callable[..., str], on_github: Callable[..., None]
+) -> None:
+    on_github(7, 9)
+    asked = [("Read", f"{{root}}/{MAIN}"), ("Bash", f"cat {MAIN}"),
+             ("Edit", "{root}/.claude/hooks/rules.py"), ("Bash", COMMIT)]
+    assert [ask(*each) for each in asked] == [""] * len(asked)
 
 
 @pytest.mark.usefixtures("changed")

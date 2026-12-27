@@ -42,6 +42,12 @@ NAMES = (
     " stands here."
 )
 READ = "Read deltahdl now for that alone."
+HOOKS = (
+    f"The open issues labelled '{started_issues.HOOKS_LABEL}' come before new work on deltahdl,"
+    " whether or not they are started, and these are open: {shown}. One holds that work back until"
+    f" it is closed or labelled '{rules.DECISION_LABEL}'. Only a change of deltahdl that is not"
+    " pushed yet is finished before them."
+)
 STARTED = (
     "What is started is finished before anything new, and these issues, which pushed commits name,"
     " are still open: {shown}. python3 .claude/hooks/started_issues.py lists every one, the longest"
@@ -153,6 +159,20 @@ def outside_level(root: Path, broken: list[str], waiting: str) -> Level | None:
     return Level(1, first, ready=not left)
 
 
+def under_way(root: Path) -> bool:
+    changed = [commit_files.status_paths(root, ".")]
+    changed += [set(names) for _, _, names in red_runs.commits(root, UNSENT)]
+    return any(name.startswith(citations.CHANGE_SCOPE) for names in changed for name in names)
+
+
+def hooks_level(root: Path, skipped: frozenset[str]) -> Level | None:
+    waits = [] if under_way(root) else started_issues.about_hooks(root, skipped)
+    if not waits:
+        return None
+    shown = red_runs.told_short([f"#{number}" for number in waits])
+    return Level(1, HOOKS.format(shown=shown))
+
+
 def failure_level(broken: list[str], waiting: str) -> Level | None:
     if not broken:
         return None
@@ -190,10 +210,14 @@ def later_level(data: rules.Event, root: Path) -> Level | None:
 
 
 def top(data: rules.Event, root: Path, asked: Iterable[Call]) -> Level | None:
-    outside, inside = unmended(root, autopilot.skipped_in(data))
+    skipped, settled = autopilot.skipped_in(data), all(call.settled() for call in asked)
+    outside, inside = unmended(root, skipped)
     waiting = rules.git(root, "log", "--format=%B", UNSENT)
-    level = outside_level(root, outside, waiting) or failure_level(inside, waiting)
-    if level is not None or all(call.settled() for call in asked):
+    level = outside_level(root, outside, waiting)
+    if level is None and not settled:
+        level = hooks_level(root, skipped)
+    level = level or failure_level(inside, waiting)
+    if level is not None or settled:
         return level
     return later_level(data, root)
 

@@ -39,7 +39,10 @@ FAILED_RUN = {
 
 
 @pytest.fixture(name="project")
-def fixture_project(repository: Path, git: Callable[..., str]) -> Path:
+def fixture_project(
+    repository: Path, git: Callable[..., str], on_github: Callable[..., None]
+) -> Path:
+    on_github()
     shutil.copytree(
         CLAUDE / "hooks", repository / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__")
     )

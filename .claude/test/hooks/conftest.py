@@ -182,17 +182,27 @@ def fixture_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable
     return write
 
 
+@pytest.fixture(name="on_github")
+def fixture_on_github(program: Callable[[str, str], Path]) -> Callable[..., None]:
+    def leave(*about_hooks: int, state: str = "OPEN") -> None:
+        free: dict[str, Any] = {"labels": {"nodes": []}, "blockedBy": {"nodes": []}}
+        nodes = [{"number": number, "state": "OPEN", **free} for number in about_hooks]
+        found = {"i5": {"state": state, **free}, "issues": {"nodes": nodes}}
+        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': found}}))})")
+
+    return leave
+
+
 @pytest.fixture(name="owing")
 def fixture_owing(
-    repository: Path, git: Callable[..., str], program: Callable[[str, str], Path]
+    repository: Path, git: Callable[..., str], on_github: Callable[..., None]
 ) -> Callable[[str], str]:
     def leave(state: str) -> str:
         (repository / "README.md").write_text("Changed.\n")
         git(repository, "commit", "--quiet", "--all", "--message", "Change it\n\nRefs #5")
         git(repository, "push", "--quiet", "origin", "main")
         sha = git(repository, "rev-parse", "HEAD").strip()
-        issue = {"state": state, "labels": {"nodes": []}, "blockedBy": {"nodes": []}}
-        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': {'i5': issue}}}))})")
+        on_github(state=state)
         gap = {"name": "Area", "said": "assert-coverage-unit-tests: line 3", "charged": sha}
         (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [gap]}))
         return sha

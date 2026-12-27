@@ -14,6 +14,7 @@ CLOSED = "issues_closed.json"
 BEGAN = "bf7434407c89908112372057bb747372f96eec2d"
 REFS = re.compile(r"^Refs #(\d+)$", re.MULTILINE)
 OPEN = "OPEN"
+HOOKS_LABEL = "hooks"
 LABELS = "labels(first: 20) { nodes { name } }"
 FIELDS = f"state {LABELS} blockedBy(first: 20) {{ nodes {{ number state {LABELS} }} }}"
 ASKING_SECONDS = 6
@@ -46,8 +47,7 @@ def last_commits(root: Path, tip: str) -> dict[str, str]:
     return found
 
 
-def ask(root: Path, numbers: Iterable[str], fields: str) -> dict[str, Answer | None]:
-    asked = " ".join(f"i{number}: issue(number: {number}) {{ {fields} }}" for number in numbers)
+def ask(root: Path, asked: str) -> Answer:
     query = (
         "query($owner: String!, $name: String!)"
         f" {{ repository(owner: $owner, name: $name) {{ {asked} }} }}"
@@ -62,30 +62,38 @@ def ask(root: Path, numbers: Iterable[str], fields: str) -> dict[str, Answer | N
         timeout=ASKING_SECONDS,
     )
     told = json.loads(done.stdout) if done.stdout.strip() else {}
-    found = (told.get("data") or {}).get("repository")
+    found: Answer | None = (told.get("data") or {}).get("repository")
     unknown = all(error.get("type") == "NOT_FOUND" for error in told.get("errors", []))
     if found is None or not unknown:
         raise ValueError(f"gh exited with status {done.returncode}: {done.stderr.strip()[:300]}")
-    return {key.removeprefix("i"): answer for key, answer in found.items()}
+    return found
+
+
+def told_of(root: Path, asked: str) -> Answer:
+    delays = iter(DELAYS)
+    while True:
+        try:
+            return ask(root, asked)
+        except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+            delay = next(delays, None)
+            if delay is None:
+                raise Unanswered(
+                    "GitHub did not say which of the issues that come first are still open"
+                    f" ({len(DELAYS) + 1} tries, the last ending in {type(error).__name__}:"
+                    f" {error}), so whether other work has to wait for them is unknown. Try again"
+                    " once gh answers."
+                ) from error
+        time.sleep(delay)
 
 
 def answers(
     root: Path, numbers: Iterable[str], fields: str = FIELDS
 ) -> dict[str, Answer | None]:
-    asked, delays = list(numbers), iter(DELAYS)
-    while True:
-        try:
-            return ask(root, asked, fields)
-        except (OSError, subprocess.TimeoutExpired, ValueError) as error:
-            delay = next(delays, None)
-            if delay is None:
-                raise Unanswered(
-                    "GitHub did not say which of the issues that commits name are still open"
-                    f" ({len(DELAYS) + 1} tries, the last ending in {type(error).__name__}:"
-                    f" {error}), so whether the work already started is finished is unknown. Try"
-                    " again once gh answers."
-                ) from error
-        time.sleep(delay)
+    keys = {number: f"i{number}" for number in numbers}
+    found = told_of(root, " ".join(
+        f"{key}: issue(number: {number}) {{ {fields} }}" for number, key in keys.items()
+    ))
+    return {number: found[key] for number, key in keys.items()}
 
 
 def still_open(root: Path, last: dict[str, str]) -> dict[str, Answer]:
@@ -110,11 +118,25 @@ def for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
     return bool(labels & (skipped | {rules.DECISION_LABEL}))
 
 
+def open_blockers(answer: Answer) -> list[Answer]:
+    return [held for held in answer["blockedBy"]["nodes"] if held["state"] == OPEN]
+
+
+def about_hooks(root: Path, skipped: frozenset[str]) -> list[str]:
+    listed = f'issues(labels: ["{HOOKS_LABEL}"], states: {OPEN}, first: 100)'
+    found = told_of(root, f"{listed} {{ nodes {{ number {FIELDS} }} }}")["issues"]["nodes"]
+    return [
+        str(issue["number"])
+        for issue in found
+        if not for_a_person(issue, skipped) and not open_blockers(issue)
+    ]
+
+
 def started(root: Path, skipped: frozenset[str]) -> Started:
     last, pushed = last_commits(root, "HEAD"), last_commits(root, f"origin/{red_runs.MAIN}")
     left, names = dict[str, str | None](), dict[str, None]()
     for number, answer in still_open(root, last).items():
-        blockers = [held for held in answer["blockedBy"]["nodes"] if held["state"] == OPEN]
+        blockers = open_blockers(answer)
         if any(for_a_person(each, skipped) for each in (answer, *blockers)):
             continue
         first = [str(held["number"]) for held in blockers]
