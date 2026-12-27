@@ -51,6 +51,7 @@ struct SubroutineNameScope;
 struct RealTyped;
 struct RealUseScope;
 struct TypeParamAssignments;
+struct WildcardClaimSearch;
 
 struct InstanceParamAssignments;
 
@@ -138,6 +139,10 @@ class Elaborator : public ElaboratorClassRules {
   void ValidatePackageExports();
 
   void ValidatePackageImportRules(const ModuleDecl* decl);
+  void WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
+                       WildcardClaimSearch* search);
+  std::optional<std::size_t> DepthClaimingFromAWildcard(
+      const ModuleDecl& decl, std::string_view name, const ModuleItem* reader);
 
   void ValidateHierRefToImportedName(const ModuleDecl* decl,
                                      const RtlirModule* mod);
@@ -413,7 +418,7 @@ class Elaborator : public ElaboratorClassRules {
   void BindWildcardPorts(const PortBindScope& scope);
   void BindOneWildcardPort(const PortBindScope& scope, const RtlirPort& port);
   ImplicitPortTarget TargetNamed(const PortBindScope& scope,
-                                 std::string_view name, bool wildcard_counts);
+                                 std::string_view name, bool is_wildcard);
   void NameTarget(Expr* name, const ImplicitPortTarget& target);
   void BindWildcardDeclaredPort(const PortBindScope& scope,
                                 const RtlirPort& port,

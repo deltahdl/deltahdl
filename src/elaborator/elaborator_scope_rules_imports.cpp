@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -27,6 +28,13 @@
 #include "parser/ast_type.h"
 
 namespace delta {
+
+struct WildcardClaimSearch {
+  std::string_view name;
+  const ModuleItem* reader;
+  bool reached = false;
+  std::optional<std::size_t> claimed_at = std::nullopt;
+};
 
 namespace {
 
@@ -93,6 +101,7 @@ struct ImportRuleCtx {
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
   const LateImportCheck* late = nullptr;
+  WildcardClaimSearch* search = nullptr;
   int generate_depth = 0;
   bool is_frame = false;
 };
@@ -121,6 +130,7 @@ struct NestedImportRuleScope {
             subroutines,
             outer_bound,
             &outer} {
+    ctx.search = outer.search;
     ctx.generate_depth = outer.generate_depth;
   }
 };
@@ -264,6 +274,16 @@ void SettleReferenceBeforeImport(ImportRuleCtx& from, ImportRuleCtx& module,
                     Subclause("26.3"));
 }
 
+void SettleFoundReference(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e,
+                          bool is_imported) {
+  if (from.search != nullptr) return;
+  if (is_imported) {
+    NoteOuterBinding(from, binder, e);
+  } else {
+    NoteEnclosingBinding(from, binder, e);
+  }
+}
+
 void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
   auto name = e->text;
   if (name.empty()) return;
@@ -272,20 +292,17 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
     module = scope;
     if (scope->subroutines.contains(name)) return;
     if (scope->seen_decls.count(name)) {
-      if (scope->wildcard_claimed.count(name) ||
-          scope->explicit_imports.contains(name)) {
-        NoteOuterBinding(ctx, *scope, e);
-      } else {
-        NoteEnclosingBinding(ctx, *scope, e);
-      }
+      const bool kIsImported = scope->wildcard_claimed.contains(name) ||
+                               scope->explicit_imports.contains(name);
+      SettleFoundReference(ctx, *scope, e, kIsImported);
       return;
     }
     if (ClaimWildcardCandidate(*scope, e)) {
-      NoteOuterBinding(ctx, *scope, e);
+      SettleFoundReference(ctx, *scope, e, true);
       return;
     }
   }
-  SettleReferenceBeforeImport(ctx, *module, e);
+  if (ctx.search == nullptr) SettleReferenceBeforeImport(ctx, *module, e);
 }
 
 bool CheckAgainstEarlierExplicitImport(ImportRuleCtx& ctx,
@@ -443,7 +460,8 @@ void HandleScopeStmtImportRules(ImportRuleCtx& outer, const Stmt* s) {
 
 void HandleStmtImportRules(ImportRuleCtx& ctx, const Stmt* s) {
   if (s == nullptr) return;
-  if (s->kind == StmtKind::kBlockItemDecl) {
+  if (s->kind == StmtKind::kBlockItemDecl ||
+      s->kind == StmtKind::kCheckerInstantiation) {
     HandleImportRuleItem(ctx, s->decl_item);
     return;
   }
@@ -576,9 +594,26 @@ void HandleDeclarationImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
     HandleStmtImportRules(ctx, action);
 }
 
+void EndClaimSearch(const ImportRuleCtx& ctx) {
+  WildcardClaimSearch& search = *ctx.search;
+  search.reached = true;
+  for (const ImportRuleCtx* scope = &ctx; scope != nullptr;
+       scope = scope->outer) {
+    if (!scope->seen_decls.contains(search.name)) continue;
+    if (!scope->is_frame && scope->wildcard_claimed.contains(search.name))
+      search.claimed_at = static_cast<std::size_t>(scope->generate_depth);
+    return;
+  }
+}
+
 void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
+  if (ctx.search != nullptr && ctx.search->reached) return;
   ProcessImportRuleRefs(ctx, NamesWrittenInItem(*item));
   ProcessNetNames(ctx, NamesWrittenAsNets(*item));
+  if (ctx.search != nullptr && ctx.search->reader == item) {
+    EndClaimSearch(ctx);
+    return;
+  }
   switch (item->kind) {
     case ModuleItemKind::kImportDecl:
       HandleImportDecl(ctx, item);
@@ -639,6 +674,20 @@ void SeedImportRuleSeenDecls(const ModuleDecl* decl,
 }  // namespace
 
 void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
+  WalkImportRules(decl, diag_, nullptr);
+}
+
+std::optional<std::size_t> Elaborator::DepthClaimingFromAWildcard(
+    const ModuleDecl& decl, std::string_view name, const ModuleItem* reader) {
+  DiagEngine unheard(diag_.Sources());
+  unheard.SetQuiet(true);
+  WildcardClaimSearch search{.name = name, .reader = reader};
+  WalkImportRules(&decl, unheard, &search);
+  return search.claimed_at;
+}
+
+void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
+                                 WildcardClaimSearch* search) {
   explicit_imports_.clear();
   wildcard_packages_.clear();
   wildcard_claimed_.clear();
@@ -673,7 +722,7 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
       },
       [this](std::string_view n) { return IsDeclaredNameForRhs(n); }};
 
-  ImportRuleCtx ctx{diag_,
+  ImportRuleCtx ctx{diag,
                     unit_,
                     pkg_provided_names_,
                     names_bound_outward_,
@@ -685,9 +734,11 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
                     subroutines,
                     outer_bound,
                     nullptr,
-                    &kLate};
+                    &kLate,
+                    search};
 
   for (const auto* item : decl->items) HandleImportRuleItem(ctx, item);
+  if (search != nullptr && !search->reached) EndClaimSearch(ctx);
 }
 
 }  // namespace delta

@@ -295,6 +295,9 @@ class ElaboratorData {
 
   std::unordered_map<std::string_view, SourceLoc> wildcard_claimed_;
 
+  std::unordered_map<const ModuleItem*, std::vector<std::string_view>>
+      procedure_locals_;
+
   struct ClockingSignalInfo {
     Direction direction;
     std::vector<std::string_view> associated;

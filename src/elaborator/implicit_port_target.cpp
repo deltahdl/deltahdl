@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_items_internal.h"
@@ -12,6 +13,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
+#include "parser/ast_module.h"
 
 namespace delta {
 
@@ -37,41 +39,52 @@ ConnectedSignalType TypeOfConstant(const RtlirParamDecl& param,
               SignalSigning{.is_signed = kShape.is_signed, .is_4state = true}};
 }
 
+std::size_t BlocksIn(const GenBlockPrefixes& steps) {
+  return static_cast<std::size_t>(std::ranges::count_if(
+      steps, [](std::string_view step) { return !IsImportStep(step); }));
+}
+
+std::string_view InnermostBlock(const GenBlockPrefixes& steps) {
+  return BlockAtDepth(steps, BlocksIn(steps));
+}
+
 class ImplicitTargetSearch {
  public:
-  ImplicitTargetSearch(std::string_view name, const ImplicitTargetScope& scope,
-                       bool wildcard_counts)
-      : name_(name), scope_(scope), wildcard_counts_(wildcard_counts) {}
+  ImplicitTargetSearch(std::string_view name, const ImplicitTargetScope& scope)
+      : name_(name), scope_(scope) {}
 
   ImplicitPortTarget Run() const {
-    const auto kBlocks = std::ranges::count_if(
-        scope_.blocks,
-        [](std::string_view step) { return !IsImportStep(step); });
-    std::size_t depth = static_cast<std::size_t>(kBlocks) + 1;
+    const std::size_t kBlocks = BlocksIn(scope_.blocks);
+    if (std::ranges::find(scope_.procedure_locals, name_) !=
+        scope_.procedure_locals.end())
+      return {.kind = Kind::kSignal, .block_depth = kBlocks};
+    std::size_t depth = kBlocks + 1;
     for (auto step = scope_.blocks.rbegin(); step != scope_.blocks.rend();
          ++step) {
       const bool kIsImport = IsImportStep(*step);
       if (!kIsImport) --depth;
       std::optional<ImplicitPortTarget> target =
-          kIsImport ? ImportedBy(*step) : DeclaredBy(*step);
+          kIsImport ? ImportedBy(*step, depth) : DeclaredBy(*step);
       if (!target) continue;
       target->block_depth = depth;
       return *target;
     }
     const std::optional<ImplicitPortTarget> kDeclared = DeclaredBy({});
     return kDeclared ? *kDeclared
-                     : ImportedBy({}).value_or(ImplicitPortTarget{});
+                     : ImportedBy({}, 0).value_or(ImplicitPortTarget{});
   }
 
  private:
-  std::optional<ImplicitPortTarget> ImportedBy(std::string_view step) const {
+  std::optional<ImplicitPortTarget> ImportedBy(std::string_view step,
+                                               std::size_t depth) const {
     for (const RtlirImport& import : scope_.mod.imports) {
       if (import.scope_prefix != step) continue;
-      if (import.is_wildcard ? !wildcard_counts_ : import.item_name != name_)
-        continue;
+      if (!import.is_wildcard && import.item_name != name_) continue;
       const std::optional<Kind> kKind =
           scope_.kind_in_package(import.package_name, name_);
-      if (kKind) return ImplicitPortTarget{.kind = *kKind};
+      if (!kKind) continue;
+      if (import.is_wildcard && !scope_.wildcard_counts_at(depth)) continue;
+      return ImplicitPortTarget{.kind = *kKind, .package = import.package_name};
     }
     return std::nullopt;
   }
@@ -108,20 +121,48 @@ class ImplicitTargetSearch {
           return type.name == name_ && type.gen_block_prefix == block;
         });
     if (kIsType) return ImplicitPortTarget{};
+    if (scope_.takes_assertion_items && DeclaresAssertionItem(block))
+      return ImplicitPortTarget{.kind = Kind::kAssertionItem};
     return std::nullopt;
+  }
+
+  bool DeclaresAssertionItem(std::string_view block) const {
+    const bool kSequenceOrProperty = std::ranges::any_of(
+        scope_.mod.assertion_item_decls,
+        [&](const RtlirAssertionItemDecl& decl) {
+          return decl.clocking_block == nullptr && decl.item->name == name_ &&
+                 InnermostBlock(decl.gen_block_prefixes) == block;
+        });
+    return kSequenceOrProperty || DeclaresClockingBlock(block);
+  }
+
+  bool DeclaresClockingBlock(std::string_view block) const {
+    const auto& in_blocks = scope_.mod.gen_block_clocking;
+    if (!block.empty()) {
+      return std::ranges::any_of(
+          in_blocks, [&](const RtlirGenBlockClocking& clocking) {
+            return clocking.block->name == name_ &&
+                   InnermostBlock(clocking.gen_block_prefixes) == block;
+          });
+    }
+    return std::ranges::any_of(
+        scope_.mod.clocking_blocks, [&](const ModuleItem* clocking) {
+          return clocking->name == name_ &&
+                 std::ranges::find(in_blocks, clocking,
+                                   &RtlirGenBlockClocking::block) ==
+                     in_blocks.end();
+        });
   }
 
   std::string_view name_;
   const ImplicitTargetScope& scope_;
-  bool wildcard_counts_;
 };
 
 }  // namespace
 
 ImplicitPortTarget FindImplicitPortTarget(std::string_view name,
-                                          const ImplicitTargetScope& scope,
-                                          bool wildcard_counts) {
-  return ImplicitTargetSearch(name, scope, wildcard_counts).Run();
+                                          const ImplicitTargetScope& scope) {
+  return ImplicitTargetSearch(name, scope).Run();
 }
 
 }  // namespace delta

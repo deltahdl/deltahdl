@@ -307,7 +307,14 @@ TEST(ImplicitConnectionInAGenerateBlock,
        {"module m;\n  wire [7:0] y;\n  if (1) begin : g\n    both s(@);\n"
         "    wire [7:0] y;\n  end\n  initial #2 $display(\"%h\", y);\n"
         "endmodule\nmodule t;\n  m u();\nendmodule\n",
-        "29\n"}},
+        "29\n"},
+       {"module t;\n  import p::y;\n  if (1) begin : g\n    sink s(@);\n"
+        "    logic [7:0] y = 8'h33;\n  end\nendmodule\n",
+        "66\n"},
+       {"module t;\n  if (1) begin : g\n    import p::y;\n"
+        "    if (1) begin : h\n      sink s(@);\n"
+        "      logic [7:0] y = 8'h33;\n    end\n  end\nendmodule\n",
+        "66\n"}},
       {".y", ".*"});
 }
 

@@ -287,7 +287,7 @@ TEST(CheckerImplicitConnection, ANameWithNoDeclarationIsReported) {
 }
 
 TEST(CheckerImplicitConnection,
-     DISABLED_AWildcardFindingNothingForAFormalWithNoDefault) {
+     AWildcardFindingNothingForAFormalWithNoDefault) {
   std::string src =
       "checker nd(logic clk, logic a, logic k);\n"
       "  a1: assert property (@(posedge clk) a && k);\n"
@@ -303,6 +303,101 @@ TEST(CheckerImplicitConnection,
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "finds no declaration of 'k'",
                             LineHolding(src, "nd u1("), "23.3.2.4"));
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, "pc u2(")));
+}
+
+bool AcceptsEachImplicitForm(const std::string& checker,
+                             const std::string& before,
+                             const std::string& after) {
+  bool accepted = true;
+  for (const char* list : {".clk, .n", ".*", ".clk(clk), .n(n)"}) {
+    const std::string kSrc = checker + "module m;\n  logic clk, a;\n" + before +
+                             "c u(" + list + ");\n" + after + "endmodule\n";
+    ElabFixture f;
+    ElaborateSrc(kSrc, f, "m");
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    accepted = accepted && !f.diag.HasErrors();
+  }
+  return accepted;
+}
+
+struct DeclaredActual {
+  const char* checker;
+  const char* declaration;
+};
+
+const DeclaredActual kDeclaredActuals[] = {
+    {"checker c(logic clk, sequence n);\n"
+     "  a1: assert property (@(posedge clk) n);\nendchecker\n",
+     "sequence n;\n  a;\nendsequence\n"},
+    {"checker c(logic clk, property n);\n"
+     "  a1: assert property (@(posedge clk) n);\nendchecker\n",
+     "property n;\n  a;\nendproperty\n"},
+    {"checker c(event n, logic clk);\n"
+     "  a1: assert property (@n clk);\nendchecker\n",
+     "clocking n @(posedge clk);\nendclocking\n"},
+};
+
+TEST(CheckerImplicitConnection, AnAssertionItemsDeclarationIsTheActual) {
+  for (const DeclaredActual& each : kDeclaredActuals) {
+    const std::string kDeclaration = each.declaration;
+    EXPECT_TRUE(AcceptsEachImplicitForm(each.checker, kDeclaration, ""));
+    EXPECT_TRUE(AcceptsEachImplicitForm(
+        each.checker, "if (1) begin : g\n" + kDeclaration, "end\n"));
+    EXPECT_TRUE(AcceptsEachImplicitForm(
+        each.checker, kDeclaration + "if (1) begin : g\n", "end\n"));
+    EXPECT_TRUE(AcceptsEachImplicitForm(
+        each.checker,
+        "for (genvar i = 0; i < 2; i++) begin : g\n" + kDeclaration, "end\n"));
+  }
+}
+
+TEST(CheckerImplicitConnection, AnAssertionItemOutOfScopeIsNoActual) {
+  for (const DeclaredActual& each : kDeclaredActuals) {
+    const std::string kDeclaration = each.declaration;
+    for (const std::string& before :
+         {std::string(), "if (1) begin : g\n" + kDeclaration + "end\n"}) {
+      const std::string kSrc = std::string(each.checker) +
+                               "module m;\n  logic clk, a;\n" + before +
+                               "c u(.*);\nendmodule\n";
+      SCOPED_TRACE(kSrc);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f, "m");
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "finds no declaration of 'n'",
+                                LineHolding(kSrc, "c u("), "23.3.2.4"));
+    }
+  }
+}
+
+TEST(CheckerImplicitConnection, AClockingBlocksOwnPropertyIsNoActual) {
+  const std::string kSrc =
+      "checker c(logic clk, property n);\n"
+      "  a1: assert property (@(posedge clk) n);\nendchecker\n"
+      "module m;\n  logic clk, a;\n  clocking cb @(posedge clk);\n"
+      "    property n;\n      a;\n    endproperty\n  endclocking\n"
+      "  c u(.*);\nendmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "finds no declaration of 'n'",
+                            LineHolding(kSrc, "c u("), "23.3.2.4"));
+}
+
+TEST(CheckerImplicitConnection, ASequenceIsNoActualOfAnOutputOrOfAModule) {
+  const std::string kSequence = "  sequence n;\n    a;\n  endsequence\n";
+  const std::string kModule = "module m;\n  logic clk, a;\n" + kSequence;
+  const std::string kChecker =
+      "checker c(logic clk, output bit n);\n"
+      "  always_ff @(posedge clk) n <= 1;\nendchecker\n";
+  const std::string kChild = "module c(input logic clk, n);\nendmodule\n";
+  for (const std::string& child : {kChecker, kChild}) {
+    const std::string kSrc = child + kModule + "  c u(.*);\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f, "m");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "finds no declaration of 'n'",
+                              LineHolding(kSrc, "c u("), "23.3.2.4"));
+  }
 }
 
 struct InputKind {

@@ -251,6 +251,22 @@ TEST(DeclarationAfterWildcardClaim, IsReportedInABeginEndBlock) {
                 kClaimed, 2, "26.3");
 }
 
+TEST(DeclarationAfterWildcardClaim, AProceduralCheckersConnectionIsAReference) {
+  const std::string kChecker =
+      "package q; int c = 1; endpackage checker k(logic clk, int c); "
+      "endchecker\n";
+  for (const char* connections : {"clk, c", ".clk(clk), .c(c)", ".clk, .c"}) {
+    SCOPED_TRACE(connections);
+    const std::string kInstance =
+        std::string("always @(posedge clk) k u(") + connections + ");";
+    ExpectRefused(kChecker + "module top; import q::*; logic clk; " +
+                      kInstance + " int c; endmodule\n",
+                  kClaimed, 2, "26.3");
+    ExpectAccepted(kChecker + "module top; import q::*; logic clk; " +
+                   kInstance + " int d = c; endmodule\n");
+  }
+}
+
 TEST(DeclarationAfterWildcardClaim, ADeclarationBeforeTheReferenceIsAccepted) {
   for (const char* src :
        {"package r; import q::*; int c; int d = c; endpackage\n",

@@ -558,6 +558,7 @@ void Elaborator::AddProcedure(ModuleItem* item, RtlirModule* mod,
     if (child != nullptr) {
       ValidateProceduralCheckerActuals(inst, child, kAutomatics, diag_);
     }
+    procedure_locals_[inst] = site.locals;
     ElaborateModuleInst(inst, mod);
     mod->children.back().is_procedural = true;
     mod->children.back().procedure_locals = std::move(site.locals);

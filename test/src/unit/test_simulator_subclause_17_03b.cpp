@@ -232,6 +232,77 @@ TEST(CheckerImplicitConnectionRun,
   }
 }
 
+std::string LocalActualRun(const std::string& body, SimFixture& f) {
+  return RunCapture(
+      "checker c(logic clk, integer n);\n"
+      "  a1: assert property (@(posedge clk) n == 3) $display(\"3\");\n"
+      "  a2: assert property (@(posedge clk) n == 4) $display(\"4\");\n"
+      "  a3: assert property (@(posedge clk) n == 7) $display(\"7\");\n"
+      "endchecker\n"
+      "module t;\n  logic clk = 0;\n  integer n = 7;\n"
+      "  initial begin #5 clk = 1; #1 $finish(0); end\n"
+      "  always @(posedge clk) " +
+          body + "\nendmodule\n",
+      f);
+}
+
+TEST(CheckerImplicitConnectionRun, AProceduralInstanceTakesALocalOfItsBlock) {
+  const std::pair<const char*, const char*> kBodies[] = {
+      {"begin\n    automatic integer n = 3;\n    c u(@);\n  end", "3\n"},
+      {"begin\n    automatic integer n = 3;\n    begin\n      c u(@);\n    "
+       "end\n"
+       "  end",
+       "3\n"},
+      {"for (integer n = 3; n < 5; n++) c u(@);", "3\n4\n"},
+      {"begin\n    begin\n      automatic integer n = 3;\n    end\n    c "
+       "u(@);\n"
+       "  end",
+       "7\n"},
+  };
+  for (const auto& [kBody, kShown] : kBodies) {
+    for (const char* connections : {".clk(clk), .n(n)", ".clk, .n", ".*"}) {
+      std::string body = kBody;
+      body.replace(body.find('@'), 1, connections);
+      SimFixture f;
+      EXPECT_EQ(LocalActualRun(body, f), kShown) << body;
+      EXPECT_FALSE(f.diag.HasErrors()) << body;
+    }
+  }
+}
+
+std::string ImportedActualRun(const std::string& items, SimFixture& f) {
+  return RunCapture(
+      "package p;\n  integer n = 3;\nendpackage\n"
+      "checker c(logic clk, integer n = 7, integer k = 0);\n"
+      "  a1: assert property (@(posedge clk) n == 3) $display(\"imported\");\n"
+      "  a2: assert property (@(posedge clk) n == 7) $display(\"default\");\n"
+      "endchecker\n"
+      "module t;\n  import p::*;\n  logic clk = 0, w;\n"
+      "  initial begin #5 clk = 1; #1 $finish(0); end\n" +
+          items + "endmodule\n",
+      f);
+}
+
+TEST(CheckerImplicitConnectionRun,
+     AWildcardOnAProceduralInstanceTakesANameImportedAheadOfIt) {
+  const std::pair<const char*, const char*> kItems[] = {
+      {"  wire v = n == 1;\n  always @(posedge clk) c u(.*);\n", "imported\n"},
+      {"  always @(posedge clk) begin w = n == 1; c u(.*); end\n",
+       "imported\n"},
+      {"  always @(posedge clk) c u(.*, .k(n));\n", "imported\n"},
+      {"  always @(posedge clk) c u(.*);\n  wire v = n == 1;\n", "default\n"},
+      {"  always @(posedge clk) begin c u(.*); w = n == 1; end\n", "default\n"},
+      {"  wire v = n == 1;\n"
+       "  always @(posedge clk) begin typedef logic n; c u(.*); end\n",
+       "default\n"},
+  };
+  for (const auto& [kItem, kShown] : kItems) {
+    SimFixture f;
+    EXPECT_EQ(ImportedActualRun(kItem, f), kShown) << kItem;
+    EXPECT_FALSE(f.diag.HasErrors()) << kItem;
+  }
+}
+
 TEST(CheckerImplicitConnectionRun, AWildcardDoesNotImportAPackageName) {
   std::string pkg = "package pq;\n  logic k = 0;\nendpackage\n";
   std::string src = pkg + kCountingPorts + "module top;\n  import pq::*;\n" +

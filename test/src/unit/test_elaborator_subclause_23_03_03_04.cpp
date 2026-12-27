@@ -318,6 +318,57 @@ TEST(InterfacePortConnectionRulesElaboration,
 }
 
 TEST(InterfacePortConnectionRulesElaboration,
+     AWildcardConnectsTheParentsInterfacePort) {
+  const std::string kInterfaces =
+      "interface ifc; logic s; modport m(input s); endinterface\n"
+      "interface other; endinterface\n"
+      "module child(ifc p); endmodule\n"
+      "module taker(ifc p[2]); endmodule\n";
+  EXPECT_TRUE(ElabOk(kInterfaces +
+                     "module mid(ifc p); child u(.*); endmodule\n"
+                     "module top; ifc i(); mid m(i); endmodule\n"));
+  EXPECT_TRUE(ElabOk(kInterfaces +
+                     "module mid(ifc.m p); child u(.*); endmodule\n"
+                     "module top; ifc i(); mid m(i); endmodule\n"));
+  EXPECT_TRUE(ElabOk(kInterfaces +
+                     "module mid(interface p); child u(.*); endmodule\n"
+                     "module top; ifc i(); mid m(.p(i)); endmodule\n"));
+  EXPECT_TRUE(ElabOk(kInterfaces +
+                     "module mid(ifc p[2]); taker u(.*); endmodule\n"
+                     "module top; ifc i[2](); mid m(i); endmodule\n"));
+  EXPECT_TRUE(ElabOk(kInterfaces +
+                     "module mid(ifc p);\n  if (1) begin : g\n"
+                     "    child u(.*);\n  end\nendmodule\n"
+                     "module top; ifc i(); mid m(i); endmodule\n"));
+  ElabFixture f;
+  ElaborateSrc(kInterfaces +
+                   "module mid(other p); child u(.*); endmodule\n"
+                   "module top; other i(); mid m(i); endmodule\n",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' requires interface type 'ifc' "
+                            "but is connected to instance of type 'other'",
+                            5, "23.3.3.4"));
+}
+
+TEST(InterfacePortConnectionRulesElaboration,
+     AWildcardJudgesALikeNamedVariableAsTheConnection) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic s; endinterface\n"
+      "module child(ifc p); endmodule\n"
+      "module top;\n"
+      "  logic p;\n"
+      "  child u(.*);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' must be connected to an "
+                            "interface instance or interface port",
+                            5, "23.3.3.4"));
+}
+
+TEST(InterfacePortConnectionRulesElaboration,
      ANamedInterfacePortTakesTheParentsGenericInterfacePort) {
   EXPECT_TRUE(
       ElabOk("interface ifc; logic s; endinterface\n"

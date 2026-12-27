@@ -1,9 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_port_connection_elab.h"
@@ -245,15 +246,6 @@ TEST(WildcardPortConnectionElaboration,
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "'.r'", 8, "23.3.2.4"));
 }
 
-bool AnErrorAtLine(const ElabFixture& f, uint32_t line) {
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.severity == delta::DiagSeverity::kError && d.loc.line == line) {
-      return true;
-    }
-  }
-  return false;
-}
-
 TEST(WildcardConnectionRules, ADissimilarPairThatWarnsExplicitlyIsAnError) {
   ElabFixture f;
   ElaborateSrc(
@@ -266,8 +258,37 @@ TEST(WildcardConnectionRules, ADissimilarPairThatWarnsExplicitlyIsAnError) {
       "23.3.2.4"));
 }
 
-TEST(WildcardConnectionRules,
-     DISABLED_ADissimilarPairThatDoesNotWarnIsAccepted) {
+struct InternalNet {
+  const char* type;
+  const char* warns;
+};
+
+TEST(WildcardConnectionRules, EachPairThatWarnsExplicitlyAloneIsAnError) {
+  const InternalNet kNets[] = {
+      {"wire", "........."},    {"wand", "..xxxxx.."},
+      {"wor", ".x.xxxx.."},     {"trireg", ".xx...x.."},
+      {"tri0", ".xx..xx.."},    {"tri1", ".xx.x.x.."},
+      {"uwire", ".xxxxx..."},   {"supply0", "........x"},
+      {"supply1", ".......x."},
+  };
+  for (const InternalNet& internal : kNets) {
+    for (std::size_t external = 0; external < std::size(kNets); ++external) {
+      ElabFixture f;
+      ElaborateSrc(std::string("module c(inout ") + internal.type +
+                       " w);\nendmodule\nmodule t;\n  " + kNets[external].type +
+                       " w;\n  c u(.*);\nendmodule\n",
+                   f, "t");
+      EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                              "implicit .* port connection '.w' between "
+                              "dissimilar net types",
+                              5, "23.3.2.4"),
+                internal.warns[external] == 'x')
+          << internal.type << " to " << kNets[external].type;
+    }
+  }
+}
+
+TEST(WildcardConnectionRules, ADissimilarPairThatDoesNotWarnIsAccepted) {
   ElabFixture f;
   ElaborateSrc(
       "module c(inout wand w);\nendmodule\nmodule t;\n  wire w;\n"
@@ -277,12 +298,100 @@ TEST(WildcardConnectionRules,
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
-TEST(WildcardConnectionRules, DISABLED_APortWithNoDefaultAndNoSignalIsAnError) {
+bool FindsNoDeclarationOfP(const std::string& src, std::uint32_t line) {
   ElabFixture f;
-  ElaborateSrc(
-      "module c(input a);\nendmodule\nmodule t;\n  c u(.*);\nendmodule\n", f,
-      "t");
-  EXPECT_TRUE(AnErrorAtLine(f, 4));
+  ElaborateSrc(src, f, "t");
+  return ReportedError(f.diag.Diagnostics(),
+                       "implicit .* port connection finds no declaration of "
+                       "'p' in the instantiating scope, and the port of "
+                       "module 'c' has no default value",
+                       line, "23.3.2.4");
+}
+
+TEST(WildcardConnectionRules, APortWithNoDefaultAndNoSignalIsAnError) {
+  for (const char* port : {"input p", "input var logic p", "input wire [3:0] p",
+                           "input var int p", "output p", "output logic p",
+                           "output int p", "inout p", "inout wire [3:0] p"}) {
+    SCOPED_TRACE(port);
+    const std::string kChild = std::string("module c(") + port +
+                               ");\nendmodule\nmodule t;\n  logic q;\n";
+    EXPECT_TRUE(FindsNoDeclarationOfP(kChild + "  c u(.*);\nendmodule\n", 5));
+    EXPECT_TRUE(ElabOk(kChild + "  c u(.*, .p());\nendmodule\n"));
+  }
+}
+
+TEST(WildcardConnectionRules, AMissingSignalIsReportedInEachPlace) {
+  const std::string kInterface = "interface c(input p);\nendinterface\n";
+  const std::string kProgram = "program c(input p);\nendprogram\n";
+  const std::string kModule = "module c(input p);\nendmodule\n";
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kInterface + "module t;\n  c u(.*);\nendmodule\n", 4));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kProgram + "module t;\n  c u(.*);\nendmodule\n", 4));
+  EXPECT_TRUE(FindsNoDeclarationOfP(kInterface +
+                                        "interface i;\n  c u(.*);\n"
+                                        "endinterface\nmodule t;\n  i u();\n"
+                                        "endmodule\n",
+                                    4));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kModule + "module t;\n  if (1) begin : g\n    c u(.*);\n  end\n"
+                "endmodule\n",
+      5));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kModule + "module t;\n  for (genvar i = 0; i < 2; i++)\n    c u(.*);\n"
+                "endmodule\n",
+      5));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kModule + "module t;\n  c u[1:0](.*);\nendmodule\n", 4));
+}
+
+TEST(WildcardConnectionRules, ANameThatIsNoSignalAheadInTheModuleIsMissing) {
+  const std::string kChild = "module c(input p);\nendmodule\n";
+  const std::string kPackage = "package k;\n  logic p;\nendpackage\n";
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kChild + "module t;\n  c u(.*);\n  logic p;\nendmodule\n", 4));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kChild + "module t;\n  typedef logic p;\n  c u(.*);\nendmodule\n", 5));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kChild + "logic p;\nmodule t;\n  c u(.*);\nendmodule\n", 5));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kChild + "module t;\n  logic p;\n  module n;\n    c u(.*);\n"
+               "  endmodule\nendmodule\n",
+      6));
+  EXPECT_TRUE(FindsNoDeclarationOfP(
+      kChild + "module e;\nendmodule\nmodule t;\n  e p();\n  c u(.*);\n"
+               "endmodule\n",
+      7));
+  EXPECT_TRUE(
+      FindsNoDeclarationOfP(kChild + kPackage +
+                                "module t;\n  import k::*;\n  c u(.*);\n"
+                                "endmodule\n",
+                            8));
+  EXPECT_TRUE(
+      ElabOk(kChild + "module t;\n  logic p;\n  c u(.*);\nendmodule\n"));
+  EXPECT_TRUE(ElabOk(kChild + kPackage +
+                     "module t;\n  import k::p;\n  c u(.*);\nendmodule\n"));
+}
+
+TEST(WildcardConnectionRules, APortThatHasNoNameIsAnError) {
+  for (const char* ports : {"d, {a, b}", "d, a[0]", "d, a[1:0]"}) {
+    SCOPED_TRACE(ports);
+    const std::string kModules = std::string("module c(") + ports +
+                                 ");\n  input d;\n  input [1:0] a, b;\n"
+                                 "endmodule\nmodule t;\n  logic d;\n";
+    ElabFixture f;
+    ElaborateSrc(kModules + "  c u(.*);\nendmodule\n", f, "t");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "implicit .* port connection cannot reach port 2 "
+                              "of module 'c', which has no name",
+                              7, "23.2.2.1"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+    EXPECT_TRUE(ElabOk(kModules + "  c u(d, );\nendmodule\n"));
+  }
+  EXPECT_TRUE(
+      ElabOk("module c(.p({a, b}), .q(e[0]));\n  input a, b;\n"
+             "  input [1:0] e;\nendmodule\nmodule t;\n  wire [1:0] p;\n"
+             "  wire q;\n  c u(.*);\nendmodule\n"));
 }
 
 TEST(WildcardConnectionRules, MatchingNetsAndVariablesOfEachKindAreAccepted) {

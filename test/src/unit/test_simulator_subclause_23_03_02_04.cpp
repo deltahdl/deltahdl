@@ -125,7 +125,7 @@ TEST(WildcardConnectionRun, AMissingSignalLeavesTheDefaultInPlace) {
 std::string WildcardImportRun(const std::string& connections, SimFixture& f) {
   return RunCapture(
       "package p;\n  logic wc = 1;\n  logic wd = 1;\nendpackage\n"
-      "module child(input wc, wd);\n"
+      "module child(input wc = 0, wd = 0);\n"
       "  initial #1 $display(\"%b %b\", wc, wd);\n"
       "endmodule\n"
       "module t;\n  import p::*;\n  child u0(" +
@@ -135,17 +135,131 @@ std::string WildcardImportRun(const std::string& connections, SimFixture& f) {
 
 TEST(WildcardConnectionRun, AWildcardAloneImportsNoName) {
   SimFixture f;
-  EXPECT_EQ(WildcardImportRun(".*", f), "z z\n");
+  EXPECT_EQ(WildcardImportRun(".*", f), "0 0\n");
 }
 
 TEST(WildcardConnectionRun, AnImplicitNamedConnectionBesideItImportsTheName) {
   SimFixture f;
-  EXPECT_EQ(WildcardImportRun(".*, .wc", f), "1 z\n");
+  EXPECT_EQ(WildcardImportRun(".*, .wc", f), "1 0\n");
 }
 
 TEST(WildcardConnectionRun, DISABLED_ANamedConnectionBesideItImportsTheName) {
   SimFixture f;
-  EXPECT_EQ(WildcardImportRun(".*, .wd(wd)", f), "z 1\n");
+  EXPECT_EQ(WildcardImportRun(".*, .wd(wd)", f), "0 1\n");
+}
+
+std::string SinkShows(const std::string& items) {
+  SimFixture f;
+  const std::string kSrc =
+      "package p;\n  logic [7:0] y = 8'h66;\nendpackage\n"
+      "package q;\n  logic [7:0] y = 8'h44;\nendpackage\n"
+      "module sink(input logic [7:0] y = 8'h11, input logic [7:0] n = 8'h22);\n"
+      "  initial #2 $display(\"%h\", y);\nendmodule\n"
+      "module quiet(input logic [7:0] y);\nendmodule\n"
+      "module t;\n" +
+      items + "endmodule\n";
+  const std::string kShown = RunCapture(kSrc, f);
+  EXPECT_FALSE(f.diag.HasErrors()) << items;
+  return kShown;
+}
+
+struct SinkRun {
+  const char* items;
+  const char* shown;
+};
+
+TEST(WildcardConnectionRun, ANameAReferenceAheadHasImportedIsConnected) {
+  const SinkRun kRuns[] = {
+      {"  import p::*;\n  wire [7:0] w = y;\n  sink u(.*);\n", "66\n"},
+      {"  import p::*;\n  wire [7:0] w;\n  assign w = y;\n  sink u(.*);\n",
+       "66\n"},
+      {"  import p::*;\n  initial if (y == 0) $finish;\n  sink u(.*);\n",
+       "66\n"},
+      {"  import p::*;\n  quiet v(.y);\n  sink u(.*);\n", "66\n"},
+      {"  import p::*;\n  sink u(.*, .n(y));\n", "66\n"},
+      {"  import p::*;\n  wire [7:0] w = y;\n  if (1) begin : g\n"
+       "    sink u(.*);\n  end\n",
+       "66\n"},
+      {"  import p::*;\n  if (1) begin : g\n    wire [7:0] w = y;\n  end\n"
+       "  sink u(.*);\n",
+       "66\n"},
+      {"  import p::*;\n  for (genvar i = 0; i < 1; i++) begin : g\n"
+       "    wire [7:0] w = y;\n    sink u(.*);\n  end\n",
+       "66\n"},
+      {"  logic [7:0] y = 8'h77;\n  if (1) begin : g\n    import p::*;\n"
+       "    wire [7:0] w = y;\n    sink u(.*);\n  end\n",
+       "66\n"},
+      {"  import p::*;\n  wire [7:0] w = y;\n  if (1) begin : g\n"
+       "    import q::*;\n    sink u(.*);\n  end\n",
+       "66\n"},
+      {"  import p::*;\n  wire [7:0] w = y;\n  if (1) begin : g\n"
+       "    sink u(.*);\n    logic [7:0] y = 8'h33;\n  end\n",
+       "66\n"},
+  };
+  for (const SinkRun& each : kRuns) {
+    EXPECT_EQ(SinkShows(each.items), each.shown) << each.items;
+  }
+}
+
+TEST(WildcardConnectionRun, ANameNoReferenceAheadHasImportedIsNotConnected) {
+  const SinkRun kRuns[] = {
+      {"  import p::*;\n  sink u(.*);\n  wire [7:0] w = y;\n", "11\n"},
+      {"  import p::*;\n  initial begin\n    logic [7:0] y;\n    y = 1;\n"
+       "  end\n  sink u(.*);\n",
+       "11\n"},
+      {"  import p::*;\n  function [7:0] f(input [7:0] y);\n    return y;\n"
+       "  endfunction\n  sink u(.*);\n",
+       "11\n"},
+      {"  import p::*;\n  if (1) begin : g\n    logic [7:0] y;\n"
+       "    wire [7:0] w = y;\n  end\n  sink u(.*);\n",
+       "11\n"},
+      {"  if (1) begin : g\n    import p::*;\n    wire [7:0] w = y;\n  end\n"
+       "  sink u(.*);\n",
+       "11\n"},
+  };
+  for (const SinkRun& each : kRuns) {
+    EXPECT_EQ(SinkShows(each.items), each.shown) << each.items;
+  }
+}
+
+TEST(WildcardConnectionRun, AnInterfacePortTakesTheParentsInterfacePort) {
+  const std::string kConnected = "  c u(.*);\nendmodule\n";
+  const std::string kConnectedInABlock =
+      "  if (1) begin : g\n    c u(.*);\n  end\nendmodule\n";
+  const std::string kMids[] = {
+      "module mid(bus b);\n" + kConnected,
+      "module mid(bus.m b);\n" + kConnected,
+      "module mid(interface b);\n" + kConnected,
+      "module mid(bus b);\n" + kConnectedInABlock,
+  };
+  for (const std::string& mid : kMids) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string("interface bus;\n  logic r;\n"
+                                     "  modport m(input r);\nendinterface\n"
+                                     "module c(bus b);\n"
+                                     "  initial #1 $display(\"%b\", b.r);\n"
+                                     "endmodule\n") +
+                             mid +
+                             "module t;\n  bus b();\n  initial b.r = 1;\n"
+                             "  mid u(.b(b));\nendmodule\n",
+                         f),
+              "1\n")
+        << mid;
+  }
+}
+
+TEST(WildcardConnectionRun, AnInterfaceArrayPortTakesTheParentsArrayPort) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface bus;\n  logic r;\nendinterface\n"
+                       "module c(bus b[2]);\n"
+                       "  initial #1 $display(\"%b%b\", b[0].r, b[1].r);\n"
+                       "endmodule\n"
+                       "module mid(bus b[2]);\n  c u(.*);\nendmodule\n"
+                       "module t;\n  bus b[2]();\n"
+                       "  initial begin b[0].r = 0; b[1].r = 1; end\n"
+                       "  mid u(.b(b));\nendmodule\n",
+                       f),
+            "01\n");
 }
 
 }  // namespace
