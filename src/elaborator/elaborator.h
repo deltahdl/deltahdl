@@ -680,6 +680,10 @@ class Elaborator : public ElaboratorClassRules {
   void ValidatePartSelectBounds(const ModuleDecl* decl);
 
   void ValidateElabSystemTask(const ModuleItem* item, RtlirModule* mod);
+  void RecordConstFuncSeverity(const ConstFuncSeverityCall& call);
+  void RecordElabMessage(const RtlirModule* holder, ElabMessage message);
+  void RefoldElabMessages(RtlirModule* mod);
+  void PrintElabMessages(RtlirDesign& design);
 
   void ElaborateLetFormals(ModuleItem* item, const RtlirModule* mod);
 

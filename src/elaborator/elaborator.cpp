@@ -273,10 +273,6 @@ void CollectConfigDelegationOverrides(
   }
 }
 
-struct DesignMetadata {
-  bool simulation_blocked = false;
-};
-
 std::unordered_set<std::string_view> BuildTopModuleNameSet(
     const RtlirDesign* design) {
   std::unordered_set<std::string_view> top_names;
@@ -284,12 +280,10 @@ std::unordered_set<std::string_view> BuildTopModuleNameSet(
   return top_names;
 }
 
-void CopyDesignMetadata(RtlirDesign* design, const CompilationUnit* unit,
-                        const DesignMetadata& meta) {
+void CopyDesignMetadata(RtlirDesign* design, const CompilationUnit* unit) {
   design->packages = unit->packages;
   design->cu_class_decls.insert(design->cu_class_decls.end(),
                                 unit->classes.begin(), unit->classes.end());
-  design->simulation_blocked = meta.simulation_blocked;
 
   design->cu_timescale = CompilationUnitTimescale(*unit);
   design->global_time_precision = ComputeGlobalTimePrecision(
@@ -298,14 +292,13 @@ void CopyDesignMetadata(RtlirDesign* design, const CompilationUnit* unit,
 }
 
 void FinalizeDesignTail(RtlirDesign* design, const CompilationUnit* unit,
-                        const TypeNameSources& src,
-                        const DesignMetadata& meta) {
+                        const TypeNameSources& src) {
   TypeNameFacts facts{design->type_widths,  design->type_kinds,
                       design->type_signed,  design->type_layouts,
                       design->type_targets, design->type_ranges,
                       design->type_enums,   design->type_interfaces};
   PopulateTypeWidths(src, facts);
-  CopyDesignMetadata(design, unit, meta);
+  CopyDesignMetadata(design, unit);
 }
 
 std::string DesignCellNotFoundMessage(std::string_view config_name,
@@ -509,7 +502,10 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   design->top_decls.assign(top_decls.begin(), top_decls.end());
   top_decls_ = design->top_decls;
   ResetPendingElaboration();
-  ConstFuncSeverityGuard severity_guard(diag_, arena_);
+  const ConstFuncSeverityGuard kSeverityGuard(
+      [this](const ConstFuncSeverityCall& call) {
+        RecordConstFuncSeverity(call);
+      });
   AdoptUnitTypedefDims();
 
   if (!ElaborateTopModules(top_decls, design)) return nullptr;
@@ -557,10 +553,10 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   design->unit_scoped_data = UnitScopedData(units_, *unit_);
   FinalizeDesignTail(
       design, unit_,
-      TypeNameSources{typedefs_, aggregate_typedef_names_, arena_},
-      DesignMetadata{elab_simulation_blocked_});
+      TypeNameSources{typedefs_, aggregate_typedef_names_, arena_});
   RecordDesignAttributes(*design, diag_, cu_param_scope_);
   UnitScopeTables::PopulateUnitTypeFacts(*this, design);
+  PrintElabMessages(*design);
   return design;
 }
 

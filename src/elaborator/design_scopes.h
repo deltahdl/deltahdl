@@ -15,6 +15,9 @@ bool HoldsATopLevelModule(const RtlirDesign& design);
 
 std::string GenerateBlockPath(std::string path, const HierPath& steps);
 
+std::string ChildInstancePath(const std::string& path,
+                              const RtlirModuleInst& child);
+
 std::vector<DesignScope> DesignScopes(const RtlirDesign* design);
 
 struct ScopeDeclaredVariables {

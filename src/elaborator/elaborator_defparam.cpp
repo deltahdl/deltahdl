@@ -343,6 +343,7 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
                         {{typedefs, kOwn.dims, class_names_}, kScope}, arena_);
   RetypeExpressionPorts(*mod, {typedefs, kOwn.dims, class_names_});
   defparam_resized_modules_.insert(mod);
+  RefoldElabMessages(mod);
   RefoldChildOverrides(mod, BuildParamScope(mod, {}));
 }
 

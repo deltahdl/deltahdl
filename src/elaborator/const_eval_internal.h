@@ -94,8 +94,12 @@ void ClearConstFuncRealLocal(std::string_view name);
 const std::optional<std::string>* ConstFuncStringLocal(std::string_view name);
 std::optional<std::string> NamedStringChars(const Expr* expr,
                                             const ScopeMap& scope);
-void ReportConstFuncSeverity(const Expr* call, const ScopeMap& locals,
-                             DiagEngine& diag, Arena& arena);
+struct ConstFuncSeverityCall {
+  const Expr* task;
+  const ModuleItem* func;
+  const std::string& blocks;
+  const ScopeMap& locals;
+};
 bool IsConstFuncRealType(const DataType& type);
 std::optional<bool> ConstFuncTruth(const Expr* cond, const ScopeMap& scope);
 const ModuleItem* RegisteredConstFunc(const Expr* call);

@@ -399,6 +399,7 @@ void Elaborator::ResetPendingElaboration() {
   generate_defparams_.clear();
   defparam_top_roots_.clear();
   defparam_writer_blocks_.clear();
+  elab_messages_.clear();
 }
 
 }  // namespace delta

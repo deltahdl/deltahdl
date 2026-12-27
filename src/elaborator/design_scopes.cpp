@@ -57,14 +57,6 @@ void CollectRoutineScopes(const ModuleItem* routine, std::string path,
   }
 }
 
-std::string ChildInstancePath(const std::string& path,
-                              const RtlirModuleInst& child) {
-  std::string out = GenerateBlockPath(path, child.gen_block_path);
-  AppendLevel(out, child.simple_inst_name);
-  for (int64_t index : child.array.indices) out += std::format("[{}]", index);
-  return out;
-}
-
 void CollectSubroutineScopes(const RtlirModule* mod, const std::string& path,
                              std::vector<DesignScope>& out) {
   std::set<LocKey> generated;
@@ -134,6 +126,14 @@ std::string GenerateBlockPath(std::string path, const HierPath& steps) {
     if (step.has_index) path += std::format("[{}]", step.index);
   }
   return path;
+}
+
+std::string ChildInstancePath(const std::string& path,
+                              const RtlirModuleInst& child) {
+  std::string out = GenerateBlockPath(path, child.gen_block_path);
+  AppendLevel(out, child.simple_inst_name);
+  for (int64_t index : child.array.indices) out += std::format("[{}]", index);
+  return out;
 }
 
 DesignScopeKind DefinitionKind(const RtlirModule& mod) {

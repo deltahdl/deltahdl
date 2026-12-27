@@ -31,6 +31,11 @@ RtlirModule* ElaboratorData::CopyModuleTree(
     std::vector<DefparamSite> copied = own->second;
     generate_defparams_[copy] = std::move(copied);
   }
+  auto messages = elab_messages_.find(mod);
+  if (messages != elab_messages_.end()) {
+    std::vector<ElabMessage> copied = messages->second;
+    elab_messages_[copy] = std::move(copied);
+  }
   const std::size_t kQueued = pending_generates_.size();
   for (std::size_t i = 0; i < kQueued; ++i) {
     if (pending_generates_[i].mod != mod) continue;

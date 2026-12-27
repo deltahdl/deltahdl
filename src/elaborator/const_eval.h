@@ -48,9 +48,13 @@ class ConstFuncUnitGuard {
   const CompilationUnit* prev_;
 };
 
+struct ConstFuncSeverityCall;
+using ConstFuncSeverityReporter =
+    std::function<void(const ConstFuncSeverityCall&)>;
+
 class ConstFuncSeverityGuard {
  public:
-  ConstFuncSeverityGuard(DiagEngine& diag, Arena& arena);
+  explicit ConstFuncSeverityGuard(ConstFuncSeverityReporter reporter);
   ~ConstFuncSeverityGuard();
   ConstFuncSeverityGuard(const ConstFuncSeverityGuard&) = delete;
   ConstFuncSeverityGuard& operator=(const ConstFuncSeverityGuard&) = delete;
@@ -58,8 +62,8 @@ class ConstFuncSeverityGuard {
   ConstFuncSeverityGuard& operator=(ConstFuncSeverityGuard&&) = delete;
 
  private:
-  DiagEngine* prev_diag_;
-  Arena* prev_arena_;
+  ConstFuncSeverityReporter reporter_;
+  const ConstFuncSeverityReporter* prev_;
 };
 
 const std::unordered_map<std::string_view, const ModuleItem*>*

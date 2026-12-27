@@ -153,20 +153,62 @@ bool CallsThroughUnitScope(const Expr* call) {
          call->lhs->scope_prefix == "$unit";
 }
 
-static DiagEngine* g_severity_diag = nullptr;
-static Arena* g_severity_arena = nullptr;
+static const ConstFuncSeverityReporter* g_severity_reporter = nullptr;
 static constexpr std::size_t kEnumNameBlockSize = 256;
 
-ConstFuncSeverityGuard::ConstFuncSeverityGuard(DiagEngine& diag, Arena& arena)
-    : prev_diag_(g_severity_diag), prev_arena_(g_severity_arena) {
-  g_severity_diag = &diag;
-  g_severity_arena = &arena;
+ConstFuncSeverityGuard::ConstFuncSeverityGuard(
+    ConstFuncSeverityReporter reporter)
+    : reporter_(std::move(reporter)), prev_(g_severity_reporter) {
+  g_severity_reporter = &reporter_;
 }
 
 ConstFuncSeverityGuard::~ConstFuncSeverityGuard() {
-  g_severity_diag = prev_diag_;
-  g_severity_arena = prev_arena_;
+  g_severity_reporter = prev_;
 }
+
+namespace {
+
+struct ConstFuncScope {
+  const ModuleItem* func = nullptr;
+  std::string blocks;
+};
+
+ConstFuncScope g_const_func_scope;
+
+class ConstFuncScopeGuard {
+ public:
+  explicit ConstFuncScopeGuard(const ModuleItem* func)
+      : caller_(std::exchange(g_const_func_scope,
+                              ConstFuncScope{.func = func, .blocks = {}})) {}
+  ~ConstFuncScopeGuard() { g_const_func_scope = std::move(caller_); }
+  ConstFuncScopeGuard(const ConstFuncScopeGuard&) = delete;
+  ConstFuncScopeGuard& operator=(const ConstFuncScopeGuard&) = delete;
+  ConstFuncScopeGuard(ConstFuncScopeGuard&&) = delete;
+  ConstFuncScopeGuard& operator=(ConstFuncScopeGuard&&) = delete;
+
+ private:
+  ConstFuncScope caller_;
+};
+
+class ConstFuncBlockGuard {
+ public:
+  explicit ConstFuncBlockGuard(const Stmt& s)
+      : outer_length_(g_const_func_scope.blocks.size()) {
+    if (s.label.empty()) return;
+    g_const_func_scope.blocks += '.';
+    g_const_func_scope.blocks += s.label;
+  }
+  ~ConstFuncBlockGuard() { g_const_func_scope.blocks.resize(outer_length_); }
+  ConstFuncBlockGuard(const ConstFuncBlockGuard&) = delete;
+  ConstFuncBlockGuard& operator=(const ConstFuncBlockGuard&) = delete;
+  ConstFuncBlockGuard(ConstFuncBlockGuard&&) = delete;
+  ConstFuncBlockGuard& operator=(ConstFuncBlockGuard&&) = delete;
+
+ private:
+  std::size_t outer_length_;
+};
+
+}  // namespace
 
 static DelayMode g_delay_mode = DelayMode::kTyp;
 
@@ -441,8 +483,12 @@ static bool IsElabSeverityTask(std::string_view name) {
 }
 
 static void ExecConstFuncSystemTask(const Expr* call, const ScopeMap& locals) {
-  if (g_severity_diag == nullptr || !IsElabSeverityTask(call->callee)) return;
-  ReportConstFuncSeverity(call, locals, *g_severity_diag, *g_severity_arena);
+  if (g_severity_reporter == nullptr || !IsElabSeverityTask(call->callee))
+    return;
+  (*g_severity_reporter)({.task = call,
+                          .func = g_const_func_scope.func,
+                          .blocks = g_const_func_scope.blocks,
+                          .locals = locals});
 }
 
 static ConstFuncFlow ExecConstFuncExprStmt(const Stmt* s, ScopeMap& locals) {
@@ -484,6 +530,7 @@ static ConstFuncFlow ExecConstFuncStmt(const Stmt* s, ScopeMap& locals,
                                        std::string_view result_name,
                                        int64_t& iter_budget) {
   if (!s) return ConstFuncFlow::kNormal;
+  const ConstFuncBlockGuard kBlock(*s);
   switch (s->kind) {
     case StmtKind::kNull:
       return ConstFuncFlow::kNormal;
@@ -604,6 +651,7 @@ static std::optional<ConstCallResult> RunConstFuncCall(const Expr* expr,
   RealBindings reals;
   if (!BindConstFuncArgs(func, expr, scope, locals, reals)) return std::nullopt;
   LocalNameFrame frame;
+  const ConstFuncScopeGuard kScope(func);
   for (const FunctionArg& fa : func->func_args) DeclareLocalName(fa.name);
   for (const auto& [kName, kValue] : reals)
     SetConstFuncRealLocal(kName, kValue);

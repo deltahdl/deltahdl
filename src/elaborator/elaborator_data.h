@@ -19,6 +19,7 @@
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/elab_messages.h"
 #include "elaborator/elaborator_bind_scope.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
@@ -369,7 +370,7 @@ class ElaboratorData {
 
   std::vector<std::pair<std::string_view, int64_t>> gen_loop_consts_;
 
-  bool elab_simulation_blocked_ = false;
+  ElabMessages elab_messages_;
 
   std::vector<std::string> library_order_;
 

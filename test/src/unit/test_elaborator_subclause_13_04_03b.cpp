@@ -484,14 +484,18 @@ TEST(ConstantFunctionElaboration, EverySeverityTaskReportsWhileFolding) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "elaboration FATAL: fatal 1",
-                            3, "20.10.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "elaboration FATAL in scope 'm.f': fatal 1", 3,
+                            "20.10.1"));
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
-                              "elaboration WARNING: warning 2", 4, "20.10.1"));
-  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(), "elaboration INFO: info 3",
-                              5, "20.10.1"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "elaboration ERROR: error 5",
-                            7, "20.10.1"));
+                              "elaboration WARNING in scope 'm.f': warning 2",
+                              4, "20.10.1"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "elaboration INFO in scope 'm.f': info 3", 5,
+                              "20.10.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "elaboration ERROR in scope 'm.f': error 5", 7,
+                            "20.10.1"));
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
   EXPECT_EQ(FindDiag(f, "ignored"), nullptr);
   EXPECT_EQ(ResolvedParam(design, "D"), 4);
@@ -515,9 +519,11 @@ TEST(ConstantFunctionElaboration, ASeverityMessageIsWrittenAsDisplayWritesIt) {
       "endmodule\n",
       f);
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
-                              "elaboration INFO: \"n\"=1 end", 3, "20.10.1"));
+                              "elaboration INFO in scope 'm.f': \"n\"=1 end", 3,
+                              "20.10.1"));
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
-                              "elaboration INFO: \"n\"=1 end", 7, "20.10.1"));
+                              "elaboration INFO in scope 'm.g': \"n\"=1 end", 7,
+                              "20.10.1"));
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
                               "$info: a string literal has more format "
                               "specifications than arguments after it",
