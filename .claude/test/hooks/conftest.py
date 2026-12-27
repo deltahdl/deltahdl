@@ -129,6 +129,16 @@ def fixture_repository(
     return root
 
 
+@pytest.fixture()
+def push_nothing(repository: Path, git: Callable[..., str]) -> Callable[[], str]:
+    def run() -> str:
+        git(repository, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
+        git(repository, "push", "--quiet", "origin", "main")
+        return git(repository, "rev-parse", "HEAD").strip()
+
+    return run
+
+
 @pytest.fixture(name="bash")
 def fixture_bash(
     answer: Callable[..., dict[str, Any]], repository: Path, scratch: Path

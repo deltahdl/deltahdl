@@ -40,12 +40,21 @@ def gh(root: Path, *arguments: str) -> Any:
     )
 
 
-def next_push(root: Path, reported: str) -> str | None:
+def pushes(root: Path) -> list[str]:
     entries = rules.git(root, "reflog", "show", "--format=%H %gs", TRACKING).splitlines()
-    made = [sha for sha, _, action in (entry.partition(" ") for entry in entries)
+    return [sha for sha, _, action in (entry.partition(" ") for entry in entries)
             if action == PUSHED]
+
+
+def next_push(root: Path, reported: str) -> str | None:
+    made = pushes(root)
     left = made[:made.index(reported)] if reported in made else made[:1]
     return left[-1] if left else None
+
+
+def next_judged(root: Path) -> str | None:
+    mark = red_runs.record_path(root).with_name(red_runs.WATCHED) / JUDGE
+    return next_push(root, mark.read_text() if mark.is_file() else "")
 
 
 def run_number(root: Path, workflow: str, sha: str) -> str | None:

@@ -1,7 +1,9 @@
 import contextlib
+import fcntl
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -61,6 +63,23 @@ def fixture_refused(wait: Hook) -> Callable[..., bool]:
         return bool(told.startswith(rules.CI_RULES))
 
     return run
+
+
+@pytest.fixture(name="run")
+def fixture_run(
+    repository: Path, git: Callable[..., str], push_nothing: Callable[[], str]
+) -> Iterator[SimpleNamespace]:
+    folder = repository / ".git" / red_runs.WATCHED
+    folder.mkdir()
+    with (repository / ".git" / red_runs.DELTAHDL_LOCK).open("w") as held:
+
+        def judged() -> None:
+            (folder / "judge").write_text(git(repository, "rev-parse", "HEAD").strip())
+            fcntl.flock(held, fcntl.LOCK_UN)
+
+        yield SimpleNamespace(
+            push=push_nothing, begins=lambda: fcntl.flock(held, fcntl.LOCK_EX), judged=judged
+        )
 
 
 def test_a_call_goes_through_when_no_run_was_ever_watched(refused: Callable[..., bool]) -> None:
@@ -271,17 +290,95 @@ def test_what_the_user_asked_for_ends_with_the_turn_though_the_queue_cannot_be_r
     assert refused()
 
 
-def test_the_verdicts_notice_ends_what_the_user_asked_for_during_the_run(
-    wait: Hook, repository: Path
+@pytest.mark.parametrize("ahead", [[], ["<task-notification> A watch has ended"]])
+def test_what_the_user_asks_for_is_done_though_the_watch_of_the_run_was_down_when_they_did(
+    wait: Hook, refused: Callable[..., bool], run: SimpleNamespace, ahead: list[str]
+) -> None:
+    told = wait("hook-prompt", prompt="Show me the open issues")["hookSpecificOutput"]
+    for prompt in ahead:
+        wait("hook-prompt", prompt=prompt)
+    run.begins()
+    during = refused()
+    wait("hook-stop")
+    assert (told["additionalContext"], during, refused()) == (
+        rules.CI_UNWATCHED_RULES, False, True
+    )
+
+
+@pytest.mark.parametrize("prompt", ["<task-notification> A watch has ended", rules.CONTINUE_START])
+def test_a_message_not_from_the_user_asks_for_nothing_while_the_watch_is_down(
+    wait: Hook, refused: Callable[..., bool], run: SimpleNamespace, prompt: str
+) -> None:
+    answered = wait("hook-prompt", prompt=prompt)
+    run.begins()
+    assert (answered, refused()) == ({}, True)
+
+
+@pytest.mark.parametrize("before", [("judged",), ("begins",), ()])
+def test_a_run_that_a_push_of_the_users_own_turn_starts_ends_that_turn(
+    wait: Hook, refused: Callable[..., bool], run: SimpleNamespace, before: tuple[str, ...]
+) -> None:
+    for step in before:
+        getattr(run, step)()
+    wait("hook-prompt", prompt="Mend it and push")
+    run.judged()
+    run.push()
+    run.begins()
+    assert refused()
+
+
+def test_a_push_made_while_the_run_goes_on_leaves_what_the_user_asked_for_open(
+    wait: Hook, refused: Callable[..., bool], run: SimpleNamespace
+) -> None:
+    run.judged()
+    run.push()
+    run.begins()
+    wait("hook-prompt", prompt="Change a hook and push it")
+    run.push()
+    assert not refused()
+
+
+def test_a_message_sent_before_a_push_and_taken_up_after_it_is_done(
+    wait: Hook,
+    refused: Callable[..., bool],
+    queue: Queue,
+    take: Callable[[str], None],
+    run: SimpleNamespace,
+) -> None:
+    run.judged()
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("enqueue", content="Show me the open issues")
+    run.push()
+    run.begins()
+    found = [refused()]
+    wait("hook-stop")
+    take("Show me the open issues")
+    found.append(refused())
+    wait("hook-stop")
+    assert [*found, refused()] == [True, False, True]
+
+
+def test_a_record_that_names_no_push_opens_nothing(
+    refused: Callable[..., bool], repository: Path, run: SimpleNamespace
 ) -> None:
     ci_wait.asked_path(repository).write_text("one")
-    wait("hook-prompt", prompt="<task-notification> The watch has ended")
-    assert not ci_wait.asked(repository, "one")
+    run.begins()
+    assert refused()
 
 
 @pytest.mark.parametrize("prompt", ["Show me the open issues", rules.CONTINUE_START])
-def test_a_prompt_sent_while_no_run_is_watched_is_left_alone(wait: Hook, prompt: str) -> None:
+def test_a_prompt_sent_with_every_push_judged_is_told_nothing(
+    wait: Hook, run: SimpleNamespace, prompt: str
+) -> None:
+    run.judged()
     assert not wait("hook-prompt", prompt=prompt)
+
+
+@pytest.mark.usefixtures("ci_runs")
+def test_a_prompt_sent_while_a_push_is_watched_that_started_other_workflows_is_told_nothing(
+    wait: Hook,
+) -> None:
+    assert not wait("hook-prompt", prompt="Show me the open issues")
 
 
 def test_the_reminder_autopilot_asks_for_is_the_one_that_is_dropped() -> None:

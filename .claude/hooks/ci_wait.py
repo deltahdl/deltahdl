@@ -5,6 +5,7 @@ from typing import Any
 
 import red_runs
 import rules
+import watch_push
 
 ASKED = "deltahdl_run.asked"
 QUEUE_ROW = "queue-operation"
@@ -17,9 +18,24 @@ def asked_path(root: Path) -> Path:
     return red_runs.record_path(root).with_name(ASKED)
 
 
-def asked(root: Path, session: str) -> bool:
+def record(root: Path, session: str) -> None:
+    newest = "".join(watch_push.pushes(root)[:1])
+    asked_path(root).write_text(f"{session}\n{newest}")
+
+
+def recorded(root: Path, session: str) -> str | None:
     place = asked_path(root)
-    return place.is_file() and place.read_text() == session
+    owner, _, newest = place.read_text().partition("\n") if place.is_file() else ("", "", "")
+    return newest if owner == session else None
+
+
+def asked(root: Path, session: str) -> bool:
+    newest = recorded(root, session)
+    if newest is None:
+        return False
+    made = watch_push.pushes(root)
+    later = made[:made.index(newest)] if newest in made else made
+    return (watch_push.next_judged(root) or "".join(made[:1])) not in later
 
 
 def from_user(prompt: str) -> bool:
@@ -73,29 +89,33 @@ def hook_pre(root: Path, data: rules.Event) -> None:
 
 
 def hook_prompt(root: Path, data: rules.Event) -> None:
-    runs = red_runs.deltahdl_runs(root)
     prompt = str(data.get("prompt")).lstrip()
-    if runs and prompt.startswith(NOTICES):
+    if prompt.startswith(NOTICES):
         return
-    place = asked_path(root)
-    place.unlink(missing_ok=True)
-    if not runs:
-        return
+    runs = red_runs.deltahdl_runs(root)
     if prompt.startswith(rules.CONTINUE_START):
-        print(json.dumps({"decision": "block", "reason": rules.CI_RULES}))
+        asked_path(root).unlink(missing_ok=True)
+        if runs:
+            print(json.dumps({"decision": "block", "reason": rules.CI_RULES}))
         return
-    place.write_text(str(data.get("session_id")))
-    rules.emit_context("UserPromptSubmit", [rules.CI_ASKED_RULES])
+    record(root, str(data.get("session_id")))
+    if runs:
+        rules.emit_context("UserPromptSubmit", [rules.CI_ASKED_RULES])
+    elif not red_runs.running(root) and watch_push.next_judged(root) is not None:
+        rules.emit_context("UserPromptSubmit", [rules.CI_UNWATCHED_RULES])
 
 
 def hook_stop(root: Path, data: rules.Event) -> None:
-    if not asked(root, str(data.get("session_id"))):
+    session = str(data.get("session_id"))
+    if recorded(root, session) is None:
         return
     waits = False
     try:
         waits = any(map(from_user, waiting_prompts(Path(data["transcript_path"]))))
     finally:
-        if not waits:
+        if waits:
+            record(root, session)
+        else:
             asked_path(root).unlink()
 
 

@@ -60,13 +60,11 @@ def fixture_failing(repository: Path, program: Callable[[str, str], Path]) -> Pa
 
 
 @pytest.fixture(name="push")
-def fixture_push(failing: Path, git: Callable[..., str]) -> Callable[[], str]:
-    def run() -> str:
-        git(failing, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
-        git(failing, "push", "--quiet", "origin", "main")
-        return git(failing, "rev-parse", "HEAD").strip()
-
-    return run
+def fixture_push(
+    program: Callable[[str, str], Path], push_nothing: Callable[[], str]
+) -> Callable[[], str]:
+    program("gh", FAILING)
+    return push_nothing
 
 
 @pytest.fixture(name="noted")
@@ -159,6 +157,20 @@ def test_what_failed_is_forgotten_once_a_later_push_starts_a_run(
     noted: Callable[[str], list[bool]], later: str, kept: bool
 ) -> None:
     assert noted(later) == [True, kept]
+
+
+def test_the_push_judged_next_is_the_oldest_one_after_the_last_judged(
+    repository: Path, push_nothing: Callable[[], str], git: Callable[..., str]
+) -> None:
+    first = git(repository, "rev-parse", "HEAD").strip()
+    found = [watch_push.next_judged(repository)]
+    mark = repository / ".git/watched/judge"
+    mark.parent.mkdir()
+    second, third = push_nothing(), push_nothing()
+    for sha in (first, second, third):
+        mark.write_text(sha)
+        found.append(watch_push.next_judged(repository))
+    assert found == [first, second, third, None]
 
 
 @pytest.mark.usefixtures("failing")

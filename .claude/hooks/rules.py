@@ -299,13 +299,21 @@ CI_RULES = """\
 A run of deltahdl.yml is going, and nothing at all is done until it has ended. End the turn now, \
 with no further call: no reading, tracing, drafting, building, editing, filing, committing or \
 pushing, no task or memory kept up, and no look at the run. The verdict of judge_run.py starts the \
-work again. Only what the user asks for in a message sent during the run is done."""
+work again. Only what a message of the user's asks for is done, in the turn that message starts, \
+and that turn too ends with a push of its own that starts a run."""
 
 CI_ASKED_RULES = """\
 A run of deltahdl.yml is going, when nothing is done but what the user's own message asks for. Do \
 exactly that and end the turn; the rest of the work waits until the run has ended. A push that \
 would start deltahdl.yml again is refused before then, even one the user asks for: say so, and \
 make it once the run has ended."""
+
+CI_UNWATCHED_RULES = """\
+The last push has no verdict yet and judge_run.py is not watching it now, as after a restart of \
+the computer, so a run of deltahdl.yml may be going without the hooks knowing. The next Bash \
+command starts the watch again. What the user's message asks for is done either way. Before \
+anything beyond it, look with gh run list --workflow deltahdl.yml --limit 3, and when a run is \
+going, end the turn once the user's request is done."""
 
 WATCHED_RULES = """\
 judge_run.py is watching the last push, and no run of deltahdl.yml is going. So nothing waits but \
