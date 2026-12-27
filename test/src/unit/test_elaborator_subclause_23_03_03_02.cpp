@@ -691,6 +691,65 @@ TEST(PortConnectionRulesForVariablesElaboration,
 }
 
 TEST(PortConnectionRulesForVariablesElaboration,
+     AnImplicitlyConnectedVariableOnlyABlockDeclaresHasNoOtherWriter) {
+  struct SecondWriter {
+    const char* text;
+    const char* message;
+    const char* subclause;
+  };
+  const char* const kAssigned =
+      "variable 'y' driven by both output port and continuous assignment";
+  const char* const kWritten =
+      "variable 'y' driven by output port has procedural assignments";
+  const char* const kInitialized =
+      "variable 'y' driven by output port has an initializer";
+  const std::string kOpen = std::format(
+      "{}module t;\n"
+      "  if (1) begin : g\n",
+      kDrivenLeaf);
+  for (const std::string kConnection : {".y", ".*"}) {
+    ElabFixture alone;
+    EXPECT_TRUE(ElabOk(kOpen + "    logic y;\n    leaf u(" + kConnection +
+                           ");\n  end\n" +
+                           "  if (1) begin : h\n    logic y;\n    leaf u(" +
+                           kConnection + ");\n  end\nendmodule\n",
+                       alone))
+        << kConnection;
+    for (const SecondWriter& writer :
+         {SecondWriter{.text = "leaf w(@);",
+                       .message = "variable 'y' driven by multiple outputs",
+                       .subclause = "23.3.3.2"},
+          SecondWriter{.text = "assign y = 1'b0;",
+                       .message = kAssigned,
+                       .subclause = "6.5"},
+          SecondWriter{.text = "and n(y, 1'b1, 1'b1);",
+                       .message = kAssigned,
+                       .subclause = "6.5"},
+          SecondWriter{.text = "initial y = 1'b0;",
+                       .message = kWritten,
+                       .subclause = "6.5"}}) {
+      std::string second = writer.text;
+      if (const auto kAt = second.find('@'); kAt != std::string::npos)
+        second.replace(kAt, 1, kConnection);
+      ElabFixture f;
+      ElaborateSrc(kOpen + "    logic y;\n    leaf u(" + kConnection + "); " +
+                       second + "\n  end\nendmodule\n",
+                   f);
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), writer.message, 7,
+                                writer.subclause))
+          << kConnection << " " << second;
+    }
+    ElabFixture initialized;
+    ElaborateSrc(kOpen + "    logic y = 1'b0;\n    leaf u(" + kConnection +
+                     ");\n  end\nendmodule\n",
+                 initialized);
+    EXPECT_TRUE(
+        ReportedError(initialized.diag.Diagnostics(), kInitialized, 7, "6.5"))
+        << kConnection;
+  }
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
      APortVariableOnAnInterconnectPortAPrimitiveAlsoUsesErrors) {
   ElabFixture f;
   ElaborateSrc(
