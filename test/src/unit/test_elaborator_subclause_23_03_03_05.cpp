@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "elaborator/rtlir.h"
@@ -592,6 +594,135 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
       "packed array connection to port 'E' has width 12 but expected 16 (2 "
       "instances * port width 8)",
       "23.3.3.5");
+}
+
+struct InterfaceArrayPlace {
+  std::string_view around;
+  std::string_view between;
+  std::string_view closes;
+};
+
+constexpr InterfaceArrayPlace kInterfaceArrayPlaces[] = {
+    {.around = "module inner;",
+     .between = "",
+     .closes = "endmodule inner i();"},
+    {.around = "module inner; module inmost;",
+     .between = "",
+     .closes = "endmodule inmost j(); endmodule inner i();"},
+    {.around = "module inner; if (1) begin : g",
+     .between = "",
+     .closes = "end endmodule inner i();"},
+    {.around = "if (1) begin : g", .between = "", .closes = "end"},
+    {.around = "if (1) begin", .between = "", .closes = "end"},
+    {.around = "case (2) 2: begin : g", .between = "", .closes = "end endcase"},
+    {.around = "for (genvar k = 0; k < 1; k++) begin : g",
+     .between = "",
+     .closes = "end"},
+    {.around = "if (1) begin : g",
+     .between = "if (1) begin : h",
+     .closes = "end end"},
+    {.around = "for (genvar k = 0; k < 1; k++) begin : g",
+     .between = "for (genvar m = 0; m < 1; m++) begin : h",
+     .closes = "end end"}};
+
+struct InterfaceArrayShape {
+  std::string_view own;
+  std::string_view outer;
+  std::string_view report;
+};
+
+constexpr InterfaceArrayShape kInterfaceArrayShapes[] = {
+    {.own = "[2]", .outer = "[3]", .report = ""},
+    {.own = "[3]",
+     .outer = "[2]",
+     .report = "unpacked array port 'p' dimension 0 has size 2 but connection "
+               "has size 3"},
+    {.own = "[2][2]",
+     .outer = "[2]",
+     .report = "unpacked array port 'p' has 1 unpacked dimension(s) but "
+               "connection has 2"},
+    {.own = "",
+     .outer = "[2]",
+     .report = "unpacked array port 'p' requires a matching unpacked array "
+               "connection"}};
+
+TEST(InterfaceArrayPort, IsHeldAgainstTheArrayOfTheScopeAroundTheInstance) {
+  for (const InterfaceArrayPlace& place : kInterfaceArrayPlaces) {
+    for (const InterfaceArrayShape& shape : kInterfaceArrayShapes) {
+      const std::string kSource = std::format(
+          "interface ifc; logic a; endinterface\n"
+          "module user(ifc p[2]); endmodule\n"
+          "module t;\nifc ia{}();\n{}\nifc ia{}();\n{}\nuser u(ia);\n{}\n"
+          "endmodule\n",
+          shape.outer, place.around, shape.own, place.between, place.closes);
+      SCOPED_TRACE(kSource);
+      ElabFixture f;
+      ElaborateSrc(kSource, f, "t");
+      EXPECT_EQ(f.diag.ErrorCount(), shape.report.empty() ? 0U : 1U);
+      if (!shape.report.empty()) {
+        EXPECT_TRUE(
+            ReportedError(f.diag.Diagnostics(), shape.report, 8, "23.3.3.5"));
+      }
+    }
+  }
+}
+
+TEST(InterfaceArrayPort, ANestedModulesArrayIsNoneOfALikeNamedModule) {
+  for (const auto& [kElsewhere, kNested] : {std::pair{3, 2}, {2, 3}}) {
+    const std::string kSource = std::format(
+        "interface ifc; logic a; endinterface\n"
+        "module user(ifc p[2]); endmodule\n"
+        "module inner; ifc ia[{}](); endmodule\n"
+        "module t;\n"
+        "  module inner;\n"
+        "    ifc ia[{}]();\n"
+        "    user u(ia);\n"
+        "  endmodule\n"
+        "  inner i();\n"
+        "endmodule\n",
+        kElsewhere, kNested);
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    ElaborateSrc(kSource, f, "t");
+    EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' dimension 0 has size 2 "
+                            "but connection has size 3",
+                            7, "23.3.3.5"),
+              kNested == 3);
+    EXPECT_EQ(f.diag.HasErrors(), kNested == 3);
+  }
+}
+
+TEST(InterfaceArrayPort, AnArrayWhoseBoundIsRefusedIsNotReportedAgain) {
+  for (std::string_view range : {"[n]", "[1:n]", "[0]"}) {
+    ElabFixture f;
+    ElaborateSrc(std::format("interface ifc; logic a; endinterface\n"
+                             "module user(ifc p[2]); endmodule\n"
+                             "module t;\n"
+                             "  int n;\n"
+                             "  ifc ia{}();\n"
+                             "  user u(ia);\n"
+                             "endmodule\n",
+                             range),
+                 f, "t");
+    EXPECT_EQ(f.diag.ErrorCount(), 1U) << range;
+  }
+}
+
+TEST(InterfaceArrayPort, AModuleInstantiatedByItsDeclarationAloneIsNoArray) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc; logic a; endinterface\n"
+      "module user(ifc p[2]); endmodule\n"
+      "module t;\n"
+      "  module inner; endmodule\n"
+      "  user u(inner);\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'p' must be connected to an "
+                            "interface instance or interface port",
+                            5, "23.3.3.4"));
 }
 
 }  // namespace

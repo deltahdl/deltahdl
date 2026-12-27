@@ -3,6 +3,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -603,6 +604,107 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
                        f),
             "a6c4 a5 c3\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kThroughInterfaceArrays =
+    "interface ifc; int a; endinterface\n"
+    "module wr #(int B)(ifc p[2]);\n"
+    "  initial begin p[0].a = B + 1; p[1].a = B + 2; end\nendmodule\n"
+    "module rd #(int B)(ifc p[2]);\n"
+    "  initial #B $display(\"%0d %0d\", p[0].a, p[1].a);\nendmodule\n";
+
+struct InterfaceArrayRun {
+  std::string_view body;
+  std::string_view shown;
+};
+
+constexpr InterfaceArrayRun kInterfaceArrayRuns[] = {
+    {.body = "  ifc ia[2]();\n  wr #(10) w(ia);\n  rd #(10) r(ia);\n"
+             "  if (1) begin : g\n    ifc ia[2]();\n    wr #(20) w(ia);\n"
+             "    rd #(20) r(ia);\n  end\n"
+             "  for (genvar k = 3; k < 5; k++) begin : h\n    ifc ia[2]();\n"
+             "    wr #(10 * k) w(ia);\n    rd #(10 * k) r(ia);\n  end\n",
+     .shown = "11 12\n21 22\n31 32\n41 42\n"},
+    {.body = "  ifc ia[2]();\n  if (1) begin : g\n    ifc ia[2]();\n"
+             "    initial begin ia[0].a = 7; ia[1].a = 8; end\n"
+             "    initial #30 $display(\"%0d %0d\", ia[0].a, ia[1].a);\n"
+             "  end\n  if (1) begin : h\n    wr #(10) w(ia);\n"
+             "    rd #(10) r(ia);\n  end\n"
+             "  initial #20 $display(\"%0d %0d\", ia[0].a, ia[1].a);\n",
+     .shown = "11 12\n11 12\n7 8\n"},
+    {.body = "  ifc ia[2]();\n  wr #(10) w(ia);\n  rd #(10) r(ia);\n"
+             "  module inner;\n    ifc ia[2]();\n    wr #(20) w(ia);\n"
+             "    rd #(20) r(ia);\n    module inmost;\n      ifc ia[2]();\n"
+             "      wr #(30) w(ia);\n      rd #(30) r(ia);\n"
+             "    endmodule\n    inmost j();\n  endmodule\n  inner i();\n",
+     .shown = "11 12\n21 22\n31 32\n"},
+    {.body = "  if (1) begin : g\n    ifc ia[2]();\n"
+             "    if (1) begin : h\n      wr #(10) w(ia);\n"
+             "      rd #(10) r(ia);\n    end\n"
+             "    initial #20 $display(\"%0d %0d\", ia[0].a, ia[1].a);\n"
+             "  end\n",
+     .shown = "11 12\n11 12\n"},
+    {.body = "  if (1) begin : g\n    ifc ia[3:2]();\n    wr #(10) w(ia);\n"
+             "    rd #(10) r(ia);\n"
+             "    initial #20 $display(\"%0d %0d\", ia[3].a, ia[2].a);\n"
+             "  end\n",
+     .shown = "11 12\n11 12\n"}};
+
+TEST(InterfaceArrayPort, ReadsAndWritesTheArrayItsNameFinds) {
+  for (const InterfaceArrayRun& run : kInterfaceArrayRuns) {
+    const std::string kSource = std::format("{}module t;\n{}endmodule\n",
+                                            kThroughInterfaceArrays, run.body);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), run.shown);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(InterfaceArrayPort, OfTwoDimensionsTakesEachElementFromItsPlace) {
+  for (const auto& [kOpens, kCloses] :
+       {std::pair<std::string_view, std::string_view>{"", ""},
+        {"  if (1) begin : g\n", "  end\n"}}) {
+    const std::string kSource = std::format(
+        "interface ifc; int a; endinterface\n"
+        "module user(ifc p[0:1][3:1]);\n"
+        "  initial #1 $display(\"%0d %0d %0d %0d %0d %0d\", p[0][3].a,\n"
+        "      p[0][2].a, p[0][1].a, p[1][3].a, p[1][2].a, p[1][1].a);\n"
+        "endmodule\n"
+        "module t;\n{}  ifc ia[2:1][3]();\n"
+        "  initial begin\n"
+        "    ia[2][0].a = 1; ia[2][1].a = 2; ia[2][2].a = 3;\n"
+        "    ia[1][0].a = 4; ia[1][1].a = 5; ia[1][2].a = 6;\n"
+        "  end\n"
+        "  user u(ia);\n{}endmodule\n",
+        kOpens, kCloses);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "1 2 3 4 5 6\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(InterfaceArrayPort, OfAnotherShapeIsReportedWhateverItsDimensions) {
+  SimFixture f;
+  RunCapture(
+      "interface ifc; int a; endinterface\n"
+      "module user(ifc p[2][3]); endmodule\n"
+      "module t;\n"
+      "  ifc ia[2]();\n"
+      "  ifc ib[2][4]();\n"
+      "  user u(ia);\n"
+      "  user v(ib);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' has 2 unpacked "
+                            "dimension(s) but connection has 1",
+                            6, "23.3.3.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array port 'p' dimension 1 has size 3 "
+                            "but connection has size 4",
+                            7, "23.3.3.5"));
 }
 
 }  // namespace

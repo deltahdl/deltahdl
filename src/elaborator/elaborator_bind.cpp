@@ -720,6 +720,7 @@ void Elaborator::WalkInterfaceConnections(
   for (const auto& child : mod->children) {
     if (!child.resolved) continue;
     ReportActualsOfNoInstance(child, *mod, diag_);
+    ReportInterfaceArraysOfAnotherShape(child, *mod, diag_);
     auto* child_decl = FindModule(child.module_name);
     if (!child_decl) continue;
     if (child_decl->decl_kind == ModuleDeclKind::kInterface) continue;

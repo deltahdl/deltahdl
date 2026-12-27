@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -315,7 +317,7 @@ bool Lowerer::TryAliasInterfacePort(const RtlirModuleInst& inst,
   if (!port || !port->is_interface_port) return false;
   std::string port_key = inst_prefix_ + std::string(inst.inst_name) + "." +
                          std::string(binding.port_name);
-  if (port->unpacked_dims.size() == 1) {
+  if (!port->unpacked_dims.empty()) {
     return AliasInterfaceArrayPort(inst, binding, *port, port_key);
   }
   std::string instance;
@@ -326,22 +328,34 @@ bool Lowerer::TryAliasInterfacePort(const RtlirModuleInst& inst,
   return true;
 }
 
+static std::string PortElementSelects(const RtlirPort& port,
+                                      const InstArrayElement& array) {
+  std::string selects;
+  for (size_t d = 0; d < port.unpacked_dims.size(); ++d) {
+    const RtlirUnpackedDim& dim = port.unpacked_dims[d];
+    const int64_t kFromLeft = array.dims[d].FromLeft(array.indices[d]);
+    if (kFromLeft >= static_cast<int64_t>(dim.Size())) return {};
+    selects += std::format(
+        "[{}]",
+        InstArrayDim{.left = dim.left, .right = dim.right}.IndexFromLeft(
+            kFromLeft));
+  }
+  return selects;
+}
+
 bool Lowerer::AliasInterfaceArrayPort(const RtlirModuleInst& inst,
                                       const RtlirPortBinding& binding,
                                       const RtlirPort& port,
                                       const std::string& port_key) {
   const Expr* conn = binding.connection;
   if (conn == nullptr || conn->kind != ExprKind::kIdentifier) return false;
-  const RtlirUnpackedDim& dim = port.unpacked_dims[0];
-  int64_t step = dim.left <= dim.right ? 1 : -1;
   for (const RtlirModuleInst& element : port_parent_->children) {
-    if (element.array.name != conn->text) continue;
-    int64_t position = element.array.index - element.array.left;
-    if (position < 0) position = -position;
-    if (position >= static_cast<int64_t>(dim.Size())) continue;
-    std::string port_element =
-        port_key + "[" + std::to_string(dim.left + (step * position)) + "]";
-    AliasInterfacePortTo(inst, binding, element.resolved, port_element,
+    if (element.array.path != conn->text ||
+        element.array.dims.size() != port.unpacked_dims.size())
+      continue;
+    const std::string kSelects = PortElementSelects(port, element.array);
+    if (kSelects.empty()) continue;
+    AliasInterfacePortTo(inst, binding, element.resolved, port_key + kSelects,
                          std::string(element.inst_name));
   }
   return true;

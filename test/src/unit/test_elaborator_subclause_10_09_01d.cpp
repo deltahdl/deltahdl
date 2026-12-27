@@ -246,6 +246,14 @@ constexpr const char* kElementsOfAnInterfacePortArray[] = {
     "module c (ifc ip [2]);\n  initial ip[1].ia = '{ITEMS};\nendmodule\n"
     "module mid (ifc mp [2:3]);\n  c u (.ip(mp));\nendmodule\n"
     "module t;\n  ifc i [4:5] ();\n  mid m (.mp(i));\nendmodule\n",
+    "interface ifc;\n  int ia [2];\nendinterface\n"
+    "module c (ifc ip [2]);\n  initial ip[1].ia = '{ITEMS};\nendmodule\n"
+    "module t;\n  if (1) begin : g\n    ifc i [4:5] ();\n    c u (.ip(i));\n"
+    "  end\nendmodule\n",
+    "interface ifc;\n  int ia [2];\nendinterface\n"
+    "module c (ifc ip [2]);\n  initial ip[1].ia = '{ITEMS};\nendmodule\n"
+    "module t;\n  module n;\n    ifc i [4:5] ();\n    c u (.ip(i));\n"
+    "  endmodule\n  n m ();\nendmodule\n",
 };
 
 TEST(ArrayPatternCounts, AnElementOfAnInterfacePortArrayGivesItsOwnCount) {

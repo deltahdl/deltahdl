@@ -192,6 +192,9 @@ struct InstArrayDim {
   [[nodiscard]] int64_t IndexFromLeft(int64_t from_left) const {
     return left <= right ? left + from_left : left - from_left;
   }
+  [[nodiscard]] int64_t FromLeft(int64_t index) const {
+    return left <= right ? index - left : left - index;
+  }
 };
 
 struct InstArrayElement {

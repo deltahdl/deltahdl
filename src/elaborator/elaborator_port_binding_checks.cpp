@@ -286,31 +286,6 @@ static std::optional<ConnectedShape> ConnectedArrayShape(
   return shape;
 }
 
-static uint32_t InstanceArrayDimSize(const Expr* left, const Expr* right,
-                                     const ScopeMap& scope) {
-  auto l = ConstEvalInt(left, scope);
-  if (!l) return 0;
-  int64_t size = *l;
-  if (right != nullptr) {
-    auto r = ConstEvalInt(right, scope);
-    if (!r) return 0;
-    size = std::abs(*l - *r) + 1;
-  }
-  return size > 0 ? static_cast<uint32_t>(size) : 0;
-}
-
-static const ModuleItem* InstanceArrayItem(std::string_view name,
-                                           const ModuleDecl* parent) {
-  if (parent == nullptr) return nullptr;
-  for (const ModuleItem* inst : parent->items) {
-    if (inst->kind == ModuleItemKind::kModuleInst && inst->inst_name == name &&
-        !inst->inst_dims.empty()) {
-      return inst;
-    }
-  }
-  return nullptr;
-}
-
 static std::optional<ConnectedShape> InterfacePortArrayShape(
     std::string_view name, const RtlirModule& parent_mod) {
   for (const RtlirPort& port : parent_mod.ports) {
@@ -323,21 +298,27 @@ static std::optional<ConnectedShape> InterfacePortArrayShape(
   return std::nullopt;
 }
 
-static std::optional<ConnectedShape> InterfaceInstanceArrayShape(
-    const Expr* connection, const ModuleDecl* parent,
-    const RtlirModule& parent_mod, const ScopeMap& scope) {
-  if (connection == nullptr || connection->kind != ExprKind::kIdentifier) {
-    return std::nullopt;
+static std::optional<ConnectedShape> InterfaceArrayShape(
+    const Expr* connection, const RtlirModule& parent) {
+  if (connection->kind != ExprKind::kIdentifier) return std::nullopt;
+  for (const RtlirModuleInst& child : parent.children) {
+    if (child.array.path == connection->text) {
+      const std::vector<InstArrayDim>& dims = child.array.dims;
+      ConnectedShape shape{.num_dims = static_cast<uint32_t>(dims.size()),
+                           .sizes = {}};
+      shape.sizes.reserve(dims.size());
+      for (const InstArrayDim& dim : dims)
+        shape.sizes.push_back(static_cast<uint32_t>(dim.Size()));
+      return shape;
+    }
+    if (child.inst_name == connection->text && child.item != nullptr &&
+        !child.item->inst_dims.empty()) {
+      return ConnectedShape{
+          .num_dims = static_cast<uint32_t>(child.item->inst_dims.size()),
+          .sizes = {}};
+    }
   }
-  const ModuleItem* inst = InstanceArrayItem(connection->text, parent);
-  if (inst == nullptr)
-    return InterfacePortArrayShape(connection->text, parent_mod);
-  ConnectedShape shape;
-  for (const auto& [kLeft, kRight] : inst->inst_dims) {
-    shape.sizes.push_back(InstanceArrayDimSize(kLeft, kRight, scope));
-  }
-  shape.num_dims = static_cast<uint32_t>(shape.sizes.size());
-  return shape;
+  return InterfacePortArrayShape(connection->text, parent);
 }
 
 static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
@@ -422,8 +403,11 @@ bool ImportBringsInSignal(const RtlirModule* mod, const CompilationUnit* unit,
   });
 }
 
-static bool IsLeftUnconnected(const RtlirPortBinding& binding) {
-  return binding.connection == nullptr || binding.unconnected;
+static bool ConnectsAnArrayPort(const RtlirPort& port,
+                                const RtlirPortBinding& binding) {
+  return port.num_unpacked_dims != 0 && binding.connection != nullptr &&
+         !binding.unconnected &&
+         binding.connection->kind != ExprKind::kAssignmentPattern;
 }
 
 void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
@@ -435,17 +419,27 @@ void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
   for (const auto& binding : inst.port_bindings) {
     const RtlirPort* port_it =
         FindChildPortByName(child_ports, binding.port_name);
-    if (port_it->num_unpacked_dims == 0) continue;
-    if (IsLeftUnconnected(binding)) continue;
-    if (binding.connection->kind == ExprKind::kAssignmentPattern) continue;
+    if (port_it->is_interface_port || !ConnectsAnArrayPort(*port_it, binding))
+      continue;
     CheckUnpackedArrayPortBinding(
         diag_, item, binding, port_it,
-        port_it->is_interface_port
-            ? InterfaceInstanceArrayShape(binding.connection,
-                                          FindModule(parent_mod->name),
-                                          *parent_mod, scope)
-            : ConnectedArrayShape(binding.connection, var_array_info_,
-                                  net_array_info_, scope));
+        ConnectedArrayShape(binding.connection, var_array_info_,
+                            net_array_info_, scope));
+  }
+}
+
+void ReportInterfaceArraysOfAnotherShape(const RtlirModuleInst& inst,
+                                         const RtlirModule& parent,
+                                         DiagEngine& diag) {
+  if (inst.port_bindings.empty() || !inst.item->inst_dims.empty()) return;
+  for (const RtlirPortBinding& binding : inst.port_bindings) {
+    const RtlirPort* port =
+        FindChildPortByName(inst.resolved->ports, binding.port_name);
+    if (!port->is_interface_port || !ConnectsAnArrayPort(*port, binding))
+      continue;
+    CheckUnpackedArrayPortBinding(
+        diag, inst.item, binding, port,
+        InterfaceArrayShape(binding.connection, parent));
   }
 }
 

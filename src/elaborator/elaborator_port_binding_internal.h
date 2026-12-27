@@ -103,6 +103,10 @@ void CheckInterfacePortsConnected(const PortBindCtx& ctx,
                                   const std::vector<RtlirPort>& child_ports,
                                   const RtlirModuleInst& inst);
 
+void ReportInterfaceArraysOfAnotherShape(const RtlirModuleInst& inst,
+                                         const RtlirModule& parent,
+                                         DiagEngine& diag);
+
 void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent);
 
 struct SignalSigning {

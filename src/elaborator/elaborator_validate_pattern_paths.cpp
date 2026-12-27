@@ -312,7 +312,7 @@ const RtlirModule* TopNamed(const std::vector<RtlirModule*>& tops,
 std::vector<InstArrayDim> ArrayDimsNamed(const RtlirModule& mod,
                                          std::string_view name) {
   for (const RtlirModuleInst& child : mod.children) {
-    if (child.array.name == name) return child.array.dims;
+    if (child.array.path == name) return child.array.dims;
   }
   for (const RtlirPort& port : mod.ports) {
     if (port.name != name) continue;
@@ -334,12 +334,8 @@ void SelectConnectedElements(const RtlirModule& mod, const ScopeStep& port,
   const size_t kCount =
       std::min({port.indices.size(), kPort.size(), kConnected.size() - kTaken});
   for (size_t k = 0; k < kCount; ++k) {
-    const InstArrayDim& from = kPort[k];
-    const int64_t kFromLeft = from.left <= from.right
-                                  ? port.indices[k] - from.left
-                                  : from.left - port.indices[k];
-    connected.indices.push_back(
-        kConnected[kTaken + k].IndexFromLeft(kFromLeft));
+    connected.indices.push_back(kConnected[kTaken + k].IndexFromLeft(
+        kPort[k].FromLeft(port.indices[k])));
   }
 }
 
