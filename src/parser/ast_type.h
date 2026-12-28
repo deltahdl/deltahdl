@@ -151,7 +151,14 @@ struct DataType {
   TypeRefUse type_ref_use = TypeRefUse::kDeclared;
   Expr* enum_base_name_dim_left = nullptr;
   Expr* enum_base_name_dim_right = nullptr;
+  bool names_class = false;
 };
+
+inline constexpr char kSecondNameMark = ' ';
+
+inline std::string_view FirstNameOf(std::string_view type_name) {
+  return type_name.substr(0, type_name.find(kSecondNameMark));
+}
 
 struct FunctionArg {
   Direction direction = Direction::kNone;

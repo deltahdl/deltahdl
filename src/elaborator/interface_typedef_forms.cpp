@@ -137,7 +137,8 @@ class InterfaceTypedefForms {
       PutBeforeName(kPath, type);
       return nullptr;
     }
-    if (kNamed.definition == nullptr || IsInAParameterizedClass(kNamed.scope))
+    if (kNamed.definition == nullptr || kNamed.definition->item == nullptr ||
+        IsInAParameterizedClass(kNamed.scope))
       return nullptr;
     const bool kMayBeOverridden = kNamed.definition->is_parameter &&
                                   !kNamed.definition->item->is_localparam;

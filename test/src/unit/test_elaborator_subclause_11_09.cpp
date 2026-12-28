@@ -153,6 +153,109 @@ TEST(ExpressionElaboration, TaggedMemberNameCheckedInEveryContext) {
   EXPECT_EQ(f.diag.ErrorCount(), 6u);
 }
 
+TEST(ExpressionElaboration,
+     DISABLED_TaggedMemberNameCheckedWhereAPartOrAPatternGivesTheType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  typedef union tagged { int i; } U;\n"
+      "  typedef struct { U a; } S;\n"
+      "  class C;\n"
+      "    U p;\n"
+      "  endclass\n"
+      "  S v;\n"
+      "  U w [2];\n"
+      "  U q [$];\n"
+      "  C c = new;\n"
+      "  initial v.a = tagged j 3;\n"
+      "  initial v = '{tagged j 3};\n"
+      "  initial v = '{a: tagged j 3};\n"
+      "  initial w[0] = tagged j 3;\n"
+      "  initial w = '{tagged j 3, tagged i 1};\n"
+      "  initial q.push_back(tagged j 3);\n"
+      "  initial c.p = tagged j 3;\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {11u, 12u, 13u, 14u, 15u, 16u, 17u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "tagged union 'U' has no member named 'j'", line,
+                              "11.9"));
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(ExpressionElaboration,
+     DISABLED_TaggedMemberNameCheckedInAGenerateBlockAndAClass) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  typedef union tagged { int i; } U;\n"
+      "  if (1) begin : g\n"
+      "    U u;\n"
+      "    initial begin\n"
+      "      u = tagged j 3;\n"
+      "    end\n"
+      "  end\n"
+      "  class C;\n"
+      "    function void f(); U l; l = tagged j 3; endfunction\n"
+      "  endclass\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {6u, 10u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "tagged union 'U' has no member named 'j'", line,
+                              "11.9"));
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ExpressionElaboration,
+     DISABLED_TaggedMemberNameCheckedAgainstTheBlocksOwnType) {
+  ElabFixture own;
+  ElaborateSrc(
+      "module top;\n"
+      "  initial begin\n"
+      "    typedef union tagged { int a; } Z;\n"
+      "    Z v;\n"
+      "    v = tagged j 3;\n"
+      "  end\n"
+      "endmodule\n",
+      own);
+  EXPECT_TRUE(ReportedError(own.diag.Diagnostics(),
+                            "tagged union 'Z' has no member named 'j'", 5,
+                            "11.9"));
+  EXPECT_EQ(own.diag.ErrorCount(), 1u);
+
+  ElabFixture hides;
+  ElaborateSrc(
+      "module top;\n"
+      "  typedef union tagged { int i; } T;\n"
+      "  initial begin\n"
+      "    typedef union tagged { int a; } T;\n"
+      "    T v;\n"
+      "    v = tagged a 3;\n"
+      "  end\n"
+      "endmodule\n",
+      hides);
+  EXPECT_FALSE(hides.has_errors);
+
+  ElabFixture nested;
+  ElaborateSrc(
+      "module top;\n"
+      "  typedef union tagged { int i; } T;\n"
+      "  initial begin\n"
+      "    typedef union tagged { T a; int k; } T;\n"
+      "    T v;\n"
+      "    v = tagged a (tagged j 3);\n"
+      "  end\n"
+      "endmodule\n",
+      nested);
+  EXPECT_TRUE(ReportedError(nested.diag.Diagnostics(),
+                            "tagged union 'T' has no member named 'j'", 6,
+                            "11.9"));
+  EXPECT_EQ(nested.diag.ErrorCount(), 1u);
+}
+
 TEST(ExpressionElaboration, TaggedMemberValueCheckedAgainstMemberType) {
   ElabFixture f;
   ElaborateSrc(

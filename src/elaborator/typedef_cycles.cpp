@@ -12,6 +12,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/hidden_type_names.h"
 #include "elaborator/interface_typedef_forms.h"
+#include "elaborator/second_type_names.h"
 #include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
 #include "elaborator/value_scopes.h"
@@ -25,16 +26,11 @@ namespace delta {
 
 namespace {
 
-struct Holder {
-  std::vector<ClassMember*>* class_members = nullptr;
-  std::vector<ModuleItem*>* block_items = nullptr;
-};
-
 class DeclaredTypes {
  public:
-  DeclaredTypes(const CompilationUnit& unit, DiagEngine& diag)
+  DeclaredTypes(CompilationUnit& unit, DiagEngine& diag)
       : scopes_(unit), diag_(diag) {
-    for (const PackageDecl* package : unit.packages) {
+    for (PackageDecl* package : unit.packages) {
       const NameScope& scope = scopes_.PackageScope(package->name);
       names_.emplace(&scope, package->name);
       Items(package->items, scope);
@@ -44,14 +40,15 @@ class DeclaredTypes {
     for (ClassDecl* cls : unit.classes) Class(*cls);
     for (const std::vector<ModuleDecl*>* decls :
          {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
-      for (const ModuleDecl* decl : *decls)
-        Items(decl->items, scopes_.ModuleScope(*decl));
+      for (ModuleDecl* decl : *decls) Module(*decl);
     }
   }
 
-  void NameHidden(Arena& arena) {
+  bool NameHidden(Arena& arena) {
     TypeNameWalk walk(scopes_, definitions_);
-    NameHiddenTypes(definitions_, walk, names_, arena);
+    SecondTypeNames second_names(lists_, names_, arena);
+    NameHiddenTypes(definitions_, walk, names_, second_names, arena);
+    return second_names.AnyGiven();
   }
 
   void WriteOutInterfaces(Arena& arena) {
@@ -72,7 +69,7 @@ class DeclaredTypes {
   }
 
  private:
-  void Gather(ModuleItem* item, const NameScope& scope, const Holder& holder) {
+  void Gather(ModuleItem* item, const NameScope& scope) {
     if (item == nullptr) return;
     const bool kTypeParameter = item->kind == ModuleItemKind::kParamDecl &&
                                 item->data_type.kind == DataTypeKind::kVoid;
@@ -87,15 +84,35 @@ class DeclaredTypes {
                         .scope = &scope,
                         .order = 0,
                         .item = item,
-                        .is_parameter = kTypeParameter,
-                        .class_members = holder.class_members,
-                        .block_items = holder.block_items});
+                        .is_parameter = kTypeParameter});
     }
   }
 
-  void Items(const std::vector<ModuleItem*>& items, const NameScope& scope,
-             const Holder& holder = {}) {
-    for (ModuleItem* item : items) Gather(item, scope, holder);
+  template <typename Decl>
+  void TypeParameters(Decl& decl, const NameScope& scope) {
+    for (std::size_t i = 0; i < decl.params.size(); ++i) {
+      if (decl.type_param_names.contains(decl.params[i].first)) {
+        definitions_.Add({.type = &decl.param_types[i],
+                          .name = decl.params[i].first,
+                          .loc = decl.param_port_locs[i],
+                          .scope = &scope,
+                          .order = 0,
+                          .item = nullptr,
+                          .is_parameter = true});
+      }
+    }
+  }
+
+  void Module(ModuleDecl& decl) {
+    const NameScope& scope = scopes_.ModuleScope(decl);
+    TypeParameters(decl, scope);
+    Items(decl.items, scope);
+    lists_[&scope].items_above_ports = &decl.items_above_ports;
+  }
+
+  void Items(std::vector<ModuleItem*>& items, const NameScope& scope) {
+    lists_[&scope].items = &items;
+    for (ModuleItem* item : items) Gather(item, scope);
     for (ModuleItem* item : items) Nested(*item, scope);
   }
 
@@ -114,34 +131,34 @@ class DeclaredTypes {
         break;
       case ModuleItemKind::kFunctionDecl:
       case ModuleItemKind::kTaskDecl:
-        Statements(item.func_body_stmts, scope);
+        Statements(item.func_body_stmts, scope, &item.func_body_stmts);
         break;
       case ModuleItemKind::kClassDecl:
         Class(*item.class_decl);
         break;
       case ModuleItemKind::kNestedModuleDecl:
-        Items(item.nested_module_decl->items,
-              scopes_.ModuleScope(*item.nested_module_decl));
+        Module(*item.nested_module_decl);
         break;
       default:
-        if (item.body != nullptr) Statements({item.body}, scope);
+        if (item.body != nullptr) NestedStatement(item.body, scope);
         break;
     }
   }
 
   void GenerateBlock(std::vector<ModuleItem*>& items, const NameScope& outer) {
-    Items(items, scopes_.OpenGenerateBlock(items, {}, outer),
-          {.class_members = nullptr, .block_items = &items});
+    Items(items, scopes_.OpenGenerateBlock(items, {}, outer));
   }
 
-  void Statements(const std::vector<Stmt*>& stmts, const NameScope& outer) {
+  void Statements(const std::vector<Stmt*>& stmts, const NameScope& outer,
+                  std::vector<Stmt*>* list) {
     std::vector<Stmt*> written;
     std::ranges::copy_if(stmts, std::back_inserter(written),
                          [](const Stmt* stmt) { return stmt != nullptr; });
     NameScope& locals = scopes_.OpenLocals(outer);
     scopes_.DeclareStmts(written, locals);
     const NameScope& scope = scopes_.KeepLocals(locals);
-    for (Stmt* stmt : written) Gather(stmt->decl_item, scope, {});
+    if (&scope != &outer) lists_[&scope].stmts = list;
+    for (Stmt* stmt : written) Gather(stmt->decl_item, scope);
     for (Stmt* stmt : written) NestedStatement(stmt, scope);
   }
 
@@ -151,7 +168,9 @@ class DeclaredTypes {
       std::vector<Stmt*> children;
       ForEachChildStmt(stmt,
                        [&children](Stmt* sub) { children.push_back(sub); });
-      Statements(children, scope);
+      Statements(
+          children, scope,
+          stmt->kind == StmtKind::kBlock ? &stmt->stmts : &stmt->fork_stmts);
       return;
     }
     ForEachChildStmt(
@@ -160,22 +179,9 @@ class DeclaredTypes {
 
   void Class(ClassDecl& cls) {
     const NameScope& scope = scopes_.ClassScope(cls);
-    for (std::size_t i = 0; i < cls.params.size(); ++i) {
-      if (cls.type_param_names.contains(cls.params[i].first)) {
-        definitions_.Add({.type = &cls.param_types[i],
-                          .name = cls.params[i].first,
-                          .loc = cls.param_port_locs[i],
-                          .scope = &scope,
-                          .order = 0,
-                          .item = nullptr,
-                          .is_parameter = true,
-                          .class_members = nullptr,
-                          .block_items = nullptr});
-      }
-    }
-    for (ClassMember* member : cls.members)
-      Gather(member->typedef_item, scope,
-             {.class_members = &cls.members, .block_items = nullptr});
+    TypeParameters(cls, scope);
+    lists_[&scope].class_members = &cls.members;
+    for (ClassMember* member : cls.members) Gather(member->typedef_item, scope);
     for (ClassMember* member : cls.members) {
       if (member->method != nullptr) Nested(*member->method, scope);
       if (member->nested_class != nullptr) Class(*member->nested_class);
@@ -221,6 +227,7 @@ class DeclaredTypes {
   ValueScopes scopes_;
   ScopeNames names_;
   TypeDefinitions definitions_;
+  DeclaringLists lists_;
   DiagEngine& diag_;
 };
 
@@ -228,11 +235,14 @@ class DeclaredTypes {
 
 void SettleTypedefNames(const std::vector<CompilationUnit*>& units,
                         Arena& arena, DiagEngine& diag) {
-  for (const CompilationUnit* unit : units) {
+  for (CompilationUnit* unit : units) {
     DeclaredTypes types(*unit, diag);
     types.BreakCycles();
-    types.NameHidden(arena);
-    types.WriteOutInterfaces(arena);
+    if (types.NameHidden(arena)) {
+      DeclaredTypes(*unit, diag).WriteOutInterfaces(arena);
+    } else {
+      types.WriteOutInterfaces(arena);
+    }
   }
 }
 

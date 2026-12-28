@@ -337,6 +337,63 @@ TEST_F(TypespecsOfARun, InterfaceAndProgramInstancesIterateTheirTypedefs) {
   EXPECT_EQ(NamesOf(vpiTypedef, By("top.g")), (std::vector<std::string>{"gt"}));
 }
 
+TEST_F(TypespecsOfARun, AnOuterTypeOfTheSameNameIsListedOnceUnderItsName) {
+  Run("typedef logic [4:0] T;\n"
+      "class O;\n"
+      "  typedef logic [$bits(T)-1:0] T;\n"
+      "endclass\n"
+      "module top;\n"
+      "  typedef logic [$bits(T)-1:0] T;\n"
+      "  T v;\n"
+      "  O o = new;\n"
+      "  if (1) begin : g\n"
+      "    typedef logic [$bits(T)-1:0] T;\n"
+      "    T w;\n"
+      "    if (1) begin : h\n"
+      "      typedef logic [$bits(T)-1:0] T;\n"
+      "      T x;\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n");
+  using Names = std::vector<std::string>;
+  EXPECT_EQ(NamesOf(vpiTypedef, Unit()), (Names{"T"}));
+  EXPECT_EQ(NamesOf(vpiTypedef, Named(vpiClassDefn, Unit(), "O")),
+            (Names{"T"}));
+  for (const char* scope : {"top", "top.g", "top.g.h"}) {
+    EXPECT_EQ(NamesOf(vpiTypedef, By(scope)), (Names{"T"})) << scope;
+  }
+}
+
+TEST_F(TypespecsOfARun,
+       DISABLED_ATypedefOfATypeDeclaredOutsideItsScopeIsListed) {
+  Run("typedef logic [4:0] T;\n"
+      "module top;\n"
+      "  typedef logic [3:0] K;\n"
+      "  typedef $unit::T U;\n"
+      "  typedef $unit::T V [2];\n"
+      "  U u;\n"
+      "  if (1) begin : g\n"
+      "    typedef K X;\n"
+      "    typedef K Y [2];\n"
+      "    X x;\n"
+      "    if (1) begin : h\n"
+      "      typedef Y Z;\n"
+      "      Z z;\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n");
+  using Names = std::vector<std::string>;
+  EXPECT_EQ(NamesOf(vpiTypedef, By("top")), (Names{"K", "U", "V"}));
+  EXPECT_EQ(NamesOf(vpiTypedef, By("top.g")), (Names{"X", "Y"}));
+  EXPECT_EQ(NamesOf(vpiTypedef, By("top.g.h")), (Names{"Z"}));
+  EXPECT_TRUE(
+      Same(vpi_handle(vpiTypedefAlias, Named(vpiTypedef, By("top"), "U")),
+           Named(vpiTypedef, Unit(), "T")));
+  EXPECT_TRUE(
+      Same(vpi_handle(vpiElemTypespec, Named(vpiTypedef, By("top.g"), "Y")),
+           Named(vpiTypedef, By("top"), "K")));
+}
+
 TEST_F(TypespecsOfARun, AMemberWrittenAsAUnionReachesItsOwnTypespec) {
   Run("module top;\n"
       "  typedef struct { union packed { bit [3:0] a; "

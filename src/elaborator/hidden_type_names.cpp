@@ -1,19 +1,16 @@
 #include "elaborator/hidden_type_names.h"
 
-#include <algorithm>
 #include <cstddef>
-#include <functional>
 #include <string_view>
-#include <unordered_map>
-#include <utility>
+#include <unordered_set>
 #include <vector>
 
 #include "common/arena.h"
-#include "elaborator/type_eval.h"
+#include "elaborator/second_type_names.h"
 #include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
+#include "elaborator/type_names_in_expr.h"
 #include "elaborator/value_scopes.h"
-#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -23,198 +20,163 @@ namespace delta {
 
 namespace {
 
-bool Encloses(const NameScope& outer, const NameScope* inner) {
-  while (inner != nullptr && inner != &outer) inner = inner->outer;
-  return inner != nullptr;
+bool HasNoScope(const DataType& type) {
+  return type.scope_name.empty() ||
+         (type.scope_name == "$unit" && type.outer_scope_names.empty());
 }
 
-std::string_view NameOfItem(const ModuleItem* item) {
-  if (item->kind == ModuleItemKind::kClassDecl) return item->class_decl->name;
-  return item->kind == ModuleItemKind::kModuleInst ? item->inst_name
-                                                   : item->name;
-}
-
-bool RenamesPlainly(const TypeDefinition& hiding) {
-  return hiding.item->unpacked_dims.empty() &&
-         hiding.type->packed_dim_left == nullptr;
+void TakeWritten(const DataType& written, DataType& type) {
+  if (&written == &type) return;
+  const std::string_view kGivenTo = type.param_arg_name;
+  type = written;
+  type.param_arg_name = kGivenTo;
 }
 
 class HiddenTypeNames {
  public:
   HiddenTypeNames(const TypeDefinitions& definitions, TypeNameWalk& walk,
-                  const ScopeNames& names, Arena& arena)
-      : definitions_(definitions), walk_(walk), names_(names), arena_(arena) {}
+                  const ScopeNames& names, SecondTypeNames& second_names,
+                  Arena& arena)
+      : definitions_(definitions),
+        walk_(walk),
+        names_(names),
+        second_names_(second_names),
+        arena_(arena) {}
 
   void Name() {
     for (const TypeDefinition& definition : definitions_.All()) {
-      hiding_ = &definition;
-      unnamed_.clear();
-      if (MeetsUnnamed(definition)) TakeUnnamed(definition);
+      reader_ = &definition;
+      visited_.clear();
+      Visit(&definition);
     }
   }
 
  private:
-  using Use = std::function<bool(DataType&)>;
-
-  bool AnyMember(StructMember& member, const Use& use) {
-    DataType type = TypeOfMember(member);
-    const std::size_t kBefore = paths_written_;
-    const bool kFound = AnyUse(type, use);
-    if (paths_written_ != kBefore) GiveMemberType(member, type, arena_);
-    return kFound;
+  void Visit(const TypeDefinition* definition) {
+    if (definition == nullptr || IsInterfaceBased(*definition) ||
+        !visited_.insert(definition).second)
+      return;
+    if (definition->item != nullptr) {
+      for (Expr* dim : definition->item->unpacked_dims)
+        NameIn(dim, *definition);
+    }
+    NameIn(*definition->type, *definition);
   }
 
-  bool AnyUse(DataType& type, const Use& use) {
-    bool found = use(type);
-    for (StructMember& member : type.struct_members)
-      found |= AnyMember(member, use);
-    for (DataType& given : type.type_params) found |= AnyUse(given, use);
+  void NameIn(DataType& type, const TypeDefinition& writer) {
+    NameType(type, writer);
+    for (Expr* part :
+         {type.type_ref_expr, type.packed_dim_left, type.packed_dim_right,
+          type.enum_base_name_dim_left, type.enum_base_name_dim_right})
+      NameIn(part, writer);
+    for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+      NameIn(kLeft, writer);
+      NameIn(kRight, writer);
+    }
+    for (const EnumMember& constant : type.enum_members)
+      NameIn(constant.value, writer);
+    for (StructMember& member : type.struct_members) NameIn(member, writer);
+    for (DataType& given : type.type_params) NameIn(given, writer);
     for (DataType& scope : type.specialized_scopes) {
-      for (DataType& given : scope.type_params) found |= AnyUse(given, use);
+      for (DataType& given : scope.type_params) NameIn(given, writer);
     }
-    return found;
   }
 
-  bool IsHidden(const DataType& type, const TypeDefinition& writer) {
-    if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-        type.type_name != hiding_->name)
-      return false;
-    const NamedType kNamed = walk_.NamedIn(type, writer);
-    return kNamed.scope != nullptr && kNamed.definition != hiding_;
+  void NameIn(StructMember& member, const TypeDefinition& writer) {
+    for (Expr* dim : member.unpacked_dims) NameIn(dim, writer);
+    NameIn(member.init_expr, writer);
+    DataType type = TypeOfMember(member);
+    const std::size_t kBefore = written_;
+    NameIn(type, writer);
+    if (written_ != kBefore) GiveMemberType(member, type, arena_);
   }
 
-  bool MeetsUnnamed(const TypeDefinition& definition) {
-    const auto [kAt, kFresh] = unnamed_.try_emplace(&definition, false);
-    if (!kFresh) return kAt->second;
-    const bool kMet = AnyUse(*definition.type, [&](DataType& type) {
-      return LeavesUnnamed(type, definition);
-    });
-    unnamed_[&definition] = kMet;
-    return kMet;
+  void NameIn(Expr* e, const TypeDefinition& writer) {
+    VisitTypeNamesIn(e,
+                     {.name =
+                          [&](Expr& name) {
+                            NameInExpr(name, writer);
+                            return false;
+                          },
+                      .type = [&](DataType& type) { NameIn(type, writer); }});
   }
 
-  bool LeavesUnnamed(DataType& type, const TypeDefinition& writer) {
+  void NameType(DataType& type, const TypeDefinition& writer) {
+    if (type.kind == DataTypeKind::kEnum && !type.enum_base_name.empty()) {
+      NameEnumBase(type, writer);
+      return;
+    }
     const DataType& written = *walk_.Written(type);
-    if (!IsHidden(written, writer)) {
-      const NamedType kNamed = walk_.NamedIn(written, writer);
-      return kNamed.definition != nullptr && MeetsUnnamed(*kNamed.definition);
-    }
-    const std::vector<std::string_view> kPath =
-        PathTo(walk_.NamedIn(written, writer), names_);
-    if (kPath.empty()) return true;
-    TakeWritten(written, type);
-    PutBeforeName(kPath, type);
-    ++paths_written_;
-    return false;
-  }
-
-  static void TakeWritten(const DataType& written, DataType& type) {
-    if (&written == &type) return;
-    const std::string_view kGivenTo = type.param_arg_name;
-    type = written;
-    type.param_arg_name = kGivenTo;
-  }
-
-  void TakeUnnamed(const TypeDefinition& hiding) {
-    if (hiding.item == nullptr) {
-      TakeType(*hiding.type, hiding.type->operand_unpacked_dims, hiding);
-    } else if (!TakeType(*hiding.type, hiding.item->unpacked_dims, hiding) &&
-               RenamesPlainly(hiding)) {
-      Drop(hiding);
-    }
-  }
-
-  bool TakeType(DataType& type, std::vector<Expr*>& dims,
-                const TypeDefinition& written_in) {
-    const TypeDefinition* writer = &written_in;
-    if (NeedsOuterType(type, *writer)) {
-      writer = TakeOuterType(type, dims, *writer);
-      if (writer == nullptr) return false;
-    }
-    for (StructMember& member : type.struct_members) {
-      DataType of_member = TypeOfMember(member);
-      if (TakeType(of_member, member.unpacked_dims, *writer))
-        GiveMemberType(member, of_member, arena_);
-    }
-    for (DataType& given : type.type_params)
-      TakeType(given, given.operand_unpacked_dims, *writer);
-    return true;
-  }
-
-  bool NeedsOuterType(const DataType& type, const TypeDefinition& writer) {
-    const DataType& written = *walk_.Written(type);
-    if (IsHidden(written, writer)) return true;
-    const NamedType kNamed = walk_.NamedIn(written, writer);
-    if (kNamed.definition == nullptr) return false;
-    return MeetsUnnamed(*kNamed.definition) ||
-           walk_.NamedIn(written, *hiding_).definition != kNamed.definition;
-  }
-
-  const TypeDefinition* TakeOuterType(DataType& type, std::vector<Expr*>& dims,
-                                      const TypeDefinition& written_in) {
-    DataType taken = *walk_.Written(type);
-    std::vector<Expr*> taken_dims = dims;
-    const TypeDefinition* writer = &written_in;
-    const TypeDefinition* read_in = writer;
-    for (NamedType named = walk_.NamedIn(taken, *writer); IsReadHere(named);
-         named = walk_.NamedIn(taken, *writer)) {
-      writer = named.definition;
-      taken = WithElementType(taken, *walk_.Written(*writer->type));
-      taken_dims.insert(taken_dims.end(), writer->item->unpacked_dims.begin(),
-                        writer->item->unpacked_dims.end());
-      if (ReadsTheSame(taken, *writer)) {
-        TakeWritten(taken, type);
-        dims = taken_dims;
-        read_in = writer;
+    const NamedType kNamed = Named(written, writer);
+    if (kNamed.scope == nullptr || kNamed.is_object) return;
+    if (written.scope_name.empty() && IsHidden(written.type_name, kNamed)) {
+      const std::vector<std::string_view> kPath = PathTo(kNamed, names_);
+      TakeWritten(written, type);
+      if (kPath.empty()) {
+        type.type_name = second_names_.Of(kNamed, type.type_name);
+      } else {
+        PutBeforeName(kPath, type);
       }
+      ++written_;
     }
-    return IsHidden(taken, *writer) ? nullptr : read_in;
+    Visit(kNamed.definition);
   }
 
-  bool ReadsTheSame(const DataType& taken, const TypeDefinition& writer) {
-    if (Encloses(*writer.scope, hiding_->scope))
-      return !IsHidden(taken, writer);
-    return taken.kind != DataTypeKind::kNamed && taken.struct_members.empty();
+  void NameEnumBase(DataType& type, const TypeDefinition& writer) {
+    DataType base;
+    base.kind = DataTypeKind::kNamed;
+    base.type_name = type.enum_base_name;
+    const NamedType kNamed = Named(base, writer);
+    if (kNamed.scope == nullptr || kNamed.is_object) return;
+    if (IsHidden(base.type_name, kNamed)) {
+      type.enum_base_name = second_names_.Of(kNamed, base.type_name);
+      ++written_;
+    }
+    Visit(kNamed.definition);
   }
 
-  bool IsReadHere(const NamedType& named) const {
-    if (named.definition == nullptr || named.definition->is_parameter ||
-        IsInterfaceBased(*named.definition))
-      return false;
-    const NameScope* at = named.scope;
-    while (at != nullptr && !Encloses(*at, hiding_->scope)) {
-      if (at->cls != nullptr && !at->cls->params.empty()) return false;
-      at = at->outer;
+  void NameInExpr(Expr& name, const TypeDefinition& writer) {
+    const DataType kSpelled = TypeNamedByExpr(name);
+    if (kSpelled.kind != DataTypeKind::kNamed) return;
+    const NamedType kNamed = Named(kSpelled, writer);
+    if (kNamed.scope == nullptr || kNamed.is_object) return;
+    if (!kNamed.is_class && HasNoScope(kSpelled) &&
+        IsHidden(kSpelled.type_name, kNamed)) {
+      name.text = second_names_.Of(kNamed, kSpelled.type_name);
+      name.scope_prefix = {};
+      if (name.kind == ExprKind::kIdentifier)
+        name.written_name = kSpelled.type_name;
     }
-    return true;
+    Visit(kNamed.definition);
   }
 
-  static void Drop(const TypeDefinition& hiding) {
-    if (hiding.class_members != nullptr) {
-      std::erase_if(*hiding.class_members, [&hiding](const ClassMember* m) {
-        return m->typedef_item == hiding.item;
-      });
-    } else if (hiding.block_items != nullptr &&
-               std::ranges::count(*hiding.block_items, hiding.name,
-                                  NameOfItem) == 1) {
-      std::erase(*hiding.block_items, hiding.item);
-    }
+  NamedType Named(const DataType& type, const TypeDefinition& writer) {
+    const NamedType* stands_for = second_names_.StandsFor(type.type_name);
+    return stands_for != nullptr ? *stands_for : walk_.NamedIn(type, writer);
+  }
+
+  bool IsHidden(std::string_view name, const NamedType& named) {
+    if (second_names_.StandsFor(name) != nullptr) return false;
+    const NameScope* declared = walk_.DeclaredFor(name, *reader_->scope);
+    return declared != nullptr && declared != named.scope;
   }
 
   const TypeDefinitions& definitions_;
   TypeNameWalk& walk_;
   const ScopeNames& names_;
+  SecondTypeNames& second_names_;
   Arena& arena_;
-  const TypeDefinition* hiding_ = nullptr;
-  std::size_t paths_written_ = 0;
-  std::unordered_map<const TypeDefinition*, bool> unnamed_;
+  const TypeDefinition* reader_ = nullptr;
+  std::size_t written_ = 0;
+  std::unordered_set<const TypeDefinition*> visited_;
 };
 
 }  // namespace
 
 void NameHiddenTypes(const TypeDefinitions& definitions, TypeNameWalk& walk,
-                     const ScopeNames& names, Arena& arena) {
-  HiddenTypeNames(definitions, walk, names, arena).Name();
+                     const ScopeNames& names, SecondTypeNames& second_names,
+                     Arena& arena) {
+  HiddenTypeNames(definitions, walk, names, second_names, arena).Name();
 }
 
 }  // namespace delta

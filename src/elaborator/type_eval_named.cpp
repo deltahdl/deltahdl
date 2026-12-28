@@ -77,7 +77,7 @@ std::string ThroughTypedefPrefixes(std::string key,
 
 const DataType* FindNamedType(const DataType& dtype,
                               const TypedefMap& typedefs) {
-  if (dtype.kind != DataTypeKind::kNamed) return nullptr;
+  if (dtype.kind != DataTypeKind::kNamed || dtype.names_class) return nullptr;
   if (!dtype.scope_name.empty()) {
     auto qit =
         typedefs.find(ThroughTypedefPrefixes(TypeChainKey(dtype), typedefs));
@@ -315,6 +315,7 @@ const DataType* MemberNamedType(const StructMember& m,
   named.type_name = m.type_name;
   named.scope_name = m.scope_name;
   named.outer_scope_names = m.outer_scope_names;
+  named.names_class = m.sized_as_handle;
   return FindNamedType(named, typedefs);
 }
 

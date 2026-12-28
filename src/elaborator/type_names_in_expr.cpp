@@ -46,4 +46,8 @@ void VisitTypeNamesIn(
   Visit(e, visit);
 }
 
+void VisitTypeNamesIn(Expr* e, const TypeNameVisitor<Expr, DataType>& visit) {
+  Visit(e, visit);
+}
+
 }  // namespace delta

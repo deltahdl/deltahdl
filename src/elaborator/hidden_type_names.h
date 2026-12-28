@@ -5,10 +5,12 @@
 namespace delta {
 
 class Arena;
+class SecondTypeNames;
 class TypeDefinitions;
 class TypeNameWalk;
 
 void NameHiddenTypes(const TypeDefinitions& definitions, TypeNameWalk& walk,
-                     const ScopeNames& names, Arena& arena);
+                     const ScopeNames& names, SecondTypeNames& second_names,
+                     Arena& arena);
 
 }  // namespace delta

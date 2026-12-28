@@ -338,12 +338,17 @@ TypespecsByName MakeTypespecs(const std::vector<ModuleItem*>& items,
         item->typedef_type.kind == DataTypeKind::kImplicit) {
       continue;
     }
-    VpiObject* typespec = TypespecMaker(at, made).Of(
-        item->typedef_type, item->unpacked_dims, item->name, at.scope);
+    TypespecMaker maker(at, made);
+    VpiObject* typespec =
+        item->is_second_name
+            ? maker.Of(item->typedef_type, {}, std::string_view{}, nullptr)
+            : maker.Of(item->typedef_type, item->unpacked_dims, item->name,
+                       at.scope);
     if (typespec == nullptr) continue;
+    made[item->name] = typespec;
+    if (item->is_second_name) continue;
     typespec->full_name = VpiScopedFullName(at.scope, item->name);
     at.scope->children.push_back(typespec);
-    made[item->name] = typespec;
   }
   return made;
 }
@@ -603,7 +608,8 @@ void MakeClassTypespecs(const ClassDecl& decl, VpiObject* defn,
   const ScopeTypespecs kAt{defn, prefix, &kEnums, answered, kNoImports, design};
   const TypespecsByName kMade = MakeTypespecs(typedefs, kAt);
   for (const auto& [kName, kTypespec] : kMade) {
-    kTypespec->full_name = defn->full_name + "::" + std::string(kName);
+    kTypespec->full_name =
+        defn->full_name + "::" + std::string(FirstNameOf(kName));
   }
   TypespecMaker maker(kAt, kMade);
   for (const ClassMember* member : decl.members) {

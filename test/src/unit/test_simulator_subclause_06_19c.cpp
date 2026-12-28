@@ -342,4 +342,41 @@ TEST(BlockEnumerationBeforeProcessesSim,
             "9\n");
 }
 
+TEST(EnumerationBaseSim, DISABLED_ATypedefOfAScopedTypeIsABase) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"typedef logic signed [4:0] t;\n"
+       "module top;\n"
+       "  typedef $unit::t w;\n"
+       "  typedef enum w {A = -1, B} e;\n"
+       "  e v;\n"
+       "  initial begin\n"
+       "    v = A;\n"
+       "    $display(\"%0d %0d\", v, $bits(v));\n"
+       "  end\n"
+       "endmodule\n",
+       "-1 5\n"},
+      {"package p; typedef logic signed [4:0] t; endpackage\n"
+       "module top;\n"
+       "  typedef p::t w;\n"
+       "  typedef enum w {A = -1, B} e;\n"
+       "  e v;\n"
+       "  initial begin\n"
+       "    v = A;\n"
+       "    $display(\"%0d %0d\", v, $bits(v));\n"
+       "  end\n"
+       "endmodule\n",
+       "-1 5\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

@@ -323,6 +323,7 @@ struct ModuleItem {
   DataType typedef_type;
   std::string_view typedef_ifc_port;
   const ModuleItem* typedef_through_port = nullptr;
+  bool is_second_name = false;
   std::string_view nettype_resolve_func;
   const DataType* nettype_resolve_scope = nullptr;
 

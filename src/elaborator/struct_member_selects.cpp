@@ -105,7 +105,7 @@ void ReportUndeclaredAggregateMember(const Expr& access,
   const std::string kAggregate =
       kHolder.type_name.empty()
           ? std::format("the {} of '{}'", noun, kHolder.declared)
-          : std::format("{} '{}'", noun, kHolder.type_name);
+          : std::format("{} '{}'", noun, FirstNameOf(kHolder.type_name));
   diag.Error(
       access.rhs->range.start,
       std::format("{} has no member named '{}'", kAggregate, access.rhs->text),

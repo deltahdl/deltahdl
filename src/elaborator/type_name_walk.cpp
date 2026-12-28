@@ -31,11 +31,17 @@ bool GivesNothing(const DataType& given) {
          given.type_ref_expr == nullptr;
 }
 
-const DataType& DefaultOf(const ClassDecl& cls, std::string_view name) {
+template <typename Decl>
+const DataType& DefaultOf(const Decl& decl, std::string_view name) {
   const auto kParameter = std::ranges::find(
-      cls.params, name, &std::pair<std::string_view, Expr*>::first);
-  return cls
-      .param_types[static_cast<std::size_t>(kParameter - cls.params.begin())];
+      decl.params, name, &std::pair<std::string_view, Expr*>::first);
+  return decl
+      .param_types[static_cast<std::size_t>(kParameter - decl.params.begin())];
+}
+
+bool DeclaresTypeInHeader(const NameScope& scope, std::string_view name) {
+  return scope.module != nullptr &&
+         scope.module->type_param_names.contains(name);
 }
 
 const std::vector<DataType>* GivenToScope(const DataType& type,
@@ -71,9 +77,7 @@ void TypeDefinitions::AddForward(ModuleItem& item, const NameScope& scope) {
                          .scope = &scope,
                          .order = count_++,
                          .item = nullptr,
-                         .is_parameter = false,
-                         .class_members = nullptr,
-                         .block_items = nullptr};
+                         .is_parameter = false};
   }
   kAt->second.items.push_back(&item);
 }
@@ -286,8 +290,20 @@ NamedType TypeNameWalk::NamedIn(const DataType& type,
                           .through_forward = false});
   const Place kWriter{writer.scope, nullptr, &writer};
   const Step kNamed = NamedBy(PathOf(type), kWriter, kWriter);
-  return {definitions_.Of(kNamed.type), kNamed.found_in,
-          kNamed.cls.scope != nullptr};
+  const TypeDefinition* definition = definitions_.Of(kNamed.type);
+  if (definition == nullptr) definition = kNamed.parameter;
+  return {.definition = definition,
+          .scope = kNamed.found_in,
+          .is_class = kNamed.cls.scope != nullptr,
+          .is_object = kNamed.value != nullptr,
+          .seen_in = kNamed.seen_in};
+}
+
+const NameScope* TypeNameWalk::DeclaredFor(std::string_view name,
+                                           const NameScope& reader) {
+  visits_.assign(1, Visit{});
+  const Place kReader{&reader, nullptr, nullptr};
+  return Bare({name, nullptr}, kReader, kReader).found_in;
 }
 
 const DataType* TypeNameWalk::Written(const DataType& type) {
@@ -403,9 +419,10 @@ TypeNameWalk::Step TypeNameWalk::InPackage(const Segment& package,
                                ? scopes_.Unit()
                                : scopes_.PackageScope(package.name);
   const ValueSymbol* symbol = scopes_.FindHere(name.name, scope);
-  return symbol == nullptr
-             ? Step{}
-             : SymbolStep(name, *symbol, {&scope, nullptr, nullptr}, at);
+  if (symbol == nullptr) return {};
+  Step found = SymbolStep(name, *symbol, {&scope, nullptr, nullptr}, at);
+  found.seen_in = &scope;
+  return found;
 }
 
 bool TypeNameWalk::Reaches(const Place& from, std::string_view name,
@@ -434,13 +451,18 @@ TypeNameWalk::Step TypeNameWalk::Bare(const Segment& name, const Place& at,
   const TypeDefinition* later = nullptr;
   for (Place here = at; here.scope != nullptr; here = Outward(here)) {
     if (here.scope->cls != nullptr) {
-      const Step kMember = Member(name, here, given_at, true);
-      if (kMember.found_in != nullptr) return kMember;
+      Step member = Member(name, here, given_at, true);
+      if (member.found_in != nullptr) {
+        member.seen_in = member.found_in;
+        return member;
+      }
     } else {
       const ValueSymbol* symbol = scopes_.FindHere(name.name, *here.scope);
       if (symbol != nullptr &&
           Reaches(given_at, name.name, symbol->type, *here.scope)) {
-        return SymbolStep(name, *symbol, here, given_at);
+        Step found = SymbolStep(name, *symbol, here, given_at);
+        found.seen_in = here.scope;
+        return found;
       }
     }
     if (later == nullptr) later = DefinedIn(*here.scope, name.name);
@@ -480,6 +502,13 @@ TypeNameWalk::Step TypeNameWalk::SymbolStep(const Segment& name,
                                             const ValueSymbol& symbol,
                                             const Place& found_in,
                                             const Place& from) {
+  if (DeclaresTypeInHeader(*found_in.scope, name.name)) {
+    Step parameter;
+    parameter.found_in = found_in.scope;
+    parameter.parameter =
+        definitions_.Of(&DefaultOf(*found_in.scope->module, name.name));
+    return parameter;
+  }
   if (definitions_.ForwardOf(name.name, symbol.where) != nullptr)
     visits_.back().through_forward = true;
   const Arguments* arguments =

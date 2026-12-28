@@ -720,13 +720,18 @@ void FoldClassBodyParams(ClassParamSizer sizer,
   ctx.PopScope();
 }
 
+static bool IsSecondNameOfAParameter(const ModuleItem& item) {
+  return item.is_second_name && item.typedef_type.scope_name.empty() &&
+         !item.typedef_type.names_class;
+}
+
 static void AddNamedTypedefs(const DataType& type, const SimContext& ctx,
                              TypedefMap& types) {
   const DataType* named = &type;
   while (named->kind == DataTypeKind::kNamed &&
          types.count(named->type_name) == 0) {
     const ModuleItem* item = ctx.FindTypedefItem(named->type_name);
-    if (item == nullptr) return;
+    if (item == nullptr || IsSecondNameOfAParameter(*item)) return;
     types.emplace(named->type_name, item->typedef_type);
     named = &item->typedef_type;
   }
@@ -748,12 +753,21 @@ TypedefMap TypeParamTypes(const ClassDecl* decl,
   return types;
 }
 
+static DataType FirstNamedType(const ModuleItem& item,
+                               const TypedefMap& types) {
+  const DataType& type = item.typedef_type;
+  if (!item.is_second_name || !type.scope_name.empty()) return type;
+  const auto kFirst = types.find(type.type_name);
+  return kFirst == types.end() ? type : kFirst->second;
+}
+
 TypedefMap ClassNamedTypes(const ClassDecl* decl, TypedefMap types,
                            const SimContext& ctx) {
   for (const ClassMember* m : decl->members) {
     if (m->kind != ClassMemberKind::kTypedef) continue;
-    types.emplace(m->name, m->typedef_item->typedef_type);
-    AddNamedTypedefs(m->typedef_item->typedef_type, ctx, types);
+    const DataType kType = FirstNamedType(*m->typedef_item, types);
+    types.emplace(m->name, kType);
+    AddNamedTypedefs(kType, ctx, types);
   }
   return types;
 }

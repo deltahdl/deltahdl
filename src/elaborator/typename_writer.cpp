@@ -173,7 +173,8 @@ std::string TypenameWriter::OfName(const TypenameParts& parts,
   if (named == nullptr) return OfUnresolvedName(parts, prefix);
   if (IsStructUnionOrEnumKind(named->kind)) {
     return OfStructUnionOrEnum(
-        *named, TypeOwnerPrefix(prefix) + std::string(parts.type_name));
+        *named,
+        TypeOwnerPrefix(prefix) + std::string(FirstNameOf(parts.type_name)));
   }
   return OfType(*named, prefix, parts.type_name) + PackedText(parts);
 }
@@ -183,7 +184,7 @@ std::string TypenameWriter::OfUnresolvedName(const TypenameParts& parts,
   std::string qualified =
       env_.qualified_class_name(parts.scope_name, parts.type_name);
   if (!qualified.empty()) return qualified;
-  return TypeOwnerPrefix(prefix) + std::string(parts.type_name);
+  return TypeOwnerPrefix(prefix) + std::string(FirstNameOf(parts.type_name));
 }
 
 std::string TypenameWriter::TypeOwnerPrefix(std::string_view prefix) {

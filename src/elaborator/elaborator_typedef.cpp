@@ -486,7 +486,36 @@ void Elaborator::ResolveClassInterfaceTypedefs(const ClassDecl& cls,
   }
 }
 
+void Elaborator::TakeFirstNamesType(const ModuleItem& second_name,
+                                    RtlirModule* mod) {
+  if (second_name.typedef_type.names_class) {
+    RecordTypedef(typedefs_, second_name.name, second_name.typedef_type);
+    return;
+  }
+  const std::string_view kFirstName = second_name.typedef_type.type_name;
+  const auto kType = typedefs_.find(kFirstName);
+  if (kType != typedefs_.end()) {
+    const DataType kTaken = kType->second;
+    RecordTypedef(typedefs_, second_name.name, kTaken);
+  }
+  if (aggregate_typedef_names_.contains(kFirstName))
+    aggregate_typedef_names_.insert(second_name.name);
+  const auto kDims = td_array_dims_.find(kFirstName);
+  if (kDims != td_array_dims_.end()) {
+    const std::vector<Expr*> kTaken = kDims->second;
+    td_array_dims_[second_name.name] = kTaken;
+  }
+  NameReferencedEnumeration(*mod, second_name.name, second_name.typedef_type,
+                            {.typedefs = typedefs_,
+                             .constants = BuildParamScope(mod),
+                             .arena = arena_});
+}
+
 void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
+  if (item->is_second_name && item->typedef_type.scope_name.empty()) {
+    TakeFirstNamesType(*item, mod);
+    return;
+  }
   std::vector<Expr*> taken_dims =
       TypeRefUnpackedDims(item->typedef_type.type_ref_expr, mod);
   ResolveTypeRef(item->typedef_type, item->loc, mod);

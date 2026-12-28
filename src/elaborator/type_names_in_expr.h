@@ -18,4 +18,6 @@ DataType TypeNamedByExpr(const Expr& name);
 void VisitTypeNamesIn(const Expr* e,
                       const TypeNameVisitor<const Expr, const DataType>& visit);
 
+void VisitTypeNamesIn(Expr* e, const TypeNameVisitor<Expr, DataType>& visit);
+
 }  // namespace delta

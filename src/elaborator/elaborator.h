@@ -329,6 +329,8 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateContAssignDriveStrength(ModuleItem* item, RtlirModule* mod);
   void ElaborateSpecparam(ModuleItem* item, RtlirModule* mod);
 
+  void TakeFirstNamesType(const ModuleItem& second_name, RtlirModule* mod);
+
   void ElaborateTypedef(ModuleItem* item, RtlirModule* mod);
   void ResolveInterfacePortTypedef(ModuleItem* item, RtlirModule* mod);
   void ResolveClassInterfaceTypedefs(const ClassDecl& cls, RtlirModule* mod);

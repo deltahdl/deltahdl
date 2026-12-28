@@ -211,6 +211,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/typedef_cycles.cpp
     elaborator/type_name_walk.cpp
     elaborator/type_names_in_expr.cpp
+    elaborator/second_type_names.cpp
     elaborator/instance_override_operands.cpp
     elaborator/covergroup_variables.cpp
     elaborator/checker_procedure_rules.cpp

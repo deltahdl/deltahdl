@@ -81,6 +81,16 @@ class EnumBaseTypedefs {
     return found == names->second.end() ? nullptr : found->second;
   }
 
+  void DeclareTypedef(const ModuleItem& item) {
+    const DataType* first =
+        item.is_second_name ? Lookup(item.typedef_type.type_name) : nullptr;
+    if (first != nullptr) {
+      scopes_.back().names[item.name] = first;
+    } else {
+      Declare(item.name, item.typedef_type);
+    }
+  }
+
   void Declare(std::string_view name, const DataType& type) {
     if (type.kind == DataTypeKind::kImplicit) return;
     const DataType* declared = &type;
@@ -165,7 +175,7 @@ class EnumBaseTypedefs {
     switch (item.kind) {
       case ModuleItemKind::kTypedef:
         Type(item.typedef_type);
-        Declare(item.name, item.typedef_type);
+        DeclareTypedef(item);
         break;
       case ModuleItemKind::kImportDecl:
         Import(item.import_item);

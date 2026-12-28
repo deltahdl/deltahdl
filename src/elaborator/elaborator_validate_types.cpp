@@ -132,13 +132,13 @@ static void CheckEnumBaseType(const DataType& dtype, SourceLoc loc,
     diag.Error(loc,
                std::format("enum base type '{}' is not an "
                            "integer_atom_type or integer_vector_type",
-                           dtype.enum_base_name),
+                           FirstNameOf(dtype.enum_base_name)),
                Subclause("6.19"));
   } else if (integer_atom && dtype.packed_dim_left != nullptr) {
     diag.Error(loc,
                std::format("packed dimension not permitted on enum base "
                            "type '{}' that denotes an integer_atom_type",
-                           dtype.enum_base_name),
+                           FirstNameOf(dtype.enum_base_name)),
                Subclause("6.19"));
   }
 }

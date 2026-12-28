@@ -601,6 +601,20 @@ void RegisterModuleDpiImports(const RtlirModule* mod, const std::string& owner,
     RegisterDpiImport(owner + std::string(item->name), item, kScope, ctx);
 }
 
+static const ModuleItem* FirstNamed(const ModuleItem& item,
+                                    const std::vector<ModuleItem*>& items) {
+  if (!item.is_second_name || !item.typedef_type.scope_name.empty())
+    return &item;
+  const auto kFirst = std::ranges::find_if(items, [&](const ModuleItem* first) {
+    const DataType& type = first->typedef_type;
+    return first->kind == ModuleItemKind::kTypedef &&
+           first->name == item.typedef_type.type_name &&
+           (type.kind != DataTypeKind::kImplicit ||
+            type.type_ref_expr != nullptr);
+  });
+  return kFirst == items.end() ? &item : *kFirst;
+}
+
 static void RegisterTypedefItems(const std::vector<ModuleItem*>& items,
                                  std::string_view prefix, SimContext& ctx) {
   for (const ModuleItem* item : items) {
@@ -610,7 +624,7 @@ static void RegisterTypedefItems(const std::vector<ModuleItem*>& items,
       key = *ctx.GetArena().Create<std::string>(std::string(prefix) +
                                                 "::" + std::string(item->name));
     }
-    ctx.RegisterTypeDeclaration(key, item);
+    ctx.RegisterTypeDeclaration(key, FirstNamed(*item, items));
   }
 }
 

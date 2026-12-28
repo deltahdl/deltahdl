@@ -17,7 +17,6 @@ namespace delta {
 
 class ValueScopes;
 struct ClassDecl;
-struct ClassMember;
 struct Expr;
 struct ModuleItem;
 struct NameScope;
@@ -31,8 +30,6 @@ struct TypeDefinition {
   std::size_t order = 0;
   ModuleItem* item = nullptr;
   bool is_parameter = false;
-  std::vector<ClassMember*>* class_members = nullptr;
-  std::vector<ModuleItem*>* block_items = nullptr;
 };
 
 bool IsInterfaceBased(const TypeDefinition& definition);
@@ -76,6 +73,8 @@ struct NamedType {
   const TypeDefinition* definition = nullptr;
   const NameScope* scope = nullptr;
   bool is_class = false;
+  bool is_object = false;
+  const NameScope* seen_in = nullptr;
 };
 
 class TypeNameWalk {
@@ -86,6 +85,8 @@ class TypeNameWalk {
   TypedefCycle CycleFrom(const TypeDefinition& start);
 
   NamedType NamedIn(const DataType& type, const TypeDefinition& writer);
+
+  const NameScope* DeclaredFor(std::string_view name, const NameScope& reader);
 
   const DataType* Written(const DataType& type);
 
@@ -119,6 +120,7 @@ class TypeNameWalk {
     const TypeDefinition* parameter = nullptr;
     const ValueSymbol* value = nullptr;
     const TypeDefinition* later = nullptr;
+    const NameScope* seen_in = nullptr;
   };
 
   struct Visit {

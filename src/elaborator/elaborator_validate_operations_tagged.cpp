@@ -79,7 +79,7 @@ void TaggedContextWalk::ReportNoMember(const Expr* e, const DataType* context) {
   if (context->kind == DataTypeKind::kNamed) {
     diag_.Error(e->range.start,
                 std::format("tagged union '{}' has no member named '{}'",
-                            context->type_name, kTag),
+                            FirstNameOf(context->type_name), kTag),
                 Subclause("11.9"));
     return;
   }
