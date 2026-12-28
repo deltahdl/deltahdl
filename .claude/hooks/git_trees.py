@@ -20,6 +20,7 @@ from shell_steps import Shell
 LIST = "pathspec-from-file"
 WHOLE = ":/"
 LINE_ENDS = re.compile(r"[\r\n\0]+")
+COMMANDS = re.compile(r"\$\(|`")
 CODES = range(256)
 MOVING = {"FETCH_HEAD"}
 HELP = {"h", "help"}
@@ -104,7 +105,7 @@ def in_list(call: Call) -> Found:
             path = Path(os.path.normpath((folder or Path("/")) / asked))
             kept = call.shell.command.files.texts.get(path)
             read = [*(kept or ()), *script_files.on_disk(path)]
-            if folder is None or kept == [] or not read:
+            if folder is None or kept == [] or not read or any(map(COMMANDS.search, kept or ())):
                 return [WHOLE]
             texts += read
     names = [name for text in texts for name in LINE_ENDS.split(text) if name]

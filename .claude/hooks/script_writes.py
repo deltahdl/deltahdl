@@ -46,6 +46,7 @@ PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
 CODE = re.compile(r"-[a-zA-Z]*c")
 VALUED = {"-W", "-X"}
 BARE = re.compile(r"\$(\w+)")
+ESCAPED = "\0"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -156,11 +157,19 @@ def read(text: str, argv: Sequence[str], environ: Callable[[str], str]) -> Scrip
     return Script(placed, runs)
 
 
+def braced(text: str) -> str:
+    return BARE.sub(r"${\1}", text.replace("\\$", ESCAPED))
+
+
 def expanded(operator: str, word: Token, shell: Shell) -> list[str]:
-    texts = shell.fed(operator, word) or []
-    if operator in shell_reader.HEREDOCS and not word.quoted:
-        return [shell.variables.filled(BARE.sub(r"${\1}", text)) for text in texts]
-    return texts
+    heredoc = operator in shell_reader.HEREDOCS
+    if heredoc and (word.quoted or word.body is None):
+        return shell.fed(operator, word) or []
+    held = Token(braced(word.body or "")) if heredoc else word
+    told = [shell.variables.filled(way[0]) for way in shell.variables.ways([held])]
+    if heredoc or operator == "<<<":
+        return [text.replace(ESCAPED, "$") for text in told]
+    return [text for name in told for text in shell.read(name) or ()]
 
 
 def given(words: Sequence[Token], shell: Shell) -> Script | None:

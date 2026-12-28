@@ -199,7 +199,7 @@ def test_a_command_that_names_source_files_names_them(
     assert written(command, trees["dirty"]) == expected
 
 
-@pytest.mark.parametrize("text", ['"src/a\\303.cpp"', "$(ls)"])
+@pytest.mark.parametrize("text", ['"src/a\\303.cpp"', "$(ls)", "`ls`", "docs/a.md\n$(ls)"])
 def test_a_list_that_cannot_be_read_may_hold_every_source_file(trees: Trees, text: str) -> None:
     command = f"cat > LIST <<EOF\n{text}\nEOF\ngit restore --pathspec-from-file=LIST"
     assert ALL <= set(written(command, trees["dirty"]))

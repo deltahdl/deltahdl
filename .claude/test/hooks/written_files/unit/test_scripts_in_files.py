@@ -45,6 +45,9 @@ def written(command: str, away: Path) -> list[str]:
     (f"rm {S}\n", "for s in a; do AWAY/$s; done"),
     (f"rm {S}\n", "for s in a; do bash -c \"AWAY/$s\"; done"),
     (WRITES, "for s in a; do python3 AWAY/$s; done"),
+    (f"rm {S}\n", "s=AWAY/a; bash < $s"),
+    (f"rm {S}\n", "for s in a; do bash < AWAY/$s; done"),
+    (WRITES, "s=AWAY/a; python3 - < $s"),
 ])
 def test_a_script_that_changes_a_source_file_names_it(
     text: str, command: str, away: Path

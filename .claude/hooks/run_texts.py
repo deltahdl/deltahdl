@@ -42,9 +42,16 @@ def handed_by(words: Sequence[Token], shell: Shell) -> list[str]:
         return git_trees.runs(words[1:])
     if name in script_files.SHELLS:
         flags = [place for place, word in enumerate(rest) if SCRIPT_FLAG.fullmatch(word)]
-        fed = [text for given in shell.stdin_texts() for text in given or ()]
-        return rest[flags[0] + 1:][:1] if flags else fed
+        return rest[flags[0] + 1:][:1] if flags else taken_in(shell)
     return python_runs(words, shell)
+
+
+def taken_in(shell: Shell) -> list[str]:
+    as_written = [text for given in shell.stdin_texts() for text in given or ()]
+    same = {*as_written, *map(script_writes.braced, as_written)}
+    inputs = shell.command.inputs
+    filled = [text for each in inputs for text in script_writes.expanded(*each, shell)]
+    return as_written + [text for text in filled if text not in same]
 
 
 def python_runs(words: Sequence[Token], shell: Shell) -> list[str]:

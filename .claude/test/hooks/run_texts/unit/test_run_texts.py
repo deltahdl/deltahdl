@@ -56,6 +56,21 @@ def runs(command: str, root: Path) -> list[list[str]]:
     "bash args.sh b",
     "cat > new.sh <<'EOF'\nls b\nEOF\nbash new.sh",
     "echo 'ls b' > new.sh && ./new.sh",
+    "bash < a.sh",
+    "s=a.sh; bash < $s",
+    "s=a; bash < $s.sh",
+    "s=.; bash < \"$s/a.sh\"",
+    "for s in a; do bash < $s.sh; done",
+    "s=a.py; python3 < $s",
+    "s=b; bash <<EOF\nls $s\nEOF",
+    "s=b; bash <<EOF\nls ${s}\nEOF",
+    "s=b; bash <<< \"ls $s\"",
+    "for s in b; do bash <<EOF\nls $s\nEOF\ndone",
+    "for s in a; do bash <<EOF\nbash $s.sh\nEOF\ndone",
+    "for s in b; do bash <<< \"ls $s\"; done",
+    "bash <<EOF\nfor s in a; do bash \\$s.sh; done\nEOF",
+    "bash <<EOF\nls b\necho $(date)\nEOF",
+    "bash <<< \"ls b; echo $x\"",
     "for s in a; do bash $s.sh; done",
     "for s in a; do ./$s.sh; done",
     "for s in a; do nohup bash $s.sh; done",
@@ -77,6 +92,10 @@ def test_a_program_is_found_however_the_command_starts_it(command: str, root: Pa
     "cat a.sh",
     "bash none.sh",
     "for s in none args; do bash $s.sh; done",
+    "s=none.sh; bash < $s",
+    "bash < $1",
+    "s=b; bash <<'EOF'\nls \\$s\nEOF",
+    "s=b; bash <<'EOF'\nls $s\nEOF",
     "for s in $(ls); do bash $s; done",
     "bash .claude/scripts/a.sh",
     "python3 broken.py",
@@ -85,6 +104,15 @@ def test_a_program_is_found_however_the_command_starts_it(command: str, root: Pa
 ])
 def test_a_text_nothing_runs_starts_no_program(command: str, root: Path) -> None:
     assert ["ls", "b"] not in runs(command, root)
+
+
+@pytest.mark.parametrize("command", [
+    "bash <<EOF\nls $s\nEOF",
+    "bash <<< 'ls b'",
+    "s=b; bash <<'EOF'\nls $1\nEOF",
+])
+def test_a_text_in_which_nothing_is_filled_in_is_read_once(command: str, root: Path) -> None:
+    assert [words[:1] for words in runs(command, root)].count(["ls"]) == 1
 
 
 def test_a_folder_the_command_moved_to_is_the_one_its_text_starts_in(root: Path) -> None:
