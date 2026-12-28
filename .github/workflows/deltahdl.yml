@@ -2607,7 +2607,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-testing-tier.outputs.shards) }}
   determine-which-files-to-scan-for-lib-cpp-definitions:
-    needs: assert-cpp-definition-is-used-in-src-verdict
+    needs: assert-cpp-definition-is-used-in-src-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
