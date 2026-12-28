@@ -630,4 +630,174 @@ TEST(StaticPropertyOfATypedefSim, TheConstructorItsInitialNewRunsBuildsOneToo) {
   }
 }
 
+TEST(StaticPropertyOfATypedefSim, ATypeOperatorOrAClasssTypedefNamesItsClass) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef type(C) T;\n"
+       "class D;\n"
+       "  static T o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "class H;\n"
+       "  typedef C T;\n"
+       "endclass\n"
+       "typedef int T;\n"
+       "typedef H::T U;\n"
+       "class D;\n"
+       "  static U o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(ModuleVariableOfATypedefSim, ItsInitialNewBuildsTheClassTheTypedefNames) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef type(C) T;\n"
+       "  T o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"module a;\n"
+       "  typedef int T;\n"
+       "endmodule\n"
+       "module b;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "  typedef C T;\n"
+       "  typedef T U;\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n"
+       "module top;\n"
+       "  a i();\n"
+       "  b j();\n"
+       "endmodule\n",
+       "5\n"},
+      {"module b;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "  typedef C T;\n"
+       "  typedef T U;\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n"
+       "module a;\n"
+       "  typedef int T;\n"
+       "endmodule\n"
+       "module top;\n"
+       "  a i();\n"
+       "  b j();\n"
+       "endmodule\n",
+       "5\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(StaticPropertyOfATypedefSim,
+     DISABLED_AClassOfTheUnitHoldsAPackagesObject) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"package p;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "endpackage\n"
+       "typedef p::C U;\n"
+       "class D;\n"
+       "  static U o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"package p;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "  typedef C T;\n"
+       "endpackage\n"
+       "class D;\n"
+       "  static p::T o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"package p;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "  typedef C T;\n"
+       "endpackage\n"
+       "typedef p::T U;\n"
+       "class D;\n"
+       "  static U o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"package p;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "  typedef C T;\n"
+       "endpackage\n"
+       "typedef int T;\n"
+       "typedef p::T U;\n"
+       "class D;\n"
+       "  static U o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace
