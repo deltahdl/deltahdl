@@ -3057,6 +3057,7 @@ jobs:
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
   determine-which-src-files-to-lint:
+    needs: determine-which-headers-to-check
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -3372,7 +3373,9 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: lint-src-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs: determine-which-src-files-to-lint
+    needs:
+      - clang-include-cleaner-headers-cache
+      - determine-which-src-files-to-lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
