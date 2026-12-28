@@ -1937,6 +1937,7 @@ jobs:
           - '15'
           - '16'
   cache-googletest:
+    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
       tag: ${{ steps.googletest.outputs.tag }}
