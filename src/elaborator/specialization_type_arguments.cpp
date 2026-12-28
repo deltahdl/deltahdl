@@ -20,10 +20,6 @@ namespace delta {
 
 namespace {
 
-bool TakesOneType(const DataType& named) {
-  return named.type_name == "mailbox" || named.type_name == "weak_reference";
-}
-
 class TypeArgumentReader : public ScopedWalk {
  public:
   using ScopedWalk::ScopedWalk;
@@ -78,10 +74,7 @@ class TypeArgumentReader : public ScopedWalk {
     if (arguments.empty()) return;
     const ClassDecl* cls = Scopes().ClassDeclaredAs(named, scope);
     for (std::size_t i = 0; i < arguments.size(); ++i) {
-      const bool kGivesAType = cls == nullptr
-                                   ? TakesOneType(named)
-                                   : AssignsTypeParameter(cls, arguments[i], i);
-      if (kGivesAType) Read(arguments[i], scope);
+      if (GivesAType(named, cls, arguments[i], i)) Read(arguments[i], scope);
     }
   }
 

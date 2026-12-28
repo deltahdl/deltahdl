@@ -12,7 +12,7 @@
 
 namespace delta {
 
-static DataType TypeNamed(std::string_view scope_name, std::string_view name) {
+DataType TypeNamed(std::string_view scope_name, std::string_view name) {
   DataType named;
   named.kind = DataTypeKind::kNamed;
   named.scope_name = scope_name;
@@ -27,8 +27,7 @@ static std::vector<DataType> AssignmentsOfLast(const DataType& type) {
   return type.type_params;
 }
 
-NameScope ClassSpecializationWalk::HeaderScopeOf(const ClassDecl& cls,
-                                                 const NameScope& scope) {
+NameScope HeaderScopeOf(const ClassDecl& cls, const NameScope& scope) {
   NameScope parameters;
   parameters.outer = scope.outer;
   for (const auto& [kName, kValue] : cls.params) {

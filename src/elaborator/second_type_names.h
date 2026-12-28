@@ -39,8 +39,18 @@ class SecondTypeNames {
 
   bool AnyGiven() const { return !stand_for_.empty(); }
 
+  void PutInPlace();
+
  private:
+  struct Declared {
+    ModuleItem* second = nullptr;
+    const ModuleItem* first = nullptr;
+    const NameScope* scope = nullptr;
+  };
+
   ModuleItem* Declare(const NamedType& named, std::string_view name);
+
+  void PutInPlace(const Declared& declared);
 
   const DeclaringLists& lists_;
   const ScopeNames& names_;
@@ -48,6 +58,7 @@ class SecondTypeNames {
   std::map<std::pair<const NameScope*, std::string_view>, std::string_view>
       given_;
   std::unordered_map<std::string_view, NamedType> stand_for_;
+  std::vector<Declared> declared_;
 };
 
 }  // namespace delta

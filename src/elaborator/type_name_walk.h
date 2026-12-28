@@ -7,6 +7,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -21,6 +22,8 @@ struct Expr;
 struct ModuleItem;
 struct NameScope;
 struct ValueSymbol;
+
+inline constexpr auto kPlacedByText = static_cast<std::size_t>(-1);
 
 struct TypeDefinition {
   DataType* type = nullptr;
@@ -51,6 +54,10 @@ class TypeDefinitions {
   const TypeDefinition* ForwardOf(std::string_view name,
                                   const NameScope* scope) const;
 
+  void AddClass(std::string_view name, const NameScope& scope);
+
+  bool IsDeclaredBeside(std::string_view name, const NameScope& scope) const;
+
  private:
   std::deque<TypeDefinition> all_;
   std::unordered_map<const DataType*, const TypeDefinition*> of_;
@@ -60,6 +67,8 @@ class TypeDefinitions {
   };
 
   std::map<std::pair<const NameScope*, std::string_view>, Forwards> forwards_;
+  std::unordered_map<std::string_view, std::unordered_set<const NameScope*>>
+      declared_in_;
   std::size_t count_ = 0;
 };
 

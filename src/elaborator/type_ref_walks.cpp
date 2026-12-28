@@ -29,6 +29,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
+#include "parser/constraint_exprs.h"
 #include "parser/parser_data_decl_internal.h"
 
 namespace delta {
@@ -112,19 +113,6 @@ void ResolvePrefixTypeRefs(const Expr* e, SourceLoc loc,
     ResolveConstraintPrefixTypeRefs(
         *e->inline_constraint, loc, {},
         ResolverInRandomizedObject(*e, locals, resolve_outer, arena), arena);
-  }
-}
-
-void ForEachDistExpr(const std::vector<ConstraintDistRef>& refs,
-                     const std::function<void(const Expr*)>& fn) {
-  for (const ConstraintDistRef& ref : refs) {
-    fn(ref.target);
-    for (const ConstraintDistItem& item : ref.items) {
-      for (const Expr* e :
-           {item.value, item.lo, item.hi, item.tolerance, item.weight}) {
-        fn(e);
-      }
-    }
   }
 }
 

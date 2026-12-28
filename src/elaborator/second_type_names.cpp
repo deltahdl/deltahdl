@@ -44,33 +44,44 @@ std::string_view SecondTypeNames::Of(const NamedType& named,
   ModuleItem* second = Declare(named, name);
   kAt->second = second->name;
   stand_for_.emplace(second->name, named);
-  const DeclaringList& list = lists_.at(named.seen_in);
-  const ModuleItem* declaration =
-      named.seen_in == named.scope && named.definition != nullptr
-          ? named.definition->item
-          : nullptr;
+  const bool kIsDeclaredHere =
+      named.seen_in == named.scope && named.definition != nullptr;
+  declared_.push_back(
+      {.second = second,
+       .first = kIsDeclaredHere ? named.definition->item : nullptr,
+       .scope = named.seen_in});
+  return kAt->second;
+}
+
+void SecondTypeNames::PutInPlace() {
+  for (const Declared& declared : declared_) PutInPlace(declared);
+  declared_.clear();
+}
+
+void SecondTypeNames::PutInPlace(const Declared& declared) {
+  const DeclaringList& list = lists_.at(declared.scope);
+  ModuleItem* second = declared.second;
   if (list.class_members != nullptr) {
     auto* member = arena_.Create<ClassMember>();
     member->kind = ClassMemberKind::kTypedef;
     member->loc = second->loc;
     member->name = second->name;
     member->typedef_item = second;
-    PutBehind(declaration, member, 0, *list.class_members,
+    PutBehind(declared.first, member, 0, *list.class_members,
               [](const ClassMember& m) { return m.typedef_item; });
   } else if (list.stmts != nullptr) {
     auto* stmt = arena_.Create<Stmt>();
     stmt->kind = StmtKind::kBlockItemDecl;
     stmt->range.start = second->loc;
     stmt->decl_item = second;
-    PutBehind(declaration, stmt, 0, *list.stmts,
+    PutBehind(declared.first, stmt, 0, *list.stmts,
               [](const Stmt& s) { return s.decl_item; });
   } else {
     const std::size_t kFront =
         list.items_above_ports == nullptr ? 0 : *list.items_above_ports;
-    PutBehind(declaration, second, kFront, *list.items,
+    PutBehind(declared.first, second, kFront, *list.items,
               [](const ModuleItem& item) { return &item; });
   }
-  return kAt->second;
 }
 
 const NamedType* SecondTypeNames::StandsFor(

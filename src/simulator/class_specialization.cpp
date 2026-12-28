@@ -382,10 +382,11 @@ ClassTypeInfo* ClassNamedByTypeParam(std::string_view name, SimContext& ctx,
   if (actual == nullptr || actual->kind != DataTypeKind::kNamed) return nullptr;
   ClassTypeInfo* generic = nullptr;
   if (!actual->scope_name.empty()) {
-    generic = ctx.FindClassType(std::string(actual->scope_name) +
-                                "::" + std::string(actual->type_name));
+    generic = ClassNamed(
+        std::string(actual->scope_name) + "::" + std::string(actual->type_name),
+        ctx, arena);
   }
-  if (generic == nullptr) generic = ctx.FindClassType(actual->type_name);
+  if (generic == nullptr) generic = ClassNamed(actual->type_name, ctx, arena);
   if (generic == nullptr) return nullptr;
   return SpecializationOf(generic, actual->type_params, ctx, arena);
 }

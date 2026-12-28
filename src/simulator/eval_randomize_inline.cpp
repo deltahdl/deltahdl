@@ -1,4 +1,3 @@
-#include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -8,6 +7,7 @@
 #include "common/types.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/constraint_exprs.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_randomize_internal.h"
 #include "simulator/evaluation.h"
@@ -46,36 +46,10 @@ void CollectIdentifiers(const Expr* e, std::vector<std::string_view>& out) {
   for (const Expr* sub : e->elements) CollectIdentifiers(sub, out);
 }
 
-void ForEachDistExpr(const std::vector<ConstraintDistRef>& refs,
-                     const std::function<void(const Expr*)>& fn) {
-  for (const auto& ref : refs) {
-    fn(ref.target);
-    for (const auto& item : ref.items) {
-      for (const Expr* e :
-           {item.value, item.lo, item.hi, item.tolerance, item.weight})
-        fn(e);
-    }
-  }
-}
-
-void ForEachInlineExpr(const ClassMember* m,
-                       const std::function<void(const Expr*)>& fn) {
-  for (const Expr* rel : m->constraint_exprs) fn(rel);
-  for (const Expr* rel : m->constraint_soft_exprs) fn(rel);
-  ForEachDistExpr(m->constraint_dist_refs, fn);
-  ForEachDistExpr(m->constraint_soft_dist_refs, fn);
-  for (const auto& ref : m->constraint_foreach_refs) {
-    for (const Expr* rel : ref.body) fn(rel);
-  }
-  for (const auto& group : m->constraint_unique_refs) {
-    for (const Expr* member : group) fn(member);
-  }
-}
-
 std::vector<std::string_view> InlineIdentifiers(const ClassMember* m) {
   std::vector<std::string_view> names;
-  ForEachInlineExpr(m,
-                    [&names](const Expr* e) { CollectIdentifiers(e, names); });
+  ForEachConstraintExpr(
+      *m, [&names](const Expr* e) { CollectIdentifiers(e, names); });
   return names;
 }
 
@@ -194,8 +168,8 @@ void BindLocalQualifiedNames(const Expr* expr, SimContext& ctx, Arena& arena) {
   const ClassMember* block = expr->inline_constraint;
   if (block == nullptr) return;
   std::vector<const Expr*> names;
-  ForEachInlineExpr(block,
-                    [&names](const Expr* e) { CollectLocalNames(e, names); });
+  ForEachConstraintExpr(
+      *block, [&names](const Expr* e) { CollectLocalNames(e, names); });
   for (const Expr* e : names) {
     std::string path = HierarchicalReferenceName(e);
     Logic4Vec value = LocalQualifiedValue(e, path, ctx, arena);
@@ -214,8 +188,8 @@ void BindObjectHandleHeads(const Expr* expr, ClassObject* obj, SimContext& ctx,
   std::unordered_set<std::string_view> listed(expr->with_restrict_ids.begin(),
                                               expr->with_restrict_ids.end());
   std::vector<std::string_view> heads;
-  ForEachInlineExpr(block,
-                    [&heads](const Expr* e) { CollectDottedHeads(e, heads); });
+  ForEachConstraintExpr(
+      *block, [&heads](const Expr* e) { CollectDottedHeads(e, heads); });
   std::unordered_set<std::string_view> bound;
   for (std::string_view head : heads) {
     if (!DeclaresProperty(obj->type, head) ||

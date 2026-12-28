@@ -29,6 +29,9 @@ std::string_view AssignedParameter(const ClassDecl& cls,
 bool AssignsTypeParameter(const ClassDecl* cls, const DataType& assignment,
                           std::size_t index);
 
+bool GivesAType(const DataType& named, const ClassDecl* cls,
+                const DataType& assignment, std::size_t index);
+
 bool WritesValueArgument(const ClassDecl* cls, const DataType& assignment,
                          std::size_t index);
 

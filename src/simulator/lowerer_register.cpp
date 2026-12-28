@@ -603,7 +603,8 @@ void RegisterModuleDpiImports(const RtlirModule* mod, const std::string& owner,
 
 static const ModuleItem* FirstNamed(const ModuleItem& item,
                                     const std::vector<ModuleItem*>& items) {
-  if (!item.is_second_name || !item.typedef_type.scope_name.empty())
+  const std::string_view kScope = item.typedef_type.scope_name;
+  if (!item.is_second_name || (!kScope.empty() && kScope != "$unit"))
     return &item;
   const auto kFirst = std::ranges::find_if(items, [&](const ModuleItem* first) {
     return first->kind == ModuleItemKind::kTypedef &&

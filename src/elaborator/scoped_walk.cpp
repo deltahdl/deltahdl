@@ -119,6 +119,7 @@ void ScopedWalk::WalkInlineConstraint(const Expr& call,
     if (kObject.cls != nullptr) object.members = &scopes_.MembersOf(kObject);
     if (call.with_has_parens) object.listed = &call.with_restrict_ids;
   }
+  VisitConstraints(*call.inline_constraint, object);
   WalkConstraints(call.inline_constraint->constraint_items, object);
 }
 
@@ -540,6 +541,7 @@ void ScopedWalk::WalkClass(const ClassDecl& cls, const NameScope& scope) {
     if (member->typedef_item != nullptr) WalkItem(*member->typedef_item, scope);
     WalkRanges(member->unpacked_dims, scope);
     WalkExpr(member->init_expr, scope);
+    VisitConstraints(*member, scope);
     WalkConstraints(member->constraint_items, scope);
     if (member->method != nullptr) WalkBody(*member->method, scope);
     if (member->nested_class != nullptr)

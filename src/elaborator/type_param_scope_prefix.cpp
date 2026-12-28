@@ -83,14 +83,14 @@ static void EmitPrefixNotAClass(std::string_view prefix, SourceLoc loc,
   diag.ErrorOnce(loc,
                  std::format("type parameter '{}' used as a class scope "
                              "resolution prefix does not resolve to a class",
-                             prefix),
+                             FirstNameOf(prefix)),
                  Subclause("6.20.3"));
 }
 
 static bool IsTypeParamOf(const std::vector<RtlirParamDecl>& params,
                           std::string_view name) {
   return std::ranges::any_of(params, [&](const RtlirParamDecl& p) {
-    return p.is_type_param && p.name == name;
+    return p.is_type_param && p.name == FirstNameOf(name);
   });
 }
 
@@ -273,7 +273,8 @@ PrefixBound ClassParamBound(const ClassDecl& cls, std::string_view name,
 
 PrefixBound OutsideBound(const Expr* scope, const CompilationUnit* unit) {
   if (scope->kind == ExprKind::kIdentifier)
-    return PrefixBoundOf(ItemType(TypeParamItem(unit->cu_items, scope->text)));
+    return PrefixBoundOf(
+        ItemType(ScopeTypeParam(scope->scope_prefix, scope->text, unit)));
   if (!SelectsThroughName(scope)) return {};
   std::string_view outer = scope->lhs->text;
   std::string_view name = scope->rhs->text;
@@ -515,7 +516,12 @@ void DeclareTypeName(const ModuleItem& item, bool is_param,
                      LocalTypeNames& locals, const PrefixWalk& walk) {
   JudgeTypeName(item.typedef_type, item.loc, locals, walk);
   if (is_param) JudgeRestriction(item, locals, walk);
-  locals.push_back({item.name, &item.typedef_type, is_param});
+  LocalTypeName declared{item.name, &item.typedef_type, is_param};
+  if (item.is_second_name) {
+    if (const LocalTypeName* first = FindLocal(locals, FirstNameOf(item.name)))
+      declared = {item.name, first->bound, first->is_param};
+  }
+  locals.push_back(declared);
 }
 
 void JudgeSubroutineHeader(const ModuleItem& item, const LocalTypeNames& locals,
@@ -812,7 +818,7 @@ bool QueriesAType(const Expr* e) {
 void EmitPrefixRestricted(std::string_view prefix, SourceLoc loc,
                           DiagEngine& diag) {
   diag.ErrorOnce(loc,
-                 std::format("type parameter '{}' {}", prefix,
+                 std::format("type parameter '{}' {}", FirstNameOf(prefix),
                              kPermittedScopePrefixContexts),
                  Subclause("6.20.3"));
 }

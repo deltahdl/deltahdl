@@ -2,6 +2,7 @@
 
 #include <deque>
 #include <initializer_list>
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -16,6 +17,7 @@ struct Attribute;
 struct BinsOrOptions;
 struct BindDirective;
 struct ClassDecl;
+struct ClassMember;
 struct CompilationUnit;
 struct ConstraintDistItem;
 struct ConstraintItem;
@@ -42,7 +44,11 @@ struct Stmt;
 
 class ScopedWalk {
  public:
-  explicit ScopedWalk(const CompilationUnit& unit) : scopes_(unit) {}
+  explicit ScopedWalk(const CompilationUnit& unit)
+      : own_scopes_(std::make_unique<ValueScopes>(unit)),
+        scopes_(*own_scopes_) {}
+
+  explicit ScopedWalk(ValueScopes& scopes) : scopes_(scopes) {}
 
   virtual ~ScopedWalk() = default;
 
@@ -81,6 +87,8 @@ class ScopedWalk {
                                const NameScope&) {}
 
   void WalkExpr(const Expr* e, const NameScope& scope);
+
+  virtual void VisitConstraints(const ClassMember&, const NameScope&) {}
 
   void WalkTypes(const std::vector<DataType>& types, SourceLoc loc,
                  const NameScope& scope);
@@ -232,7 +240,8 @@ class ScopedWalk {
   void WalkSpecialization(const NameScope& scope,
                           const std::deque<InstancePoint>& reached);
 
-  ValueScopes scopes_;
+  std::unique_ptr<ValueScopes> own_scopes_;
+  ValueScopes& scopes_;
   const RtlirModule* elaborated_ = nullptr;
   InstanceSites* instance_sites_ = nullptr;
 };

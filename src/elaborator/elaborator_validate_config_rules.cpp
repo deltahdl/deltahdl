@@ -107,14 +107,14 @@ void CheckPackageRefCuName(const PackageRefContext& ctx, std::string_view name,
 }
 
 void CheckPackageRefIdentifier(const PackageRefContext& ctx, const Expr* e) {
-  if (!e->scope_prefix.empty()) {
+  if (e->scope_prefix == "$unit" || e->scope_prefix == "$root") {
     ctx.diag->Error(
         e->range.start,
         std::format("package item uses scope prefix '{}', which targets "
                     "a scope outside the package",
                     e->scope_prefix),
         Subclause("26.2"));
-  } else {
+  } else if (e->scope_prefix.empty()) {
     CheckPackageRefCuName(ctx, e->text, e->range.start);
   }
 }

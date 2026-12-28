@@ -62,6 +62,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     lexer/keywords.cpp
     lexer/lexer.cpp
     parser/parser.cpp
+    parser/constraint_exprs.cpp
     parser/scope_prefix_record.cpp
     parser/parser_bind.cpp
     parser/parser_block_item_decl.cpp
@@ -205,7 +206,9 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/cross_bin_rules.cpp
     elaborator/embedded_covergroup_rules.cpp
     elaborator/enum_base_typedefs.cpp
+    elaborator/given_type_names.cpp
     elaborator/hidden_type_names.cpp
+    elaborator/type_naming.cpp
     elaborator/interface_typedef_forms.cpp
     elaborator/type_name_paths.cpp
     elaborator/typedef_cycles.cpp

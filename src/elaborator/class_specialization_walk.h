@@ -20,6 +20,10 @@ struct SpecializationSite {
   const NameScope& values;
 };
 
+DataType TypeNamed(std::string_view scope_name, std::string_view name);
+
+NameScope HeaderScopeOf(const ClassDecl& cls, const NameScope& scope);
+
 class ClassSpecializationWalk : public ScopedWalk {
  public:
   explicit ClassSpecializationWalk(const CompilationUnit& unit)
@@ -36,8 +40,6 @@ class ClassSpecializationWalk : public ScopedWalk {
                  const NameScope& scope) override;
 
   void VisitClass(const ClassDecl& cls, const NameScope& scope) override;
-
-  static NameScope HeaderScopeOf(const ClassDecl& cls, const NameScope& scope);
 
   const ClassDecl* BaseOf(const ClassDecl& cls, const NameScope& scope) const;
 

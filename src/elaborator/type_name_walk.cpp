@@ -66,11 +66,14 @@ bool IsInterfaceBased(const TypeDefinition& definition) {
 }
 
 bool WrittenBefore(const TypeDefinition& a, const TypeDefinition& b) {
-  return a.scope == b.scope ? a.order < b.order : PrecedesInText(a.loc, b.loc);
+  return a.scope == b.scope && b.order != kPlacedByText
+             ? a.order < b.order
+             : PrecedesInText(a.loc, b.loc);
 }
 
 void TypeDefinitions::Add(TypeDefinition definition) {
   definition.order = count_++;
+  declared_in_[definition.name].insert(definition.scope);
   of_.emplace(definition.type, &all_.emplace_back(definition));
 }
 
@@ -96,6 +99,17 @@ void TypeDefinitions::ConformForwardsTo(
     if (forward->forward_type_kind != DataTypeKind::kImplicit)
       forward->forward_type_kind = definition.type->kind;
   }
+}
+
+void TypeDefinitions::AddClass(std::string_view name, const NameScope& scope) {
+  declared_in_[name].insert(&scope);
+}
+
+bool TypeDefinitions::IsDeclaredBeside(std::string_view name,
+                                       const NameScope& scope) const {
+  const auto kFound = declared_in_.find(name);
+  return kFound != declared_in_.end() &&
+         kFound->second.size() > kFound->second.count(&scope);
 }
 
 const TypeDefinition* TypeDefinitions::Of(const DataType* type) const {

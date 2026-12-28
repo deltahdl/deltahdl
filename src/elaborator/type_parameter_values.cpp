@@ -44,6 +44,12 @@ bool AssignsTypeParameter(const ClassDecl* cls, const DataType& assignment,
                                AssignedParameter(*cls, assignment, index));
 }
 
+bool GivesAType(const DataType& named, const ClassDecl* cls,
+                const DataType& assignment, std::size_t index) {
+  if (cls != nullptr) return AssignsTypeParameter(cls, assignment, index);
+  return named.type_name == "mailbox" || named.type_name == "weak_reference";
+}
+
 bool WritesValueArgument(const ClassDecl* cls, const DataType& assignment,
                          std::size_t index) {
   return assignment.type_name.empty() && assignment.type_ref_expr != nullptr &&

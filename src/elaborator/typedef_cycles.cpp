@@ -10,14 +10,17 @@
 
 #include "common/diagnostic.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/given_type_names.h"
 #include "elaborator/hidden_type_names.h"
 #include "elaborator/interface_typedef_forms.h"
 #include "elaborator/second_type_names.h"
 #include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
+#include "elaborator/type_naming.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
@@ -29,7 +32,7 @@ namespace {
 class DeclaredTypes {
  public:
   DeclaredTypes(CompilationUnit& unit, DiagEngine& diag)
-      : scopes_(unit), diag_(diag) {
+      : unit_(unit), scopes_(unit), diag_(diag) {
     for (PackageDecl* package : unit.packages) {
       const NameScope& scope = scopes_.PackageScope(package->name);
       names_.emplace(&scope, package->name);
@@ -47,7 +50,13 @@ class DeclaredTypes {
   bool NameHidden(Arena& arena) {
     TypeNameWalk walk(scopes_, definitions_);
     SecondTypeNames second_names(lists_, names_, arena);
-    NameHiddenTypes(definitions_, walk, names_, second_names, arena);
+    const TypeNamingTools kTools{.walk = walk,
+                                 .names = names_,
+                                 .second_names = second_names,
+                                 .arena = arena};
+    NameHiddenTypes(definitions_, kTools);
+    NameGivenTypes(unit_, scopes_, definitions_, kTools);
+    second_names.PutInPlace();
     return second_names.AnyGiven();
   }
 
@@ -123,7 +132,9 @@ class DeclaredTypes {
           GenerateBlock(arm->gen_body, scope);
         break;
       case ModuleItemKind::kGenerateFor:
-        GenerateBlock(item.gen_body, scope);
+        Items(item.gen_body,
+              scopes_.OpenGenerateBlock(item.gen_body, item.gen_init->lhs->text,
+                                        scope));
         break;
       case ModuleItemKind::kGenerateCase:
         for (GenerateCaseItem& choice : item.gen_case_items)
@@ -179,6 +190,7 @@ class DeclaredTypes {
 
   void Class(ClassDecl& cls) {
     const NameScope& scope = scopes_.ClassScope(cls);
+    definitions_.AddClass(cls.name, *scope.outer);
     TypeParameters(cls, scope);
     lists_[&scope].class_members = &cls.members;
     for (ClassMember* member : cls.members) Gather(member->typedef_item, scope);
@@ -224,6 +236,7 @@ class DeclaredTypes {
                 Subclause("6.18"));
   }
 
+  const CompilationUnit& unit_;
   ValueScopes scopes_;
   ScopeNames names_;
   TypeDefinitions definitions_;
