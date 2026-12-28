@@ -664,3 +664,126 @@ def test_a_change_is_declared_again_once_another_task_is_in_progress(
              ("Bash", "git commit -m 'Mend it\n\nRefs #70'")]
     told = [ask(*each).partition(",")[0] for each in asked]
     assert told == ["What is declared belongs to another task than #2"] * len(asked)
+
+
+@pytest.fixture(name="start")
+def fixture_start(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None]
+) -> Callable[..., str]:
+    def run(subject: str, about: str = "", **more: Any) -> str:
+        listed(4, subject, "pending", about=about)
+        given = {"taskId": "4", "status": "in_progress", **more.pop("given", {})}
+        event = {"tool_name": "TaskUpdate", "tool_input": given, **more}
+        return str(answer("priorities.py", event).get("permissionDecisionReason", ""))
+
+    return run
+
+
+@pytest.fixture(name="waiting")
+def fixture_waiting(
+    red: Callable[..., None], owing: Callable[[str], str], on_github: Callable[..., None],
+    repository: Path,
+) -> Callable[[str], None]:
+    def leave(kinds: str) -> None:
+        state = "OPEN" if "started" in kinds else "CLOSED"
+        owing(state)
+        (repository / ".git/judge_run.json").unlink()
+        on_github(*([7, 9] if "hooks" in kinds else []), state=state)
+        if "outside" in kinds:
+            red("test-rules", workflow="claude_hooks")
+        elif "inside" in kinds:
+            red("Suite.Case")
+
+    return leave
+
+
+LEVELS = {
+    "outside, hooks, started": (f"{OUTSIDE}test-rules.", "Mend test-rules"),
+    "hooks, inside, started": (HOOKS, "Mend #9"),
+    "inside, started": (f"{FAILS}Suite.Case.", "Mend Suite.Case"),
+    "started": (STARTED, "Mend #5"),
+}
+
+
+@pytest.mark.parametrize("kinds", LEVELS)
+@pytest.mark.parametrize("other", [*(served for _, served in LEVELS.values()), "Mend #70"])
+def test_a_task_starts_only_when_it_is_for_what_comes_first(
+    start: Callable[..., str], waiting: Callable[[str], None], kinds: str, other: str
+) -> None:
+    waiting(kinds)
+    expected, served = LEVELS[kinds]
+    said = start(other)
+    assert (said.startswith(expected), bool(said)) == (other != served, other != served)
+
+
+@pytest.mark.parametrize(("kinds", "about", "held"), [
+    ("inside", "It mends Suite.Case.", False),
+    ("hooks", "It comes after #9.", True),
+    ("started", "It comes after #5.", True),
+])
+def test_a_description_names_a_failure_the_task_is_for_and_no_issue(
+    start: Callable[..., str], waiting: Callable[[str], None], kinds: str, about: str, held: bool
+) -> None:
+    waiting(kinds)
+    assert bool(start("Look around", about)) is held
+
+
+def test_any_task_starts_once_nothing_comes_first(
+    start: Callable[..., str], waiting: Callable[[str], None]
+) -> None:
+    waiting("")
+    assert start("Look around") == ""
+
+
+@pytest.mark.parametrize("given", [
+    {"status": "pending"},
+    {"status": "completed"},
+    {"status": None, "subject": "Mend #70"},
+])
+def test_only_the_start_of_a_task_is_checked(
+    start: Callable[..., str], waiting: Callable[[str], None], given: dict[str, str | None]
+) -> None:
+    waiting("hooks")
+    assert start("Look around", given=given) == ""
+
+
+def test_a_task_is_judged_by_the_title_it_gets_as_it_starts(
+    start: Callable[..., str], waiting: Callable[[str], None]
+) -> None:
+    waiting("hooks")
+    given = [{"subject": "Task #4 · Mend #9"}, {"subject": "Look around"}]
+    assert [bool(start("Mend #7", given=each)) for each in given] == [False, True]
+
+
+def test_a_task_that_is_not_there_and_an_agents_own_are_not_held(
+    start: Callable[..., str], waiting: Callable[[str], None]
+) -> None:
+    waiting("hooks")
+    told = [start("Look around", given={"taskId": "9"}), start("Look around", agent_id="a1")]
+    assert told == ["", ""]
+
+
+def test_a_change_of_deltahdl_not_pushed_yet_starts_before_an_issue_about_the_hooks(
+    start: Callable[..., str], waiting: Callable[[str], None], repository: Path
+) -> None:
+    waiting("hooks")
+    (repository / MAIN).write_text("int main() { return 1; }\n")
+    assert start("Look around") == ""
+
+
+def test_a_failure_whose_fix_is_pushed_holds_back_no_start(
+    start: Callable[..., str], waiting: Callable[[str], None], commit: Callable[..., None]
+) -> None:
+    waiting("inside")
+    commit(MAIN, "Mend Suite.Case", push=True)
+    assert start("Look around") == ""
+
+
+def test_no_task_starts_while_github_does_not_say_what_comes_first(
+    start: Callable[..., str], waiting: Callable[[str], None],
+    program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waiting("")
+    program("gh", "sys.exit('no network')")
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    assert start("Mend #7").startswith("GitHub did not say")

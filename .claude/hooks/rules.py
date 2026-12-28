@@ -47,10 +47,12 @@ hooks label; one that a started issue cannot be finished without is linked on Gi
 it, and is then worked first.
 The task list shows that order, and .claude/hooks/guard_task.py and priorities.py keep it to one \
 task at a time: every open task but the first is blocked by the one before it, a new one takes its \
-place in the line as soon as it is created, and only the first can be in progress. Nothing in the \
-repository is edited, declared or committed unless the first task is in progress, and a change to \
-deltahdl only when that task names what it is declared for. So whatever is begun gets its task \
-first, an issue already started included, ahead of the others when it comes before them. A task is \
+place in the line as soon as it is created, and only the first can be in progress. priorities.py \
+checks that order again whenever a task is started, and refuses one that is not for the highest \
+level with open work. Nothing in the repository is edited, declared or committed unless the first \
+task is in progress, and a change to deltahdl only when that task names what it is declared for. \
+So whatever is begun gets its task first, an issue already started included, ahead of the others \
+when it comes before them. A task is \
 completed, and then deleted, only once every issue its title names is closed: the task of a fix \
 stays in the list after the push, until a run has shown the fix and the issue is closed. \
 .claude/hooks/guard_task.py refuses it before that, and refuses to delete the only open task that \

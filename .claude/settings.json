@@ -61,6 +61,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "TaskUpdate",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run_guard.py\" priorities.py",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "PostToolUse": [

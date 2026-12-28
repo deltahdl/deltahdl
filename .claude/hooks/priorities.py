@@ -42,6 +42,7 @@ NAMES = (
     " stands here."
 )
 READ = "Read deltahdl now for that alone."
+OUTSIDE = "Work outside src/, lib/cpp/ and test/src/ comes first, and this is open: {shown}."
 HOOKS = (
     f"The open issues labelled '{started_issues.HOOKS_LABEL}' come before new work on deltahdl,"
     " whether or not they are started, and these are open: {shown}. One holds that work back until"
@@ -65,6 +66,11 @@ ELSEWHERE = (
     " subject nor in its description ({subject}). When it belongs to that task, write it in there"
     " with TaskUpdate; when it is other work, create a task for it that blocks #{number}, set"
     " #{number} back to pending and start the new one."
+)
+START = (
+    "{first} Task #{number} ({subject}) is for none of that, so it does not start. Start the task"
+    " that is: its title names the issue, or its title or description the failure. When there is"
+    " none yet, create it and put it in front of the others with addBlocks."
 )
 REDECLARE = (
     "What is declared belongs to another task than #{number}, the one in progress, so declare this"
@@ -155,8 +161,7 @@ def outside_level(root: Path, broken: list[str], waiting: str) -> Level | None:
     if not waits:
         return None
     shown = red_runs.told_short(waits)
-    first = f"Work outside src/, lib/cpp/ and test/src/ comes first, and this is open: {shown}."
-    return Level(1, first, ready=not left)
+    return Level(1, OUTSIDE.format(shown=shown), ready=not left)
 
 
 def under_way(root: Path) -> bool:
@@ -165,12 +170,17 @@ def under_way(root: Path) -> bool:
     return any(name.startswith(citations.CHANGE_SCOPE) for names in changed for name in names)
 
 
+def open_hooks(root: Path, skipped: frozenset[str]) -> list[str]:
+    return [] if under_way(root) else started_issues.about_hooks(root, skipped)
+
+
+def hooks_first(waits: Iterable[str]) -> str:
+    return HOOKS.format(shown=red_runs.told_short([f"#{number}" for number in waits]))
+
+
 def hooks_level(root: Path, skipped: frozenset[str]) -> Level | None:
-    waits = [] if under_way(root) else started_issues.about_hooks(root, skipped)
-    if not waits:
-        return None
-    shown = red_runs.told_short([f"#{number}" for number in waits])
-    return Level(1, HOOKS.format(shown=shown))
+    waits = open_hooks(root, skipped)
+    return Level(1, hooks_first(waits)) if waits else None
 
 
 def failure_level(broken: list[str], waiting: str) -> Level | None:
@@ -198,6 +208,10 @@ def task_level(data: rules.Event, known: tuple[str, ...]) -> Level | None:
     return Level(4, first, (*known, *issues, *(f"task {number}" for number in tasks)))
 
 
+def started_first(left: Iterable[str]) -> str:
+    return STARTED.format(shown=red_runs.told_short([f"#{number}" for number in left]))
+
+
 def later_level(data: rules.Event, root: Path) -> Level | None:
     begun = started_issues.started(root, autopilot.skipped_in(data))
     state = autopilot.load(rules.scratch_dir(data))
@@ -205,8 +219,7 @@ def later_level(data: rules.Event, root: Path) -> Level | None:
     known = (*begun.names, *map(str, asked))
     if not begun.left:
         return task_level(data, known)
-    shown = red_runs.told_short([f"#{number}" for number in begun.left])
-    return Level(3, STARTED.format(shown=shown), known)
+    return Level(3, started_first(begun.left), known)
 
 
 def top(data: rules.Event, root: Path, asked: Iterable[Call]) -> Level | None:
@@ -316,12 +329,50 @@ def refusal(root: Path, level: Level, call: Call) -> str | None:
     return f"{level.first} {told.format(kind=call.kind, how=HOW[call.kind])}"
 
 
+def coming_first(
+    data: rules.Event, root: Path, task: guard_task.Task
+) -> Iterator[tuple[str, Iterable[str], str]]:
+    skipped = autopilot.skipped_in(data)
+    issues = " ".join(f"#{number}" for number in guard_task.ISSUE.findall(task.subject))
+    outside, inside = unmended(root, skipped)
+    if outside:
+        yield OUTSIDE.format(shown=red_runs.told_short(outside)), outside, task.text
+    waits = open_hooks(root, skipped)
+    if waits:
+        yield hooks_first(waits), waits, issues
+    fails = failure_level(inside, "")
+    if fails:
+        yield fails.first, fails.names, task.text
+    begun = started_issues.started(root, skipped)
+    if begun.left:
+        yield started_first(begun.left), begun.names, issues
+
+
+def refused_start(data: rules.Event, root: Path) -> str | None:
+    given = data["tool_input"]
+    number = given["taskId"]
+    held = guard_task.read(guard_task.tasks_folder(data) / f"{number}.json")
+    if given.get("status") != guard_task.BEGUN or held is None:
+        return None
+    changed = {key: given[key] for key in ("subject", "description") if given.get(key)}
+    task = guard_task.made(int(number), {**held, **changed}, ())
+    first, names, said = next(coming_first(data, root, task), ("", (), ""))
+    if not first or any(red_runs.named(said, name) for name in names):
+        return None
+    return START.format(first=first, number=number, subject=task.subject)
+
+
 def main() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
     root = rules.project_dir(data).resolve()
     try:
+        if data["tool_name"] == "TaskUpdate":
+            told = refused_start(data, root)
+            if told is not None:
+                rules.deny([told], [])
+            return
         asked = calls(data, root)
         level = top(data, root, asked) if asked else None
     except (commit_files.Unread, started_issues.Unanswered) as error:
