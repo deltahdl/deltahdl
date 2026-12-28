@@ -103,7 +103,7 @@ void ReportParameterLeftWithoutValue(const ClassDecl* cls,
                    std::format("parameterized class '{}' has no default "
                                "specialization; parameter '{}' has no default "
                                "value",
-                               cls->name, kUnset),
+                               cls->name, FirstNameOf(kUnset)),
                    Subclause("8.25"));
     return;
   }
@@ -111,7 +111,7 @@ void ReportParameterLeftWithoutValue(const ClassDecl* cls,
                  std::format("specialization of parameterized class '{}' "
                              "gives no value to parameter '{}', which has no "
                              "default value",
-                             cls->name, kUnset),
+                             cls->name, FirstNameOf(kUnset)),
                  Subclause("8.25"));
 }
 

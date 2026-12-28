@@ -58,6 +58,9 @@ class TypeDefinitions {
 
   bool IsDeclaredBeside(std::string_view name, const NameScope& scope) const;
 
+  void CountScopes(
+      std::unordered_map<std::string_view, std::size_t>& declaring) const;
+
  private:
   std::deque<TypeDefinition> all_;
   std::unordered_map<const DataType*, const TypeDefinition*> of_;

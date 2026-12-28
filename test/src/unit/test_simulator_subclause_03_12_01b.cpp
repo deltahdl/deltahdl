@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iostream>
+#include <sstream>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +30,15 @@ std::vector<uint64_t> RunTopAndChild(const std::vector<std::string>& srcs) {
   return {ValueOf(f, "a"), ValueOf(f, "c.b")};
 }
 
+std::string PrintedByUnits(const std::vector<std::string>& srcs) {
+  std::ostringstream captured;
+  std::streambuf* old_buf = std::cout.rdbuf(captured.rdbuf());
+  SimFixture f;
+  if (LowerUnits(srcs, f) != nullptr) f.scheduler.Run();
+  std::cout.rdbuf(old_buf);
+  return captured.str();
+}
+
 TEST(SeparateUnitsSim, EachUnitsVariableIsItsOwn) {
   SimFixture f;
   ASSERT_NE(LowerUnits({"int g = 1;\n"
@@ -47,6 +59,41 @@ TEST(SeparateUnitsSim, EachUnitsVariableIsItsOwn) {
   EXPECT_EQ(ValueOf(f, "sa"), 1u);
   EXPECT_EQ(ValueOf(f, "c.b"), 2u);
   EXPECT_EQ(ValueOf(f, "c.sb"), 2u);
+}
+
+TEST(SeparateUnitsSim, EachUnitsTypeIsGivenToTheParameterOfItsName) {
+  EXPECT_EQ(PrintedByUnits({"package pk;\n"
+                            "  class G #(type T = int);\n"
+                            "    T v;\n"
+                            "    static T s;\n"
+                            "    function int w();\n"
+                            "      return $bits(v);\n"
+                            "    endfunction\n"
+                            "  endclass\n"
+                            "endpackage\n",
+                            "typedef logic [2:0] T;\n"
+                            "module ma;\n"
+                            "  import pk::*;\n"
+                            "  G #(T) g = new;\n"
+                            "  initial begin\n"
+                            "    g.v = '1;\n"
+                            "    #1 $display(\"%0d %0d\", g.v, g.w());\n"
+                            "  end\n"
+                            "endmodule\n",
+                            "typedef logic [4:0] T;\n"
+                            "module mb;\n"
+                            "  import pk::*;\n"
+                            "  G #(T) g = new;\n"
+                            "  initial begin\n"
+                            "    g.v = '1;\n"
+                            "    #2 $display(\"%0d %0d\", g.v, g.w());\n"
+                            "  end\n"
+                            "endmodule\n",
+                            "module top;\n"
+                            "  ma a ();\n"
+                            "  mb b ();\n"
+                            "endmodule\n"}),
+            "7 3\n31 5\n");
 }
 
 TEST(SeparateUnitsSim, APathNeverReachesTheInstancesUnitsSubroutine) {

@@ -65,6 +65,17 @@ void ResolveLocalIndexTypeRefs(const std::vector<Expr*>& dims, SourceLoc loc,
       arena);
 }
 
+bool IsVectorOfAnExpression(const DataType& type) {
+  return (type.kind == DataTypeKind::kLogic ||
+          type.kind == DataTypeKind::kBit) &&
+         type.extra_packed_dims.empty();
+}
+
+bool DiffersFromEarlierInstance(const Expr& operand, const DataType& type) {
+  return operand.lhs != nullptr && operand.type_value != nullptr &&
+         !TypesMatch(*operand.type_value, type);
+}
+
 void ResolvePrefixArguments(Expr& prefix,
                             const std::function<void(DataType&)>& resolve,
                             Arena& arena) {
@@ -75,7 +86,10 @@ void ResolvePrefixArguments(Expr& prefix,
     ResolveTypeRefArguments(args, resolve);
     if (args.front().type_ref_expr != nullptr) continue;
     auto* resolved = arena.Create<Expr>(*element);
-    resolved->lhs = nullptr;
+    if (!IsVectorOfAnExpression(args.front())) resolved->lhs = nullptr;
+    resolved->sized_per_instance =
+        element->sized_per_instance ||
+        DiffersFromEarlierInstance(*element, args.front());
     resolved->type_value = arena.Create<DataType>(args.front());
     element = resolved;
   }

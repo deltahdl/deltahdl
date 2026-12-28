@@ -12,6 +12,7 @@
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_type.h"
 #include "parser/operator_binding_power.h"
 #include "simulator/vpi_model_helpers1.h"
 
@@ -333,7 +334,7 @@ std::optional<Piece> RenderConcatenation(const Expr& expr) {
 }
 
 std::optional<Piece> RenderCast(const Expr& expr) {
-  std::string target(expr.text);
+  std::string target(FirstNameOf(expr.text));
   if (target.empty()) {
     const std::optional<Piece> kTarget = Render(expr.rhs);
     if (!kTarget) return std::nullopt;
@@ -391,7 +392,7 @@ std::string IdentifierText(const Expr& expr) {
   if (expr.scope_prefix == "$root") {
     text = "$root.";
   } else if (!expr.scope_prefix.empty()) {
-    text = std::string(expr.scope_prefix) + "::";
+    text = std::string(FirstNameOf(expr.scope_prefix)) + "::";
   }
   return text + std::string(NameAsWritten(expr));
 }

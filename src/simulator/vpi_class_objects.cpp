@@ -234,7 +234,7 @@ VpiObject* VpiMakeObjectParameter(VpiObject* holder, const ClassDecl& decl,
   VpiObject* made = build.alloc();
   const bool kType = decl.type_param_names.contains(param.name);
   made->type = kType ? vpiTypeParameter : vpiParameter;
-  made->name = build.keep(std::string(param.name));
+  made->name = build.keep(std::string(FirstNameOf(param.name)));
   made->parent = holder;
   made->local_param = param.is_local_param;
   if (!kType) {

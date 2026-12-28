@@ -215,6 +215,37 @@ TEST_F(ClassTypespecsOfARun, AnExtendsClausesTypeIsAssignedItsTypespec) {
   EXPECT_EQ(kAssigned("G"), (std::vector<int>{vpiIntTypespec, vpiConstant}));
 }
 
+TEST_F(ClassTypespecsOfARun, AParameterNamedLikeATypeOfTheUnitKeepsItsName) {
+  Run("typedef byte T;\n"
+      "module top;\n"
+      "  class B #(type T = int, int N = 1);\n"
+      "    T v;\n"
+      "    function int f(int a); f = T'(a); endfunction\n"
+      "  endclass\n"
+      "  class D extends B #(.T(T)); endclass\n"
+      "  B #(T) b = new;\n"
+      "endmodule\n");
+  const std::vector<std::string> kDeclared{"N", "T"};
+  vpiHandle defn = Named(vpiClassDefn, By("top"), "B");
+  EXPECT_EQ(NamesOf(vpiParameter, defn), kDeclared);
+  vpiHandle type = Named(vpiParameter, defn, "T");
+  ASSERT_NE(type, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiFullName, type), "top.B::T");
+  EXPECT_EQ(
+      VpiObjectOf(vpi_handle(vpiTypespec, Named(vpiVariables, defn, "v"))),
+      VpiObjectOf(type));
+  vpiHandle b = By("top.b");
+  EXPECT_EQ(NamesOf(vpiParameter, vpi_handle(vpiClassTypespec, b)), kDeclared);
+  EXPECT_EQ(NamesOf(vpiParameter, vpi_handle(vpiClassObj, b)), kDeclared);
+  vpiHandle given = ExtendsRhs("top", "D", "T");
+  ASSERT_NE(given, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, given), vpiByteTypespec);
+  vpiHandle cast =
+      vpi_handle(vpiRhs, vpi_handle(vpiStmt, Named(vpiMethods, defn, "f")));
+  ASSERT_NE(cast, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiDecompile, cast), "T'(a)");
+}
+
 TEST_F(ClassTypespecsOfARun, AnExtendsClausesNamedTypeIsAssignedItsTypespec) {
   Run("module top;\n"
       "  typedef bit [3:0] nib_t;\n"

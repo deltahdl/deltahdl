@@ -223,7 +223,7 @@ static void ReportSpecializationPrefixNotAClass(const DataType& written,
     diag.ErrorOnce(loc,
                    std::format("type parameter '{}' used as a class scope "
                                "resolution prefix does not resolve to a class",
-                               name),
+                               FirstNameOf(name)),
                    Subclause("6.20.3"));
   }
 }

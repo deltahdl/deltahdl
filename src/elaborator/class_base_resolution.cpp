@@ -115,7 +115,7 @@ void ReportSpecializationBaseNotClass(const DataType& type, SourceLoc loc,
              std::format("this specialization of '{}' gives its type "
                          "parameter '{}', the class it extends, a type that "
                          "is no class",
-                         cls->name, cls->base_class),
+                         cls->name, FirstNameOf(cls->base_class)),
              Subclause("8.25"));
 }
 

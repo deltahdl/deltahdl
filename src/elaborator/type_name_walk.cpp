@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -110,6 +111,12 @@ bool TypeDefinitions::IsDeclaredBeside(std::string_view name,
   const auto kFound = declared_in_.find(name);
   return kFound != declared_in_.end() &&
          kFound->second.size() > kFound->second.count(&scope);
+}
+
+void TypeDefinitions::CountScopes(
+    std::unordered_map<std::string_view, std::size_t>& declaring) const {
+  for (const auto& [kName, kScopes] : declared_in_)
+    declaring[kName] += kScopes.size();
 }
 
 const TypeDefinition* TypeDefinitions::Of(const DataType* type) const {

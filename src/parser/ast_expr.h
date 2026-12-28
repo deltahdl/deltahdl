@@ -114,6 +114,7 @@ struct Expr {
   bool asks_for_object_member = false;
   bool may_name_type = false;
   bool names_outer_type = false;
+  bool sized_per_instance = false;
   int enclosing_scope_depth = -1;
 };
 

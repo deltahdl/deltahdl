@@ -82,7 +82,7 @@ VpiObject* DefnParameter(const VpiObject& defn, std::string_view name) {
       std::ranges::find_if(defn.children, [name](const VpiObject* child) {
         const bool kParameter =
             child->type == vpiParameter || child->type == vpiTypeParameter;
-        return kParameter && child->name == name;
+        return kParameter && child->name == FirstNameOf(name);
       });
   return kFound == defn.children.end() ? nullptr : *kFound;
 }
@@ -224,7 +224,7 @@ void VpiAssignExtendsNamedTypes(
     if (type == nullptr || type->kind != DataTypeKind::kNamed) continue;
     for (VpiObject* assign : typespec->children) {
       if (assign->type == vpiParamAssign &&
-          assign->children.front()->name == written.name) {
+          assign->children.front()->name == FirstNameOf(written.name)) {
         assign->rhs = named(*type, assign);
       }
     }

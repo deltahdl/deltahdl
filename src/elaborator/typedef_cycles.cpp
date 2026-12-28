@@ -4,7 +4,9 @@
 #include <cstddef>
 #include <format>
 #include <iterator>
+#include <memory>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "elaborator/given_type_names.h"
 #include "elaborator/hidden_type_names.h"
 #include "elaborator/interface_typedef_forms.h"
+#include "elaborator/own_type_names.h"
 #include "elaborator/second_type_names.h"
 #include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
@@ -28,6 +31,8 @@
 namespace delta {
 
 namespace {
+
+using ScopeCounts = std::unordered_map<std::string_view, std::size_t>;
 
 class DeclaredTypes {
  public:
@@ -45,6 +50,28 @@ class DeclaredTypes {
          {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
       for (ModuleDecl* decl : *decls) Module(*decl);
     }
+  }
+
+  void CountScopes(ScopeCounts& declaring) const {
+    definitions_.CountScopes(declaring);
+  }
+
+  void GiveOwnNames(const ScopeCounts& declaring, OwnTypeNames& names) const {
+    for (const ClassDecl* cls : classes_) {
+      for (const auto& [kName, kValue] : cls->params) {
+        if (cls->type_param_names.contains(kName) && declaring.at(kName) > 1)
+          names.Give(*cls, kName);
+      }
+    }
+  }
+
+  void NameUsesOfOwn(const OwnTypeNames& names) {
+    TypeNameWalk walk(scopes_, definitions_);
+    names.NameUses(unit_, scopes_, walk);
+  }
+
+  void NameOwn(const OwnTypeNames& names) const {
+    for (ClassDecl* cls : classes_) names.NameParameters(*cls);
   }
 
   bool NameHidden(Arena& arena) {
@@ -190,6 +217,7 @@ class DeclaredTypes {
 
   void Class(ClassDecl& cls) {
     const NameScope& scope = scopes_.ClassScope(cls);
+    classes_.push_back(&cls);
     definitions_.AddClass(cls.name, *scope.outer);
     TypeParameters(cls, scope);
     lists_[&scope].class_members = &cls.members;
@@ -241,20 +269,44 @@ class DeclaredTypes {
   ScopeNames names_;
   TypeDefinitions definitions_;
   DeclaringLists lists_;
+  std::vector<ClassDecl*> classes_;
   DiagEngine& diag_;
 };
 
 }  // namespace
 
+using DeclaredInUnits = std::vector<std::unique_ptr<DeclaredTypes>>;
+
+static DeclaredInUnits TypesDeclaredIn(
+    const std::vector<CompilationUnit*>& units, DiagEngine& diag) {
+  DeclaredInUnits declared;
+  declared.reserve(units.size());
+  for (CompilationUnit* unit : units)
+    declared.push_back(std::make_unique<DeclaredTypes>(*unit, diag));
+  return declared;
+}
+
+static bool NameOwnTypesIn(const DeclaredInUnits& declared, Arena& arena) {
+  ScopeCounts declaring;
+  for (const auto& types : declared) types->CountScopes(declaring);
+  OwnTypeNames names(arena);
+  for (const auto& types : declared) types->GiveOwnNames(declaring, names);
+  if (!names.AnyGiven()) return false;
+  for (const auto& types : declared) types->NameUsesOfOwn(names);
+  for (const auto& types : declared) types->NameOwn(names);
+  return true;
+}
+
 void SettleTypedefNames(const std::vector<CompilationUnit*>& units,
                         Arena& arena, DiagEngine& diag) {
-  for (CompilationUnit* unit : units) {
-    DeclaredTypes types(*unit, diag);
-    types.BreakCycles();
-    if (types.NameHidden(arena)) {
-      DeclaredTypes(*unit, diag).WriteOutInterfaces(arena);
+  DeclaredInUnits declared = TypesDeclaredIn(units, diag);
+  if (NameOwnTypesIn(declared, arena)) declared = TypesDeclaredIn(units, diag);
+  for (std::size_t i = 0; i < units.size(); ++i) {
+    declared[i]->BreakCycles();
+    if (declared[i]->NameHidden(arena)) {
+      DeclaredTypes(*units[i], diag).WriteOutInterfaces(arena);
     } else {
-      types.WriteOutInterfaces(arena);
+      declared[i]->WriteOutInterfaces(arena);
     }
   }
 }

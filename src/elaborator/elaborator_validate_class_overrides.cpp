@@ -446,7 +446,8 @@ bool ValidateInheritedInterfaceName(const ClassDecl* cls, std::string_view name,
     diag.Error(cls->range.start,
                std::format("{} '{}' names type parameter '{}' where only an "
                            "interface class can be {}",
-                           wording.self_label, cls->name, name, wording.noun),
+                           wording.self_label, cls->name, FirstNameOf(name),
+                           wording.noun),
                Subclause("8.26.4"));
     return true;
   }

@@ -207,6 +207,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/embedded_covergroup_rules.cpp
     elaborator/enum_base_typedefs.cpp
     elaborator/given_type_names.cpp
+    elaborator/own_type_names.cpp
     elaborator/hidden_type_names.cpp
     elaborator/type_naming.cpp
     elaborator/interface_typedef_forms.cpp

@@ -74,7 +74,7 @@ void ResolveTypeRefArguments(std::vector<DataType>& args,
       const Expr& ref = *arg.type_ref_expr;
       DataType referenced;
       referenced.written_type_ref = referenced.type_ref_expr = ref.lhs;
-      if (ref.type_value != nullptr) referenced = *ref.type_value;
+      if (ref.lhs == nullptr) referenced = *ref.type_value;
       referenced.type_ref_use = TypeRefUse::kArgument;
       resolve(referenced);
       referenced.type_ref_use = TypeRefUse::kDeclared;

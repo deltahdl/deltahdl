@@ -323,13 +323,16 @@ DataType RunningOperandType(const Expr& operand, SimContext& ctx) {
   return type;
 }
 
+bool IsSizedWhereItRuns(const Expr* ref, SimContext& ctx) {
+  if (ref == nullptr || ref->kind != ExprKind::kTypeRef) return false;
+  if (ref->type_value != nullptr && !ref->sized_per_instance) return false;
+  return SimSelfWidth(ref->lhs, ctx) != 0;
+}
+
 void TypeRunningOperands(std::vector<DataType>& actuals, SimContext& ctx) {
   for (DataType& actual : actuals) {
     const Expr* ref = actual.type_ref_expr;
-    if (ref == nullptr || ref->kind != ExprKind::kTypeRef ||
-        ref->type_value != nullptr || SimSelfWidth(ref->lhs, ctx) == 0) {
-      continue;
-    }
+    if (!IsSizedWhereItRuns(ref, ctx)) continue;
     std::string_view arg = actual.param_arg_name;
     actual = RunningOperandType(*ref->lhs, ctx);
     actual.param_arg_name = arg;
@@ -783,12 +786,13 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                                 const std::vector<DataType>& actuals,
                                 SimContext& ctx, Arena& arena) {
   if (generic == nullptr || actuals.empty()) return generic;
-  std::vector<DataType> spelled = SpelledActuals(generic->decl, actuals);
+  const std::vector<DataType> kSpelled = WithWrittenBoundsFolded(
+      SpelledActuals(generic->decl, actuals), ctx, arena);
   const std::vector<DataType> kFolded =
-      WithWrittenBoundsFolded(TypesOfTheReader(spelled, ctx), ctx, arena);
+      WithWrittenBoundsFolded(TypesOfTheReader(kSpelled, ctx), ctx, arena);
   ParamValues values;
   std::string key = SpecializationKey(
-      generic, {.spelled = &spelled, .sized = &kFolded}, ctx, arena, values);
+      generic, {.spelled = &kSpelled, .sized = &kFolded}, ctx, arena, values);
   ParamValues default_values;
   const std::vector<DataType> kNone;
   if (key == SpecializationKey(generic, {.spelled = &kNone, .sized = &kNone},
@@ -802,7 +806,7 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
   if (spec == nullptr) {
     spec = MakeSpecialization(
         generic, std::move(key),
-        {.spelled = &spelled, .sized = &kFolded, .values = &values}, ctx,
+        {.spelled = &kSpelled, .sized = &kFolded, .values = &values}, ctx,
         arena);
   }
   ctx.SetClassInstanceScope(kOuter);

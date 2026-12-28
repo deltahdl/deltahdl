@@ -108,7 +108,7 @@ static void CheckMemberAccessVisibility(
   const auto* cls = HandleClassOfBase(e->lhs, var_types, site, unit);
   if (!cls) return;
 
-  if (cls->type_param_names.count(e->rhs->text) > 0) {
+  if (std::ranges::contains(cls->type_param_names, e->rhs->text, FirstNameOf)) {
     diag.Error(e->rhs->range.start,
                "cannot access type parameter via class handle",
                Subclause("8.5"));

@@ -27,7 +27,7 @@ void ReportNotOfClassKind(const RestrictedTypeParam& param,
     diag.ErrorOnce(loc,
                    std::format("type parameter '{}' is restricted to {} type "
                                "but is assigned a type that is not a class",
-                               param.name, kRestriction),
+                               FirstNameOf(param.name), kRestriction),
                    Subclause("6.20.3"));
     return;
   }
@@ -39,7 +39,8 @@ void ReportNotOfClassKind(const RestrictedTypeParam& param,
                    std::format("type parameter '{}' is restricted to {} type "
                                "but is assigned '{}', which no class "
                                "declaration defines",
-                               param.name, kRestriction, resolved.type_name),
+                               FirstNameOf(param.name), kRestriction,
+                               FirstNameOf(resolved.type_name)),
                    Subclause("6.20.3"));
     return;
   }
@@ -49,7 +50,8 @@ void ReportNotOfClassKind(const RestrictedTypeParam& param,
       loc,
       std::format("type parameter '{}' is restricted to {} type but is "
                   "assigned '{}', which is {}",
-                  param.name, kRestriction, resolved.type_name,
+                  FirstNameOf(param.name), kRestriction,
+                  FirstNameOf(resolved.type_name),
                   kIsInterface ? "an interface class" : "an ordinary class"),
       Subclause("6.20.3"));
 }
@@ -74,7 +76,8 @@ void ReportNotOfAggregateKind(const RestrictedTypeParam& param,
   diag.ErrorOnce(loc,
                  std::format("type parameter '{}' is assigned a type that "
                              "does not conform to the required {} kind",
-                             param.name, AggregateKindName(param.restriction)),
+                             FirstNameOf(param.name),
+                             AggregateKindName(param.restriction)),
                  Subclause("6.20.3"));
 }
 

@@ -134,7 +134,8 @@ bool TypesMatch(const DataType& a, const DataType& b, const ScopeMap& scope) {
   if (a.is_signed != b.is_signed) return false;
 
   if (CanonKind(a.kind) == CanonKind(b.kind)) {
-    if (a.kind == DataTypeKind::kNamed) return a.type_name == b.type_name;
+    if (a.kind == DataTypeKind::kNamed)
+      return FirstNameOf(a.type_name) == FirstNameOf(b.type_name);
     return SameDeclaration(a, b, scope) && SamePackedBounds(a, b, scope);
   }
 

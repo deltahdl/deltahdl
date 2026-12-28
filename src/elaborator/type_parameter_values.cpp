@@ -61,7 +61,7 @@ void ReportTypeParamSetToNoType(std::string_view name, SourceLoc loc,
   diag.ErrorOnce(loc,
                  std::format("type parameter '{}' can only be set to a data "
                              "type, not a value expression",
-                             name),
+                             FirstNameOf(name)),
                  Subclause("6.20.3"));
 }
 
@@ -71,7 +71,7 @@ void ReportTypeParamAssignedNoType(const TypeParameterOf& param, SourceLoc loc,
       loc,
       std::format("parameter value assignment for type parameter '{}' "
                   "of '{}' does not name a type",
-                  param.name, param.owner),
+                  FirstNameOf(param.name), param.owner),
       Subclause("6.20.3"));
 }
 

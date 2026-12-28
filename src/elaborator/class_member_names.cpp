@@ -27,8 +27,10 @@ void AddOwnMemberNames(const ClassDecl& cls,
                        std::unordered_set<std::string_view>& names,
                        std::unordered_set<std::string>& generated) {
   const ScopeMap kNoScope;
-  for (const auto& [kName, kValue] : cls.params) names.insert(kName);
-  names.insert(cls.type_param_names.begin(), cls.type_param_names.end());
+  for (const auto& [kName, kValue] : cls.params) {
+    names.insert(kName);
+    names.insert(FirstNameOf(kName));
+  }
   for (const ClassMember* member : cls.members) names.insert(member->name);
   ForEachEnumTypeOfClass(cls, [&](std::string_view, const DataType& type) {
     for (const EnumMember& constant : type.enum_members) {

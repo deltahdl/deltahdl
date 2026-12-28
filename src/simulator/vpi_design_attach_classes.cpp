@@ -256,7 +256,8 @@ VpiObject* NamedTypeParameter(const MadeClassDefn& owner,
   }
   const auto kFound = std::ranges::find_if(
       owner.defn->children, [&type](const VpiObject* child) {
-        return child->type == vpiTypeParameter && child->name == type.type_name;
+        return child->type == vpiTypeParameter &&
+               child->name == FirstNameOf(type.type_name);
       });
   return kFound == owner.defn->children.end() ? nullptr : *kFound;
 }
@@ -324,7 +325,7 @@ void MakeParameter(const MadeClassDefn& owner, std::string_view name, bool type,
 void MakeParameters(const MadeClassDefn& owner, const VpiAttachBuild& build) {
   const ClassDecl& decl = *owner.decl;
   for (const auto& param : decl.params) {
-    MakeParameter(owner, param.first,
+    MakeParameter(owner, FirstNameOf(param.first),
                   decl.type_param_names.contains(param.first),
                   decl.localparam_port_names.contains(param.first), build);
   }

@@ -87,15 +87,15 @@ class SpecializationAssignmentWalk : public ClassSpecializationWalk {
     std::unordered_set<std::string_view> assigned;
     for (const std::string_view kName : names) {
       if (!kPortParameters.contains(kName)) {
-        diag_.ErrorOnce(
-            loc,
-            std::format("class '{}' has no parameter '{}'", cls.name, kName),
-            Subclause("23.10.2.2"));
+        diag_.ErrorOnce(loc,
+                        std::format("class '{}' has no parameter '{}'",
+                                    cls.name, FirstNameOf(kName)),
+                        Subclause("23.10.2.2"));
       } else if (!assigned.insert(kName).second) {
         diag_.ErrorOnce(loc,
                         std::format("parameter '{}' of class '{}' is assigned "
                                     "more than once",
-                                    kName, cls.name),
+                                    FirstNameOf(kName), cls.name),
                         Subclause("23.10.2.2"));
       }
     }

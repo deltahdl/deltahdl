@@ -23,6 +23,7 @@
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -61,7 +62,7 @@ static std::string MakeSpecKey(std::string_view name,
     if (i > 0) key += ',';
     const auto& dt = type_params[i];
     if (!dt.type_name.empty()) {
-      key += dt.type_name;
+      key += FirstNameOf(dt.type_name);
     } else if (dt.type_ref_expr != nullptr) {
       if (auto v = ConstEvalInt(dt.type_ref_expr, scope))
         key += 'v' + std::to_string(*v);
@@ -424,7 +425,8 @@ using NameOriginMap =
 
 static void CollectOwnParamTypeNames(
     const ClassDecl* iface, std::unordered_set<std::string_view>& own_names) {
-  for (const auto& [kPname, k_] : iface->params) own_names.insert(kPname);
+  for (const auto& [kPname, k_] : iface->params)
+    own_names.insert(FirstNameOf(kPname));
   for (const auto* m : iface->members) {
     if (m->kind == ClassMemberKind::kTypedef ||
         m->kind == ClassMemberKind::kProperty)
