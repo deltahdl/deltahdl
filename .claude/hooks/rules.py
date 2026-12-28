@@ -45,9 +45,10 @@ python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit na
 failure as the verdict writes it, an issue that is started, or once none of those is left one \
 that an open task names in its title. An agent's prompt about deltahdl names it too. Once every \
 open fix of a level is committed, nothing else of deltahdl is even read until it is pushed. A \
-finding is filed as an issue at once and waits behind what is started, unless it carries the \
-hooks label; one that a started issue cannot be finished without is linked on GitHub as blocking \
-it, and is then worked first.
+finding about deltahdl is filed as an issue at once and waits behind what is started; one that a \
+started issue cannot be finished without is linked on GitHub as blocking it, and is then worked \
+first. A problem of a hook is filed only when it came up in real work and is likely to matter \
+again, or when the user asks for it, and gaps in the hooks are not looked for.
 The task list shows that order, and .claude/hooks/guard_task.py and priorities.py keep it to one \
 task at a time: every open task but the first is blocked by the one before it, a new one takes its \
 place in the line as soon as it is created, and only the first can be in progress. priorities.py \
@@ -148,9 +149,10 @@ For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
 corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
 and split off only one that needs a decision; merge one that repeats another open issue.
-- Every problem met that no open issue lists is filed as an issue at once, whenever and however \
-it is found, a failure the verdict lists included. A lint error alone is never filed, whichever \
-linter reports it: it is fixed in a commit that names the job that failed, with no Refs line. \
+- Every problem of deltahdl met that no open issue lists is filed as an issue at once, whenever \
+and however it is found, a failure the verdict lists included. A lint error alone is never filed, \
+whichever linter reports it: it is fixed in a commit that names the job that failed, with no Refs \
+line. \
 Search the open issues first: a new case of a problem one of them holds is added to that issue \
 instead. Its fix, with its tests, waits until what is started is finished, unless a started issue \
 cannot be finished without it: then link it on GitHub as blocking that issue and work it first. \
@@ -159,6 +161,10 @@ ahead of the others. One that needs a person's decision is labelled 'needs decis
 other label it needs, and gets no fix until decided. Filing waits for no verdict, whatever the \
 last one lists, and only for a run of deltahdl.yml to end, since nothing is done while one goes \
 on.
+- A problem of a hook or script of .claude/ is filed only when it is worth fixing: it got in the \
+way or missed something during real work, which the body shows, and that is likely to matter \
+again, or the user asked for it. Do not look for gaps in the hooks, and do not try out ways past \
+them. Tell the user of any other problem of a hook in a sentence, and go on with the work.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
