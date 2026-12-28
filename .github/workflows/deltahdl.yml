@@ -2668,7 +2668,7 @@ jobs:
         uses: ./.github/actions/split-into-shards
         with:
           most-in-one-job: '100'
-          shards: '7'
+          shards: '17'
           units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-testing-tier:
     needs: assert-unit-tests-are-unit-tests
