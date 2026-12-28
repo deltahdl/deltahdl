@@ -606,11 +606,9 @@ static const ModuleItem* FirstNamed(const ModuleItem& item,
   if (!item.is_second_name || !item.typedef_type.scope_name.empty())
     return &item;
   const auto kFirst = std::ranges::find_if(items, [&](const ModuleItem* first) {
-    const DataType& type = first->typedef_type;
     return first->kind == ModuleItemKind::kTypedef &&
            first->name == item.typedef_type.type_name &&
-           (type.kind != DataTypeKind::kImplicit ||
-            type.type_ref_expr != nullptr);
+           first->typedef_type.kind != DataTypeKind::kImplicit;
   });
   return kFirst == items.end() ? &item : *kFirst;
 }

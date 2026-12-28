@@ -21,8 +21,7 @@ namespace delta {
 namespace {
 
 bool HasNoScope(const DataType& type) {
-  return type.scope_name.empty() ||
-         (type.scope_name == "$unit" && type.outer_scope_names.empty());
+  return type.scope_name.empty() || type.scope_name == "$unit";
 }
 
 void TakeWritten(const DataType& written, DataType& type) {
@@ -105,7 +104,6 @@ class HiddenTypeNames {
     }
     const DataType& written = *walk_.Written(type);
     const NamedType kNamed = Named(written, writer);
-    if (kNamed.scope == nullptr || kNamed.is_object) return;
     if (written.scope_name.empty() && IsHidden(written.type_name, kNamed)) {
       const std::vector<std::string_view> kPath = PathTo(kNamed, names_);
       TakeWritten(written, type);
@@ -124,7 +122,6 @@ class HiddenTypeNames {
     base.kind = DataTypeKind::kNamed;
     base.type_name = type.enum_base_name;
     const NamedType kNamed = Named(base, writer);
-    if (kNamed.scope == nullptr || kNamed.is_object) return;
     if (IsHidden(base.type_name, kNamed)) {
       type.enum_base_name = second_names_.Of(kNamed, base.type_name);
       ++written_;
@@ -136,7 +133,6 @@ class HiddenTypeNames {
     const DataType kSpelled = TypeNamedByExpr(name);
     if (kSpelled.kind != DataTypeKind::kNamed) return;
     const NamedType kNamed = Named(kSpelled, writer);
-    if (kNamed.scope == nullptr || kNamed.is_object) return;
     if (!kNamed.is_class && HasNoScope(kSpelled) &&
         IsHidden(kSpelled.type_name, kNamed)) {
       name.text = second_names_.Of(kNamed, kSpelled.type_name);
@@ -153,7 +149,9 @@ class HiddenTypeNames {
   }
 
   bool IsHidden(std::string_view name, const NamedType& named) {
-    if (second_names_.StandsFor(name) != nullptr) return false;
+    if (named.scope == nullptr || named.is_object ||
+        second_names_.StandsFor(name) != nullptr)
+      return false;
     const NameScope* declared = walk_.DeclaredFor(name, *reader_->scope);
     return declared != nullptr && declared != named.scope;
   }

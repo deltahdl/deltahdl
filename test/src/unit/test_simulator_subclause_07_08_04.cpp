@@ -476,4 +476,79 @@ TEST(IntegralIndexAssocArraySimulation,
   }
 }
 
+TEST(IntegralIndexAssocArraySimulation,
+     DISABLED_AnIndexTypeOfABlockOrAClassKeepsItsEntries) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"module top;\n"
+       "  initial begin\n"
+       "    typedef byte T;\n"
+       "    int a [T];\n"
+       "    a[300] = 5;\n"
+       "    $display(\"%0d %0d\", a.num(), a[44]);\n"
+       "  end\n"
+       "endmodule\n",
+       "1 5\n"},
+      {"module top;\n"
+       "  initial begin\n"
+       "    typedef byte T;\n"
+       "    begin\n"
+       "      typedef struct { int a [T]; int b; } T;\n"
+       "      T s;\n"
+       "      s.a[300] = 5;\n"
+       "      $display(\"%0d %0d\", s.a.num(), s.a[44]);\n"
+       "    end\n"
+       "  end\n"
+       "endmodule\n",
+       "1 5\n"},
+      {"class C;\n"
+       "  typedef byte T;\n"
+       "  class D;\n"
+       "    int a [T];\n"
+       "  endclass\n"
+       "endclass\n"
+       "module top;\n"
+       "  C::D o;\n"
+       "  initial begin\n"
+       "    o = new;\n"
+       "    o.a[300] = 5;\n"
+       "    $display(\"%0d %0d\", o.a.num(), o.a[44]);\n"
+       "  end\n"
+       "endmodule\n",
+       "1 5\n"},
+      {"module top;\n"
+       "  function automatic int f();\n"
+       "    typedef byte T;\n"
+       "    int a [T];\n"
+       "    a[300] = 5;\n"
+       "    return a.num() * 10 + a[44];\n"
+       "  endfunction\n"
+       "  initial $display(\"%0d\", f());\n"
+       "endmodule\n",
+       "15\n"},
+      {"class D;\n"
+       "  typedef byte T;\n"
+       "  int a [T];\n"
+       "endclass\n"
+       "module top;\n"
+       "  D o;\n"
+       "  initial begin\n"
+       "    o = new;\n"
+       "    o.a[300] = 5;\n"
+       "    $display(\"%0d %0d\", o.a.num(), o.a[44]);\n"
+       "  end\n"
+       "endmodule\n",
+       "1 5\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

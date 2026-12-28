@@ -73,6 +73,23 @@ TEST(HiddenTypeReadSim, DISABLED_ACastInARangeTakesTheOuterType) {
        "  end\n"
        "endmodule\n",
        "31 5\n"},
+      {"typedef logic [2:0] T;\n"
+       "module top;\n"
+       "  typedef struct { int a [T'(13)]; } T;\n"
+       "  T s;\n"
+       "  initial $display(\"%0d\", $size(s.a));\n"
+       "endmodule\n",
+       "5\n"},
+      {"typedef logic [2:0] T;\n"
+       "module top;\n"
+       "  typedef enum logic [7:0] {A = T'(13), B} T;\n"
+       "  T v;\n"
+       "  initial begin\n"
+       "    v = B;\n"
+       "    $display(\"%0d %0d\", A, v);\n"
+       "  end\n"
+       "endmodule\n",
+       "5 6\n"},
   };
   ExpectOutputs(kDesigns);
 }
@@ -628,6 +645,105 @@ TEST(HiddenTypeReadSim, DISABLED_ATypedefOfAStructureTypedefHasItsMembers) {
        "endmodule\n",
        "31 4 9\n"
        "31 4 9\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(HiddenTypeReadSim, DISABLED_AClasssConstantReadsTheOuterTypeItIsGiven) {
+  const Design kDesigns[] = {
+      {"class C #(type U = int);\n"
+       "  localparam int W = $bits(U);\n"
+       "endclass\n"
+       "typedef logic [4:0] T;\n"
+       "module top;\n"
+       "  typedef logic [C#(T)::W-1:0] T;\n"
+       "  T v;\n"
+       "  initial begin\n"
+       "    v = '1;\n"
+       "    $display(\"%0d\", v);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class C #(type U = int);\n"
+       "  localparam int W = $bits(U);\n"
+       "endclass\n"
+       "typedef logic [1:0] T;\n"
+       "module top;\n"
+       "  typedef struct { int q [$:C#(T)::W]; } T;\n"
+       "  T s;\n"
+       "  initial begin\n"
+       "    repeat (5) s.q.push_back(1);\n"
+       "    $display(\"%0d\", s.q.size());\n"
+       "  end\n"
+       "endmodule\n",
+       "3\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(HiddenTypeReadSim,
+     DISABLED_ATypedefOfAPackagesTypedefStandsBesideOneOfItsName) {
+  const Design kDesigns[] = {
+      {"package p;\n"
+       "  class C;\n"
+       "    int x = 5;\n"
+       "  endclass\n"
+       "  typedef C T;\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef int T;\n"
+       "  typedef p::T U;\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n",
+       "5\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(HiddenTypeReadSim,
+     DISABLED_ATypedefKeepsItsClassWhereAModuleHidesTheFirstOne) {
+  const Design kDesigns[] = {
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef C T;\n"
+       "typedef T U;\n"
+       "module top;\n"
+       "  typedef int T;\n"
+       "  T v = 3;\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef C T;\n"
+       "typedef T U;\n"
+       "class D;\n"
+       "  static U o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef int T;\n"
+       "  T v = 3;\n"
+       "  initial $display(\"%0d\", D::o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef C T;\n"
+       "typedef T U;\n"
+       "class D;\n"
+       "  U o = new;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef int T;\n"
+       "  D d = new;\n"
+       "  initial $display(\"%0d\", d.o.x);\n"
+       "endmodule\n",
+       "5\n"},
   };
   ExpectOutputs(kDesigns);
 }

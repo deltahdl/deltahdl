@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
+
 #include "elaborator/type_eval.h"
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -73,6 +77,65 @@ TEST(EnumerationParsing, EnumTypeIdentifierBaseTypeAccepted) {
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
   EXPECT_FALSE(r.has_errors);
+}
+
+TEST(EnumerationParsing, ABaseThatNamesNoTypeInReachIsReported) {
+  struct WrittenBase {
+    std::string source;
+    uint32_t line;
+  };
+  const WrittenBase kBases[] = {
+      {"module top;\n"
+       "  typedef enum N {A, B} E;\n"
+       "  E v;\n"
+       "endmodule\n",
+       2},
+      {"module top;\n"
+       "  int n;\n"
+       "  typedef enum n {A, B} E;\n"
+       "  E v;\n"
+       "endmodule\n",
+       3},
+      {"module a;\n"
+       "  typedef byte N;\n"
+       "endmodule\n"
+       "module top;\n"
+       "  typedef enum N {A, B} E;\n"
+       "  E v;\n"
+       "endmodule\n",
+       5},
+      {"module a;\n"
+       "  typedef byte n;\n"
+       "endmodule\n"
+       "module top;\n"
+       "  int n;\n"
+       "  typedef enum n {A, B} E;\n"
+       "  E v;\n"
+       "endmodule\n",
+       6},
+      {"package p;\n"
+       "  typedef byte N;\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef enum N {A, B} E;\n"
+       "  E v;\n"
+       "endmodule\n",
+       5},
+      {"class C;\n"
+       "  typedef byte N;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef enum N {A, B} E;\n"
+       "  E v;\n"
+       "endmodule\n",
+       5},
+  };
+  for (const WrittenBase& base : kBases) {
+    SCOPED_TRACE(base.source);
+    auto r = Parse(base.source);
+    EXPECT_TRUE(ReportedError(r.diags, "expected '{', got identifier",
+                              base.line, "6.19"));
+  }
 }
 
 }  // namespace

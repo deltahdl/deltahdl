@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -225,6 +226,41 @@ TEST(StructureEnumerationElaboration, NameAMemberListsIsAccepted) {
     ElabFixture f;
     ElaborateSrc(src, f);
     EXPECT_FALSE(f.has_errors);
+  }
+}
+
+struct WrittenBase {
+  std::string_view source;
+  std::string_view name;
+  uint32_t line;
+};
+
+constexpr WrittenBase kNamesOfAnotherThing[] = {
+    {"module top;\n"
+     "  typedef enum process {A, B} E;\n"
+     "  E v;\n"
+     "endmodule\n",
+     "process", 2},
+    {"typedef byte n;\n"
+     "module top;\n"
+     "  int n;\n"
+     "  typedef enum n {A, B} E;\n"
+     "  E v;\n"
+     "endmodule\n",
+     "n", 4},
+};
+
+TEST(EnumerationBaseElaboration, DISABLED_ABuiltInClassOrAVariableIsReported) {
+  for (const WrittenBase& base : kNamesOfAnotherThing) {
+    const std::string kSrc(base.source);
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "enum base type '" + std::string(base.name) +
+                                  "' is not an integer_atom_type or "
+                                  "integer_vector_type",
+                              base.line, "6.19"));
   }
 }
 

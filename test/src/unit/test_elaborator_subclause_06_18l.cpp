@@ -90,4 +90,40 @@ TEST(HiddenTypeInAReport, AMembersTaggedUnionIsNamedAsWritten) {
   }
 }
 
+TEST(HiddenTypeInAReport, AModulesTypeParameterWithoutATypeIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m #(type T) ();\n"
+      "  if (1) begin : g\n"
+      "    typedef logic [$bits(T)-1:0] T;\n"
+      "    T v;\n"
+      "  end\n"
+      "endmodule\n"
+      "module top;\n"
+      "  m u ();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "type parameter 'T' of 'm' has no default type and "
+                            "no override at instantiation",
+                            8, "6.20.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(HiddenTypeInAReport, AnEnumerationsBaseThatIsAClassIsNamedAsWritten) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class T; endclass\n"
+      "module top;\n"
+      "  typedef enum T {A, B} T;\n"
+      "  T v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "enum base type 'T' is not an integer_atom_type or "
+                            "integer_vector_type",
+                            3, "6.19"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

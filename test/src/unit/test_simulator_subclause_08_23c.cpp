@@ -786,4 +786,98 @@ TEST(ClassScopeResolutionSim, ATypedefOfANestedClassKeepsTheNestedOnesValues) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassScopeResolutionSim, ASpecializationsNestedClassBuildsTheObject) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class O #(int N = 2);\n"
+       "  class I;\n"
+       "    logic [4:0] v;\n"
+       "  endclass\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef O#(3)::I K;\n"
+       "  K o;\n"
+       "  initial begin\n"
+       "    o = new;\n"
+       "    o.v = '1;\n"
+       "    $display(\"%0d\", o.v);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(ClassScopeResolutionSim,
+     DISABLED_ATypedefOfItsNestedClassBuildsTheObject) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class O;\n"
+       "  class I;\n"
+       "    logic [4:0] v;\n"
+       "  endclass\n"
+       "  typedef I J;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef O::J K;\n"
+       "  K o;\n"
+       "  initial begin\n"
+       "    o = new;\n"
+       "    o.v = '1;\n"
+       "    $display(\"%0d\", o.v);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class O #(int N = 2);\n"
+       "  class I;\n"
+       "    parameter int P = 5;\n"
+       "    typedef logic [P-1:0] T;\n"
+       "    T v;\n"
+       "  endclass\n"
+       "  typedef I J;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef O#(3)::J K;\n"
+       "  K o;\n"
+       "  initial begin\n"
+       "    o = new;\n"
+       "    o.v = '1;\n"
+       "    $display(\"%0d\", o.v);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class O;\n"
+       "  class I;\n"
+       "    logic [4:0] v = 5;\n"
+       "  endclass\n"
+       "  typedef I J;\n"
+       "endclass\n"
+       "module top;\n"
+       "  O::J o;\n"
+       "  initial begin\n"
+       "    o = new;\n"
+       "    $display(\"%0d\", o.v);\n"
+       "  end\n"
+       "endmodule\n",
+       "5\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace
