@@ -3091,7 +3091,7 @@ jobs:
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
   determine-which-src-files-to-lint:
-    needs: determine-which-headers-to-check
+    needs: clang-include-cleaner-headers-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
