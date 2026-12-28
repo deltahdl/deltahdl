@@ -2082,9 +2082,9 @@ jobs:
     if: >-
       always()
       && needs.determine-which-headers-to-check.result == 'success'
-      && needs.clang-include-cleaner-headers-scan-verdict.result != 'skipped'
+      && needs.clang-include-cleaner-headers-scan.result != 'skipped'
     needs:
-      - clang-include-cleaner-headers-scan-verdict
+      - clang-include-cleaner-headers-scan
       - determine-which-headers-to-check
     runs-on: ubuntu-latest
     steps:
@@ -2120,8 +2120,8 @@ jobs:
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
-  clang-include-cleaner-headers-scan-verdict:
-    name: clang-include-cleaner-headers-scan-verdict${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+  clang-include-cleaner-headers-scan:
+    name: clang-include-cleaner-headers-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs: determine-which-headers-to-check
     runs-on: ubuntu-latest
     steps:
@@ -2208,7 +2208,7 @@ jobs:
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp-verdict
       - cache-googletest
-      - lint-tests-with-clang-tidy-scan-verdict
+      - lint-tests-with-clang-tidy-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2640,7 +2640,7 @@ jobs:
           shards: '17'
           units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-src-definitions:
-    needs: lint-tests-with-clang-tidy-scan-verdict
+    needs: lint-tests-with-clang-tidy-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -3310,10 +3310,10 @@ jobs:
     if: >-
       always()
       && needs.determine-which-src-files-to-lint.result == 'success'
-      && needs.lint-src-with-clang-tidy-scan-verdict.result != 'skipped'
+      && needs.lint-src-with-clang-tidy-scan.result != 'skipped'
     needs:
       - determine-which-src-files-to-lint
-      - lint-src-with-clang-tidy-scan-verdict
+      - lint-src-with-clang-tidy-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3368,10 +3368,10 @@ jobs:
             github.sha }}.${{
             github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
-  lint-src-with-clang-tidy-scan-verdict:
+  lint-src-with-clang-tidy-scan:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-src-with-clang-tidy-scan-verdict${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    name: lint-src-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs: determine-which-src-files-to-lint
     runs-on: ubuntu-latest
     steps:
@@ -3485,10 +3485,10 @@ jobs:
     if: >-
       always()
       && needs.determine-which-test-files-to-lint.result == 'success'
-      && needs.lint-tests-with-clang-tidy-scan-verdict.result != 'skipped'
+      && needs.lint-tests-with-clang-tidy-scan.result != 'skipped'
     needs:
       - determine-which-test-files-to-lint
-      - lint-tests-with-clang-tidy-scan-verdict
+      - lint-tests-with-clang-tidy-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3543,10 +3543,10 @@ jobs:
             github.sha }}.${{
             github.run_id }}.${{ github.run_attempt }}
           path: .unit-results
-  lint-tests-with-clang-tidy-scan-verdict:
+  lint-tests-with-clang-tidy-scan:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-tests-with-clang-tidy-scan-verdict${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    name: lint-tests-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs:
       - determine-which-test-files-to-lint
       - lint-src-with-clang-tidy-cache
@@ -3720,12 +3720,12 @@ jobs:
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers-cache
-      - clang-include-cleaner-headers-scan-verdict
+      - clang-include-cleaner-headers-scan
       - determine-testing-tier-of-source-code-cache
       - lint-src-with-clang-tidy-cache
-      - lint-src-with-clang-tidy-scan-verdict
+      - lint-src-with-clang-tidy-scan
       - lint-tests-with-clang-tidy-cache
-      - lint-tests-with-clang-tidy-scan-verdict
+      - lint-tests-with-clang-tidy-scan
     permissions:
       actions: write
       contents: read

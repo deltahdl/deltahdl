@@ -31,7 +31,7 @@ INSTALLERS = {
 NO_LOCAL_CHECKS = (
     "clang-tidy, the assert-cpp-* programs and assert_tests_are_in_their_tier are neither"
     " installed nor run on this machine, by the user's choice, since each takes very long: CI's"
-    " lint-src-with-clang-tidy-scan-verdict, lint-tests-with-clang-tidy-scan-verdict,"
+    " lint-src-with-clang-tidy-scan, lint-tests-with-clang-tidy-scan,"
     " assert-cpp-definition-is-used-* and assert-*-tests-are-*-tests jobs check every change. Read"
     " the change against etc/clang_tidy/src.yml and etc/clang_tidy/test_src.yml instead, search"
     " for a use of each definition it adds or leaves behind, keep each test within its tier, and"
