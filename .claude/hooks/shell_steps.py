@@ -129,6 +129,7 @@ def moved(cwd: Path | None, target: Path | None) -> Path | None:
 class Files:
     texts: dict[Path, list[str]] = dataclasses.field(default_factory=dict)
     opened: frozenset[Path] = frozenset()
+    begun: frozenset[str] = frozenset()
 
 
 @dataclasses.dataclass(frozen=True)

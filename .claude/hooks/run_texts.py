@@ -20,9 +20,11 @@ def started(text: str, shell: Shell, script: ScriptFile | None) -> tuple[Shell, 
     tokens, _ = shell_reader.attempt(text)
     known, files = shell_variables.Variables(tokens), shell.command.files
     known.handed = True
+    opened = files.opened
     if script:
         known.args = [str(script.path), *script.args]
-        files = Files(files.texts, files.opened | {script.path})
+        opened |= {script.path}
+    files = Files(files.texts, opened, files.begun | {text})
     inner = type(shell)(shell.command.cwds, shell.seen, shell.root, known)
     inner.command = Running(set(), files=files)
     return inner, tokens
@@ -46,17 +48,21 @@ def handed_by(words: Sequence[Token], shell: Shell) -> list[str]:
     return python_runs(words, shell)
 
 
+def fresh(texts: Iterable[str], shell: Shell) -> list[str]:
+    return [text for text in texts if text not in shell.command.files.begun]
+
+
 def taken_in(shell: Shell) -> list[str]:
     as_written = [text for given in shell.stdin_texts() for text in given or ()]
     same = {*as_written, *map(script_writes.braced, as_written)}
     inputs = shell.command.inputs
     filled = [text for each in inputs for text in script_writes.expanded(*each, shell)]
-    return as_written + [text for text in filled if text not in same]
+    return fresh([*as_written, *(text for text in filled if text not in same)], shell)
 
 
 def python_runs(words: Sequence[Token], shell: Shell) -> list[str]:
     script = script_writes.given(words, shell)
-    return [*script.commands] if script else []
+    return fresh(script.commands if script else (), shell)
 
 
 def in_files(words: Sequence[Token], shell: Shell) -> Iterator[tuple[str, ScriptFile]]:

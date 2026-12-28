@@ -148,6 +148,12 @@ def test_a_loop_in_a_text_the_shell_filled_in_first_is_not_gone_by(
     ("for p in a c; do bash -c \"./$p.sh\"; done", False),
     ("for p in $(cat list); do bash $p; done", False),
     ("for p in b.sh; do cat $p; done", False),
+    ("bash self.sh", True),
+    ("bash < self.sh", True),
+    ("cat < self.sh | bash", True),
+    ("bash idle.sh", False),
+    ("python3 self.py", True),
+    ("python3 - < self.py", True),
 ])
 def test_a_script_a_value_names_is_read(command: str, expected: bool, tmp_path: Path) -> None:
     for name, text in {
@@ -158,6 +164,9 @@ def test_a_script_a_value_names_is_read(command: str, expected: bool, tmp_path: 
         "starts.py": "import os\nos.system('bash b.sh')\n",
         "loop.sh": "for p in b; do bash $p.sh; done\n",
         "given.sh": "git $1 origin main\n",
+        "self.sh": "bash < self.sh; git push origin main\n",
+        "idle.sh": "bash < idle.sh; ls\n",
+        "self.py": "import os\nos.system('python3 - < self.py; git push origin main')\n",
     }.items():
         (tmp_path / name).write_text(text)
     assert taken(command, tmp_path) == expected

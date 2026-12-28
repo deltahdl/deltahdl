@@ -39,6 +39,7 @@ def written(command: str, away: Path) -> list[str]:
     (f"File.delete('{S}')\n", "ruby AWAY/a"),
     (f"fs.unlinkSync('{S}')\n", "node AWAY/a"),
     (f"rm {S}\nbash \"$0\"\n", "bash AWAY/a"),
+    (f"rm {S}\nbash < AWAY/a\n", "bash AWAY/a"),
     (f"rm {S}\n", "for s in a; do bash AWAY/$s; done"),
     (f"rm {S}\n", "for s in b a; do bash AWAY/$s; done"),
     (f"rm {S}\n", "for s in bash; do $s AWAY/a; done"),
