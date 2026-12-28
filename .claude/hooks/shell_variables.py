@@ -1,5 +1,7 @@
+import itertools
+import math
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 import shell_reader
 from shell_reader import Token
@@ -10,6 +12,8 @@ PLACE = re.compile(r"\$(?:(\d)|\{(\d+)\})")
 DEFAULTED = re.compile(r"\$\{(\w+):?=")
 NAME = re.compile(r"[A-Za-z_]\w*")
 NOT_PLAIN = re.compile(r"[\s*?\[$]")
+LISTED = re.compile(r"[\w./+:@%=,-]+")
+MOST_WAYS = 1000
 LOOPS = {"for", "select"}
 FILLERS = {"read", "unset", "mapfile", "readarray", "getopts", "let", "wait"}
 UNSEEN = {"eval", "source", "."}
@@ -39,6 +43,13 @@ def filled_names(words: Sequence[str]) -> Iterator[str]:
         yield from DEFAULTED.findall(word)
 
 
+def loop_lists(words: Sequence[str]) -> dict[str, Sequence[str]]:
+    opened = [*itertools.dropwhile(shell_reader.KEYWORDS.__contains__, words)]
+    if opened[:1] == ["for"] and opened[2:3] == ["in"]:
+        return {opened[1]: opened[3:]}
+    return {}
+
+
 def given_values(words: Sequence[str], opens_list: bool) -> Iterator[tuple[str, str | None]]:
     for index, word in enumerate(words):
         found = ASSIGNED.fullmatch(word)
@@ -48,9 +59,14 @@ def given_values(words: Sequence[str], opens_list: bool) -> Iterator[tuple[str, 
             yield name, None if partly or listed else value
 
 
+def put_in(text: str, values: Mapping[str, str]) -> str:
+    return USED.sub(lambda use: values.get(use.group(), use.group()), text)
+
+
 class Variables:
     def __init__(self, tokens: Iterable[Token]) -> None:
         self.given: dict[str, set[str | None]] = {}
+        self.listed: dict[str, set[str | None]] = {}
         self.unseen = False
         self.args: Sequence[str] = ()
         self.collect(tokens)
@@ -64,11 +80,13 @@ class Variables:
                 self.collect(inner)
             words = shell_reader.split_redirects(item)[0]
             self.unseen = self.unseen or runs_unseen(words)
+            looped = loop_lists(words)
             for name, value in [
                 *given_values(words, after == "("),
                 *((name, None) for name in filled_names(words)),
             ]:
                 self.given.setdefault(name, set()).add(value)
+                self.listed.setdefault(name, set()).update(looped.get(name, [value]))
 
     def own(self, text: str) -> str:
         return USED.sub(lambda use: "$" if use[1] in self.given else use[0], self.filled(text))
@@ -88,8 +106,24 @@ class Variables:
     def filled(self, text: str, within: tuple[str, ...] = ()) -> str:
         known = {f"${{{name}}}": self.value(name, within) for name in USED.findall(text)}
         values = {use: value for use, value in known.items() if value is not None}
-        text = USED.sub(lambda use: values.get(use.group(), use.group()), text)
+        text = put_in(text, values)
         return PLACE.sub(self.placed, text) if self.args else text
+
+    def choices(self, name: str) -> list[str]:
+        held = self.listed.get(name, set())
+        plain = sorted(value for value in held if value and LISTED.fullmatch(value))
+        unsure = self.unseen or "IFS" in self.given or len(plain) < len(held)
+        return [f"${{{name}}}"] if unsure or not plain else plain
+
+    def written_out(self, words: Sequence[Token]) -> Iterator[Sequence[Token]]:
+        names = sorted(set(USED.findall(words[0])))
+        used, choices = [f"${{{name}}}" for name in names], [*map(self.choices, names)]
+        if math.prod(map(len, choices)) > MOST_WAYS:
+            yield words
+            return
+        for values in itertools.product(*choices):
+            known = dict(zip(used, values, strict=True))
+            yield [Token(put_in(word, known)) for word in words]
 
     def expanded(self, text: str) -> set[str]:
         filled = self.filled(text)

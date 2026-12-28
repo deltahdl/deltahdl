@@ -84,3 +84,44 @@ def test_an_argument_is_looked_up_by_its_place(text: str, expected: str) -> None
 @pytest.mark.parametrize(("text", "expected"), [("${D}/a", "$/a"), ("${E}/a", "${E}/a")])
 def test_a_variable_of_its_own_is_told_from_one_it_was_given(text: str, expected: str) -> None:
     assert shell_variables.Variables(shell_reader.read("D=$(ls)")).own(text) == expected
+
+
+def written_out(command: str, *words: str) -> list[list[str]]:
+    variables = shell_variables.Variables(shell_reader.read(command))
+    return [[*each] for each in variables.written_out([shell_reader.Token(word) for word in words])]
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("ls", [["${p}", "${p}.sv"]]),
+    ("for p in a b; do ls; done", [["a", "a.sv"], ["b", "b.sv"]]),
+    ("p=c; for p in a; do ls; done", [["a", "a.sv"], ["c", "c.sv"]]),
+    ("p=a", [["a", "a.sv"]]),
+    ("for p in; do ls; done", [["${p}", "${p}.sv"]]),
+    ("for p in a $x; do ls; done", [["${p}", "${p}.sv"]]),
+    ("select p in a b; do ls; done", [["${p}", "${p}.sv"]]),
+])
+def test_a_command_is_written_out_once_for_each_value_of_its_program(
+    command: str, expected: list[list[str]]
+) -> None:
+    assert written_out(command, "${p}", "${p}.sv") == expected
+
+
+def test_two_loops_are_written_out_in_every_pair_of_their_values() -> None:
+    command = "for a in x y; do for b in 1 2; do ls; done; done"
+    assert written_out(command, "${a}${b}") == [["x1"], ["x2"], ["y1"], ["y2"]]
+
+
+def test_a_variable_only_a_later_word_holds_is_left_as_it_stands() -> None:
+    assert written_out("for p in a b; do ls; done", "ls", "${p}") == [["ls", "${p}"]]
+
+
+@pytest.mark.parametrize(("count", "expected"), [(1000, 1000), (1001, 1)])
+def test_a_command_with_more_ways_than_the_most_is_left_as_it_stands(
+    count: int, expected: int
+) -> None:
+    values = " ".join(map(str, range(count)))
+    assert len(written_out(f"for p in {values}; do ls; done", "${p}")) == expected
+
+
+def test_a_loop_leaves_its_variable_unknown_to_every_other_reader() -> None:
+    assert expanded("for D in a; do ls; done", "${D}/a") == {"${D}/a"}

@@ -1,0 +1,116 @@
+from pathlib import Path
+
+import pytest
+
+import guard_bash
+
+RUN = "../../deltahdl_$p $p.sv"
+MANY = " ".join(f"a{number}" for number in range(40))
+
+
+def taken(command: str, root: Path) -> bool:
+    data = {"cwd": str(root), "tool_input": {"command": command}}
+    found = {name for name in ("commit", "push") if guard_bash.called(data, name)}
+    calls = [call for call in guard_bash.git_calls(command, root, root) if call.may_be("push")]
+    return bool(found or calls)
+
+
+@pytest.mark.parametrize("command", [
+    f"for p in main hidden; do {RUN}; done",
+    f"for p in main hidden\ndo\n{RUN}\ndone",
+    f"for p in 'main' \"hidden\"; do {RUN}; done",
+    "for f in a b; do for p in main hidden; do ../../deltahdl_$p $f.sv; done; done",
+    f"while true; do for p in main hidden; do {RUN}; done; done",
+    f"for p in main hidden; do while true; do {RUN}; done; done",
+    f"if true; then for p in main hidden; do {RUN}; done; fi",
+    f"for p in main hidden; do if true; then {RUN}; fi; done",
+    f"{{ for p in main hidden; do {RUN}; done; }}",
+    f"for p in main hidden; do {{ {RUN}; }}; done",
+    f"echo $(for p in main hidden; do {RUN}; done)",
+    f"for p in a b; do ls; done; for p in main hidden; do {RUN}; done",
+    f"p=main; for p in main hidden; do {RUN}; done",
+    "for p in ./a ./b; do $p $p.sv; done",
+    "for p in a b; do nohup ./$p $p.sv; done",
+    "for p in a b; do timeout 5 ./$p $p.sv; done",
+    "D=b; for p in a b; do $D/$p $p.sv; done",
+    "for p in echo printf; do $p $x; done",
+])
+def test_a_loop_none_of_whose_values_is_git_goes_through(command: str, tmp_path: Path) -> None:
+    assert not taken(command, tmp_path)
+
+
+@pytest.mark.parametrize("command", [
+    "for p in ls git; do $p $x; done",
+    "for p in ls /usr/bin/git; do $p $x; done",
+    "for p in ls git; do $p push; done",
+    "for p in s it; do g$p $x; done",
+    "for a in g l; do for b in it s; do $a$b $x; done; done",
+    "for p in ls; do $p; done; for p in git; do $p $x; done",
+    "p=git; $p $x; for p in a b; do ls; done",
+    "for p in a b; do p=git; $p $x; done",
+    "for p in env nohup; do $p $x push; done",
+    "for p in env nohup; do $p git push; done",
+    "for p in eval bash; do $p $x push; done",
+    "for p in echo printf; do $p git push; done",
+    "for c in ls push; do git $c; done",
+])
+def test_a_loop_one_of_whose_values_can_run_git_is_taken_for_it(
+    command: str, tmp_path: Path
+) -> None:
+    assert taken(command, tmp_path)
+
+
+@pytest.mark.parametrize("command", [
+    f"for p in $(cat list); do {RUN}; done",
+    f"for p in a $x; do {RUN}; done",
+    f"for p in *; do {RUN}; done",
+    "for p in {git,ls}; do $p $x; done",
+    "for p in 'git push' ls; do $p $x; done",
+    "for p in '' a; do $p $x; done",
+    "for p in; do $p $x; done",
+    "for p; do $p $x; done",
+    "for p do ls; $p $x; done",
+    "for p\nin a b; do $p $x; done",
+    "select p in a b; do $p $x; done",
+    "echo for p in a b; $p $x",
+    "for p in a b; do read p; $p $x; done",
+    "for p in a b; do p+=c; $p $x; done",
+    "for p in a b; do p=$(cat list); $p $x; done",
+    "for p in a b; do eval \"$y\"; $p $x; done",
+    "for p in a b; do source y; $p $x; done",
+    "IFS=x; for p in gitxpush; do $p $x; done",
+    "for p in a b; do ${p%x} $x; done",
+    "for p in a b; do $p$y $x; done",
+    f"for a in {MANY}; do for b in {MANY}; do $a$b $x; done; done",
+])
+def test_a_loop_over_what_the_hook_cannot_know_is_taken_for_git(
+    command: str, tmp_path: Path
+) -> None:
+    assert taken(command, tmp_path)
+
+
+@pytest.mark.parametrize("command", [
+    "for p in git; do bash -c \"for p in a b; do $p $x; done\"; done",
+    "for p in git; do eval \"for p in a b; do $p $x; done\"; done",
+    "for p in git; do bash <<EOF\nfor p in a b; do $p $x; done\nEOF\ndone",
+])
+def test_a_loop_in_a_text_the_shell_filled_in_first_is_not_gone_by(
+    command: str, tmp_path: Path
+) -> None:
+    assert taken(command, tmp_path)
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("for p in a b; do ./$p.sh $p; done", True),
+    ("for p in a c; do ./$p.sh $p; done", False),
+    ("for p in python3; do $p $p.py; done", True),
+])
+def test_a_script_a_value_names_is_read(command: str, expected: bool, tmp_path: Path) -> None:
+    for name, text in {
+        "a.sh": "ls\n",
+        "b.sh": "git push origin main\n",
+        "c.sh": "ls\n",
+        "python3.py": "import os\nos.system('git push origin main')\n",
+    }.items():
+        (tmp_path / name).write_text(text)
+    assert taken(command, tmp_path) == expected

@@ -19,6 +19,7 @@ SCRIPT_FLAG = re.compile(r"-[a-z]*c")
 def started(text: str, shell: Shell, script: ScriptFile | None) -> tuple[Shell, list[Token]]:
     tokens, _ = shell_reader.attempt(text)
     known, files = shell_variables.Variables(tokens), shell.command.files
+    known.listed.clear()
     if script:
         known.args = [str(script.path), *script.args]
         files = Files(files.texts, files.opened | {script.path})

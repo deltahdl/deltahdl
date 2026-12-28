@@ -404,6 +404,14 @@ def scripted(
                 yield call
 
 
+def may_run_git(words: Sequence[Token], at: Shell, texts: Sequence[str]) -> bool:
+    return any(
+        named_at(reading, at, {"git", *SHELLS}) or any(scripted(reading, at, texts, ""))
+        for written in at.variables.written_out(words)
+        for reading in shell_steps.program_readings(written)
+    )
+
+
 def git_calls_in(
     shell: Shell, tokens: Iterable[Token], texts: Sequence[str], by: str
 ) -> Iterator[commit_files.GitCall]:
@@ -415,7 +423,8 @@ def git_calls_in(
         if readings:
             piped += [each for given in at.stdin_texts() for each in given or ()]
         for runner, words in runs(readings, at, {"git"}):
-            yield from git_call(by or runner, words, at, texts)
+            if may_run_git(words, at, texts):
+                yield from git_call(by or runner, words, at, texts)
         for runner, words in runs(readings, at, SHELLS):
             for inner in handed(words, at, piped):
                 around = (*before(texts, words[0]), inner)
