@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 #include <vector>
 
@@ -28,6 +29,13 @@ PropertyArrayDim FoldPropertyDimension(const Expr* dim, const ScopeMap& scope,
 ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                                 const std::vector<DataType>& actuals,
                                 SimContext& ctx, Arena& arena);
+
+using BoundReader = std::function<Expr*(Expr*)>;
+
+ClassTypeInfo* SpecializationReading(ClassTypeInfo* generic,
+                                     const std::vector<DataType>& actuals,
+                                     const BoundReader& read, SimContext& ctx,
+                                     Arena& arena);
 
 Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena);
 

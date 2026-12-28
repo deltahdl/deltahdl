@@ -245,6 +245,7 @@ void Lowerer::LowerModule(const RtlirModule* mod) {
   RegisterParamEnumTypes(mod);
   LowerImports(mod);
   LowerParamsAwaitingImports();
+  RegisterClassTypeAliases(design_, TypedefPlace::kInTheTop, ctx_, arena_);
   for (auto* cls : mod->class_decls) RegisterModuleClassDecl(mod, cls);
   RegisterChildInstanceKeys(mod);
   RegisterModuleSubroutines(mod, ctx_);
@@ -655,7 +656,7 @@ void Lowerer::Lower(const RtlirDesign* design) {
   ctx_.RegisterTopModule(tops.front()->name);
   ConstructDesignData();
   LowerTopModules(tops);
-  RegisterClassTypeAliases(design, ctx_, arena_);
+  RegisterClassTypeAliases(design, TypedefPlace::kAnywhere, ctx_, arena_);
   MakeNamedSpecializations();
   InitializeStaticLocals();
 

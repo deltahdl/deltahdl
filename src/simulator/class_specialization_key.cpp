@@ -1,5 +1,6 @@
 #include "simulator/class_specialization_key.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -20,6 +21,7 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/vpi_expr_decompile.h"
 
 namespace delta {
 
@@ -159,6 +161,31 @@ std::string PlaceKey(const SourceLoc& at) {
          ":" + std::to_string(at.column);
 }
 
+std::string WrittenBoundKey(const Expr* bound) {
+  std::string text = VpiExprDecompile(bound);
+  return text.empty() ? PlaceKey(bound->range.start) : text;
+}
+
+bool IsRead(const Expr* bound) {
+  const Expr* digits = bound->kind == ExprKind::kUnary ? bound->lhs : bound;
+  return digits->kind == ExprKind::kIntegerLiteral;
+}
+
+std::string UnreadBoundsKey(const DataType& actual) {
+  if (actual.packed_dim_left == nullptr) return {};
+  PackedDims dims{{actual.packed_dim_left, actual.packed_dim_right}};
+  dims.insert(dims.end(), actual.extra_packed_dims.begin(),
+              actual.extra_packed_dims.end());
+  if (std::ranges::all_of(dims, [](const auto& dim) {
+        return IsRead(dim.first) && IsRead(dim.second);
+      }))
+    return {};
+  std::string key;
+  for (const auto& [kLeft, kRight] : dims)
+    key += "[" + WrittenBoundKey(kLeft) + ":" + WrittenBoundKey(kRight) + "]";
+  return key;
+}
+
 std::string DeclaredTypeKey(const DataType& type, const ClassTypeInfo* from,
                             SimContext& ctx) {
   const DataType* step = &type;
@@ -202,11 +229,9 @@ std::string TypeKeySeenFrom(const DataType& type, const ClassTypeInfo* from,
 
 std::string TypeActualKey(const ClassDecl* decl, size_t i,
                           const DataType* actual, SimContext& ctx) {
-  const DataType* type = actual;
-  if (type == nullptr)
-    type = i < decl->param_types.size() ? &decl->param_types[i] : nullptr;
-  if (type == nullptr) return {};
-  return TypeKey(*type, ctx);
+  if (actual != nullptr)
+    return TypeKey(*actual, ctx) + UnreadBoundsKey(*actual);
+  return TypeKey(decl->param_types.at(i), ctx);
 }
 
 }  // namespace delta

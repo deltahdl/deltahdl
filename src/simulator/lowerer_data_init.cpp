@@ -107,7 +107,7 @@ void Lowerer::LowerUnimportedPackageClasses() {
   std::vector<std::string_view> unbound =
       UnboundPackageClassNames(design_, ctx_);
   for (const auto* pkg : design_->packages) LowerUnimportedClassesOf(pkg);
-  RegisterClassTypeAliases(design_, ctx_, arena_);
+  RegisterClassTypeAliases(design_, TypedefPlace::kOutsideTheTop, ctx_, arena_);
   for (std::string_view name : unbound) ctx_.RegisterClassType(name, nullptr);
 }
 

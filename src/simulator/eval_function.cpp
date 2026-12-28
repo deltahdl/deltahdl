@@ -308,8 +308,7 @@ static bool TryDispatchModeMethod(const Expr* expr, SimContext& ctx,
   return TryEvalObjectRandMode(expr, ctx, arena, out);
 }
 
-static ModuleItem* FindCalledLet(const Expr* expr, SimContext& ctx,
-                                 Arena& arena) {
+ModuleItem* FindCalledLet(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (expr->callee.empty() && IsPackageScopedCall(expr))
     return ctx.FindLetDecl(ScopedClassKey(expr->lhs, arena));
   return FindVisibleLet(ctx, expr->callee);

@@ -566,6 +566,25 @@ const ModuleItem* DeclaredNameTables::FindTypedefItem(
   return (it != type_declarations_.end()) ? it->second : nullptr;
 }
 
+void DeclaredNameTables::RecordTypedefScope(const ModuleItem* item,
+                                            std::string_view scope) {
+  typedef_scopes_[item] = scope;
+}
+
+std::string_view DeclaredNameTables::TypedefScope(
+    const ModuleItem* item) const {
+  auto it = typedef_scopes_.find(item);
+  return it != typedef_scopes_.end() ? it->second : std::string_view{};
+}
+
+void DeclaredNameTables::RecordTypedefOfTop(const ModuleItem* item) {
+  typedefs_of_top_.insert(item);
+}
+
+bool DeclaredNameTables::IsTypedefOfTop(const ModuleItem* item) const {
+  return typedefs_of_top_.contains(item);
+}
+
 void DeclaredNameTables::RegisterImportedTypeName(std::string_view seen,
                                                   std::string_view declared,
                                                   bool replaces) {

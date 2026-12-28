@@ -692,6 +692,48 @@ static void RegisterScopeTypedefs(const std::vector<ModuleDecl*>& decls,
     RegisterTypedefItems(decl->items, {}, ctx);
 }
 
+template <typename Record>
+static void ForEachTypedefOf(const ClassDecl& cls, const Record& record) {
+  for (const ClassMember* member : cls.members) {
+    if (member->kind == ClassMemberKind::kTypedef) record(member->typedef_item);
+    if (member->nested_class != nullptr)
+      ForEachTypedefOf(*member->nested_class, record);
+  }
+}
+
+template <typename Record>
+static void ForEachTypedefIn(const std::vector<ModuleItem*>& items,
+                             const Record& record) {
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kTypedef) record(item);
+    if (item->kind == ModuleItemKind::kClassDecl)
+      ForEachTypedefOf(*item->class_decl, record);
+  }
+}
+
+static void RecordTypedefPlaces(const RtlirDesign* design, SimContext& ctx) {
+  const auto kRecordIn = [&ctx](std::string_view scope) {
+    return [&ctx, scope](const ModuleItem* item) {
+      ctx.RecordTypedefScope(item, scope);
+    };
+  };
+  ForEachUnitScope(design, ctx.GetArena(),
+                   [&](const CompilationUnit& unit, std::string_view scope) {
+                     ForEachTypedefIn(unit.cu_items, kRecordIn(scope));
+                   });
+  for (const ClassDecl* cls : UnitClassesToLower(design))
+    ForEachTypedefOf(*cls,
+                     kRecordIn(UnitScopeOfClass(design, cls, ctx.GetArena())));
+  for (const PackageDecl* pkg : design->compilation_unit->packages)
+    ForEachTypedefIn(pkg->items, kRecordIn(pkg->name));
+  for (const ModuleDecl* decl : design->compilation_unit->modules) {
+    if (decl->name != design->top_modules.front()->name) continue;
+    ForEachTypedefIn(decl->items, [&ctx](const ModuleItem* item) {
+      ctx.RecordTypedefOfTop(item);
+    });
+  }
+}
+
 static void RegisterTypeDeclarations(const RtlirDesign* design,
                                      SimContext& ctx) {
   RegisterTypedefItems(design->argument_typedefs, {}, ctx);
@@ -714,6 +756,7 @@ static void RegisterTypeDeclarations(const RtlirDesign* design,
   RegisterScopeTypedefs(unit->programs, ctx);
   RegisterScopeTypedefs(unit->checkers, ctx);
   RecordUnitImports(*unit, ctx);
+  RecordTypedefPlaces(design, ctx);
 }
 
 void RegisterTypeTargets(const RtlirDesign* design, SimContext& ctx) {

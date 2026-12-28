@@ -177,48 +177,55 @@ Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena) {
 }
 
 template <typename Declared>
-static void FoldPackedBounds(Declared& declared, SimContext& ctx,
-                             Arena& arena) {
-  declared.packed_dim_left = WrittenBound(declared.packed_dim_left, ctx, arena);
-  declared.packed_dim_right =
-      WrittenBound(declared.packed_dim_right, ctx, arena);
+static void FoldPackedBounds(Declared& declared, const BoundReader& read) {
+  declared.packed_dim_left = read(declared.packed_dim_left);
+  declared.packed_dim_right = read(declared.packed_dim_right);
   for (auto& [left, right] : declared.extra_packed_dims) {
-    left = WrittenBound(left, ctx, arena);
-    right = WrittenBound(right, ctx, arena);
+    left = read(left);
+    right = read(right);
   }
 }
 
-static Expr* WrittenDim(Expr* dim, SimContext& ctx, Arena& arena) {
+static Expr* WrittenDim(Expr* dim, const BoundReader& read, Arena& arena) {
   if (dim == nullptr) return nullptr;
   const bool kIsRange =
       dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon;
   if (kIsRange || IsQueueDim(dim)) {
     auto* written = arena.Create<Expr>(*dim);
-    written->lhs = WrittenBound(dim->lhs, ctx, arena);
-    written->rhs = WrittenBound(dim->rhs, ctx, arena);
+    written->lhs = read(dim->lhs);
+    written->rhs = read(dim->rhs);
     return written;
   }
   const bool kIsName = TypeSpelledBy(dim).kind != DataTypeKind::kImplicit;
-  return kIsName ? dim : WrittenBound(dim, ctx, arena);
+  return kIsName ? dim : read(dim);
 }
 
-static void FoldWrittenBounds(DataType& type, SimContext& ctx, Arena& arena) {
-  FoldPackedBounds(type, ctx, arena);
+static void FoldWrittenBounds(DataType& type, const BoundReader& read,
+                              Arena& arena) {
+  FoldPackedBounds(type, read);
   for (StructMember& member : type.struct_members) {
-    FoldPackedBounds(member, ctx, arena);
-    for (Expr*& dim : member.unpacked_dims) dim = WrittenDim(dim, ctx, arena);
+    FoldPackedBounds(member, read);
+    for (Expr*& dim : member.unpacked_dims) dim = WrittenDim(dim, read, arena);
     if (member.nested_type == nullptr) continue;
     auto* nested = arena.Create<DataType>(*member.nested_type);
-    FoldWrittenBounds(*nested, ctx, arena);
+    FoldWrittenBounds(*nested, read, arena);
     member.nested_type = nested;
   }
 }
 
+static std::vector<DataType> WithBoundsRead(
+    const std::vector<DataType>& actuals, const BoundReader& read,
+    Arena& arena) {
+  std::vector<DataType> folded = actuals;
+  for (DataType& actual : folded) FoldWrittenBounds(actual, read, arena);
+  return folded;
+}
+
 std::vector<DataType> WithWrittenBoundsFolded(
     const std::vector<DataType>& actuals, SimContext& ctx, Arena& arena) {
-  std::vector<DataType> folded = actuals;
-  for (DataType& actual : folded) FoldWrittenBounds(actual, ctx, arena);
-  return folded;
+  return WithBoundsRead(
+      actuals, [&](Expr* bound) { return WrittenBound(bound, ctx, arena); },
+      arena);
 }
 
 bool IsBareTypeName(const DataType& type) {
@@ -817,11 +824,20 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
 ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                                 const std::vector<DataType>& actuals,
                                 SimContext& ctx, Arena& arena) {
+  return SpecializationReading(
+      generic, actuals,
+      [&](Expr* bound) { return WrittenBound(bound, ctx, arena); }, ctx, arena);
+}
+
+ClassTypeInfo* SpecializationReading(ClassTypeInfo* generic,
+                                     const std::vector<DataType>& actuals,
+                                     const BoundReader& read, SimContext& ctx,
+                                     Arena& arena) {
   if (generic == nullptr || actuals.empty()) return generic;
-  const std::vector<DataType> kSpelled = WithWrittenBoundsFolded(
-      SpelledActuals(generic->decl, actuals), ctx, arena);
+  const std::vector<DataType> kSpelled =
+      WithBoundsRead(SpelledActuals(generic->decl, actuals), read, arena);
   const std::vector<DataType> kFolded =
-      WithWrittenBoundsFolded(TypesOfTheReader(kSpelled, ctx), ctx, arena);
+      WithBoundsRead(TypesOfTheReader(kSpelled, ctx), read, arena);
   ParamValues values;
   std::string key = SpecializationKey(
       generic, {.spelled = &kSpelled, .sized = &kFolded}, ctx, arena, values);

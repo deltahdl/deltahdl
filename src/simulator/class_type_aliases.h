@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
 namespace delta {
@@ -9,8 +10,10 @@ class SimContext;
 struct ClassTypeInfo;
 struct RtlirDesign;
 
-void RegisterClassTypeAliases(const RtlirDesign* design, SimContext& ctx,
-                              Arena& arena);
+enum class TypedefPlace : uint8_t { kAnywhere, kOutsideTheTop, kInTheTop };
+
+void RegisterClassTypeAliases(const RtlirDesign* design, TypedefPlace place,
+                              SimContext& ctx, Arena& arena);
 
 void RegisterClassScopeTypedefAliases(ClassTypeInfo* info, SimContext& ctx,
                                       Arena& arena);

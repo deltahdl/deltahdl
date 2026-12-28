@@ -179,6 +179,8 @@ bool TryEvalMethodOnEvaluatedBase(const Expr* expr, SimContext& ctx,
 bool ExtractHandleAccessParts(const Expr* access, Arena& arena,
                               MethodCallParts& out);
 
+ModuleItem* FindCalledLet(const Expr* expr, SimContext& ctx, Arena& arena);
+
 bool FindMethodAlong(const ClassTypeInfo* cls, std::string_view name,
                      InstanceMethodInfo& info);
 

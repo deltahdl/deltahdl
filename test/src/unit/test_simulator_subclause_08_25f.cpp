@@ -708,6 +708,29 @@ TEST(OwnTypeParameterSim, EachInstancesOperandSizesTheArgument) {
        "  initial $display(\"%0d %0d\", a.show(), b.show());\n"
        "endmodule\n",
        "3 5\n"},
+      {"package pk;\n"
+       "  class X #(type T = int);\n"
+       "    static function int w();\n"
+       "      T v;\n"
+       "      return $bits(v);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module m #(int W = 2);\n"
+       "  logic [W-1:0] n;\n"
+       "  function int show();\n"
+       "    return pk::X#(type(n + 1'b0))::w();\n"
+       "  endfunction\n"
+       "endmodule\n"
+       "module top;\n"
+       "  m #(3) a();\n"
+       "  m #(5) b();\n"
+       "  m #(5) c();\n"
+       "  m #(3) d();\n"
+       "  initial $display(\"%0d %0d %0d %0d\", a.show(), b.show(), c.show(), "
+       "d.show());\n"
+       "endmodule\n",
+       "3 5 5 3\n"},
   };
   ExpectOutputs(kDesigns);
 }

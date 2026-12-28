@@ -106,6 +106,7 @@ uint32_t MethodClassTypedefWidth(std::string_view name, SimContext& ctx) {
 static void CollectChainNames(const Expr* e, std::vector<const Expr*>& names) {
   while (e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect) {
     if (e->kind == ExprKind::kMemberAccess) {
+      if (e->is_scope_resolution) return;
       e = e->lhs;
       continue;
     }
