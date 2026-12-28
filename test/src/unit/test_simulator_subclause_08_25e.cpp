@@ -499,4 +499,34 @@ TEST(ClassTypedefOfASpecializationSim,
   }
 }
 
+TEST(ClassTypedefOfASpecializationSim, ATypedefOfABuiltInClassNamesIt) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class C;\n"
+       "  typedef process P;\n"
+       "  P p;\n"
+       "  function new();\n"
+       "    p = process::self();\n"
+       "  endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  initial begin\n"
+       "    C o;\n"
+       "    o = new;\n"
+       "    $display(\"%0d\", o.p == process::self());\n"
+       "  end\n"
+       "endmodule\n",
+       "1\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace
