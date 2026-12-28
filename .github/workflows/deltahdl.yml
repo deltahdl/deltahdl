@@ -2540,6 +2540,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-testing-tier.outputs.shards) }}
   determine-which-files-to-scan-for-lib-cpp-definitions:
+    needs: determine-which-files-to-scan-for-src-definitions
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2606,6 +2607,7 @@ jobs:
           shards: '7'
           units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-src-definitions:
+    needs: lint-tests-with-clang-tidy-scan-verdict
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
