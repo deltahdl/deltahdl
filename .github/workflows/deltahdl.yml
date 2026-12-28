@@ -1379,8 +1379,8 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
+      - assert-coverage-integration-tests
       - link-libdeltahdl-for-coverage-testing
-      - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3458,9 +3458,9 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
+      - assert-coverage-integration-tests
       - cache-sv-tests
       - link-libdeltahdl-for-coverage-testing
-      - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
