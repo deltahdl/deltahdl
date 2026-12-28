@@ -286,6 +286,354 @@ TEST(PackageTypeArgumentSim, AnImportedTypeIsTheArgument) {
   ExpectOutputs(kDesigns);
 }
 
+TEST(PackageTypeArgumentSim, ACastInTheArgumentIsToThePackagesType) {
+  const Design kDesigns[] = {
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(logic [b_t'(6):0]) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(logic [b_t'(6):0])::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "3 3\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(logic [type(b_t)'(6):0]) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(logic [type(b_t)'(6):0])::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "3 3\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(struct packed {logic [b_t'(6):0] m; b_t n;}) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(struct packed {logic [b_t'(6):0] m; b_t n;})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "5 5\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(logic [$bits({b_t'(6), 1'b0}):0]) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(logic [$bits({b_t'(6), 1'b0}):0])::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "4 4\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(PackageTypeArgumentSim, AMembersRangeInTheArgumentReadsThePackagesType) {
+  const Design kDesigns[] = {
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(struct packed {logic [b_t'(6):0] m; struct packed {logic "
+       "[$bits(b_t):0][b_t'(5):0] n;} s;}) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(struct packed {logic [b_t'(6):0] m; struct packed "
+       "{logic [$bits(b_t):0][b_t'(5):0] n;} s;})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "9 9\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(union packed {logic [b_t'(6):0] m; logic [$bits(b_t):0] n;}) k "
+       "= new;\n"
+       "    static function int one();\n"
+       "      return K #(union packed {logic [b_t'(6):0] m; logic "
+       "[$bits(b_t):0] n;})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "3 3\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(struct packed {logic [b_t'(2):0] m;}) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(struct packed {logic [b_t'(2):0] m;})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "3 3\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(PackageTypeArgumentSim,
+     AMembersDimensionInTheArgumentReadsThePackagesType) {
+  const Design kDesigns[] = {
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(struct {int a [b_t'(6)]; byte b;}) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(struct {int a [b_t'(6)]; byte b;})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "72 72\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(struct {int a [b_t'(6):0]; byte b;}) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(struct {int a [b_t'(6):0]; byte b;})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "104 104\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(struct {int a [b_t'(6) + 1][1:$bits(b_t) - 1]; int c "
+       "[b_t'(6)];}) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(struct {int a [b_t'(6) + 1][1:$bits(b_t) - 1]; int c "
+       "[b_t'(6)];})::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "160 160\n"},
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    static function void show();\n"
+       "      K #(struct {int d []; int q [$:b_t'(6)]; int s [string]; int a "
+       "[b_t'(6)]; byte b;}) k = new;\n"
+       "      k.v.d = new[3];\n"
+       "      k.v.q.push_back(6);\n"
+       "      k.v.q.push_back(7);\n"
+       "      $display(\"%0d %0d %0d %0d %0d\", k.v.d.size(), k.v.q.size(), "
+       "k.v.q[1], $bits(k.v.a), $bits(k.v.b));\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  initial q::G::show();\n"
+       "endmodule\n",
+       "3 2 7 64 8\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(PackageTypeArgumentSim, EachInstancesParameterSizesAMemberInTheArgument) {
+  const Design kDesigns[] = {
+      {"module m #(int N = 1);\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "  endclass\n"
+       "  K #(struct packed {logic [N:0] a; struct packed {logic [N-1:0] b;} "
+       "s;}) k = new;\n"
+       "endmodule\n"
+       "module top;\n"
+       "  m #(3) a();\n"
+       "  m #(2) b();\n"
+       "  initial $display(\"%0d %0d\", $bits(a.k.v), $bits(b.k.v));\n"
+       "endmodule\n",
+       "7 5\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(PackageTypeArgumentSim, ASizeInTheArgumentIsThePackagesTypes) {
+  const Design kDesigns[] = {
+      {"package q;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(logic [$bits(b_t):0]) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(logic [$bits(b_t):0])::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "3 3\n"},
+      {"package p;\n"
+       "  typedef logic [1:0] b_t;\n"
+       "endpackage\n"
+       "package q;\n"
+       "  import p::*;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  class G;\n"
+       "    K #(logic [b_t'(6):0]) k = new;\n"
+       "    static function int one();\n"
+       "      return K #(logic [$bits(b_t):0])::w();\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  q::G g = new;\n"
+       "  initial $display(\"%0d %0d\", $bits(g.k.v), q::G::one());\n"
+       "endmodule\n",
+       "3 3\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(PackageTypeArgumentSim, ABlocksTypeIsReadInsideTheArgument) {
+  const Design kDesigns[] = {
+      {"module top;\n"
+       "  typedef logic [2:0] b_t;\n"
+       "  if (1) begin : one\n"
+       "    typedef logic [1:0] b_t;\n"
+       "    class K #(type P = int);\n"
+       "      P v;\n"
+       "      static function int w();\n"
+       "        return $bits(P);\n"
+       "      endfunction\n"
+       "    endclass\n"
+       "    K #(logic [b_t'(6):0]) k = new;\n"
+       "    initial $display(\"%0d %0d\", $bits(k.v), K #(logic "
+       "[$bits(b_t):0])::w());\n"
+       "  end\n"
+       "endmodule\n",
+       "3 3\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(PackageTypeArgumentSim, AWeakReferenceTakesThePackagesClass) {
   const Design kDesigns[] = {
       {"package q;\n"

@@ -14,6 +14,7 @@
 #include "elaborator/assoc_index_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_spelled_by.h"
 #include "elaborator/typename_writer.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -246,6 +247,23 @@ static bool NamedCastTarget(std::string_view name, const DataType* written,
   return true;
 }
 
+static bool DeclaredCastTarget(const DataType& written, SimContext& ctx,
+                               CastTarget& out) {
+  out.width = DeclaredTypeWidth(written, ctx);
+  out.is_4state = DeclaredTypeIs4State(written, ctx);
+  out.is_signed = DeclaredTypeIsSigned(written, ctx);
+  out.is_real = DeclaredTypeIsReal(written, ctx);
+  return out.width > 0;
+}
+
+static bool OperandCastTarget(const Expr* operand, SimContext& ctx,
+                              CastTarget& out) {
+  const DataType kNamed = TypeSpelledBy(operand);
+  if (!kNamed.scope_name.empty() && DeclaredCastTarget(kNamed, ctx, out))
+    return true;
+  return ExpressionCastTarget(operand, ctx, out);
+}
+
 static bool TypeRefCastTarget(const Expr* ref, SimContext& ctx,
                               CastTarget& out) {
   if (ref == nullptr || ref->kind != ExprKind::kTypeRef) return false;
@@ -257,18 +275,15 @@ static bool TypeRefCastTarget(const Expr* ref, SimContext& ctx,
     out.is_real = DeclaredTypeIsReal(*written, ctx);
     return out.width > 0;
   }
-  if (written != nullptr && written->packed_dim_left != nullptr) {
-    out.width = DeclaredTypeWidth(*written, ctx);
-    out.is_4state = DeclaredTypeIs4State(*written, ctx);
-    out.is_signed = DeclaredTypeIsSigned(*written, ctx);
-    return out.width > 0;
-  }
+  if (written != nullptr &&
+      (written->packed_dim_left != nullptr || !written->scope_name.empty()))
+    return DeclaredCastTarget(*written, ctx, out);
   std::string_view name;
-  if (written != nullptr && written->scope_name.empty()) {
+  if (written != nullptr) {
     name = written->type_name;
   } else if (ref->lhs != nullptr) {
     if (ref->lhs->kind != ExprKind::kIdentifier)
-      return ExpressionCastTarget(ref->lhs, ctx, out);
+      return OperandCastTarget(ref->lhs, ctx, out);
     name = ref->lhs->text;
   }
   if (name.empty()) return false;

@@ -746,4 +746,36 @@ TEST(CastOperatorSim, AGenerateBlocksTypedefHasTheWidthOfItsBlock) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(CastOperatorSim, ATypeReferenceNamesAPackagesType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package q;\n"
+                 "  typedef logic signed [2:0] n_t;\n"
+                 "  typedef byte y_t;\n"
+                 "  typedef real r_t;\n"
+                 "  logic [1:0] v;\n"
+                 "  class G;\n"
+                 "    static function int narrow();\n"
+                 "      return type(q::n_t)'(5);\n"
+                 "    endfunction\n"
+                 "    static function int wide();\n"
+                 "      return type(q::y_t)'(300);\n"
+                 "    endfunction\n"
+                 "    static function int operand();\n"
+                 "      return type(q::v)'(7);\n"
+                 "    endfunction\n"
+                 "    static function int rounded();\n"
+                 "      return type(q::r_t)'(3) / 2;\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "endpackage\n"
+                 "module top;\n"
+                 "  initial $display(\"%0d %0d %0d %0d\", q::G::narrow(), "
+                 "q::G::wide(), q::G::operand(), q::G::rounded());\n"
+                 "endmodule\n",
+                 f),
+      "-3 44 3 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

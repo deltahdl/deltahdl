@@ -18,7 +18,9 @@ bool IsName(const Expr& e) {
 
 template <typename Node, typename Type>
 void VisitName(Node& name, const TypeNameVisitor<Node, Type>& visit) {
-  for (Node* part = &name; part != nullptr; part = part->lhs) {
+  Node* outer = nullptr;
+  for (Node* part = &name; part != nullptr; part = outer) {
+    outer = part->lhs;
     visit.name(*part, part != &name);
     for (Node* given : part->elements) visit.argument(given);
   }
@@ -43,7 +45,11 @@ void Visit(Node* e, const TypeNameVisitor<Node, Type>& visit) {
     if (e->lhs->kind != ExprKind::kIdentifier) Visit<Node, Type>(e->lhs, visit);
     return;
   }
-  if (e->kind == ExprKind::kCast && !e->text.empty()) visit.name(*e, false);
+  if (e->kind == ExprKind::kCast && !e->text.empty()) {
+    visit.name(*e, false);
+    Visit<Node, Type>(e->lhs, visit);
+    return;
+  }
   ForEachExprChild(e, [&](Node* child) { Visit<Node, Type>(child, visit); });
 }
 

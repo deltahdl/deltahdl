@@ -460,4 +460,62 @@ TEST(UnitClassMemberOfAStructure, AnArrayOfHandlesReachesEachObject) {
       "9 8 10\n");
 }
 
+TEST(ClassPropertyStructureSim,
+     DISABLED_AMembersArrayIsReachedThroughTwoHandles) {
+  EXPECT_EQ(
+      RunClean(
+          "module top;\n"
+          "  class K;\n"
+          "    struct {int d []; int q [$]; int s [string]; int a [2];} v;\n"
+          "  endclass\n"
+          "  class G;\n"
+          "    K k = new;\n"
+          "  endclass\n"
+          "  G g = new;\n"
+          "  initial begin\n"
+          "    g.k.v.d = new[3];\n"
+          "    g.k.v.d[2] = 9;\n"
+          "    g.k.v.q.push_back(6);\n"
+          "    g.k.v.q.push_back(7);\n"
+          "    g.k.v.s[\"one\"] = 5;\n"
+          "    g.k.v.a[1] = 4;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", g.k.v.d.size(), "
+          "g.k.v.d[2], g.k.v.q.size(), g.k.v.q[1], g.k.v.s.num(), "
+          "g.k.v.s[\"one\"], g.k.v.a[1], g.k.v.a[0]);\n"
+          "  end\n"
+          "endmodule\n"),
+      "3 9 2 7 1 5 4 0\n");
+}
+
+TEST(ClassPropertyStructureSim,
+     DISABLED_AMembersArrayIsReachedInAMethodOfTheOuterClass) {
+  EXPECT_EQ(
+      RunClean("package q;\n"
+               "  typedef logic [1:0] b_t;\n"
+               "  class K #(type P = int);\n"
+               "    P v;\n"
+               "  endclass\n"
+               "  class G;\n"
+               "    K #(struct {int d []; int q [$:b_t'(6)]; int s [string]; "
+               "int a [b_t'(6)];}) k = new;\n"
+               "    function void fill();\n"
+               "      k.v.d = new[3];\n"
+               "      k.v.q.push_back(6);\n"
+               "      k.v.q.push_back(7);\n"
+               "      k.v.s[\"one\"] = 1;\n"
+               "      k.v.a[1] = 5;\n"
+               "    endfunction\n"
+               "  endclass\n"
+               "endpackage\n"
+               "module top;\n"
+               "  q::G g = new;\n"
+               "  initial begin\n"
+               "    g.fill();\n"
+               "    $display(\"%0d %0d %0d %0d %0d\", g.k.v.d.size(), "
+               "g.k.v.q.size(), g.k.v.q[1], g.k.v.s.num(), $bits(g.k.v.a));\n"
+               "  end\n"
+               "endmodule\n"),
+      "3 2 7 1 64\n");
+}
+
 }  // namespace

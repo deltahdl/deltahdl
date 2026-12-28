@@ -56,6 +56,8 @@ class TypeNaming {
 
   TypeNameWalk& Walk() const { return tools_.walk; }
 
+  Arena& Storage() const { return tools_.arena; }
+
  private:
   void NameIn(StructMember& member, const TypeDefinition& writer);
 

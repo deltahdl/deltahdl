@@ -328,6 +328,31 @@ TEST(ClassParamsSim, ATypedefOfASpecializationTakesTheParameterItNames) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassParamsSim, DISABLED_AStructureGivenInPlaceHoldsAnAssociativeArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module top;\n"
+          "  class K #(type P = int);\n"
+          "    P v;\n"
+          "  endclass\n"
+          "  K #(struct {int s [string];}) a = new;\n"
+          "  K #(struct {byte b; int s [int];}) b = new;\n"
+          "  K #(struct {int s [*];}) c = new;\n"
+          "  initial begin\n"
+          "    a.v.s[\"one\"] = 5;\n"
+          "    b.v.s[4] = 6;\n"
+          "    b.v.s[9] = 8;\n"
+          "    c.v.s[3] = 7;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", a.v.s.num(), "
+          "a.v.s[\"one\"], b.v.s.num(), b.v.s[4], c.v.s.num(), c.v.s[3]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 5 2 6 1 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClassTypedefOfASpecializationSim,
      APropertyHasTheSpecializationATypedefNames) {
   struct Design {

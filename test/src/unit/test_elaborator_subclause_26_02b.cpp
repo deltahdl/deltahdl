@@ -43,6 +43,11 @@ TEST(PackageHierarchicalReference, InATaskBodyIsRefused) {
       "endpackage\n");
 }
 
+TEST(PackageHierarchicalReference, FromTheRootIsRefused) {
+  ExpectHierarchicalRefusedAt(
+      "  function int f(); return $root.top.x; endfunction\n", 8);
+}
+
 TEST(PackageHierarchicalReference, InALetBodyIsRefused) {
   ExpectHierarchicalRefusedAt("  let l = top.x + 1;\n", 8);
   ExpectPackageAccepted(

@@ -589,4 +589,16 @@ TEST(UserDefinedTypeElaboration,
       "typedef struct T;", "6.18");
 }
 
+TEST(UserDefinedTypeElaboration,
+     AnUnresolvedForwardTypedefGivenToAClassIsReported) {
+  ExpectReportedIn({"module", "interface", "program", "generate block"},
+                   "  class K #(type P = int);\n"
+                   "    int x;\n"
+                   "  endclass\n"
+                   "  typedef T; K #(T) k = new;\n",
+                   "forward typedef 'T' is never resolved by a definition "
+                   "in the same scope",
+                   "typedef T;", "6.18");
+}
+
 }  // namespace

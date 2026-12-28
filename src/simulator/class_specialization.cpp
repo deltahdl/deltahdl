@@ -12,6 +12,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/queue_dim.h"
 #include "elaborator/scope_value_type.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
@@ -175,17 +176,48 @@ Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena) {
   return BoundLiteral(SelectBoundValue(kValue), arena);
 }
 
+template <typename Declared>
+static void FoldPackedBounds(Declared& declared, SimContext& ctx,
+                             Arena& arena) {
+  declared.packed_dim_left = WrittenBound(declared.packed_dim_left, ctx, arena);
+  declared.packed_dim_right =
+      WrittenBound(declared.packed_dim_right, ctx, arena);
+  for (auto& [left, right] : declared.extra_packed_dims) {
+    left = WrittenBound(left, ctx, arena);
+    right = WrittenBound(right, ctx, arena);
+  }
+}
+
+static Expr* WrittenDim(Expr* dim, SimContext& ctx, Arena& arena) {
+  if (dim == nullptr) return nullptr;
+  const bool kIsRange =
+      dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon;
+  if (kIsRange || IsQueueDim(dim)) {
+    auto* written = arena.Create<Expr>(*dim);
+    written->lhs = WrittenBound(dim->lhs, ctx, arena);
+    written->rhs = WrittenBound(dim->rhs, ctx, arena);
+    return written;
+  }
+  const bool kIsName = TypeSpelledBy(dim).kind != DataTypeKind::kImplicit;
+  return kIsName ? dim : WrittenBound(dim, ctx, arena);
+}
+
+static void FoldWrittenBounds(DataType& type, SimContext& ctx, Arena& arena) {
+  FoldPackedBounds(type, ctx, arena);
+  for (StructMember& member : type.struct_members) {
+    FoldPackedBounds(member, ctx, arena);
+    for (Expr*& dim : member.unpacked_dims) dim = WrittenDim(dim, ctx, arena);
+    if (member.nested_type == nullptr) continue;
+    auto* nested = arena.Create<DataType>(*member.nested_type);
+    FoldWrittenBounds(*nested, ctx, arena);
+    member.nested_type = nested;
+  }
+}
+
 std::vector<DataType> WithWrittenBoundsFolded(
     const std::vector<DataType>& actuals, SimContext& ctx, Arena& arena) {
   std::vector<DataType> folded = actuals;
-  for (DataType& actual : folded) {
-    actual.packed_dim_left = WrittenBound(actual.packed_dim_left, ctx, arena);
-    actual.packed_dim_right = WrittenBound(actual.packed_dim_right, ctx, arena);
-    for (auto& [left, right] : actual.extra_packed_dims) {
-      left = WrittenBound(left, ctx, arena);
-      right = WrittenBound(right, ctx, arena);
-    }
-  }
+  for (DataType& actual : folded) FoldWrittenBounds(actual, ctx, arena);
   return folded;
 }
 

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common/source_loc.h"
+#include "elaborator/assertion_body_slots.h"
 #include "elaborator/class_specialization_walk.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/type_name_walk.h"
@@ -46,8 +47,19 @@ class GivenTypeNames : public TypeNaming {
     const std::vector<std::string_view> kPath = PathOf(named);
     if (!IsReachedBy(kPath)) {
       TypeNaming::Rename(name, spelled, named);
-    } else if (name.kind == ExprKind::kIdentifier) {
-      name.scope_prefix = kPath.front();
+      return;
+    }
+    Expr* const kInPackage =
+        MemberOf(kPath.front(), spelled, name.range.start, Storage());
+    kInPackage->is_scope_resolution = true;
+    name.text = {};
+    if (name.kind == ExprKind::kCast) {
+      name.rhs = kInPackage;
+    } else {
+      name.kind = ExprKind::kMemberAccess;
+      name.is_scope_resolution = true;
+      name.lhs = kInPackage->lhs;
+      name.rhs = kInPackage->rhs;
     }
   }
 
