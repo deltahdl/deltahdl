@@ -44,6 +44,12 @@ bool DeclaresTypeInHeader(const NameScope& scope, std::string_view name) {
          scope.module->type_param_names.contains(name);
 }
 
+const DataType* DeclaredType(const NameScope& scope, std::string_view name,
+                             const ValueSymbol& symbol) {
+  return DeclaresTypeInHeader(scope, name) ? &DefaultOf(*scope.module, name)
+                                           : symbol.type;
+}
+
 const std::vector<DataType>* GivenToScope(const DataType& type,
                                           std::string_view scope) {
   const auto kGiven =
@@ -145,6 +151,7 @@ void TypeNameWalk::Forget() {
 }
 
 void TypeNameWalk::FollowHeld(Step step) {
+  if (!cycle_.members.empty()) return;
   const std::size_t kBefore = visits_.size();
   std::size_t followed_whole = kBefore;
   bool is_held = true;
@@ -165,7 +172,8 @@ void TypeNameWalk::FollowHeld(Step step) {
 
 bool TypeNameWalk::FollowStep(Step& step, bool is_held) {
   const bool kIsHeld = is_held && !IsSizedAtRunTime(step);
-  if (kIsHeld) FollowDefinition(step);
+  FollowDims(step, kIsHeld);
+  if (kIsHeld) FollowParts(*step.type, step.at);
   if (!cycle_.members.empty()) return kIsHeld;
   const std::string_view kName = step.type->type_name;
   step = Next(*step.type, step.at);
@@ -173,13 +181,11 @@ bool TypeNameWalk::FollowStep(Step& step, bool is_held) {
   return kIsHeld;
 }
 
-void TypeNameWalk::FollowDefinition(const Step& step) {
+void TypeNameWalk::FollowDims(const Step& step, bool is_held) {
   const TypeDefinition* definition = definitions_.Of(step.type);
-  if (definition != nullptr && definition->item != nullptr) {
-    for (const Expr* dim : definition->item->unpacked_dims)
-      FollowNamesIn(dim, step.at);
-  }
-  FollowParts(*step.type, step.at);
+  if (definition == nullptr || definition->item == nullptr) return;
+  for (const Expr* dim : definition->item->unpacked_dims)
+    FollowNamesIn(dim, step.at, is_held);
 }
 
 void TypeNameWalk::FollowParts(const DataType& type, const Place& at) {
@@ -196,26 +202,24 @@ void TypeNameWalk::FollowParts(const DataType& type, const Place& at) {
 }
 
 void TypeNameWalk::FollowMember(const StructMember& member, const Place& at) {
-  if (!cycle_.members.empty() || IsSizedAtRunTime(member.unpacked_dims, at))
-    return;
-  for (const Expr* dim : member.unpacked_dims) FollowNamesIn(dim, at);
-  if (cycle_.members.empty()) FollowHeld({&TypeOf(member), at});
+  if (!cycle_.members.empty()) return;
+  const bool kIsHeld = !IsSizedAtRunTime(member.unpacked_dims, at);
+  for (const Expr* dim : member.unpacked_dims) FollowNamesIn(dim, at, kIsHeld);
+  if (kIsHeld) FollowHeld({&TypeOf(member), at});
 }
 
-void TypeNameWalk::FollowNamesIn(const Expr* e, const Place& at) {
-  VisitTypeNamesIn(e, {.name =
-                           [&](const Expr& name) {
-                             FollowName(name, at);
-                             return true;
-                           },
-                       .type =
-                           [&](const DataType& type) {
-                             if (cycle_.members.empty())
-                               FollowHeld({&type, at});
-                           }});
+void TypeNameWalk::FollowNamesIn(const Expr* e, const Place& at, bool is_held) {
+  VisitTypeNamesIn(
+      e,
+      {.name =
+           [&](const Expr& name, bool is_prefix) {
+             if (!is_prefix) FollowName(name, at, is_held);
+           },
+       .argument = [&](const Expr* given) { FollowNamesIn(given, at, false); },
+       .type = [&](const DataType& type) { FollowHeld({&type, at}); }});
 }
 
-void TypeNameWalk::FollowName(const Expr& name, const Place& at) {
+void TypeNameWalk::FollowName(const Expr& name, const Place& at, bool is_held) {
   if (!cycle_.members.empty()) return;
   const auto [kAt, kFresh] = spelled_.try_emplace(&name);
   if (kFresh) kAt->second = TypeNamedByExpr(name);
@@ -223,11 +227,11 @@ void TypeNameWalk::FollowName(const Expr& name, const Place& at) {
   const TypeDefinition* later = named.kind == DataTypeKind::kNamed
                                     ? NamedBy(PathOf(named), at, at).later
                                     : nullptr;
-  if (later == nullptr) {
-    FollowHeld({&named, at});
-  } else {
+  if (later != nullptr) {
     cycle_.members = {at.written_in};
     cycle_.named_too_early = later;
+  } else if (is_held) {
+    FollowHeld({&named, at});
   }
 }
 
@@ -249,7 +253,7 @@ void TypeNameWalk::FollowValue(std::string_view name, const Step& step) {
   } else if (value.kind == SymbolKind::kData &&
              !IsSizedAtRunTime(*value.written_dims, step.at)) {
     for (const Expr* dim : *value.written_dims) FollowNamesIn(dim, step.at);
-    if (cycle_.members.empty()) FollowHeld({value.type, step.at});
+    FollowHeld({value.type, step.at});
   }
 }
 
@@ -314,7 +318,6 @@ const DataType* TypeNameWalk::Written(const DataType& type) {
 }
 
 void TypeNameWalk::Touch(std::size_t depth) {
-  if (visits_.empty()) return;
   visits_.back().least_depth = std::min(visits_.back().least_depth, depth);
 }
 
@@ -340,7 +343,7 @@ void TypeNameWalk::LeaveVisits(std::size_t before) {
     least_depth = std::min(least_depth, visits_[i].least_depth);
   }
   visits_.resize(before);
-  if (before > 0) visits_.back().through_forward |= through_forward;
+  visits_.back().through_forward |= through_forward;
   Touch(least_depth);
 }
 
@@ -398,18 +401,26 @@ TypeNameWalk::Step TypeNameWalk::Next(const DataType& type, const Place& at) {
   return NamedBy(PathOf(type), at, at);
 }
 
+TypeNameWalk::Step TypeNameWalk::NotYetDeclared(const TypeDefinition* later) {
+  Step nothing;
+  nothing.later = later;
+  return nothing;
+}
+
 TypeNameWalk::Step TypeNameWalk::NamedBy(const std::vector<Segment>& path,
                                          const Place& at,
                                          const Place& given_at) {
   Step step = Bare(path[0], at, given_at);
   std::size_t next = 1;
   if (path.size() > 1 && step.type == nullptr && step.cls.scope == nullptr) {
+    const TypeDefinition* const kLater = step.later;
     step = InPackage(path[0], path[1], given_at);
+    if (step.found_in == nullptr) step.later = kLater;
     next = 2;
   }
   for (; next < path.size(); ++next) {
     const Place kClass = ClassOf(step);
-    if (kClass.scope == nullptr) return {};
+    if (kClass.scope == nullptr) return NotYetDeclared(step.later);
     step = Member(path[next], kClass, given_at, false);
   }
   return step;
@@ -446,7 +457,9 @@ const TypeDefinition* TypeNameWalk::DefinedIn(const NameScope& scope,
   if (scope.cls != nullptr && scope.cls->type_param_names.contains(name))
     return definitions_.Of(&DefaultOf(*scope.cls, name));
   const ValueSymbol* symbol = scopes_.FindHere(name, scope);
-  return symbol == nullptr ? nullptr : definitions_.Of(symbol->type);
+  return symbol == nullptr
+             ? nullptr
+             : definitions_.Of(DeclaredType(scope, name, *symbol));
 }
 
 TypeNameWalk::Step TypeNameWalk::Bare(const Segment& name, const Place& at,
@@ -462,7 +475,8 @@ TypeNameWalk::Step TypeNameWalk::Bare(const Segment& name, const Place& at,
     } else {
       const ValueSymbol* symbol = scopes_.FindHere(name.name, *here.scope);
       if (symbol != nullptr &&
-          Reaches(given_at, name.name, symbol->type, *here.scope)) {
+          Reaches(given_at, name.name,
+                  DeclaredType(*here.scope, name.name, *symbol), *here.scope)) {
         Step found = SymbolStep(name, *symbol, here, given_at);
         found.seen_in = here.scope;
         return found;
@@ -470,9 +484,7 @@ TypeNameWalk::Step TypeNameWalk::Bare(const Segment& name, const Place& at,
     }
     if (later == nullptr) later = DefinedIn(*here.scope, name.name);
   }
-  Step nothing;
-  nothing.later = later;
-  return nothing;
+  return NotYetDeclared(later);
 }
 
 bool TypeNameWalk::SeesParameter(std::string_view name, const Place& cls,

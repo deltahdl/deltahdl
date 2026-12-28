@@ -296,6 +296,129 @@ TEST(TypeInItself, ATypedefSizedByATypeDeclaredAfterItIsReportedOnce) {
   ExpectReportedOnce(kNamedTooEarly, BeforeItsDeclaration);
 }
 
+constexpr TypeInItself kNamedWithinItsRange[] = {
+    {"its own range, twice",
+     "module top;\n"
+     "  typedef logic [$bits(S)+$bits(S)+$bits(logic [7:0])-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"its member's dimension",
+     "module top;\n"
+     "  typedef struct { int a [$bits(S)]; } S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef struct"},
+    {"a class's type argument",
+     "class C #(type A = int);\n"
+     "  localparam int W = 3;\n"
+     "endclass\n"
+     "module top;\n"
+     "  typedef logic [C#(S)::W-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"a class's value argument",
+     "class V #(int N = 1);\n"
+     "  localparam int W = 3;\n"
+     "endclass\n"
+     "module top;\n"
+     "  typedef logic [V#($bits(S))::W-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"the range of a class's type argument",
+     "class C #(type A = int);\n"
+     "  localparam int W = 3;\n"
+     "endclass\n"
+     "module top;\n"
+     "  typedef logic [C#(logic [$bits(S)-1:0])::W-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"the operand of a cast to a type",
+     "typedef byte T;\n"
+     "module top;\n"
+     "  typedef logic [T'($bits(S))-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"the operand of a cast to a keyword",
+     "module top;\n"
+     "  typedef logic [int'($bits(S))-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"the scope of a constant",
+     "module top;\n"
+     "  typedef logic [S::W-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"the outer of two scopes of a constant",
+     "module top;\n"
+     "  typedef logic [S::C::W-1:0] S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef logic"},
+    {"a class's type parameter declared after it",
+     "class C #(type A = logic [$bits(B)-1:0], type B = byte);\n"
+     "  A v;\n"
+     "endclass\n"
+     "module top;\n"
+     "  C o;\n"
+     "endmodule\n",
+     "class C", "B"},
+    {"a module's type parameter declared after it",
+     "module m #(type A = logic [$bits(B)-1:0], type B = byte) ();\n"
+     "  A v;\n"
+     "endmodule\n"
+     "module top;\n"
+     "  m u ();\n"
+     "endmodule\n",
+     "module m", "B"},
+    {"its queue's bound",
+     "module top;\n"
+     "  typedef int S [$:$bits(S)];\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef int"},
+    {"a class's argument in its queue's bound",
+     "class C #(type A = int);\n"
+     "  localparam int W = 3;\n"
+     "endclass\n"
+     "module top;\n"
+     "  typedef int S [$:C#(S)::W];\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef int"},
+    {"its member's queue bound",
+     "module top;\n"
+     "  typedef struct { int q [$:$bits(S)]; int i; } S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef struct"},
+    {"a class's argument in its member's queue bound",
+     "class C #(type A = int);\n"
+     "  localparam int W = 3;\n"
+     "endclass\n"
+     "module top;\n"
+     "  typedef struct { int q [$:C#(S)::W]; int i; } S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef struct"},
+    {"its member's index",
+     "module top;\n"
+     "  typedef struct { int a [S]; int i; } S;\n"
+     "  S v;\n"
+     "endmodule\n",
+     "typedef struct"},
+};
+
+TEST(TypeInItself, ATypeNamedInAnArgumentACastOrAScopeIsReportedOnce) {
+  ExpectReportedOnce(kNamedWithinItsRange, BeforeItsDeclaration);
+}
+
 constexpr TypeInItself kNamedTooEarlyElsewhere[] = {
     {"a variable's range",
      "module top;\n"
@@ -328,6 +451,13 @@ constexpr TypeInItself kNamedTooEarlyElsewhere[] = {
      "module top;\n"
      "  typedef enum {A = $bits(S)} S;\n"
      "  S v;\n"
+     "endmodule\n",
+     "$bits(S)"},
+    {"a variable's dimension",
+     "module top;\n"
+     "  int v [$bits(S)];\n"
+     "  typedef logic [$bits(v)-1:0] S;\n"
+     "  S w;\n"
      "endmodule\n",
      "$bits(S)"},
 };

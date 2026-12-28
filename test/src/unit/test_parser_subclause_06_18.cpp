@@ -502,4 +502,15 @@ TEST(TypeDeclParsing, TypedefOfAnInlineAggregateTakesPackedDimensions) {
   EXPECT_EQ(u->typedef_type.extra_packed_dims.size(), 1u);
 }
 
+TEST(TypeDeclParsing, AQueueOfTheStructureBeingDeclaredIsReported) {
+  auto r = Parse(
+      "module top;\n"
+      "  typedef struct { S q [$]; int i; } S;\n"
+      "  S v;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "declaration of type 'S' does not precede this reference to it",
+      2, "6.18"));
+}
+
 }  // namespace

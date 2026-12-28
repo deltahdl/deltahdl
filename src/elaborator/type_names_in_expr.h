@@ -9,7 +9,8 @@ struct Expr;
 
 template <typename Node, typename Type>
 struct TypeNameVisitor {
-  std::function<bool(Node&)> name;
+  std::function<void(Node& name, bool is_prefix)> name;
+  std::function<void(Node*)> argument;
   std::function<void(Type&)> type;
 };
 

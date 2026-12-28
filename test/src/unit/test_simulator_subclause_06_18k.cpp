@@ -161,4 +161,119 @@ TEST(StructureNamedInItselfSim,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(StructureNamedInItselfSim, ATypeThatDoesNotLeadBackIsRead) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class C #(type T = int);\n"
+       "  typedef struct packed { T a; T b; } S;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef C#(byte)::S X;\n"
+       "  typedef C#(shortint)::S Y;\n"
+       "  X x;\n"
+       "  Y y;\n"
+       "  initial begin\n"
+       "    x.a = 1;\n"
+       "    x.b = 2;\n"
+       "    y.a = 1;\n"
+       "    y.b = 2;\n"
+       "    $display(\"%0d %0d %0d %0d\", $bits(x), x, $bits(y), y);\n"
+       "  end\n"
+       "endmodule\n",
+       "16 258 32 65538\n"},
+      {"module top;\n"
+       "  typedef struct S;\n"
+       "  typedef S Q [$];\n"
+       "  typedef struct { int a; byte b; } S;\n"
+       "  Q q;\n"
+       "  S s;\n"
+       "  initial begin\n"
+       "    s.a = 7;\n"
+       "    s.b = 2;\n"
+       "    q.push_back(s);\n"
+       "    $display(\"%0d %0d %0d\", q.size(), q[0].a, q[0].b);\n"
+       "  end\n"
+       "endmodule\n",
+       "1 7 2\n"},
+      {"class O #(int P = 2);\n"
+       "  class I;\n"
+       "    parameter int P = 5;\n"
+       "    typedef logic [P-1:0] T;\n"
+       "  endclass\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef O#(3)::I::T V;\n"
+       "  V v;\n"
+       "  initial begin\n"
+       "    v = 1;\n"
+       "    $display(\"%0d\", v);\n"
+       "  end\n"
+       "endmodule\n",
+       "1\n"},
+      {"module m #(type K = int) ();\n"
+       "  typedef int A [K];\n"
+       "  A a;\n"
+       "  initial begin\n"
+       "    a[300] = 5;\n"
+       "    $display(\"%0d %0d\", a.num(), a[44]);\n"
+       "  end\n"
+       "endmodule\n"
+       "module top;\n"
+       "  m #(byte) u ();\n"
+       "endmodule\n",
+       "1 5\n"},
+      {"package S;\n"
+       "  localparam int W = 3;\n"
+       "endpackage\n"
+       "module top;\n"
+       "  typedef logic [S::W-1:0] S;\n"
+       "  S v;\n"
+       "  initial begin\n"
+       "    v = '1;\n"
+       "    $display(\"%0d\", v);\n"
+       "  end\n"
+       "endmodule\n",
+       "7\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(StructureNamedInItselfSim,
+     DISABLED_AStructureCanBeTheArgumentThatSizesIt) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class C #(type A = int);\n"
+       "  localparam int W = 3;\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef struct S;\n"
+       "  typedef logic [C#(S)::W-1:0] R;\n"
+       "  typedef struct { R r; } S;\n"
+       "  S v;\n"
+       "  initial begin\n"
+       "    v.r = '1;\n"
+       "    $display(\"%0d\", v.r);\n"
+       "  end\n"
+       "endmodule\n",
+       "7\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

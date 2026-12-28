@@ -149,15 +149,15 @@ class TypeNameWalk {
 
   bool FollowStep(Step& step, bool is_held);
 
-  void FollowDefinition(const Step& step);
+  void FollowDims(const Step& step, bool is_held);
 
   void FollowParts(const DataType& type, const Place& at);
 
   void FollowMember(const StructMember& member, const Place& at);
 
-  void FollowNamesIn(const Expr* e, const Place& at);
+  void FollowNamesIn(const Expr* e, const Place& at, bool is_held = true);
 
-  void FollowName(const Expr& name, const Place& at);
+  void FollowName(const Expr& name, const Place& at, bool is_held);
 
   void FollowValue(std::string_view name, const Step& step);
 
@@ -179,6 +179,8 @@ class TypeNameWalk {
   Place ClassOf(const Step& step);
 
   Step Next(const DataType& type, const Place& at);
+
+  static Step NotYetDeclared(const TypeDefinition* later);
 
   Step NamedBy(const std::vector<Segment>& path, const Place& at,
                const Place& given_at);

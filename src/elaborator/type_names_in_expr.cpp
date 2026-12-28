@@ -1,6 +1,7 @@
 #include "elaborator/type_names_in_expr.h"
 
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "parser/ast_expr.h"
@@ -10,10 +11,17 @@ namespace delta {
 
 namespace {
 
-bool MayNameAType(const Expr& e) {
+bool IsName(const Expr& e) {
   return e.kind == ExprKind::kIdentifier ||
-         (e.kind == ExprKind::kMemberAccess && e.is_scope_resolution) ||
-         (e.kind == ExprKind::kCast && !e.text.empty());
+         (e.kind == ExprKind::kMemberAccess && e.is_scope_resolution);
+}
+
+template <typename Node, typename Type>
+void VisitName(Node& name, const TypeNameVisitor<Node, Type>& visit) {
+  for (Node* part = &name; part != nullptr; part = part->lhs) {
+    visit.name(*part, part != &name);
+    for (Node* given : part->elements) visit.argument(given);
+  }
 }
 
 template <typename Node, typename Type>
@@ -23,14 +31,19 @@ void Visit(Node* e, const TypeNameVisitor<Node, Type>& visit) {
     visit.type(*e->type_value);
     return;
   }
-  if (MayNameAType(*e) && visit.name(*e)) return;
-  if (e->kind == ExprKind::kMemberAccess) {
-    const bool kSelectsFromAnObject =
-        !e->is_scope_resolution && e->lhs->kind == ExprKind::kIdentifier;
-    if (!kSelectsFromAnObject) Visit<Node, Type>(e->lhs, visit);
-    for (Node* given : e->elements) Visit<Node, Type>(given, visit);
+  if (IsQueueDim(e)) {
+    Visit<Node, Type>(e->rhs, visit);
     return;
   }
+  if (IsName(*e)) {
+    VisitName<Node, Type>(*e, visit);
+    return;
+  }
+  if (e->kind == ExprKind::kMemberAccess) {
+    if (e->lhs->kind != ExprKind::kIdentifier) Visit<Node, Type>(e->lhs, visit);
+    return;
+  }
+  if (e->kind == ExprKind::kCast && !e->text.empty()) visit.name(*e, false);
   ForEachExprChild(e, [&](Node* child) { Visit<Node, Type>(child, visit); });
 }
 

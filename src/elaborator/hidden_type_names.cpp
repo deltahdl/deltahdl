@@ -92,13 +92,10 @@ class HiddenTypeNames {
   }
 
   void NameIn(Expr* e, const TypeDefinition& writer) {
-    VisitTypeNamesIn(e,
-                     {.name =
-                          [&](Expr& name) {
-                            NameInExpr(name, writer);
-                            return false;
-                          },
-                      .type = [&](DataType& type) { NameIn(type, writer); }});
+    VisitTypeNamesIn(
+        e, {.name = [&](Expr& name, bool) { NameInExpr(name, writer); },
+            .argument = [&](Expr* given) { NameIn(given, writer); },
+            .type = [&](DataType& type) { NameIn(type, writer); }});
   }
 
   void NameType(DataType& type, const TypeDefinition& writer) {
