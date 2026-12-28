@@ -154,20 +154,23 @@ void TypeNameWalk::FollowHeld(Step step) {
       if (cycle_.members.empty()) visits_.resize(kBefore);
       return;
     }
-    if (is_held) {
-      followed_whole = visits_.size();
-      is_held = !IsSizedAtRunTime(step);
-      if (is_held) FollowDefinition(step);
-      if (!cycle_.members.empty()) return;
-    }
-    const std::string_view kName = step.type->type_name;
-    step = Next(*step.type, step.at);
-    if (is_held && step.value != nullptr) FollowValue(kName, step);
+    if (is_held) followed_whole = visits_.size();
+    is_held = FollowStep(step, is_held);
     if (!cycle_.members.empty()) return;
   }
   for (std::size_t i = kBefore; i < followed_whole; ++i)
     acyclic_.emplace(visits_[i].type, visits_[i].arguments);
   visits_.resize(kBefore);
+}
+
+bool TypeNameWalk::FollowStep(Step& step, bool is_held) {
+  const bool kIsHeld = is_held && !IsSizedAtRunTime(step);
+  if (kIsHeld) FollowDefinition(step);
+  if (!cycle_.members.empty()) return kIsHeld;
+  const std::string_view kName = step.type->type_name;
+  step = Next(*step.type, step.at);
+  if (kIsHeld && step.value != nullptr) FollowValue(kName, step);
+  return kIsHeld;
 }
 
 void TypeNameWalk::FollowDefinition(const Step& step) {

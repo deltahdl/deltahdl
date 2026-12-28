@@ -147,6 +147,8 @@ class TypeNameWalk {
 
   void FollowHeld(Step step);
 
+  bool FollowStep(Step& step, bool is_held);
+
   void FollowDefinition(const Step& step);
 
   void FollowParts(const DataType& type, const Place& at);
