@@ -299,8 +299,10 @@ TEST(InterfaceDeclarationOrderRun, AnImplicitConnectionToOneBelowIsReported) {
 }
 
 TEST(InterfaceDeclarationOrderRun, AHierarchicalNameReachesAnInstanceBelow) {
-  ExpectRuns(
-      {{kOne, "module t;\n  one u(s.m);\n  ifc s();\nendmodule\n", "4\n"}});
+  ExpectRuns({
+      {kOne, "module t;\n  one u(s.m);\n  ifc s();\nendmodule\n", "4\n"},
+      {kOne, "module t;\n  one u(e[1].m);\n  ifc e[2]();\nendmodule\n", "4\n"},
+  });
 }
 
 TEST(InterfaceDeclarationOrderRun, WithNoDefaultNettypeTheNetIsReported) {
@@ -340,6 +342,13 @@ TEST(InterfaceDeclarationOrderRun, ADataPortAboveTheInstanceTakesANet) {
                "1\n"}});
 }
 
+TEST(InterfaceDeclarationOrderRun, AnElementOfAnUndeclaredNameIsReported) {
+  SimFixture f;
+  ElaborateSrc(WithInterface(kOne, "module t;\n  one u(s[1]);\nendmodule\n"),
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoInterface, 4, "23.3.3.4"));
+}
+
 TEST(InterfaceDeclarationOrderRun,
      DISABLED_AnElementOfAnArrayBelowItsUserIsANet) {
   SimFixture f;
@@ -348,6 +357,52 @@ TEST(InterfaceDeclarationOrderRun,
                     "module t;\n  one u(s[1]);\n  ifc s[2]();\nendmodule\n"),
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kSRedeclared, 5, "23.9"));
+}
+
+constexpr std::string_view kRRedeclared = "redeclaration of 'r'";
+constexpr std::string_view kScalarSelect =
+    "bit-select or part-select of a scalar is illegal";
+
+void ElaborateConnection(std::string_view actual, std::string_view below,
+                         SimFixture& f) {
+  ElaborateSrc(std::format("module q(input a);\nendmodule\n"
+                           "module t;\n  q u({});\n{}endmodule\n",
+                           actual, below),
+               f);
+}
+
+TEST(ConnectionAboveADeclaration, ANetDeclaredBelowIsARedeclaration) {
+  SimFixture f;
+  ElaborateConnection("r", "  wire r;\n", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kRRedeclared, 5, "6.5"));
+}
+
+TEST(ConnectionAboveADeclaration, AnOperatorOnAnUndeclaredNameIsAccepted) {
+  SimFixture f;
+  ElaborateConnection("~r", "", f);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ConnectionAboveADeclaration,
+     DISABLED_ANetBelowItsUseUnderAnOperatorIsARedeclaration) {
+  SimFixture f;
+  ElaborateConnection("~r", "  wire r;\n", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kRRedeclared, 5, "6.5"));
+}
+
+TEST(ConnectionAboveADeclaration,
+     DISABLED_ASelectOfAnUndeclaredNameIsReported) {
+  SimFixture f;
+  ElaborateConnection("r[0]", "", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kScalarSelect, 4, "11.5.1"));
+}
+
+TEST(ConnectionAboveADeclaration,
+     DISABLED_ASelectOfAVectorBelowIsReportedWithTheVector) {
+  SimFixture f;
+  ElaborateConnection("r[1]", "  wire [1:0] r;\n", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kScalarSelect, 4, "11.5.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kRRedeclared, 5, "6.5"));
 }
 
 }  // namespace

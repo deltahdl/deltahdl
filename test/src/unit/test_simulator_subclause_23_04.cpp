@@ -592,6 +592,23 @@ TEST(NestedModuleScopeRun, DISABLED_AnOuterInterfaceInstanceIsConnected) {
             "4\n");
 }
 
+TEST(NestedModuleScopeRun, InstancesBelowTheNestedModuleAreReachedByPath) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc; int a = 4; endinterface\n"
+                       "module sub; int a = 5; endmodule\n"
+                       "module t;\n"
+                       "  module n;\n"
+                       "    initial #1 $display(\"%0d %0d\", s.a, m.a);\n"
+                       "  endmodule\n"
+                       "  n i();\n"
+                       "  ifc s();\n"
+                       "  sub m();\n"
+                       "endmodule\n",
+                       f),
+            "4 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(NestedModuleScopeRun, DISABLED_AnOuterPropertyIsUsableInTheNestedModule) {
   SimFixture f;
   EXPECT_EQ(NestedPropertyRun("  property q(e);\n    @(e) b;\n  endproperty\n",
