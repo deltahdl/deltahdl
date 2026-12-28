@@ -491,15 +491,19 @@ GenScopeTypespecs MakeGenBlockTypespecs(const RtlirModule& mod,
                                         const std::string& prefix,
                                         const DesignTypespecs& design,
                                         const VpiObjectMap& answered) {
-  std::unordered_map<VpiObject*, std::vector<ModuleItem*>> declared_in;
+  std::unordered_map<const VpiObject*, std::vector<ModuleItem*>> declared_in;
+  std::vector<VpiObject*> scopes;
   for (const RtlirGenBlockTypedef& declared : mod.gen_block_typedefs) {
-    declared_in[VpiGenScopeOf(instance, declared.gen_block_path)].push_back(
-        declared.item);
+    VpiObject* scope = VpiGenScopeOf(instance, declared.gen_block_path);
+    std::vector<ModuleItem*>& items = declared_in[scope];
+    if (items.empty()) scopes.push_back(scope);
+    items.push_back(declared.item);
   }
   GenScopeTypespecs made;
-  for (const auto& [kScope, kItems] : declared_in) {
-    made[kScope] = MakeTypespecs(kItems, {kScope, prefix, &mod.enum_types,
-                                          answered, mod.imports, design});
+  for (VpiObject* scope : scopes) {
+    made[scope] = MakeTypespecs(
+        declared_in[scope],
+        {scope, prefix, &mod.enum_types, answered, mod.imports, design});
   }
   return made;
 }
