@@ -122,6 +122,10 @@ def open_blockers(answer: Answer) -> list[Answer]:
     return [held for held in answer["blockedBy"]["nodes"] if held["state"] == OPEN]
 
 
+def waits_for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
+    return any(for_a_person(each, skipped) for each in (answer, *open_blockers(answer)))
+
+
 def about_hooks(root: Path, skipped: frozenset[str]) -> list[str]:
     listed = f'issues(labels: ["{HOOKS_LABEL}"], states: {OPEN}, first: 100)'
     found = told_of(root, f"{listed} {{ nodes {{ number {FIELDS} }} }}")["issues"]["nodes"]
@@ -136,10 +140,9 @@ def started(root: Path, skipped: frozenset[str]) -> Started:
     last, pushed = last_commits(root, "HEAD"), last_commits(root, f"origin/{red_runs.MAIN}")
     left, names = dict[str, str | None](), dict[str, None]()
     for number, answer in still_open(root, last).items():
-        blockers = open_blockers(answer)
-        if any(for_a_person(each, skipped) for each in (answer, *blockers)):
+        if waits_for_a_person(answer, skipped):
             continue
-        first = [str(held["number"]) for held in blockers]
+        first = [str(held["number"]) for held in open_blockers(answer)]
         names |= dict.fromkeys([number, *first])
         if number in pushed:
             left |= {each: last.get(each) for each in first or [number]}

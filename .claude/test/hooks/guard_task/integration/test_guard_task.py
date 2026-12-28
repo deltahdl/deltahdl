@@ -393,3 +393,102 @@ def test_a_task_that_names_its_code_takes_another_issue_in(
 
 def test_an_agents_own_task_may_name_any_issues(refused: Callable[..., str]) -> None:
     assert refused({"subject": "Read #5 and #6"}, agent_id="a1") == ""
+
+
+@pytest.fixture(name="settle")
+def fixture_settle(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None],
+    program: Callable[[str, str], Path],
+) -> Callable[..., str]:
+    def ask(given: dict[str, str], answers: dict[str, Any], **more: Any) -> str:
+        listed(1, "Task #1 · Mend #5 and #6")
+        listed(2, "Task #2 · Mend #6", "pending", (1,))
+        listed(3, "Task #3 · Look around", "pending", (2,))
+        listed(4, "Task #4 · Mend #7", "completed")
+        said = {"data": {"repository": {f"i{issue}": told for issue, told in answers.items()}}}
+        program("gh", f"print({json.dumps(json.dumps(said))})" if answers else "sys.exit('off')")
+        told = answer("guard_task.py", {"tool_input": given, **more}, "hook-pre")
+        return str(told.get("permissionDecisionReason", ""))
+
+    return ask
+
+
+def issue(
+    state: str, label: str = "bug", blockers: tuple[dict[str, Any], ...] = ()
+) -> dict[str, Any]:
+    return {
+        "state": state,
+        "labels": {"nodes": [{"name": label}]},
+        "blockedBy": {"nodes": [*blockers]},
+    }
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("given", "answers", "expected"),
+    [
+        ({"taskId": "1", "status": "completed"}, ("OPEN", "OPEN"), "#5, #6"),
+        ({"taskId": "1", "status": "completed"}, ("OPEN", "CLOSED"), "#5"),
+        ({"taskId": "1", "status": "completed"}, ("CLOSED", "OPEN"), "#6"),
+        ({"taskId": "1", "status": "completed"}, ("CLOSED", "CLOSED"), ""),
+        ({"taskId": "1", "status": "completed", "subject": "Mend"}, ("OPEN", "OPEN"), "#5, #6"),
+        ({"taskId": "1", "status": "deleted"}, ("OPEN", "OPEN"), "#5"),
+        ({"taskId": "1", "status": "deleted"}, ("CLOSED", "OPEN"), ""),
+        ({"taskId": "1", "subject": "Task #1 · Mend #6"}, ("OPEN", "OPEN"), "#5"),
+        ({"taskId": "1", "subject": "Task #1 · Mend #5"}, ("OPEN", "OPEN"), ""),
+        ({"taskId": "1", "subject": "Task #1 · Mend #6"}, ("CLOSED", "OPEN"), ""),
+        ({"taskId": "1", "status": "pending"}, ("OPEN", "OPEN"), ""),
+        ({"taskId": "1", "description": "It waits."}, ("OPEN", "OPEN"), ""),
+        ({"taskId": "2", "status": "completed"}, ("OPEN", "OPEN"), "#6"),
+        ({"taskId": "2", "status": "deleted"}, ("OPEN", "OPEN"), ""),
+    ],
+)
+def test_a_task_ends_only_once_its_issues_are_closed(
+    settle: Callable[..., str], given: dict[str, str], answers: tuple[str, str], expected: str
+) -> None:
+    asked = {"5": issue(answers[0]), "6": issue(answers[1])}
+    told = settle(given, asked)
+    assert told.partition("title names ")[2].partition(", which GitHub")[0] == expected
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    "waits",
+    [
+        None,
+        issue("OPEN", "needs decision"),
+        issue("OPEN", "bug", (issue("OPEN", "needs decision"),)),
+    ],
+)
+def test_an_issue_that_is_gone_or_waits_for_a_person_holds_no_task(
+    settle: Callable[..., str], waits: dict[str, Any] | None
+) -> None:
+    answers = {"5": waits, "6": issue("CLOSED")}
+    assert settle({"taskId": "1", "status": "completed"}, answers) == ""
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("given", "more"),
+    [
+        ({"taskId": "3", "status": "completed"}, {}),
+        ({"taskId": "3", "status": "deleted"}, {}),
+        ({"taskId": "4", "status": "deleted"}, {}),
+        ({"taskId": "9", "status": "completed"}, {}),
+        ({"subject": "Mend #8"}, {}),
+        ({"taskId": "1", "status": "completed"}, {"agent_id": "a1"}),
+    ],
+)
+def test_github_is_not_asked_where_no_issue_can_hold_the_task(
+    settle: Callable[..., str], given: dict[str, str], more: dict[str, str]
+) -> None:
+    assert settle(given, {}, **more) == ""
+
+
+@pytest.mark.usefixtures("repository")
+def test_a_task_does_not_end_while_github_does_not_answer(
+    settle: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    told = settle({"taskId": "1", "status": "completed"}, {})
+    assert told.endswith("Until it does, task #1 stays as it is.")

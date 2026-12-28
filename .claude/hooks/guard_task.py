@@ -25,8 +25,8 @@ EMPTY = (
 )
 CIRCLE = (
     "Among the tasks {tasks} some wait on one another, so none of them can come next. TaskUpdate"
-    " adds links and takes none back: delete a task of the circle and create it again where it"
-    " belongs."
+    " adds links and takes none back: create a task of the circle again where it belongs, then"
+    " delete the old one."
 )
 FORK = (
     "One task is worked at a time, so every open task but the first is blocked by the one before"
@@ -65,6 +65,18 @@ TOO_BROAD = (
     " Take out an issue that is only mentioned. The title of a task that only closes issues already"
     f" pushed begins with '{CLOSING.strip()}', and such a task needs none of this."
 )
+UNFINISHED = (
+    "Task #{task} is not finished: its title names {issues}, which GitHub still has open. A task is"
+    " marked completed only once its issues are closed. Push the fix, wait for the run that shows"
+    " it, close the issue, and complete the task then. For work that comes first meanwhile, set"
+    " this task back to pending and put the other one in front of it."
+)
+LAST_NAMED = (
+    "Task #{task} is the only open task whose title names {issues}, which GitHub still has open, so"
+    " its title keeps the issue and the task stays in the list until the issue is closed. To move"
+    " the work, create its new task first."
+)
+UNTOLD = "{error} Until it does, task #{task} stays as it is."
 UNCHECKED = "{error} The issues that the tasks left in the list name are not checked either."
 NO_SCRATCHPAD = (
     "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has"
@@ -232,6 +244,41 @@ def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
     return [TOO_BROAD.format(issues=describe(issues))]
 
 
+def named_elsewhere(data: rules.Event, number: int) -> set[str]:
+    return {
+        issue
+        for other, task in open_tasks(data).items()
+        if other != number
+        for issue in ISSUE.findall(task.subject)
+    }
+
+
+def unsettled(data: rules.Event, given: dict[str, Any]) -> list[str]:
+    number, status = given.get("taskId"), given.get("status")
+    held = read(tasks_folder(data) / f"{number}.json") if number else None
+    if held is None or held["status"] == COMPLETED:
+        return []
+    ends = status in (COMPLETED, DELETED)
+    kept = [] if ends else ISSUE.findall(given.get("subject") or held["subject"])
+    kept += [] if status == COMPLETED else named_elsewhere(data, int(held["id"]))
+    asked = [issue for issue in dict.fromkeys(ISSUE.findall(held["subject"])) if issue not in kept]
+    if not asked:
+        return []
+    try:
+        answers = started_issues.answers(rules.project_dir(data), asked)
+    except started_issues.Unanswered as error:
+        return [UNTOLD.format(error=error, task=number)]
+    left = [
+        issue
+        for issue, answer in answers.items()
+        if answer is not None
+        and answer["state"] == started_issues.OPEN
+        and not started_issues.waits_for_a_person(answer, frozenset())
+    ]
+    reason = UNFINISHED if status == COMPLETED else LAST_NAMED
+    return [reason.format(task=number, issues=describe(left))] if left else []
+
+
 def out_of_turn(data: rules.Event, given: dict[str, Any]) -> list[str]:
     if given.get("status") != BEGUN:
         return []
@@ -249,7 +296,7 @@ def hook_pre() -> None:
     given = data.get("tool_input") or {}
     if rules.from_agent(data):
         return
-    reasons = [*out_of_turn(data, given), *too_broad(data, given)]
+    reasons = [*out_of_turn(data, given), *too_broad(data, given), *unsettled(data, given)]
     if reasons:
         rules.deny(reasons, [])
 

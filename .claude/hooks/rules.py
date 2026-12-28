@@ -51,9 +51,11 @@ place in the line as soon as it is created, and only the first can be in progres
 repository is edited, declared or committed unless the first task is in progress, and a change to \
 deltahdl only when that task names what it is declared for. So whatever is begun gets its task \
 first, an issue already started included, ahead of the others when it comes before them. A task is \
-deleted once it is finished. That of a fix ends when the fix is pushed, and one for closing its \
-issue stays in the line, to be done as soon as a run has shown the fix, whatever is in progress \
-then."""
+completed, and then deleted, only once every issue its title names is closed: the task of a fix \
+stays in the list after the push, until a run has shown the fix and the issue is closed. \
+.claude/hooks/guard_task.py refuses it before that, and refuses to delete the only open task that \
+names an open issue. When that run shows a failure that comes first, the task goes back to pending \
+and the one of the failure is put in front of it."""
 
 COMMIT_RULES = """\
 For every commit and push:
