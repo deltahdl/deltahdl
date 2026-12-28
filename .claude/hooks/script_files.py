@@ -9,6 +9,7 @@ import rules
 import script_writes
 import shell_reader
 import shell_steps
+import shell_variables
 from shell_reader import Token
 from shell_steps import Shell
 
@@ -66,6 +67,14 @@ def kept(path: Path, root: Path) -> bool:
 
 
 def given(words: Sequence[Token], shell: Shell) -> Iterator[ScriptFile]:
+    for script in found(words, shell):
+        yield script
+        if script.program in SHELLS | INSIDE and shell_variables.WHOLE.search(script.text):
+            for text in shell_variables.with_words(script.text, [str(script.path), *script.args]):
+                yield dataclasses.replace(script, text=text)
+
+
+def found(words: Sequence[Token], shell: Shell) -> Iterator[ScriptFile]:
     for way in shell.variables.ways(words):
         yield from run_by([shell.variables.filled(word) for word in way], shell)
     yield from substituted(words, shell)

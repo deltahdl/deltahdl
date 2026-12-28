@@ -147,3 +147,29 @@ def test_a_command_with_more_ways_than_the_most_is_left_as_it_stands(
 
 def test_a_loop_leaves_its_variable_unknown_to_every_other_reader() -> None:
     assert expanded("for D in a; do ls; done", "${D}/a") == {"${D}/a"}
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("ls $1", ["ls b"]),
+    ("ls $0 ${1} $2", ["ls a b c d"]),
+    ("ls $3", ["ls "]),
+    ("ls $@", ["ls b c d"]),
+    ("ls $*", ["ls b c d"]),
+    ("ls ${@}", ["ls b c d"]),
+    ("ls \"$@\"", ["ls b 'c d'"]),
+    ("ls \"$*\"", ["ls \"b c d\""]),
+    ("for f; do ls $f; done", ["for f in b 'c d'; do ls $f; done"]),
+    ("for f\ndo ls $f; done", ["for f in b 'c d'\ndo ls $f; done"]),
+    ("for f in e; do ls $f $1; done", ["for f in e; do ls $f b; done"]),
+    ("shift; ls $1", ["shift; ls b", "shift; ls c d"]),
+    ("shift; ls $0 \"$@\"", ["shift; ls a b 'c d'", "shift; ls a 'c d'"]),
+    ("ls $b", []),
+    ("ls", []),
+])
+def test_the_words_a_text_is_given_are_put_in(text: str, expected: list[str]) -> None:
+    assert shell_variables.with_words(text, ["a", "b", "c d"]) == expected
+
+
+@pytest.mark.parametrize(("args", "expected"), [([], []), (["a"], ["shift; ls "])])
+def test_a_text_given_no_words_is_left_or_loses_them(args: list[str], expected: list[str]) -> None:
+    assert shell_variables.with_words("shift; ls $1", args) == expected

@@ -164,6 +164,26 @@ def test_a_script_that_other_commands_print_is_read(command: str, tmp_path: Path
     assert ("bash", "text") in programs(command, tmp_path)
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("ls \"$@\"", ["ls \"$@\"", "ls b c"]),
+    ("ls $*", ["ls $*", "ls b c"]),
+    ("for f; do ls $f; done", ["for f; do ls $f; done", "for f in b c; do ls $f; done"]),
+    ("shift; ls $1", ["shift; ls $1", "shift; ls b", "shift; ls c"]),
+    ("ls $1", ["ls $1"]),
+])
+def test_a_script_that_takes_every_word_is_read_with_them_as_well(
+    text: str, expected: list[str], tmp_path: Path
+) -> None:
+    (tmp_path / "a").write_text(text)
+    assert [script.text for script in found("bash a b c", tmp_path)] == expected
+
+
+@pytest.mark.parametrize("program", ["perl", "python3"])
+def test_no_words_are_put_into_a_script_of_another_language(program: str, tmp_path: Path) -> None:
+    (tmp_path / "a").write_text("shift; $1")
+    assert programs(f"{program} a b", tmp_path) == [(program, "shift; $1")]
+
+
 @pytest.mark.parametrize("command", [
     "cp a b; bash b",
     "mv a b; bash b",

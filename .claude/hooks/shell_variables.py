@@ -1,6 +1,8 @@
+import functools
 import itertools
 import math
 import re
+import shlex
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 import shell_reader
@@ -9,6 +11,11 @@ from shell_reader import Token
 ASSIGNED = re.compile(r"(\w+)(\[[^\]]*\]|\+)?=(.*)", re.S)
 USED = re.compile(r"\$\{(\w+)\}")
 PLACE = re.compile(r"\$(?:(\d)|\{(\d+)\})")
+EVERY = r'"\$@"|\$[@*]|\$\{[@*]\}'
+HANDED = re.compile(rf"{EVERY}|{PLACE.pattern}")
+LISTLESS = re.compile(r"\b((?:for|select)\s+\w+)(?=\s*[;\n]\s*do\b)")
+SHIFTED = re.compile(r"\bshift\b")
+WHOLE = re.compile(f"{EVERY}|{LISTLESS.pattern}|{SHIFTED.pattern}")
 DEFAULTED = re.compile(r"\$\{(\w+):?=")
 NAME = re.compile(r"[A-Za-z_]\w*")
 NOT_PLAIN = re.compile(r"[\s*?\[$]")
@@ -61,6 +68,22 @@ def given_values(words: Sequence[str], opens_list: bool) -> Iterator[tuple[str, 
 
 def put_in(text: str, values: Mapping[str, str]) -> str:
     return USED.sub(lambda use: values.get(use.group(), use.group()), text)
+
+
+def with_words(text: str, args: Sequence[str]) -> list[str]:
+    listed = LISTLESS.sub(r'\1 in "$@"', text)
+    if not args or not HANDED.search(listed):
+        return []
+
+    def held(first: int, use: re.Match[str]) -> str:
+        place = use[1] or use[2]
+        if place is None:
+            return shlex.join(args[first:]) if use[0] == '"$@"' else " ".join(args[first:])
+        at = int(place) and int(place) + first - 1
+        return args[at] if at < len(args) else ""
+
+    firsts = range(1, max(len(args), 2)) if SHIFTED.search(text) else [1]
+    return [HANDED.sub(functools.partial(held, first), listed) for first in firsts]
 
 
 def each_way(

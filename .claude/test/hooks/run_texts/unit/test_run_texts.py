@@ -31,6 +31,10 @@ def fixture_root(tmp_path: Path) -> Path:
         "self.py": f"{PYTHON}subprocess.run('python3 - < self.py', shell=True)\n",
         "args.sh": "ls $1\n",
         "loop.sh": "for s in a; do bash $s.sh; done\n",
+        "first.sh": "bash $1\n",
+        "every.sh": "bash \"$@\"\n",
+        "each.sh": "for s; do bash $s; done\n",
+        "later.sh": "shift; bash $1\n",
         ".claude/scripts/a.sh": "ls b\n",
     }
     for name, text in files.items():
@@ -121,6 +125,32 @@ def runs(command: str, root: Path) -> list[list[str]]:
     "cat a.sh | tee new.sh; bash new.sh",
     "cat a.sh > new.sh; cat new.sh >> new.sh; bash new.sh",
     "cat a.sh > d.sh; cat d.sh > e.sh; cat e.sh > d.sh; bash e.sh",
+    "bash -c 'bash $1' x a.sh",
+    "bash -c 'bash $0' a.sh",
+    "bash -c 'bash ${2}' x y a.sh",
+    "bash -c 'bash \"$@\"' x a.sh",
+    "bash -c 'bash \"$@\"' x -x a.sh",
+    "bash -c 'bash $*' x a.sh",
+    "bash -c '\"$@\"' x ls b",
+    "bash -c 'for s; do bash $s; done' x c.sh a.sh",
+    "bash -c 'for s in \"$@\"; do bash $s; done' x c.sh a.sh",
+    "bash -c 'shift; bash $1' x c.sh a.sh",
+    "bash -c 'bash -c \"bash $1\"' x a.sh",
+    "s=a; bash -c 'bash $1' x $s.sh",
+    "for s in a; do bash -c 'bash $1' x $s.sh; done",
+    "bash -c \"$(cat first.sh)\" x a.sh",
+    "bash -s a.sh <<< 'bash $1'",
+    "bash -s a.sh <<'EOF'\nbash $1\nEOF",
+    "bash -s a.sh < first.sh",
+    "cat first.sh | bash -s a.sh",
+    "bash first.sh a.sh",
+    "bash every.sh a.sh",
+    "bash every.sh -x a.sh",
+    "bash every.sh first.sh a.sh",
+    "bash each.sh c.sh a.sh",
+    "bash later.sh c.sh a.sh",
+    "source every.sh a.sh",
+    "bash <(cat every.sh) a.sh",
     "cp a.sh new.sh; bash new.sh",
     "cp a.sh new.sh; ./new.sh",
     "mv a.sh new.sh && bash new.sh",
@@ -181,6 +211,13 @@ def test_a_program_is_found_however_the_command_starts_it(command: str, root: Pa
 @pytest.mark.parametrize("command", [
     "echo 'ls b'",
     "cat a.sh",
+    "bash -c 'bash $1' x c.sh a.sh",
+    "bash -c 'bash $1' x",
+    "bash -c 'bash $1'",
+    "bash -c 'echo \"$@\"' x ls b",
+    "bash first.sh c.sh a.sh",
+    "bash every.sh c.sh",
+    "bash each.sh c.sh",
     "cp a.sh new.sh",
     "cp a.sh new.sh; cat new.sh",
     "cp a.sh new.sh; bash c.sh",
@@ -224,6 +261,11 @@ def test_a_text_nothing_runs_starts_no_program(command: str, root: Path) -> None
 ])
 def test_a_text_in_which_nothing_is_filled_in_is_read_once(command: str, root: Path) -> None:
     assert [words[:1] for words in runs(command, root)].count(["ls"]) == 1
+
+
+def test_a_text_is_read_as_it_stands_and_with_the_words_it_is_given(root: Path) -> None:
+    found = runs("bash -c 'ls $1' x b", root)
+    assert [words for words in found if words[0] == "ls"] == [["ls", "$1"], ["ls", "b"]]
 
 
 def test_a_folder_the_command_moved_to_is_the_one_its_text_starts_in(root: Path) -> None:

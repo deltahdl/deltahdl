@@ -15,6 +15,7 @@ from shell_reader import Token
 from shell_steps import Running, Shell
 
 SCRIPT_FLAG = re.compile(r"-[a-z]*c")
+TYPED = "-s"
 
 
 def started(text: str, shell: Shell, script: ScriptFile | None) -> tuple[Shell, list[Token]]:
@@ -46,10 +47,17 @@ def handed_by(words: Sequence[Token], shell: Shell) -> list[str]:
     if name in script_files.SHELLS:
         flags = [place for place, word in enumerate(rest) if SCRIPT_FLAG.fullmatch(word)]
         if not flags:
-            return taken_in(shell)
+            args = [name, *rest[rest.index(TYPED) + 1:]] if TYPED in rest else []
+            return with_words(taken_in(shell), args, shell)
         text = slice(flags[0] + 1, flags[0] + 2)
-        return shell.fresh([*rest[text], *within(words[1:][text], shell)])
+        found = [*rest[text], *within(words[1:][text], shell)]
+        return with_words(found, rest[text.stop:], shell)
     return python_runs(words, shell)
+
+
+def with_words(texts: Sequence[str], args: Sequence[str], shell: Shell) -> list[str]:
+    placed = [each for text in texts for each in shell_variables.with_words(text, args)]
+    return shell.fresh([*texts, *placed])
 
 
 def within(words: Iterable[Token], shell: Shell) -> list[str]:
