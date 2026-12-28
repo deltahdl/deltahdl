@@ -118,6 +118,59 @@ TEST(HiddenTypeReadSim, ACastThatKeepsTheValueNamesTheOuterType) {
   ExpectOutputs(kDesigns);
 }
 
+TEST(HiddenTypeReadSim, ADimensionBehindTheNewNameNamesTheOuterType) {
+  const Design kDesigns[] = {
+      {"typedef logic [4:0] T;\n"
+       "module top;\n"
+       "  typedef int T [T];\n"
+       "  T v;\n"
+       "  initial begin\n"
+       "    v[33] = 4;\n"
+       "    $display(\"%0d %0d\", v[1], v.num());\n"
+       "  end\n"
+       "endmodule\n",
+       "4 1\n"},
+      {"typedef logic [4:0] T;\n"
+       "module top;\n"
+       "  typedef int T [$bits(T)];\n"
+       "  T v;\n"
+       "  initial $display(\"%0d\", $size(v));\n"
+       "endmodule\n",
+       "5\n"},
+      {"typedef logic [2:0] T;\n"
+       "module top;\n"
+       "  typedef int T [T'(5)];\n"
+       "  T a;\n"
+       "  initial $display(\"%0d\", $size(a));\n"
+       "endmodule\n",
+       "5\n"},
+      {"typedef logic [1:0] T;\n"
+       "module top;\n"
+       "  typedef int T [$:$bits(T)];\n"
+       "  T v;\n"
+       "  initial begin\n"
+       "    repeat (9) v.push_back(1);\n"
+       "    $display(\"%0d\", v.size());\n"
+       "  end\n"
+       "endmodule\n",
+       "3\n"},
+      {"class C #(type U = int);\n"
+       "  localparam int W = $bits(U);\n"
+       "endclass\n"
+       "typedef logic [1:0] T;\n"
+       "module top;\n"
+       "  initial begin\n"
+       "    typedef int T [$:C#(T)::W];\n"
+       "    T q;\n"
+       "    repeat (5) q.push_back(1);\n"
+       "    $display(\"%0d\", q.size());\n"
+       "  end\n"
+       "endmodule\n",
+       "3\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(HiddenTypeReadSim, ANestedClassOrABlockReadsTheTypeAroundIt) {
   const Design kDesigns[] = {
       {"class C;\n"
