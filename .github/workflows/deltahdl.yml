@@ -2078,13 +2078,58 @@ jobs:
               status=$?
               flock "$RUNNER_TEMP/print.lock" cat "$out"
               exit "$status"' check-formatting
-  clang-include-cleaner-headers:
+  clang-include-cleaner-headers-cache:
+    if: >-
+      always()
+      && needs.determine-which-headers-to-check.result == 'success'
+      && needs.clang-include-cleaner-headers-scan-verdict.result != 'skipped'
+    needs:
+      - clang-include-cleaner-headers-scan-verdict
+      - determine-which-headers-to-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: header-selection
+          path: ${{ runner.temp }}
+      - name: Download what every shard found
+        uses: actions/download-artifact@v8
+        with:
+          path: header-shards
+          pattern: header-shard-*
+      - name: Join what the shards found
+        run: |
+          mkdir -p .unit-results header-shards
+          find header-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          cut -f1 "$RUNNER_TEMP/select/hits" |
+            (cd .unit-results && xargs -r touch)
+          echo "$(find .unit-results -type f | wc -l) of" \
+            "$(wc -l < "$RUNNER_TEMP/select/keys") headers are clean"
+      - name: Save the headers found clean
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            unit-results-headers-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
+          path: .unit-results
+  clang-include-cleaner-headers-scan-verdict:
+    name: clang-include-cleaner-headers-scan-verdict${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    needs: determine-which-headers-to-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
+          major: ${{ needs.determine-which-headers-to-check.outputs.llvm-major }}
           packages: clang-@MAJOR@ clang-tools-@MAJOR@
       - name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
@@ -2093,63 +2138,33 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: List the headers
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: header-selection
+          path: ${{ runner.temp }}
+      - name: Compare the checker's version with the selection's
+        run: clang-include-cleaner --version | diff "$RUNNER_TEMP/cleaner-version" -
+      - env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          TO_RUN: ${{ needs.determine-which-headers-to-check.outputs.to-run }}
+        id: take
+        name: Take the shard's headers
         run: |
-          find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort > "$RUNNER_TEMP/headers"
-          cat "$RUNNER_TEMP/headers"
-          wc -l < "$RUNNER_TEMP/headers"
-          if [ ! -s "$RUNNER_TEMP/headers" ]; then
-            echo "::error::src and lib/cpp hold no header to check"
+          mkdir -p .unit-results build/headers
+          cp "$RUNNER_TEMP/select/todo/compile_commands.json" build/headers/
+          awk -F'\t' -v n="$SHARDS" -v s="$SHARD" '
+            FILENAME == ARGV[1] { kept[$1]; next }
+            !($1 in kept) && ++left % n == s % n' \
+            "$RUNNER_TEMP/select/hits" "$RUNNER_TEMP/select/keys" \
+            | tee "$RUNNER_TEMP/todo"
+          if [ "$TO_RUN" != 0 ] && [ ! -s "$RUNNER_TEMP/todo" ]; then
+            echo "::error::shard $SHARD holds no header to check"
             exit 1
           fi
-      - name: Write a compile command for each header
-        run: |
-          mkdir -p build/headers
-          headers=$(sed "s#^#$PWD/#" "$RUNNER_TEMP/headers")
-          jq '
-            (map(select(.file | test("/test/src/(unit|integration)/.*\\.cpp$")))[0]) as $tu
-            | [ $ARGS.positional[]
-                | { directory: $tu.directory,
-                    file: .,
-                    command: (($tu.command | sub(" -o \\S+ -c \\S+$"; ""))
-                              + " -x c++ -c " + .) } ]
-          ' build/compile_commands.json \
-            --args $headers \
-            > build/headers/compile_commands.json
-          jq length build/headers/compile_commands.json
-      - name: Write the checker's version
-        run: clang-include-cleaner --version | tee "$RUNNER_TEMP/cleaner-version"
-      - id: entries
-        name: Restore the headers earlier runs found clean
-        uses: actions/cache/restore@v6
-        with:
-          key: >-
-            unit-results-headers-${{
-            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
-          path: .unit-results
-          restore-keys: |
-            unit-results-headers-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
-      - name: Select the headers not found clean
-        uses: ./.github/actions/select-changed-units
-        with:
-          database: build/headers/compile_commands.json
-          entries: .unit-results
-          identity: clang-include-cleaner -p build/headers --print=changes
-          identity-files: ${{ runner.temp }}/cleaner-version
-          output: ${{ runner.temp }}/select
-          scan-deps: clang-scan-deps
       - name: Check the headers include what they use and only that
         run: |
-          mkdir -p .unit-results
-          cut -f1 "$RUNNER_TEMP/select/keys" | sort > "$RUNNER_TEMP/current"
-          ls .unit-results | sort | comm -23 - "$RUNNER_TEMP/current" \
-            | sed 's|^|.unit-results/|' | xargs -r rm
-          awk -F'\t' 'FILENAME == ARGV[1] { kept[$1]; next } !($1 in kept)' \
-            "$RUNNER_TEMP/select/hits" "$RUNNER_TEMP/select/keys" \
-            > "$RUNNER_TEMP/todo"
           echo "Checking $(wc -l < "$RUNNER_TEMP/todo") headers"
           xargs -r -d '\n' -P "$(( $(nproc) - 1 ))" -n 1 sh -c '
             key=$(printf "%s\n" "$1" | cut -f1)
@@ -2165,12 +2180,25 @@ jobs:
             fi
             touch ".unit-results/$key"
             echo "$header: includes match uses"' sh < "$RUNNER_TEMP/todo"
-      - if: ${{ always() && steps.entries.outputs.cache-primary-key != '' }}
-        name: Keep the clean headers for later runs
-        uses: actions/cache/save@v6
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Pack the headers the shard found clean
+        run: |
+          find .unit-results -type f | wc -l
+          tar --zstd -cf shard.tar.zst .unit-results
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Upload the headers the shard found clean
+        uses: actions/upload-artifact@v7
         with:
-          key: ${{ steps.entries.outputs.cache-primary-key }}
-          path: .unit-results
+          compression-level: 0
+          if-no-files-found: error
+          name: header-shard-${{ matrix.shard }}
+          overwrite: true
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.determine-which-headers-to-check.outputs.shards) }}
   compile-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -2782,6 +2810,93 @@ jobs:
             ${{ runner.temp }}/select/keys
             ${{ runner.temp }}/select/todo-files
           retention-days: 1
+  determine-which-headers-to-check:
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
+      to-run: ${{ steps.select.outputs.to-run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ clang-tools-@MAJOR@
+      - name: Resolve googletest
+        uses: ./.github/actions/resolve-googletest
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: List the headers
+        run: |
+          find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
+            sort > "$RUNNER_TEMP/headers"
+          cat "$RUNNER_TEMP/headers"
+          wc -l < "$RUNNER_TEMP/headers"
+          if [ ! -s "$RUNNER_TEMP/headers" ]; then
+            echo "::error::src and lib/cpp hold no header to check"
+            exit 1
+          fi
+      - name: Write a compile command for each header
+        run: |
+          mkdir -p build/headers
+          headers=$(sed "s#^#$PWD/#" "$RUNNER_TEMP/headers")
+          jq '
+            (map(select(.file | test("/test/src/(unit|integration)/.*\\.cpp$")))[0]) as $tu
+            | [ $ARGS.positional[]
+                | { directory: $tu.directory,
+                    file: .,
+                    command: (($tu.command | sub(" -o \\S+ -c \\S+$"; ""))
+                              + " -x c++ -c " + .) } ]
+          ' build/compile_commands.json \
+            --args $headers \
+            > build/headers/compile_commands.json
+          jq length build/headers/compile_commands.json
+      - name: Write the checker's version
+        run: clang-include-cleaner --version | tee "$RUNNER_TEMP/cleaner-version"
+      - name: Restore the headers earlier runs found clean
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            unit-results-headers-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-headers-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - id: select
+        name: Select the headers not found clean
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: build/headers/compile_commands.json
+          entries: .unit-results
+          identity: clang-include-cleaner -p build/headers --print=changes
+          identity-files: ${{ runner.temp }}/cleaner-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps
+      - id: split
+        name: Split the headers to check into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shards: '17'
+          units: ${{ steps.select.outputs.to-run }}
+      - name: Upload the selection for the jobs that check
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: header-selection
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/cleaner-version
+            ${{ runner.temp }}/select/hits
+            ${{ runner.temp }}/select/keys
+            ${{ runner.temp }}/select/todo/compile_commands.json
+          retention-days: 1
   determine-which-python-tier-checks-to-run:
     outputs:
       integration-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-coverage-of-each-tier }}
@@ -3026,6 +3141,7 @@ jobs:
             ${{ runner.temp }}/select/todo/compile_commands.json
           retention-days: 1
   determine-which-test-files-to-lint:
+    needs: determine-which-src-files-to-lint
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -3431,7 +3547,9 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: lint-tests-with-clang-tidy-scan-verdict${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs: determine-which-test-files-to-lint
+    needs:
+      - determine-which-test-files-to-lint
+      - lint-src-with-clang-tidy-cache
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3601,7 +3719,8 @@ jobs:
       - assert-cpp-definition-is-used-in-src-verdict
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
-      - clang-include-cleaner-headers
+      - clang-include-cleaner-headers-cache
+      - clang-include-cleaner-headers-scan-verdict
       - determine-testing-tier-of-source-code-cache
       - lint-src-with-clang-tidy-cache
       - lint-src-with-clang-tidy-scan-verdict
