@@ -12,6 +12,7 @@ import pytest
 import guard_task
 
 HOOK = Path(__file__).resolve().parents[4] / "hooks/guard_task.py"
+UNIT = "assert-coverage-unit-tests"
 
 
 @pytest.fixture(name="task")
@@ -327,12 +328,29 @@ def fixture_refused(answer: Callable[..., dict[str, Any]]) -> Callable[..., str]
     def ask(given: dict[str, Any], **more: Any) -> str:
         said = answer("guard_task.py", {"tool_input": given, **more}, "hook-pre")
         told = str(said.get("permissionDecisionReason", ""))
-        return told.partition("This task names ")[2].partition(", and issues share")[0]
+        return told.partition("This task names ")[2].partition(", and a task holds")[0]
 
     return ask
 
 
-@pytest.mark.usefixtures("repository")
+@pytest.fixture(name="labels")
+def fixture_labels(program: Callable[[str, str], Path]) -> Callable[..., None]:
+    def leave(*given: str | None) -> None:
+        said = {
+            f"i{number}": issue("OPEN", label) if label else None
+            for number, label in enumerate(given, 5)
+        }
+        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': said}}))})")
+
+    return leave
+
+
+@pytest.fixture()
+def gaps(labels: Callable[..., None]) -> None:
+    labels(UNIT, UNIT, UNIT)
+
+
+@pytest.mark.usefixtures("repository", "gaps")
 @pytest.mark.parametrize(
     ("subject", "about", "expected"),
     [
@@ -358,13 +376,46 @@ def fixture_refused(answer: Callable[..., dict[str, Any]]) -> Callable[..., str]
         ("Closely mend #5 and #6", "", "#5, #6"),
     ],
 )
-def test_issues_share_a_task_only_when_they_share_code(
+def test_coverage_issues_share_a_task_only_when_they_share_code(
     refused: Callable[..., str], subject: str, about: str, expected: str
 ) -> None:
     assert refused({"subject": subject, "description": about}) == expected
 
 
 @pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ((UNIT, UNIT), ""),
+        ((UNIT, "assert-coverage-integration-tests"), ""),
+        ((UNIT, "bug"), "#5, #6"),
+        (("bug", "bug"), "#5, #6"),
+        ((UNIT, "assert-coverage-e2e-tests"), "#5, #6"),
+        ((UNIT, None), "#5, #6"),
+    ],
+)
+def test_only_coverage_issues_share_a_task(
+    refused: Callable[..., str], labels: Callable[..., None], given: tuple[str | None, ...],
+    expected: str,
+) -> None:
+    labels(*given)
+    task = {"subject": "Mend #5 and #6", "description": "Shared code: main.cpp."}
+    assert refused(task) == expected
+
+
+@pytest.mark.usefixtures("repository")
+def test_a_batch_waits_while_github_does_not_name_its_labels(
+    answer: Callable[..., dict[str, Any]], program: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(time, "sleep", lambda _: None)
+    program("gh", "sys.exit('no network')")
+    task = {"subject": "Mend #5 and #6", "description": "Shared code: main.cpp."}
+    said = answer("guard_task.py", {"tool_input": task}, "hook-pre")
+    assert said["permissionDecisionReason"].startswith("GitHub did not say which of the issues")
+
+
+@pytest.mark.usefixtures("repository", "gaps")
 @pytest.mark.parametrize(
     ("given", "expected"),
     [
@@ -383,8 +434,8 @@ def test_a_changed_task_is_judged_by_all_it_will_say(
     assert refused({"taskId": "1", **given}) == expected
 
 
-@pytest.mark.usefixtures("repository")
-def test_a_task_that_names_its_code_takes_another_issue_in(
+@pytest.mark.usefixtures("repository", "gaps")
+def test_a_batch_that_names_its_code_takes_another_issue_in(
     refused: Callable[..., str], listed: Callable[..., None]
 ) -> None:
     listed(1, "Mend #5", "pending", (), "Shared code: main.cpp.")

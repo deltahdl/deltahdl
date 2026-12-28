@@ -19,9 +19,9 @@ ITEM_NUMBER = re.compile(r"#(\d+)$")
 GROUPING = (
     "Before solving, choose what to work next: the first listed issue, then each listed issue whose"
     " fix goes through code already in hand or shares its source or test files, since one trace"
-    " covers them, then the rest in list order. Issues share a task only when their fixes change"
-    " the same source files, which .claude/hooks/guard_task.py has the task's description name, and"
-    " every other issue gets a task of its own. No subclause or clause label bounds this, so"
+    " covers them, then the rest in list order. That is an order and no group: each issue gets a"
+    " task and a push of its own, as .claude/hooks/guard_task.py requires of all but a batch of"
+    " coverage gaps. No subclause or clause label bounds this, so"
     " where the list shows one clause at a time, trace on into the clauses it will show next,"
     " leaving out a clause with an open Reconcile issue. What is started comes before all of it:"
     " .claude/hooks/priorities.py refuses work on an issue no commit names while one that commits"
@@ -33,7 +33,8 @@ GROUPING = (
 )
 PUSHING = (
     "Each issue's work, a finding's included, goes in commits of its own naming it with Refs #N."
-    " One push finishes one task, every case of each of its issues with a test, and"
+    " One push finishes one task, which holds one issue unless it is a batch of coverage gaps,"
+    " every case the issue listed when its work started with a test, and"
     " .claude/hooks/whole_task.py refuses one that does not. .claude/hooks/push_runs.py refuses one"
     " that would start deltahdl.yml while a run of deltahdl.yml is going, and any other cancels the"
     " unfinished run of each workflow it starts. No batch of coverage gaps is begun until a run"
@@ -42,7 +43,7 @@ PUSHING = (
     f" works towards {rules.GAP_AIM} of them or more, or all that are left when fewer are, and goes"
     " out with fewer when there is a reason, which the user is told."
     " Any of them will do, in any order: pick ones that go together and trace them together. The"
-    " issues of a batch share source files as those of any task do, and a batch that is smaller for"
+    " issues of a batch share source files, and a batch that is smaller for"
     " it has its reason. When the verdict lists a failure of any other job, the list waits until"
     " the fixes of those are"
     " pushed, each named as the verdict writes it in the commit that fixes it. Close each"

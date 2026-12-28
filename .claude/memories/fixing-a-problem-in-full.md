@@ -1,33 +1,29 @@
 ---
 name: fixing-a-problem-in-full
-description: "Every case of an issue's rule (each allowed and forbidden form, in every place it can be written, with every operand or type it names, in each way its construct and type can be written) is listed before the fix; the fix reaches every case its issue lists and every case found that no passing test shows and no open issue lists, a test per case, before the issue closes, never only the example the issue gives."
+description: "The cases an issue lists when its work starts are all it will hold: each gets a test and passes before the issue closes. The fix is written for the rule and not for the example, but a form found wrong or untested after the first change goes to an issue of its own, unless the fix itself broke it."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-23T00:00:54.000Z
+  modified: 2026-12-28T15:00:00.000Z
 ---
 
 # Fixing a problem in full
 
-A fix reaches every case its issue lists, not only the example the issue gives, and an issue holds one problem under a rule ([one-indivisible-problem-per-issue](one-indivisible-problem-per-issue.md)). Before writing the fix, list every case of the rule:
+An issue is finished when every case it listed at the start of its work has a passing test. The list is settled then and does not grow, so that the issue can close after one push.
 
-- each form the rule allows and each form it forbids;
-- each written in every place the standard lets that form appear: a module, interface, program, checker, package, class, generate block, task or function, or the compilation unit, as applies;
-- each with every kind of operand or type the rule names;
-- each way the construct and its type can be written, where their handling could differ: a type given by a keyword, through a typedef, written in place without a name, by a parameter or by a type reference, and a name reached directly, hierarchically, through a package or through a class handle.
+- **Before the first change**, read the list against the clause. When its cases need more than one fix, split the issue so that each part has one ([one-indivisible-problem-per-issue](one-indivisible-problem-per-issue.md)). Do not lengthen the list with other forms of the rule: file those that turn out wrong or untested.
+- **The fix is written for the rule**, not shaped to the example the issue gives, so it may well correct forms the issue never lists.
+- **After the first change** the list is closed. Another form of the rule found wrong or untested, in another place, with another type or written another way, is filed as an issue of its own, and the forms that one fix would correct together go into one issue ([finish-what-is-started](finish-what-is-started.md)).
+- **What the fix breaks, it mends.** A form that was right before the fix and is wrong after it belongs to the same issue, and so do the coverage gaps on the lines its commits add.
 
-Set aside each case a passing test already shows, and each one the open issue of another problem lists. Every other case is the work in hand, whether or not its issue lists it: write a test for each and make deltahdl pass all of them before the issue closes. It all goes out in the one push that finishes the task, which `.claude/hooks/whole_task.py` holds it to.
-
-**Why:** A fix shaped to one example leaves the rule's other forms as broken as they were. Each is met later by whichever session trips over it, so one fault in deltahdl surfaces as a chain of fixes, each paying for a CI run of its own. Listing the cases first and fixing them together ends the fault and saves those runs. A forbidden form needs its nearest allowed form tested beside it because a check written for the forbidden form tends to catch the legal form next to it too, and then reports an error on valid code.
+**Why:** Until 2026-12-28 the rule was to list every form in every place with every type, and to fix all that no other issue listed before closing. On that day #14409 grew from 6 cases to 16 and #14418 from 5 to 19 while they were worked, 9 of the first one's 10 new cases needed a second fix, and after four and a half hours neither was closed. The user chose issues small enough to close. The price, which they accepted, is more issues and more CI runs, the very thing the old rule was there to save.
 
 **How to apply:**
 
-- Draw the list from the clause itself, per [lrm-source-of-truth](lrm-source-of-truth.md); the cases the issue names are a start, not the whole.
-- For each forbidden form, write one test that it is reported, per [naming-the-report-in-a-rejection-test](naming-the-report-in-a-rejection-test.md), and one that the nearest allowed form is accepted without a report.
+- For each forbidden form listed, write one test that it is reported, per [naming-the-report-in-a-rejection-test](naming-the-report-in-a-rejection-test.md), and one that the nearest allowed form is accepted without a report: a check written for a forbidden form tends to catch the legal one beside it.
 - A case's test may already be in the tree with `DISABLED_` in front of its name, per [lrm-tests-issues-are-tests-only](lrm-tests-issues-are-tests-only.md). Trace through the code why it fails, then remove the prefix in the commit that makes it pass.
-- A case found while fixing is fixed too. One the fix in hand corrects is added to the issue in hand; one that needs a fix of its own is another problem, filed as an issue when no open one lists it ([finish-what-is-started](finish-what-is-started.md)).
 - Choose inputs that tell correct code from incorrect ([discriminating-test-inputs](discriminating-test-inputs.md)).
-- Write each test before the fix, and see it fail on the old code because of the rule in hand and pass on the new ([verifying-through-ci](verifying-through-ci.md)). A test that fails for another reason has found another problem, which is filed and waits its turn ([finish-what-is-started](finish-what-is-started.md)). Never bend the tests around it.
-- Push the tests with the fix and let the CI run give the verdict over all of deltahdl ([verifying-through-ci](verifying-through-ci.md)).
+- Write each test before the fix, and see it fail on the old code because of the rule in hand and pass on the new ([verifying-through-ci](verifying-through-ci.md)). A test that fails for another reason has found another problem, which is filed. Never bend the tests around it.
+- Before the push, run the forms that worked before on the old and the new program, so that what the fix breaks shows here and not in a later round.
 - An issue about deltahdl itself, such as a coverage gap, has no rule behind it; fix the problem it names.

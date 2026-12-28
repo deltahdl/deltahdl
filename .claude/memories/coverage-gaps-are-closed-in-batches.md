@@ -16,7 +16,7 @@ Work on the gaps of `assert-coverage-unit-tests` and `assert-coverage-integratio
 **How to apply:**
 
 - Any 1000 will do. The user made plain on 2026-12-21 that the number is a count, not the top of the list: neither the verdict's order nor the issue list's decides which gaps are taken. Pick ones that go together, sharing a function, a source file or a test file, and know the whole batch before tracing any of it.
-- The verdict lists every gap the two gates last reported, whichever push left it, so the batch always comes from its list, `stops` in `judge_run.json`. An open `assert-coverage-unit-tests` issue that holds a gap taken joins the push with `Refs #N`. A commit that closes no gap names none.
+- The verdict lists every gap the two gates last reported, whichever push left it, so the batch always comes from its list, `stops` in `judge_run.json`. An open `assert-coverage-unit-tests` issue that holds a gap taken joins the push with `Refs #N`: a batch is the one kind of push that may hold several issues ([[one-indivisible-problem-per-issue]]). A commit that closes no gap names none.
 - A function's name counts every gap listed under it, so a commit names a function only when it leaves none of them open.
 - A failed test, build or lint job is no gap, and neither is a gap of the e2e gate: it is fixed before the batch, in a push without one.
 - The number never excuses a weaker fix: each gap still gets its clauses, its trace and its own test or removal ([[never-weakening-a-gate]]).

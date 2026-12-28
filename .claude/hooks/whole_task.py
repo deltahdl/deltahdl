@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 import autopilot
 import commit_files
@@ -13,13 +14,16 @@ import started_issues
 
 CASE = re.compile(r"^ *[-*] \[ \] (.+(?:\n(?! *(?:[-*] |#|$)).+)*)", re.MULTILINE)
 TEST = re.compile(r"\b[A-Z]\w*\.(?!DISABLED_)([A-Z]\w*)")
-HELD = f"state body {started_issues.LABELS}"
-FIELDS = f"{HELD} blockedBy(first: 20) {{ nodes {{ number {HELD} }} }}"
+FIELDS = f"body {started_issues.FIELDS}"
 CASE_LENGTH = 90
 HALF = (
     "One push finishes the whole task in progress, #{number} ({subject}), and this one does not:"
 )
 UNNAMED = "No commit of it that changes deltahdl has a Refs line for these open issues of the task:"
+BLOCKED = (
+    "These open issues block the task, and each is solved first, in a task in front of this one and"
+    " a push of its own (put the work done here aside meanwhile):"
+)
 UNTESTED = (
     "These cases, still unticked in the bodies of those issues, name no test that is in the pushed"
     " tree under its plain name (write Suite.Name beside each case once its test is committed):"
@@ -34,23 +38,36 @@ APART = (
 )
 WHOLE = (
     "Finish what is missing, commit it, and push the task once. Its issues are those its subject"
-    " and description name and those linked on GitHub as blocking them; TaskUpdate takes out one"
-    " that is only mentioned there. The fixes of a failing run still go out alone."
+    " and description name; TaskUpdate takes out one that is only mentioned there. The fixes of a"
+    " failing run still go out alone."
 )
 
 
-def issues_of(root: Path, text: str, skipped: frozenset[str]) -> dict[str, str]:
-    asked, found = dict.fromkeys(guard_task.ISSUE.findall(text)), dict[str, str]()
-    for number, answer in (started_issues.answers(root, asked, FIELDS) if asked else {}).items():
-        if answer is None or answer["state"] != started_issues.OPEN:
-            continue
-        blockers = [
-            held for held in answer["blockedBy"]["nodes"] if held["state"] == started_issues.OPEN
-        ]
-        if not any(started_issues.for_a_person(each, skipped) for each in (answer, *blockers)):
-            found[number] = answer["body"]
-            found |= {str(held["number"]): held["body"] for held in blockers}
-    return found
+class Issues(NamedTuple):
+    bodies: dict[str, str]
+    blockers: list[str]
+
+
+def issues_of(root: Path, text: str, skipped: frozenset[str]) -> Issues:
+    asked = dict.fromkeys(guard_task.ISSUE.findall(text))
+    found = {
+        number: answer
+        for number, answer in (
+            started_issues.answers(root, asked, FIELDS) if asked else {}
+        ).items()
+        if answer is not None
+        and answer["state"] == started_issues.OPEN
+        and not started_issues.waits_for_a_person(answer, skipped)
+    }
+    blockers = dict.fromkeys(
+        str(held["number"])
+        for answer in found.values()
+        for held in started_issues.open_blockers(answer)
+    )
+    return Issues(
+        {number: answer["body"] for number, answer in found.items()},
+        [number for number in blockers if number not in found],
+    )
 
 
 def in_the_tests(root: Path, tips: Iterable[str], names: set[str]) -> set[str]:
@@ -75,8 +92,9 @@ def untested(root: Path, tips: Iterable[str], needed: dict[str, str]) -> list[st
 
 
 def lacking(
-    root: Path, tips: list[str], changes: dict[str, str], needed: dict[str, str]
+    root: Path, tips: list[str], changes: dict[str, str], issues: Issues
 ) -> list[str]:
+    needed = issues.bodies
     refs = {
         commit: set(started_issues.REFS.findall(message))
         for commit, message in (changes | red_runs.changes_to_deltahdl(root, ["HEAD"])).items()
@@ -84,6 +102,7 @@ def lacking(
     named = {number for commit in changes for number in refs[commit]}
     loose = commit_files.status_paths(root, ".")
     found = {
+        BLOCKED: [f"#{number}" for number in issues.blockers],
         UNNAMED: [f"#{number}" for number in needed if number not in named],
         UNTESTED: untested(root, tips, needed),
         LOOSE: sorted(path for path in loose if path.startswith(red_runs.HELD)),

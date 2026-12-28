@@ -90,10 +90,11 @@ with backoff; never a swallowed error, a fallback value, a skipped item, or a de
 command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
 names the issue filed for it and says what deltahdl did, what the clause requires and what it \
-does now. One push finishes one task: .claude/hooks/whole_task.py refuses a push that changes \
-deltahdl while an issue of the task in progress, or one linked as blocking it, has no commit in \
-it or an unticked case that names no test of the pushed tree, while work of the task is left out \
-of it, and while it holds work of another. .claude/hooks/push_runs.py refuses one that would start \
+does now. One push finishes one task, which holds one issue, a batch of coverage gaps excepted: \
+.claude/hooks/whole_task.py refuses a push that changes deltahdl while the issue of the task in \
+progress has no commit in it or an unticked case that names no test of the pushed tree, while an \
+open issue blocks that one, while work of the task is left out of it, and while it holds work of \
+another. .claude/hooks/push_runs.py refuses one that would start \
 deltahdl.yml while a run of deltahdl.yml is going; any other cancels the unfinished run of each \
 workflow it starts. A commit that fixes a failure of the last verdict names it as the verdict \
 writes it, and one that does a task names the task's issue.
@@ -121,11 +122,12 @@ UVM; cite clauses and never quote their text.
 - sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 \
 number, wording or rule reach deltahdl.
 - A refactor or lint fix rests on the clauses of the code it touches and keeps their behavior.
-- Before fixing an issue of a standard, list every case of its rule: each form it allows and \
-forbids, in every place the standard lets that form appear, with every operand or type it names, \
-and in each way the construct and its type can be written (a keyword, a typedef, a type written in \
-place, a parameter or a type reference, and a name reached directly, hierarchically, through a \
-package or through a class handle).
+- The cases an issue lists when its work starts are all it will hold. Read them first: when they \
+need more than one fix, split the issue so that each part has one. Write the fix for the rule and \
+not for the example, but once the first change is made add no case to the list: another form of \
+the rule that turns out wrong or untested, in another place, with another type or written another \
+way, is filed as an issue of its own, the forms one fix would correct together in one. A form that \
+was right before the fix and is wrong after it is the one exception: the same issue mends it.
 - Every section of IEEE 1800-2023 has been swept and each case already has a test under test/: a \
 plain name passes, and DISABLED_ marks what deltahdl does not yet do. Start from that test.
 - Before adding a test, search all of test/ for one that shows the case, open it, trace the code \
@@ -147,15 +149,18 @@ suffixes."""
 ISSUE_RULES = f"""\
 For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
-corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
-and split off only one that needs a decision; merge one that repeats another open issue.
+corrects, and lists the cases known to need it. Keep it small enough to finish in one push. Split \
+an issue found holding two problems before its work starts, or as soon as it shows: this one keeps \
+the first and a new issue takes the other. Merge one that repeats another open issue.
 - Every problem of deltahdl met that no open issue lists is filed as an issue at once, whenever \
 and however it is found, a failure the verdict lists included. A lint error alone is never filed, \
 whichever linter reports it: it is fixed in a commit that names the job that failed, with no Refs \
 line. \
 Search the open issues first: a new case of a problem one of them holds is added to that issue \
-instead. Its fix, with its tests, waits until what is started is finished, unless a started issue \
-cannot be finished without it: then link it on GitHub as blocking that issue and work it first. \
+instead, unless work on it has started, when the case gets an issue of its own. Its fix, with its \
+tests, waits until what is started is finished, unless a started issue cannot be finished without \
+it: then link it on GitHub as blocking that issue, put the unfinished work aside, and give it a \
+task in front and a push of its own. \
 One with the hooks label waits only for a change of deltahdl not pushed yet, and gets its task \
 ahead of the others. One that needs a person's decision is labelled 'needs decision' with every \
 other label it needs, and gets no fix until decided. Filing waits for no verdict, whatever the \
@@ -304,7 +309,7 @@ each gap to its cause and close it there, with the clauses, tests and issue its 
 by weakening a test or a gate, and name its function in the commit that closes it. Work towards \
 {GAP_AIM} or more at a time, or all of them when fewer are listed. Any of them will do, wherever \
 they stand in the list, so pick ones that go together, trace them together and send their fixes \
-out in one push. The issues of a batch share source files as those of any task do, and a batch \
+out in one push. The issues of a batch share source files, and a batch \
 that is smaller for it has its reason. A push with fewer goes out when there is a reason for it, \
 and the user is told it. What the user asks for directly comes first."""
 

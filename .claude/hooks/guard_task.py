@@ -58,12 +58,13 @@ UNNUMBERED = (
     f" {{tasks}} with TaskUpdate: the title of #{{number}} begins with '{NUMBERED}'."
 )
 TOO_BROAD = (
-    "This task names {issues}, and issues share a task only when their fixes change the same source"
-    " files. Give each group of issues that do a task of its own, however many tasks that makes."
-    " When all of these do, the description says 'Shared code: ' and names those files, at least"
-    f" one of them in the tree under {', '.join(red_runs.HELD)}; a {LISTS_OF_FILES} does not count."
-    " Take out an issue that is only mentioned. The title of a task that only closes issues already"
-    f" pushed begins with '{CLOSING.strip()}', and such a task needs none of this."
+    "This task names {issues}, and a task holds one issue, which one push finishes. Give each of"
+    " the others a task of its own, in front of this one when it has to be solved first, and take"
+    " out an issue that is only mentioned. Two kinds of task may name more. One is a batch of"
+    f" coverage gaps: each of its issues is labelled {' or '.join(red_runs.EXCEPTED)}, and the"
+    " description says 'Shared code: ' and names the source files they share, at least one of them"
+    f" in the tree under {', '.join(red_runs.HELD)}; a {LISTS_OF_FILES} does not count. The other"
+    f" only closes issues already pushed, and its title begins with '{CLOSING.strip()}'."
 )
 UNFINISHED = (
     "Task #{task} is not finished: its title names {issues}, which GitHub still has open. A task is"
@@ -228,6 +229,14 @@ def names_shared_code(root: Path, about: str) -> bool:
     )
 
 
+def cover_gaps_alone(root: Path, issues: Iterable[str]) -> bool:
+    return all(
+        answer is not None
+        and any(label["name"] in red_runs.EXCEPTED for label in answer["labels"]["nodes"])
+        for answer in started_issues.answers(root, issues).values()
+    )
+
+
 def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
     changed = {key: given[key] for key in ("subject", "description") if given.get(key)}
     if not changed or given.get("status") in (COMPLETED, DELETED):
@@ -239,9 +248,12 @@ def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
     issues = dict.fromkeys(ISSUE.findall(f"{subject}\n{about}"))
     if len(issues) < 2 or subject.startswith(CLOSING):
         return []
-    if names_shared_code(rules.project_dir(data), about):
-        return []
-    return [TOO_BROAD.format(issues=describe(issues))]
+    root = rules.project_dir(data)
+    try:
+        batch = names_shared_code(root, about) and cover_gaps_alone(root, issues)
+    except started_issues.Unanswered as error:
+        return [str(error)]
+    return [] if batch else [TOO_BROAD.format(issues=describe(issues))]
 
 
 def named_elsewhere(data: rules.Event, number: int) -> set[str]:

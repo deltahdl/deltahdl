@@ -67,12 +67,38 @@ def test_a_push_that_finishes_its_task_goes_out(
 
 
 @pytest.mark.usefixtures("begun")
-def test_an_issue_linked_as_blocking_belongs_to_the_task(
+@pytest.mark.parametrize(
+    ("blockers", "expected"),
+    [((), False), ((tracked(),), True), ((tracked(state="CLOSED"),), False)],
+)
+def test_an_issue_linked_as_blocking_is_solved_first(
+    mend: Callable[..., None], send: Callable[..., str], github: Callable[..., None],
+    blockers: tuple[dict[str, Any], ...], expected: bool,
+) -> None:
+    github(tracked(by=blockers))
+    mend("Mend it\n\nRefs #70")
+    assert ("(put the work done here aside meanwhile): #71." in send()) is expected
+
+
+@pytest.mark.usefixtures("begun")
+def test_the_fix_of_a_blocking_issue_does_not_go_out_with_the_issue_it_blocks(
     mend: Callable[..., None], send: Callable[..., str], github: Callable[..., None]
 ) -> None:
-    github(tracked(by=(tracked(), tracked(state="CLOSED"))))
+    github(tracked(by=(tracked(),)))
     mend("Mend it\n\nRefs #70")
-    assert "has a Refs line for these open issues of the task: #71." in send()
+    mend("Mend what blocks it\n\nRefs #71", "src/spare.cpp")
+    assert "and none that is open in the task" in send()
+
+
+def test_a_blocking_issue_of_the_same_batch_goes_out_with_it(
+    mend: Callable[..., None], send: Callable[..., str], listed: Callable[..., None],
+    program: Callable[[str, str], Path],
+) -> None:
+    listed(1, "Cover #70 and #71")
+    held = {"i70": tracked(by=(tracked(),)), "i71": tracked()}
+    program("gh", f"print({json.dumps(json.dumps({'data': {'repository': held}}))})")
+    mend("Cover both\n\nRefs #70\nRefs #71")
+    assert send() == ""
 
 
 @pytest.mark.usefixtures("begun")
