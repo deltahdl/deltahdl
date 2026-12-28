@@ -8,6 +8,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
+#include "simulator/class_type_aliases.h"
 #include "simulator/sim_context.h"
 
 namespace delta {
@@ -25,9 +26,9 @@ std::string_view DeclaredClassKey(const DataType& type, SimContext& ctx,
   if (!scope.empty() && scope != kStdPackage) {
     auto* scoped = arena.Create<std::string>(std::string(scope) +
                                              "::" + std::string(name));
-    if (ctx.FindClassType(*scoped) != nullptr) return *scoped;
+    if (ClassNamed(*scoped, ctx, arena) != nullptr) return *scoped;
   }
-  if (ctx.FindClassType(name) != nullptr) return name;
+  if (ClassNamed(name, ctx, arena) != nullptr) return name;
   if (scope.empty()) {
     if (const ClassTypeInfo* cls = ClassNamedByTypeParam(name, ctx, arena))
       return cls->name;

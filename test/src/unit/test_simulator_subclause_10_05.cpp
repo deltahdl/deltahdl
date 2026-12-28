@@ -542,4 +542,92 @@ TEST(VariableInitSim, StaticInitializersOfEveryScopeLandBeforeTheProcedures) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StaticPropertyOfATypedefSim, ItsInitialNewBuildsTheClassTheTypedefNames) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class k; int w = 6; endclass\n"
+       "typedef k t;\n"
+       "class c; static t v = new; endclass\n"
+       "class d; typedef t t; static t v = new; endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d %0d\", c::v.w, d::v.w);\n"
+       "endmodule\n",
+       "6 6\n"},
+      {"module top;\n"
+       "  class k; int w = 6; endclass\n"
+       "  typedef k t;\n"
+       "  class c; static t v = new; endclass\n"
+       "  class d; typedef t t; static t v = new; endclass\n"
+       "  initial $display(\"%0d %0d\", c::v.w, d::v.w);\n"
+       "endmodule\n",
+       "6 6\n"},
+      {"package p;\n"
+       "  class k; int w = 6; endclass\n"
+       "  typedef k t;\n"
+       "  class c; static t v = new; endclass\n"
+       "  class d; typedef t t; static t v = new; endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  initial $display(\"%0d %0d\", p::c::v.w, p::d::v.w);\n"
+       "endmodule\n",
+       "6 6\n"},
+      {"package p;\n"
+       "  class k; int w = 6; endclass\n"
+       "  typedef k t;\n"
+       "  class c; static t v = new; endclass\n"
+       "endpackage\n"
+       "package q;\n"
+       "  class k; int w = 7; endclass\n"
+       "  typedef k t;\n"
+       "  class d; static t v = new; endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  initial $display(\"%0d %0d\", p::c::v.w, q::d::v.w);\n"
+       "endmodule\n",
+       "6 7\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; static t v = new; endclass\n"
+       "module top;\n"
+       "  initial begin\n"
+       "    c::v.w = '1;\n"
+       "    $display(\"%0d\", c::v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(StaticPropertyOfATypedefSim, TheConstructorItsInitialNewRunsBuildsOneToo) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class k; int w = 6; endclass\n"
+       "typedef k t;\n"
+       "class m; t in = new; endclass\n"
+       "class c; static m v = new; endclass\n"
+       "module top;\n"
+       "  initial $display(\"%0d\", c::v.in.w);\n"
+       "endmodule\n",
+       "6\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

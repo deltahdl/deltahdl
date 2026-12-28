@@ -212,4 +212,35 @@ TEST(PackageHandles, AVariableOfThePackageIsNotAModulesHandleOfItsName) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PackageHandles, DISABLED_APropertyTakesTheClassItsPackagesTypedefNames) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"package p;\n"
+       "  class k; int w = 6; endclass\n"
+       "  typedef k t;\n"
+       "  class c; t v = new; endclass\n"
+       "endpackage\n"
+       "package q;\n"
+       "  class k; int w = 7; endclass\n"
+       "  typedef k t;\n"
+       "  class d; t v = new; endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  p::c a = new;\n"
+       "  q::d b = new;\n"
+       "  initial $display(\"%0d %0d\", a.v.w, b.v.w);\n"
+       "endmodule\n",
+       "6 7\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

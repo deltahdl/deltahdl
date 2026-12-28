@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 namespace delta {
 
 class Arena;
@@ -12,5 +14,7 @@ void RegisterClassTypeAliases(const RtlirDesign* design, SimContext& ctx,
 
 void RegisterClassScopeTypedefAliases(ClassTypeInfo* info, SimContext& ctx,
                                       Arena& arena);
+
+ClassTypeInfo* ClassNamed(std::string_view name, SimContext& ctx, Arena& arena);
 
 }  // namespace delta
