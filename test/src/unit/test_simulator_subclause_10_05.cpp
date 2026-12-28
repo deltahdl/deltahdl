@@ -720,6 +720,42 @@ TEST(ModuleVariableOfATypedefSim, ItsInitialNewBuildsTheClassTheTypedefNames) {
        "  b j();\n"
        "endmodule\n",
        "5\n"},
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef C U;\n"
+       "module top;\n"
+       "  typedef int T;\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef C T;\n"
+       "typedef T U;\n"
+       "module top;\n"
+       "  typedef int R;\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n",
+       "5\n"},
+      {"class C;\n"
+       "  int x = 5;\n"
+       "endclass\n"
+       "typedef C T;\n"
+       "typedef T U;\n"
+       "module sub;\n"
+       "  typedef int T;\n"
+       "  T v = 3;\n"
+       "endmodule\n"
+       "module top;\n"
+       "  sub s();\n"
+       "  U o = new;\n"
+       "  initial $display(\"%0d\", o.x);\n"
+       "endmodule\n",
+       "5\n"},
   };
   for (const Design& design : kDesigns) {
     SCOPED_TRACE(design.source);
