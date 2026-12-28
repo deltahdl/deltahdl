@@ -109,10 +109,6 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   ConstFuncUnitGuard const_func_unit_guard(pg.unit);
   PropertyRegistry saved_property_registry = std::move(property_registry_);
   property_registry_ = pg.property_registry;
-  auto saved_interface_inst_types =
-      std::exchange(interface_inst_types_, pg.interface_inst_types);
-  auto saved_interfaces_below =
-      std::exchange(interfaces_below_, pg.interfaces_below);
   PendingModuleSaver saved_module(*this, pg);
   auto saved_generic_ports =
       std::exchange(generic_port_interfaces_, pg.generic_port_interfaces);
@@ -142,8 +138,6 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   cu_param_scope_ = std::move(saved_cu_param_scope);
   td_array_dims_ = std::move(saved_td_array_dims);
   property_registry_ = std::move(saved_property_registry);
-  interface_inst_types_ = std::move(saved_interface_inst_types);
-  interfaces_below_ = std::move(saved_interfaces_below);
   generic_port_interfaces_ = std::move(saved_generic_ports);
   config_inst_path_ = std::move(saved_config_path);
   current_library_ = std::move(saved_library);

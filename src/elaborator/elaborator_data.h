@@ -96,7 +96,10 @@ class ElaboratorData {
                                           pg.enclosing_nested_decls)),
           enclosing_names_(std::exchange(e.enclosing_scope_names_,
                                          pg.enclosing_scope_names)),
-          calls_(std::exchange(e.inference_funcs_, InferenceFuncs{})) {
+          calls_(std::exchange(e.inference_funcs_, InferenceFuncs{})),
+          interfaces_(
+              std::exchange(e.interface_inst_types_, pg.interface_inst_types)),
+          below_(std::exchange(e.interfaces_below_, pg.interfaces_below)) {
       e.module_path_.back() = pg.mod;
       e.inference_funcs_.funcs = pg.func_decls;
     }
@@ -108,6 +111,8 @@ class ElaboratorData {
       e_.enclosing_nested_decls_ = std::move(enclosing_nested_);
       e_.enclosing_scope_names_ = std::move(enclosing_names_);
       e_.inference_funcs_ = std::move(calls_);
+      e_.interface_inst_types_ = std::move(interfaces_);
+      e_.interfaces_below_ = std::move(below_);
     }
     PendingModuleSaver(const PendingModuleSaver&) = delete;
     PendingModuleSaver& operator=(const PendingModuleSaver&) = delete;
@@ -121,6 +126,8 @@ class ElaboratorData {
     std::unordered_map<std::string_view, ModuleDecl*> enclosing_nested_;
     std::vector<std::unordered_set<std::string_view>> enclosing_names_;
     InferenceFuncs calls_;
+    std::unordered_map<std::string_view, std::string_view> interfaces_;
+    std::unordered_set<std::string_view> below_;
   };
 
   class FinishedModuleScope {

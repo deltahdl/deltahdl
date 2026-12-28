@@ -62,6 +62,16 @@ struct ParentScopeKind {
   std::string_view kind_word;
 };
 
+ParentScopeKind ParentScopeKindOf(ModuleDeclKind kind) {
+  std::string_view kind_word = "checker";
+  if (kind == ModuleDeclKind::kProgram) kind_word = "program";
+  if (kind == ModuleDeclKind::kInterface) kind_word = "interface";
+  return {.is_program = kind == ModuleDeclKind::kProgram,
+          .is_checker = kind == ModuleDeclKind::kChecker,
+          .is_interface = kind == ModuleDeclKind::kInterface,
+          .kind_word = kind_word};
+}
+
 struct InstClassTables {
   std::unordered_map<std::string_view, std::string_view>& interface_inst_types;
   std::unordered_map<std::string_view, std::vector<int64_t>>&
@@ -578,14 +588,7 @@ void Elaborator::ElaborateItemsInOrder(const ModuleDecl* decl,
 void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
   ReclassifyForwardUdpInstances(decl);
   CollectNestedModulesAndCheckVif(decl, nested_module_decls_, diag_);
-  const bool kParentIsProgram = decl->decl_kind == ModuleDeclKind::kProgram;
-  const bool kParentIsChecker = decl->decl_kind == ModuleDeclKind::kChecker;
-  const bool kParentIsInterface = decl->decl_kind == ModuleDeclKind::kInterface;
-  std::string_view kind_word = "checker";
-  if (kParentIsProgram) kind_word = "program";
-  if (kParentIsInterface) kind_word = "interface";
-  const ParentScopeKind kParentScope{kParentIsProgram, kParentIsChecker,
-                                     kParentIsInterface, kind_word};
+  const ParentScopeKind kParentScope = ParentScopeKindOf(decl->decl_kind);
   InstClassTables inst_class_tables{interface_inst_types_,
                                     interface_inst_param_values_,
                                     checker_inst_names_, program_inst_names_};
