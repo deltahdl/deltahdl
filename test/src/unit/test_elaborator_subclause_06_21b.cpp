@@ -969,4 +969,21 @@ TEST(LifetimeIntentElaboration,
              "endmodule\n"));
 }
 
+TEST(DynamicElementLifetime,
+     DISABLED_AnElementOfAQueueThatSizesATypedefOfAModuleIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  byte q [$];\n"
+      "  typedef logic [$bits(q[0])-1:0] t;\n"
+      "  t v;\n"
+      "  initial $display(\"%0d\", $bits(v));\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element of dynamically sized array referenced "
+                            "outside a procedural block",
+                            3, "6.21"));
+}
+
 }  // namespace

@@ -79,7 +79,7 @@ class DeclaredTypes {
     if (item->kind != ModuleItemKind::kTypedef && !kTypeParameter) return;
     if (!kTypeParameter && item->typedef_type.kind == DataTypeKind::kImplicit &&
         item->typedef_type.type_ref_expr == nullptr) {
-      definitions_.AddForward(item->name, item->loc, scope);
+      definitions_.AddForward(*item, scope);
     } else {
       definitions_.Add({.type = &item->typedef_type,
                         .name = item->name,
@@ -188,7 +188,9 @@ class DeclaredTypes {
       return WrittenBefore(*a, *b);
     };
     const TypeDefinition& last = **std::ranges::max_element(members, kBefore);
-    if (cycle.through_forward) {
+    if (cycle.named_too_early != nullptr) {
+      ReportNamedTooEarly(*cycle.named_too_early, last);
+    } else if (cycle.through_forward) {
       diag_.Error(last.loc,
                   std::format("typedef '{}' does not resolve to a data type",
                               last.name),
@@ -197,16 +199,23 @@ class DeclaredTypes {
       const auto kFirst = std::ranges::min_element(members, kBefore);
       const auto kNext =
           kFirst + 1 == members.end() ? members.begin() : kFirst + 1;
-      diag_.Error((*kFirst)->loc,
-                  std::format("declaration of type '{}' does not precede this "
-                              "reference to it",
-                              (*kNext)->name),
-                  Subclause("6.18"));
+      ReportNamedTooEarly(**kNext, **kFirst);
     }
     DataType resolved;
     resolved.kind = DataTypeKind::kInt;
     resolved.is_signed = true;
     *last.type = std::move(resolved);
+    if (last.item != nullptr) last.item->unpacked_dims.clear();
+    definitions_.ConformForwardsTo(last);
+  }
+
+  void ReportNamedTooEarly(const TypeDefinition& named,
+                           const TypeDefinition& writer) {
+    diag_.Error(writer.loc,
+                std::format("declaration of type '{}' does not precede this "
+                            "reference to it",
+                            named.name),
+                Subclause("6.18"));
   }
 
   ValueScopes scopes_;

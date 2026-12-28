@@ -100,6 +100,18 @@ TEST(NetAndVariableTypeParsing, MemberWithoutADataTypeIsReported) {
   }
 }
 
+TEST(NetAndVariableTypeParsing,
+     MemberNamingItsOwnTypeThroughTheUnitIsReported) {
+  auto r = Parse(
+      "typedef struct { $unit::S s; int i; } S;\n"
+      "module top;\n"
+      "  S v;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a structure or union member names a data type or void", 1,
+      "A.2.2.1"));
+}
+
 TEST(NetAndVariableTypeParsing, MemberNamingItsDataTypeIsRead) {
   auto r = Parse(
       "module m;\n"

@@ -220,20 +220,20 @@ void ForEachPatternBinding(const Expr* p, Visit visit) {
   }
 }
 
-template <typename Fn>
-bool AnyExprChild(const Expr* e, Fn&& fn) {
-  for (const Expr* child : {e->lhs, e->rhs, e->condition, e->true_expr,
-                            e->false_expr, e->base, e->index, e->index_end,
-                            e->with_expr, e->stream_range, e->repeat_count}) {
+template <typename Node, typename Fn>
+bool AnyExprChild(Node* e, Fn&& fn) {
+  for (Node* child : {e->lhs, e->rhs, e->condition, e->true_expr, e->false_expr,
+                      e->base, e->index, e->index_end, e->with_expr,
+                      e->stream_range, e->repeat_count}) {
     if (fn(child)) return true;
   }
-  for (const Expr* child : e->args) {
+  for (Node* child : e->args) {
     if (fn(child)) return true;
   }
-  for (const Expr* child : e->elements) {
+  for (Node* child : e->elements) {
     if (fn(child)) return true;
   }
-  for (const Expr* child : e->pattern_keys) {
+  for (Node* child : e->pattern_keys) {
     if (fn(child)) return true;
   }
   return false;
@@ -247,9 +247,9 @@ bool NamesAVariable(const Expr* e, const Vars& vars) {
       e, [&](const Expr* child) { return NamesAVariable(child, vars); });
 }
 
-template <typename Fn>
-void ForEachExprChild(const Expr* e, Fn&& fn) {
-  AnyExprChild(e, [&fn](const Expr* child) {
+template <typename Node, typename Fn>
+void ForEachExprChild(Node* e, Fn&& fn) {
+  AnyExprChild(e, [&fn](Node* child) {
     fn(child);
     return false;
   });

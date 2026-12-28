@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <deque>
 #include <map>
+#include <set>
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
@@ -42,7 +43,9 @@ class TypeDefinitions {
  public:
   void Add(TypeDefinition definition);
 
-  void AddForward(std::string_view name, SourceLoc loc, const NameScope& scope);
+  void AddForward(ModuleItem& item, const NameScope& scope);
+
+  void ConformForwardsTo(const TypeDefinition& definition) const;
 
   const std::deque<TypeDefinition>& All() const { return all_; }
 
@@ -54,14 +57,19 @@ class TypeDefinitions {
  private:
   std::deque<TypeDefinition> all_;
   std::unordered_map<const DataType*, const TypeDefinition*> of_;
-  std::map<std::pair<const NameScope*, std::string_view>, TypeDefinition>
-      forwards_;
+  struct Forwards {
+    TypeDefinition first;
+    std::vector<ModuleItem*> items;
+  };
+
+  std::map<std::pair<const NameScope*, std::string_view>, Forwards> forwards_;
   std::size_t count_ = 0;
 };
 
 struct TypedefCycle {
   std::vector<const TypeDefinition*> members;
   bool through_forward = false;
+  const TypeDefinition* named_too_early = nullptr;
 };
 
 struct NamedType {
@@ -108,13 +116,16 @@ class TypeNameWalk {
     Place at = {};
     Place cls = {};
     const NameScope* found_in = nullptr;
+    const TypeDefinition* parameter = nullptr;
+    const ValueSymbol* value = nullptr;
+    const TypeDefinition* later = nullptr;
   };
 
   struct Visit {
     const DataType* type = nullptr;
     const Arguments* arguments = nullptr;
     std::size_t depth = 0;
-    std::size_t shallowest = 0;
+    std::size_t least_depth = 0;
     bool through_forward = false;
   };
 
@@ -131,6 +142,33 @@ class TypeNameWalk {
   void TakeCycle(std::size_t first);
 
   void LeaveVisits(std::size_t before);
+
+  void FollowHeld(Step step);
+
+  void FollowDefinition(const Step& step);
+
+  void FollowParts(const DataType& type, const Place& at);
+
+  void FollowMember(const StructMember& member, const Place& at);
+
+  void FollowNamesIn(const Expr* e, const Place& at);
+
+  void FollowName(const Expr& name, const Place& at);
+
+  void FollowValue(std::string_view name, const Step& step);
+
+  const TypeDefinition* DefinedIn(const NameScope& scope,
+                                  std::string_view name) const;
+
+  bool IsSizedAtRunTime(const Step& step);
+
+  bool IsSizedAtRunTime(const std::vector<Expr*>& dims, const Place& at);
+
+  bool NamesIndexType(const Expr& dim, const Place& at);
+
+  const DataType& TypeOf(const StructMember& member);
+
+  void Forget();
 
   Place ClassAtEnd(const DataType& type, Place at);
 
@@ -175,6 +213,8 @@ class TypeNameWalk {
   const TypeDefinitions& definitions_;
   std::map<ArgumentsKey, Arguments> arguments_;
   std::unordered_map<const Expr*, DataType> spelled_;
+  std::unordered_map<const StructMember*, DataType> of_member_;
+  std::set<std::pair<const DataType*, const Arguments*>> acyclic_;
   std::vector<Visit> visits_;
   TypedefCycle cycle_;
 };
