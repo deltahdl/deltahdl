@@ -115,6 +115,28 @@ def test_a_variable_only_a_later_word_holds_is_left_as_it_stands() -> None:
     assert written_out("for p in a b; do ls; done", "ls", "${p}") == [["ls", "${p}"]]
 
 
+def ways(command: str, *words: str) -> list[list[str]]:
+    variables = shell_variables.Variables(shell_reader.read(command))
+    return [[*each] for each in variables.ways([shell_reader.Token(word) for word in words])]
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("ls", [["ls", "${p}"]]),
+    ("for p in a b; do ls; done", [["ls", "${p}"], ["ls", "a"], ["ls", "b"]]),
+    ("for p in $x; do ls; done", [["ls", "${p}"]]),
+    ("for p in a $x *; do ls; done", [["ls", "${p}"], ["ls", "a"]]),
+    ("for p in 'a b' c; do ls; done", [["ls", "${p}"], ["ls", "c"]]),
+    ("D=x; for p in $D/a; do ls; done", [["ls", "${p}"], ["ls", "x/a"]]),
+    ("for p in a; do source p; done", [["ls", "${p}"], ["ls", "a"]]),
+    ("p=a", [["ls", "${p}"]]),
+    ("p=a; p=b", [["ls", "${p}"], ["ls", "a"], ["ls", "b"]]),
+])
+def test_the_ways_of_a_command_are_itself_and_each_value_of_its_words(
+    command: str, expected: list[list[str]]
+) -> None:
+    assert ways(command, "ls", "${p}") == expected
+
+
 @pytest.mark.parametrize(("count", "expected"), [(1000, 1000), (1001, 1)])
 def test_a_command_with_more_ways_than_the_most_is_left_as_it_stands(
     count: int, expected: int

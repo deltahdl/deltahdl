@@ -106,7 +106,11 @@ def folder_targets(
         return {Path.home()}
     if name == "popd" or not rest or rest[0] == BACK or rest[0].startswith("+"):
         return {BACK}
-    return {folder_named(text, rest[0].quoted) for text in variables.expanded(rest[0])}
+    return {
+        folder_named(text, rest[0].quoted)
+        for way in variables.ways(rest[:1])
+        for text in variables.expanded(way[0])
+    }
 
 
 def folder_named(text: str, quoted: bool) -> Path | None:

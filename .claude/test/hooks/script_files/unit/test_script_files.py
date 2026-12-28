@@ -48,6 +48,30 @@ def test_the_script_a_program_is_given_is_opened(
     assert programs(command, tmp_path) == [(program, "text")]
 
 
+@pytest.mark.parametrize("command", [
+    "for s in a; do bash $s; done",
+    "for s in ./a; do bash \"$s\"; done",
+    "for s in none a; do bash $s; done",
+    "for s in bash; do $s a; done",
+    "for s in bash; do for f in a; do $s $f; done; done",
+    "s=none; s=a; bash $s",
+    "for s in a; do cd . && bash $s; done",
+    "for s in .; do bash $s/a; done",
+    "for s in .; do (cd $s && bash a); done",
+])
+def test_a_script_is_opened_for_each_value_its_command_can_have(
+    command: str, tmp_path: Path
+) -> None:
+    (tmp_path / "a").write_text("text")
+    assert programs(command, tmp_path) == [("bash", "text")]
+
+
+def test_a_script_is_given_each_value_of_a_loop_as_its_argument(tmp_path: Path) -> None:
+    (tmp_path / "a").write_text("text")
+    scripts = found("for each in b c; do bash a $each; done", tmp_path)
+    assert [list(script.args) for script in scripts] == [["${each}"], ["b"], ["c"]]
+
+
 @pytest.mark.parametrize(("line", "program"), [
     ("#!/bin/bash", "bash"),
     ("#! /bin/sh -e", "sh"),
@@ -73,6 +97,8 @@ def test_the_first_line_of_a_script_names_its_program(
     "a",
     "bash none",
     "bash $1",
+    "for s in $(ls); do bash $s; done",
+    "for s in b c; do bash $s; done",
     "cd $1 && bash a",
     "./other",
     "./binary",

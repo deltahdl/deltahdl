@@ -63,11 +63,24 @@ def put_in(text: str, values: Mapping[str, str]) -> str:
     return USED.sub(lambda use: values.get(use.group(), use.group()), text)
 
 
+def each_way(
+    words: Sequence[Token], values: Mapping[str, Sequence[str]]
+) -> Iterator[Sequence[Token]]:
+    choices = {f"${{{name}}}": each for name, each in values.items() if each}
+    if math.prod(map(len, choices.values())) > MOST_WAYS:
+        yield words
+        return
+    for chosen in itertools.product(*choices.values()):
+        known = dict(zip(choices, chosen, strict=True))
+        yield [Token(put_in(word, known)) for word in words]
+
+
 class Variables:
     def __init__(self, tokens: Iterable[Token]) -> None:
         self.given: dict[str, set[str | None]] = {}
         self.listed: dict[str, set[str | None]] = {}
         self.unseen = False
+        self.handed = False
         self.args: Sequence[str] = ()
         self.collect(tokens)
 
@@ -113,17 +126,21 @@ class Variables:
         held = self.listed.get(name, set())
         plain = sorted(value for value in held if value and LISTED.fullmatch(value))
         unsure = self.unseen or "IFS" in self.given or len(plain) < len(held)
-        return [f"${{{name}}}"] if unsure or not plain else plain
+        return [] if unsure else plain
+
+    def known(self, name: str) -> list[str]:
+        held = {self.filled(value) for value in self.listed.get(name, set()) if value}
+        return sorted(value for value in held if LISTED.fullmatch(value))
 
     def written_out(self, words: Sequence[Token]) -> Iterator[Sequence[Token]]:
-        names = sorted(set(USED.findall(words[0])))
-        used, choices = [f"${{{name}}}" for name in names], [*map(self.choices, names)]
-        if math.prod(map(len, choices)) > MOST_WAYS:
-            yield words
-            return
-        for values in itertools.product(*choices):
-            known = dict(zip(used, values, strict=True))
-            yield [Token(put_in(word, known)) for word in words]
+        return each_way(words, {name: self.choices(name) for name in USED.findall(words[0])})
+
+    def ways(self, words: Sequence[Token]) -> Iterable[Sequence[Token]]:
+        names = {name for word in words for name in USED.findall(word)}
+        found: dict[tuple[str, ...], Sequence[Token]] = {}
+        for way in [words, *each_way(words, {name: self.known(name) for name in sorted(names)})]:
+            found.setdefault(tuple(map(self.filled, way)), way)
+        return found.values()
 
     def expanded(self, text: str) -> set[str]:
         filled = self.filled(text)

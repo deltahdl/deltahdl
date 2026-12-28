@@ -19,7 +19,7 @@ SCRIPT_FLAG = re.compile(r"-[a-z]*c")
 def started(text: str, shell: Shell, script: ScriptFile | None) -> tuple[Shell, list[Token]]:
     tokens, _ = shell_reader.attempt(text)
     known, files = shell_variables.Variables(tokens), shell.command.files
-    known.listed.clear()
+    known.handed = True
     if script:
         known.args = [str(script.path), *script.args]
         files = Files(files.texts, files.opened | {script.path})
@@ -29,6 +29,11 @@ def started(text: str, shell: Shell, script: ScriptFile | None) -> tuple[Shell, 
 
 
 def handed_on(words: Sequence[Token], shell: Shell) -> list[str]:
+    ways = shell.variables.ways(words)
+    return [*dict.fromkeys(text for way in ways for text in handed_by(way, shell))]
+
+
+def handed_by(words: Sequence[Token], shell: Shell) -> list[str]:
     name, *rest = [shell.variables.filled(word) for word in words] or [""]
     name = os.path.basename(name)
     if name == "eval":

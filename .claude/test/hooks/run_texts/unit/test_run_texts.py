@@ -19,6 +19,7 @@ def fixture_root(tmp_path: Path) -> Path:
         "outer.sh": "bash a.sh\n",
         "again.sh": "bash again.sh; ls b\n",
         "args.sh": "ls $1\n",
+        "loop.sh": "for s in a; do bash $s.sh; done\n",
         ".claude/scripts/a.sh": "ls b\n",
     }
     for name, text in files.items():
@@ -55,6 +56,17 @@ def runs(command: str, root: Path) -> list[list[str]]:
     "bash args.sh b",
     "cat > new.sh <<'EOF'\nls b\nEOF\nbash new.sh",
     "echo 'ls b' > new.sh && ./new.sh",
+    "for s in a; do bash $s.sh; done",
+    "for s in a; do ./$s.sh; done",
+    "for s in a; do nohup bash $s.sh; done",
+    "for s in a; do python3 $s.py; done",
+    "for s in b; do bash args.sh $s; done",
+    "for s in b; do bash -c \"ls $s\"; done",
+    "for s in a; do bash -c \"./$s.sh\"; done",
+    "for s in -c; do bash $s 'ls b'; done",
+    "for s in bash; do $s -c 'ls b'; done",
+    "bash -c 'for s in a; do bash $s.sh; done'",
+    "bash loop.sh",
 ])
 def test_a_program_is_found_however_the_command_starts_it(command: str, root: Path) -> None:
     assert ["ls", "b"] in runs(command, root)
@@ -64,6 +76,8 @@ def test_a_program_is_found_however_the_command_starts_it(command: str, root: Pa
     "echo 'ls b'",
     "cat a.sh",
     "bash none.sh",
+    "for s in none args; do bash $s.sh; done",
+    "for s in $(ls); do bash $s; done",
     "bash .claude/scripts/a.sh",
     "python3 broken.py",
     "perl a.pl",

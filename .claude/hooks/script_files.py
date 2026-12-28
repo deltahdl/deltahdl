@@ -61,7 +61,11 @@ def kept(path: Path, root: Path) -> bool:
 
 
 def given(words: Sequence[Token], shell: Shell) -> Iterator[ScriptFile]:
-    said = [shell.variables.filled(word) for word in words]
+    for way in shell.variables.ways(words):
+        yield from run_by([shell.variables.filled(word) for word in way], shell)
+
+
+def run_by(said: Sequence[str], shell: Shell) -> Iterator[ScriptFile]:
     program = os.path.basename(said[0]) if said else ""
     itself = "/" in "".join(said[:1]) and not reads(program)
     rest = said if itself else named(program, said[1:]) if reads(program) else []

@@ -378,7 +378,9 @@ def git_call(
         yield commit_files.GitCall(
             name, rest[1:], frozenset(folders), inputs, filled, texts, runner
         )
-        for script in map(filled, commit_makers.executed(name, rest[1:])):
+        ways = at.variables.ways(rest[1:])
+        told = [filled(each) for way in ways for each in commit_makers.executed(name, way)]
+        for script in dict.fromkeys(told):
             around = (*before(texts, words[0]), script)
             yield from git_calls_in(*run_texts.started(script, at, None), around, f"git {name}")
 
@@ -387,7 +389,8 @@ def handed(words: Sequence[Token], at: Shell, piped: Iterable[str]) -> list[str]
     name, *given = map(at.variables.filled, words)
     sure = run_texts.handed_on(words, at)
     may_be = [" ".join(given)] if name == "eval" else [*given, *piped]
-    return [text for text in may_be if text in sure or len(text.split()) > 1]
+    told = [text for text in may_be if text in sure or len(text.split()) > 1]
+    return told + [text for text in sure if text not in may_be]
 
 
 def scripted(
@@ -398,14 +401,16 @@ def scripted(
         around = (*before(texts, words[0]), text)
         sure = MAKES.search(file.text if file else texts[-1])
         python = file is None or text != file.text
-        runner = by or (program_name(words[0], at) if python else "")
+        name = program_name(words[0], at)
+        named = file.program if file and shell_steps.UNKNOWN in name else name
+        runner = by or (named if python else "")
         for call in git_calls_in(*run_texts.started(text, at, file), around, runner):
             if sure or "$" not in call.name:
                 yield call
 
 
 def may_run_git(words: Sequence[Token], at: Shell, texts: Sequence[str]) -> bool:
-    return any(
+    return at.variables.handed or any(
         named_at(reading, at, {"git", *SHELLS}) or any(scripted(reading, at, texts, ""))
         for written in at.variables.written_out(words)
         for reading in shell_steps.program_readings(written)
