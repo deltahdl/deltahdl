@@ -33,6 +33,10 @@ def blocker(number: int, *labels: str, state: str = "OPEN") -> dict[str, Any]:
     return {"number": number, **issue(*labels, state=state)}
 
 
+def page(*nodes: dict[str, Any], after: str | None = None) -> dict[str, Any]:
+    return {"nodes": list(nodes), "pageInfo": {"hasNextPage": bool(after), "endCursor": after}}
+
+
 def said(repository: dict[str, Any] | None, *errors: dict[str, str]) -> str:
     return json.dumps({"data": {"repository": repository}, "errors": list(errors)})
 
@@ -75,6 +79,8 @@ def fixture_tracker(
         push=push,
         started=lambda: started_issues.started(repository, frozenset(["later"])),
         about_hooks=lambda: started_issues.about_hooks(repository, frozenset(["later"])),
+        labelled=lambda label: started_issues.labelled(repository, label, frozenset(["later"])),
+        unlabelled=lambda: started_issues.unlabelled(repository, frozenset(["later"])),
         **vars(github),
     )
 
@@ -178,14 +184,85 @@ def test_issues_are_counted_from_the_commit_the_rule_began_at(
 def test_an_issue_about_the_hooks_counts_though_no_commit_names_it(
     tracker: SimpleNamespace, answer: dict[str, Any], left: list[str]
 ) -> None:
-    tracker.answer(said({"issues": {"nodes": [answer, blocker(9, "hooks")]}}))
+    tracker.answer(said({"issues": page(answer, blocker(9, "hooks"))}))
     assert tracker.about_hooks() == left
 
 
 def test_the_open_issues_with_the_hooks_label_are_asked_for(tracker: SimpleNamespace) -> None:
-    tracker.answer(said({"issues": {"nodes": []}}))
+    tracker.answer(said({"issues": page()}))
     asked = 'issues(labels: ["hooks"], states: OPEN,'
     assert (tracker.about_hooks(), asked in tracker.asked()[0]) == ([], True)
+
+
+WORKED = [
+    (blocker(7), ["7", "9"]),
+    (blocker(7, "needs decision"), ["9"]),
+    (blocker(7, "later"), ["9"]),
+    ({**issue(by=(blocker(8), blocker(6))), "number": 7}, ["8", "6", "9"]),
+    ({**issue(by=(blocker(9),)), "number": 7}, ["9"]),
+    ({**issue(by=(blocker(8, "needs decision"),)), "number": 7}, ["9"]),
+    ({**issue(by=(blocker(8, state="CLOSED"),)), "number": 7}, ["7", "9"]),
+]
+
+
+@pytest.mark.parametrize(("answer", "left"), WORKED)
+def test_an_issue_with_a_label_is_worked_unless_it_waits_for_a_person_or_another(
+    tracker: SimpleNamespace, answer: dict[str, Any], left: list[str]
+) -> None:
+    tracker.answer(said({"issues": page(answer, blocker(9))}))
+    asked = 'issues(labels: ["gaps"], states: OPEN,'
+    assert (tracker.labelled("gaps"), asked in tracker.asked()[0]) == (left, True)
+
+
+def test_every_page_of_the_issues_with_a_label_is_read(
+    tracker: SimpleNamespace, program: Callable[[str, str], Path]
+) -> None:
+    first, last = said({"issues": page(blocker(7), after="p1")}), said({"issues": page(blocker(9))})
+    program("gh", f"print({last!r} if 'after: \"p1\"' in sys.argv[-1] else {first!r})")
+    assert tracker.labelled("gaps") == ["7", "9"]
+
+
+@pytest.mark.parametrize(
+    ("told", "left"),
+    [
+        ({"i7": issue(), "i9": issue()}, ["7", "9"]),
+        ({"i7": issue(by=(blocker(8),)), "i9": issue()}, ["8", "9"]),
+        ({"i7": issue(by=(blocker(8, "later"),)), "i9": issue()}, ["9"]),
+        ({"i7": issue(state="CLOSED"), "i9": issue()}, ["9"]),
+        ({"i7": issue("hooks"), "i9": issue()}, ["9"]),
+        ({"i7": None, "i9": issue()}, ["9"]),
+    ],
+)
+def test_an_issue_without_a_label_is_looked_at_as_it_stands_now(
+    tracker: SimpleNamespace, program: Callable[[str, str], Path],
+    told: dict[str, Any], left: list[str],
+) -> None:
+    errors = [UNKNOWN] if None in told.values() else []
+    listed = json.dumps([{"number": 7}, {"number": 9}])
+    searched = "sys.argv[1:3] == ['issue', 'list'] and 'no:label' in sys.argv"
+    program("gh", f"print({listed!r} if {searched} else {said(told, *errors)!r})")
+    assert tracker.unlabelled() == left
+
+
+def test_nothing_more_is_asked_where_every_issue_has_a_label(tracker: SimpleNamespace) -> None:
+    tracker.answer("[]")
+    assert (tracker.unlabelled(), len(tracker.asked())) == ([], 1)
+
+
+@pytest.mark.parametrize(("printed", "code"), [("", 1), ("", 0), ("[]", 1), ("no list", 0)])
+def test_no_list_of_the_issues_without_a_label_is_an_error(
+    tracker: SimpleNamespace, printed: str, code: int
+) -> None:
+    tracker.answer(printed, code=code)
+    with pytest.raises(started_issues.Unanswered, match="GitHub did not say"):
+        tracker.unlabelled()
+
+
+def test_the_issues_without_a_label_are_asked_for_again_after_a_failure(
+    tracker: SimpleNamespace,
+) -> None:
+    tracker.answer("[]", failures=2)
+    assert (tracker.unlabelled(), tracker.waits) == ([], [1, 2])
 
 
 def test_a_number_github_knows_no_issue_by_holds_nothing(tracker: SimpleNamespace) -> None:

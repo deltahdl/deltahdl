@@ -6,7 +6,7 @@ import os
 import runpy
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -215,13 +215,30 @@ def fixture_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable
     return write
 
 
+GH = """
+told = {told!r}
+if sys.argv[1] == "issue":
+    print({numbered!r})
+else:
+    print(next((told[label] for label in told if f'"{{label}}"' in sys.argv[-1]), told["hooks"]))
+"""
+
+
 @pytest.fixture(name="on_github")
 def fixture_on_github(program: Callable[[str, str], Path]) -> Callable[..., None]:
-    def leave(*about_hooks: int, state: str = "OPEN") -> None:
+    def leave(
+        *about_hooks: int, state: str = "OPEN", gaps: Iterable[int] = (), bare: Iterable[int] = ()
+    ) -> None:
         free: dict[str, Any] = {"labels": {"nodes": []}, "blockedBy": {"nodes": []}}
-        nodes = [{"number": number, "state": "OPEN", **free} for number in about_hooks]
-        found = {"i5": {"state": state, **free}, "issues": {"nodes": nodes}}
-        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': found}}))})")
+        found = {f"i{number}": {"state": "OPEN", **free} for number in bare}
+        found["i5"] = {"state": state, **free}
+        told = {}
+        for label, numbers in (("hooks", about_hooks), ("assert-coverage-unit-tests", gaps)):
+            nodes = [{"number": number, "state": "OPEN", **free} for number in numbers]
+            page = {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}
+            told[label] = json.dumps({"data": {"repository": {**found, "issues": page}}})
+        numbered = json.dumps([{"number": number} for number in bare])
+        program("gh", GH.format(told=told, numbered=numbered))
 
     return leave
 

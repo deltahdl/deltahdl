@@ -56,6 +56,13 @@ STARTED = (
     " fix that waits for its run finishes nothing. When another open issue has to be solved first,"
     " link that one on GitHub as blocking it, and work that one."
 )
+COVERAGE = (
+    f"The open issues labelled '{UNIT}' come before those without a label and before any other"
+    " task, and these are open: {shown}."
+)
+UNLABELLED = (
+    "The open issues without a label come before any other task, and these are open: {shown}."
+)
 STRAYS = (
     "This commit names {strays}, which is neither started nor linked as blocking a started issue,"
     " so it waits."
@@ -174,13 +181,13 @@ def open_hooks(root: Path, skipped: frozenset[str]) -> list[str]:
     return [] if under_way(root) else started_issues.about_hooks(root, skipped)
 
 
-def hooks_first(waits: Iterable[str]) -> str:
-    return HOOKS.format(shown=red_runs.told_short([f"#{number}" for number in waits]))
+def told_first(said: str, waits: Iterable[str]) -> str:
+    return said.format(shown=red_runs.told_short([f"#{number}" for number in waits]))
 
 
 def hooks_level(root: Path, skipped: frozenset[str]) -> Level | None:
     waits = open_hooks(root, skipped)
-    return Level(1, hooks_first(waits)) if waits else None
+    return Level(1, told_first(HOOKS, waits)) if waits else None
 
 
 def failure_level(broken: list[str], waiting: str) -> Level | None:
@@ -208,18 +215,18 @@ def task_level(data: rules.Event, known: tuple[str, ...]) -> Level | None:
     return Level(4, first, (*known, *issues, *(f"task {number}" for number in tasks)))
 
 
-def started_first(left: Iterable[str]) -> str:
-    return STARTED.format(shown=red_runs.told_short([f"#{number}" for number in left]))
+def asked_for(data: rules.Event) -> list[str]:
+    state = autopilot.load(rules.scratch_dir(data))
+    group = state["group"][:1] if state is not None and state["form"] == "byissue" else []
+    return [str(number) for number in group]
 
 
 def later_level(data: rules.Event, root: Path) -> Level | None:
     begun = started_issues.started(root, autopilot.skipped_in(data))
-    state = autopilot.load(rules.scratch_dir(data))
-    asked = state["group"][:1] if state is not None and state["form"] == "byissue" else []
-    known = (*begun.names, *map(str, asked))
+    known = (*begun.names, *asked_for(data))
     if not begun.left:
         return task_level(data, known)
-    return Level(3, started_first(begun.left), known)
+    return Level(3, told_first(STARTED, begun.left), known)
 
 
 def top(data: rules.Event, root: Path, asked: Iterable[Call]) -> Level | None:
@@ -329,6 +336,22 @@ def refusal(root: Path, level: Level, call: Call) -> str | None:
     return f"{level.first} {told.format(kind=call.kind, how=HOW[call.kind])}"
 
 
+def issues_first(
+    data: rules.Event, root: Path, skipped: frozenset[str]
+) -> Iterator[tuple[str, Iterable[str]]]:
+    begun, asked = started_issues.started(root, skipped), asked_for(data)
+    if begun.left:
+        yield told_first(STARTED, begun.left), [*begun.names, *asked]
+    if under_way(root):
+        return
+    gaps = started_issues.labelled(root, UNIT, skipped)
+    if gaps:
+        yield told_first(COVERAGE, gaps), [*gaps, *asked]
+    bare = started_issues.unlabelled(root, skipped)
+    if bare:
+        yield told_first(UNLABELLED, bare), [*bare, *asked]
+
+
 def coming_first(
     data: rules.Event, root: Path, task: guard_task.Task
 ) -> Iterator[tuple[str, Iterable[str], str]]:
@@ -339,23 +362,25 @@ def coming_first(
         yield OUTSIDE.format(shown=red_runs.told_short(outside)), outside, task.text
     waits = open_hooks(root, skipped)
     if waits:
-        yield hooks_first(waits), waits, issues
+        yield told_first(HOOKS, waits), waits, issues
     fails = failure_level(inside, "")
     if fails:
         yield fails.first, fails.names, task.text
-    begun = started_issues.started(root, skipped)
-    if begun.left:
-        yield started_first(begun.left), begun.names, issues
+    for first, names in issues_first(data, root, skipped):
+        yield first, names, issues
 
 
 def refused_start(data: rules.Event, root: Path) -> str | None:
     given = data["tool_input"]
     number = given["taskId"]
     held = guard_task.read(guard_task.tasks_folder(data) / f"{number}.json")
-    if given.get("status") != guard_task.BEGUN or held is None:
+    if held is None or not (given.get("status") or given.get("subject")):
         return None
-    changed = {key: given[key] for key in ("subject", "description") if given.get(key)}
-    task = guard_task.made(int(number), {**held, **changed}, ())
+    changed = {key: given[key] for key in ("subject", "description", "status") if given.get(key)}
+    after = {**held, **changed}
+    if after["status"] != guard_task.BEGUN:
+        return None
+    task = guard_task.made(int(number), after, ())
     first, names, said = next(coming_first(data, root, task), ("", (), ""))
     if not first or any(red_runs.named(said, name) for name in names):
         return None

@@ -31,11 +31,14 @@ src/, lib/cpp/ or test/src/, while something before it is open: first any work o
 folders, which is open while a file there is changed and not committed, a commit of it is not \
 pushed, or a workflow other than deltahdl.yml fails, though a commit that changes anything under \
 .github/ and mends no such failure holds nothing back and goes out with the push of other work. \
-An open issue labelled hooks counts as such work whether or not it is begun, unless it is also \
+Second come the open issues labelled hooks, whether or not they are begun, unless one is also \
 labelled 'needs decision' or another open issue blocks it, and only a change of deltahdl that is \
-not pushed yet is finished before it. Second comes what fails in deltahdl.yml, the gaps of \
-assert-coverage-unit-tests alone left out; third what is started, every open issue that a commit \
-names, until it is closed; fourth the other tasks in the task list; and last autopilot. A fix \
+not pushed yet is finished before them; third what fails in deltahdl.yml, the gaps of \
+assert-coverage-unit-tests alone left out; fourth what is started, every open issue that a commit \
+names, until it is closed; fifth the open issues labelled assert-coverage-unit-tests; sixth the \
+open issues without a label; then the other tasks in the task list; and last autopilot. In the \
+fifth and sixth an issue that waits for a person's decision holds nothing up, and one that another \
+open issue blocks has that one worked in its place. A fix \
 that waits for its run finishes nothing, so once a push is out nothing new is begun until a run \
 shows every issue it names solved and each is closed. A change to deltahdl is declared with \
 python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit names the same: the \
@@ -52,9 +55,9 @@ checks that order again whenever a task is started, and refuses one that is not 
 level with open work. Nothing in the repository is edited, declared or committed unless the first \
 task is in progress, and a change to deltahdl only when that task names what it is declared for. \
 So whatever is begun gets its task first, an issue already started included, ahead of the others \
-when it comes before them. A task is \
-completed, and then deleted, only once every issue its title names is closed: the task of a fix \
-stays in the list after the push, until a run has shown the fix and the issue is closed. \
+when it comes before them. A task is completed, and then deleted, only once every issue its title \
+names is closed: the task of a fix stays in the list after the push, until a run has shown the fix \
+and the issue is closed. \
 .claude/hooks/guard_task.py refuses it before that, and refuses to delete the only open task that \
 names an open issue. When that run shows a failure that comes first, the task goes back to pending \
 and the one of the failure is put in front of it."""

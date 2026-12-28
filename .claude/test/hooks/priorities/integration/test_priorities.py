@@ -16,6 +16,11 @@ HOOKS = (
     "The open issues labelled 'hooks' come before new work on deltahdl, whether or not they are"
     " started, and these are open: #7, #9."
 )
+GAPS = (
+    "The open issues labelled 'assert-coverage-unit-tests' come before those without a label and"
+    " before any other task, and these are open: #20, #21."
+)
+BARE = "The open issues without a label come before any other task, and these are open: #30, #31."
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
 STARTED = "What is started is finished before anything new"
 PUSH = "All of that is committed, so push it now"
@@ -688,7 +693,10 @@ def fixture_waiting(
         state = "OPEN" if "started" in kinds else "CLOSED"
         owing(state)
         (repository / ".git/judge_run.json").unlink()
-        on_github(*([7, 9] if "hooks" in kinds else []), state=state)
+        on_github(
+            *([7, 9] if "hooks" in kinds else []), state=state,
+            gaps=[20, 21] if "gaps" in kinds else [], bare=[30, 31] if "bare" in kinds else [],
+        )
         if "outside" in kinds:
             red("test-rules", workflow="claude_hooks")
         elif "inside" in kinds:
@@ -700,8 +708,10 @@ def fixture_waiting(
 LEVELS = {
     "outside, hooks, started": (f"{OUTSIDE}test-rules.", "Mend test-rules"),
     "hooks, inside, started": (HOOKS, "Mend #9"),
-    "inside, started": (f"{FAILS}Suite.Case.", "Mend Suite.Case"),
-    "started": (STARTED, "Mend #5"),
+    "inside, started, gaps": (f"{FAILS}Suite.Case.", "Mend Suite.Case"),
+    "started, gaps, bare": (STARTED, "Mend #5"),
+    "gaps, bare": (GAPS, "Cover #21"),
+    "bare": (BARE, "Mend #30"),
 }
 
 
@@ -720,6 +730,8 @@ def test_a_task_starts_only_when_it_is_for_what_comes_first(
     ("inside", "It mends Suite.Case.", False),
     ("hooks", "It comes after #9.", True),
     ("started", "It comes after #5.", True),
+    ("gaps", "It comes after #20.", True),
+    ("bare", "It comes after #30.", True),
 ])
 def test_a_description_names_a_failure_the_task_is_for_and_no_issue(
     start: Callable[..., str], waiting: Callable[[str], None], kinds: str, about: str, held: bool
@@ -763,10 +775,49 @@ def test_a_task_that_is_not_there_and_an_agents_own_are_not_held(
     assert told == ["", ""]
 
 
-def test_a_change_of_deltahdl_not_pushed_yet_starts_before_an_issue_about_the_hooks(
-    start: Callable[..., str], waiting: Callable[[str], None], repository: Path
+@pytest.mark.parametrize("subject", ["Look around", "Mend #9"])
+def test_a_task_in_progress_is_checked_again_when_it_gets_another_title(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None],
+    waiting: Callable[[str], None], subject: str,
 ) -> None:
     waiting("hooks")
+    listed(4, "Mend #7")
+    event = {"tool_name": "TaskUpdate", "tool_input": {"taskId": "4", "subject": subject}}
+    assert bool(answer("priorities.py", event)) is (subject == "Look around")
+
+
+@pytest.mark.parametrize("given", [{"addBlocks": ["5"]}, {"status": "pending", "subject": "Wait"}])
+def test_a_task_in_progress_is_not_checked_when_its_work_stays_or_stops(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None],
+    waiting: Callable[[str], None], given: dict[str, Any],
+) -> None:
+    waiting("hooks")
+    listed(4, "Look around")
+    event = {"tool_name": "TaskUpdate", "tool_input": {"taskId": "4", **given}}
+    assert answer("priorities.py", event) == {}
+
+
+@pytest.mark.parametrize(("kinds", "held"), [
+    ("hooks", [True, True]), ("inside", [True, True]), ("started", [False, True]),
+    ("gaps", [False, True]), ("bare", [False, True]),
+])
+def test_the_task_of_the_issue_autopilot_was_started_for_starts_before_other_issues(
+    start: Callable[..., str], waiting: Callable[[str], None], tmp_path: Path, kinds: str,
+    held: list[bool],
+) -> None:
+    waiting(kinds)
+    (tmp_path / "scratch").mkdir()
+    state = {"form": "byissue", "group": [90, 91]}
+    (tmp_path / "scratch/autopilot.json").write_text(json.dumps(state))
+    scratch = {"scratchpad_dir": str(tmp_path / "scratch")}
+    assert [bool(start(f"Mend #{number}", **scratch)) for number in (90, 91)] == held
+
+
+@pytest.mark.parametrize("kinds", ["hooks", "gaps", "bare"])
+def test_a_change_of_deltahdl_not_pushed_yet_starts_before_an_issue_not_started(
+    start: Callable[..., str], waiting: Callable[[str], None], repository: Path, kinds: str
+) -> None:
+    waiting(kinds)
     (repository / MAIN).write_text("int main() { return 1; }\n")
     assert start("Look around") == ""
 

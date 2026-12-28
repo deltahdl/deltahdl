@@ -3,7 +3,7 @@ import os
 import re
 import subprocess
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -47,33 +47,52 @@ def last_commits(root: Path, tip: str) -> dict[str, str]:
     return found
 
 
-def ask(root: Path, asked: str) -> Answer:
-    query = (
-        "query($owner: String!, $name: String!)"
-        f" {{ repository(owner: $owner, name: $name) {{ {asked} }} }}"
-    )
-    done = subprocess.run(
-        ["gh", "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f",
-         f"query={query}"],
+def gh(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", *arguments],
         cwd=root,
         capture_output=True,
         text=True,
         check=False,
         timeout=ASKING_SECONDS,
     )
+
+
+def failed(done: subprocess.CompletedProcess[str]) -> ValueError:
+    return ValueError(f"gh exited with status {done.returncode}: {done.stderr.strip()[:300]}")
+
+
+def ask(root: Path, asked: str) -> Answer:
+    query = (
+        "query($owner: String!, $name: String!)"
+        f" {{ repository(owner: $owner, name: $name) {{ {asked} }} }}"
+    )
+    done = gh(
+        root, "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", f"query={query}"
+    )
     told = json.loads(done.stdout) if done.stdout.strip() else {}
     found: Answer | None = (told.get("data") or {}).get("repository")
     unknown = all(error.get("type") == "NOT_FOUND" for error in told.get("errors", []))
     if found is None or not unknown:
-        raise ValueError(f"gh exited with status {done.returncode}: {done.stderr.strip()[:300]}")
+        raise failed(done)
     return found
 
 
-def told_of(root: Path, asked: str) -> Answer:
+def without_label(root: Path) -> list[str]:
+    done = gh(
+        root, "issue", "list", "--state", "open", "--search", "no:label", "--limit", "1000",
+        "--json", "number",
+    )
+    if done.returncode:
+        raise failed(done)
+    return [str(issue["number"]) for issue in json.loads(done.stdout)]
+
+
+def until_told[Told](question: Callable[[], Told]) -> Told:
     delays = iter(DELAYS)
     while True:
         try:
-            return ask(root, asked)
+            return question()
         except (OSError, subprocess.TimeoutExpired, ValueError) as error:
             delay = next(delays, None)
             if delay is None:
@@ -84,6 +103,10 @@ def told_of(root: Path, asked: str) -> Answer:
                     " once gh answers."
                 ) from error
         time.sleep(delay)
+
+
+def told_of(root: Path, asked: str) -> Answer:
+    return until_told(lambda: ask(root, asked))
 
 
 def answers(
@@ -126,26 +149,55 @@ def waits_for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
     return any(for_a_person(each, skipped) for each in (answer, *open_blockers(answer)))
 
 
+def to_work(number: str, answer: Answer, skipped: frozenset[str]) -> list[str]:
+    if waits_for_a_person(answer, skipped):
+        return []
+    return [str(held["number"]) for held in open_blockers(answer)] or [number]
+
+
+def with_label(root: Path, label: str) -> list[Answer]:
+    found, after = list[Answer](), ""
+    while True:
+        listed = f'issues(labels: ["{label}"], states: {OPEN}, first: 100{after})'
+        wanted = f"pageInfo {{ hasNextPage endCursor }} nodes {{ number {FIELDS} }}"
+        told = told_of(root, f"{listed} {{ {wanted} }}")["issues"]
+        found += told["nodes"]
+        if not told["pageInfo"]["hasNextPage"]:
+            return found
+        after = f', after: "{told["pageInfo"]["endCursor"]}"'
+
+
 def about_hooks(root: Path, skipped: frozenset[str]) -> list[str]:
-    listed = f'issues(labels: ["{HOOKS_LABEL}"], states: {OPEN}, first: 100)'
-    found = told_of(root, f"{listed} {{ nodes {{ number {FIELDS} }} }}")["issues"]["nodes"]
     return [
         str(issue["number"])
-        for issue in found
+        for issue in with_label(root, HOOKS_LABEL)
         if not for_a_person(issue, skipped) and not open_blockers(issue)
     ]
+
+
+def labelled(root: Path, label: str, skipped: frozenset[str]) -> list[str]:
+    found = [to_work(str(issue["number"]), issue, skipped) for issue in with_label(root, label)]
+    return list(dict.fromkeys(number for numbers in found for number in numbers))
+
+
+def unlabelled(root: Path, skipped: frozenset[str]) -> list[str]:
+    asked = until_told(lambda: without_label(root))
+    found = [
+        to_work(number, answer, skipped)
+        for number, answer in (answers(root, asked) if asked else {}).items()
+        if answer is not None and answer["state"] == OPEN and not answer["labels"]["nodes"]
+    ]
+    return list(dict.fromkeys(number for numbers in found for number in numbers))
 
 
 def started(root: Path, skipped: frozenset[str]) -> Started:
     last, pushed = last_commits(root, "HEAD"), last_commits(root, f"origin/{red_runs.MAIN}")
     left, names = dict[str, str | None](), dict[str, None]()
     for number, answer in still_open(root, last).items():
-        if waits_for_a_person(answer, skipped):
-            continue
-        first = [str(held["number"]) for held in open_blockers(answer)]
-        names |= dict.fromkeys([number, *first])
+        first = to_work(number, answer, skipped)
+        names |= dict.fromkeys([number, *first] if first else [])
         if number in pushed:
-            left |= {each: last.get(each) for each in first or [number]}
+            left |= {each: last.get(each) for each in first}
     return Started(left, tuple(names))
 
 
