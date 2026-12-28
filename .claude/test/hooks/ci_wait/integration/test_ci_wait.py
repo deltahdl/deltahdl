@@ -241,6 +241,64 @@ def test_a_message_the_running_turn_took_in_is_done_when_that_turn_ends(
 
 
 @pytest.mark.usefixtures("deltahdl_runs")
+def test_a_message_queued_without_its_text_is_done_in_the_turn_it_starts(
+    wait: Hook, refused: Callable[..., bool], queue: Queue, take: Callable[[str], None]
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("enqueue")
+    wait("hook-stop")
+    take("Show me the open issues")
+    during = refused()
+    wait("hook-stop")
+    assert (during, refused()) == (False, True)
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+@pytest.mark.parametrize(("ahead", "expected"), [([], True), (["List the tests"], False)])
+def test_a_message_queued_without_its_text_is_told_from_the_others_when_a_turn_takes_it_in(
+    wait: Hook, refused: Callable[..., bool], queue: Queue, ahead: list[str], expected: bool
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    for prompt in ahead:
+        queue("enqueue", content=prompt)
+    queue("enqueue")
+    queue("remove", content="Show me the open issues", reason="absorbed_mid_turn")
+    wait("hook-stop")
+    assert refused() == expected
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_a_message_taken_in_by_its_text_leaves_one_without_text_waiting(
+    wait: Hook, refused: Callable[..., bool], queue: Queue
+) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("enqueue")
+    queue("enqueue", content="<task-notification> An agent finished")
+    queue("remove", content="<task-notification> An agent finished", reason="absorbed_mid_turn")
+    wait("hook-stop")
+    assert not refused()
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_a_command_queued_without_its_text_is_not_left_waiting(
+    wait: Hook, refused: Callable[..., bool], queue: Queue, take: Callable[[str], None]
+) -> None:
+    wait("hook-prompt", prompt="/autopilot stop")
+    queue("enqueue")
+    take("<command-message>autopilot</command-message>")
+    wait("hook-stop")
+    assert refused()
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_a_message_taken_in_that_was_never_queued_is_reported(wait: Hook, queue: Queue) -> None:
+    wait("hook-prompt", prompt="Show me the open issues")
+    queue("remove", content="Show me the open issues", reason="absorbed_mid_turn")
+    with pytest.raises(ValueError, match="not in list"):
+        wait("hook-stop")
+
+
+@pytest.mark.usefixtures("deltahdl_runs")
 def test_a_message_the_user_takes_back_keeps_nothing_open(
     wait: Hook, refused: Callable[..., bool], queue: Queue
 ) -> None:

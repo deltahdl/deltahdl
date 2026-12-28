@@ -38,17 +38,19 @@ def asked(root: Path, session: str) -> bool:
     return (watch_push.next_judged(root) or "".join(made[:1])) not in later
 
 
-def from_user(prompt: str) -> bool:
-    return not prompt.lstrip().startswith((*NOTICES, rules.CONTINUE_START))
+def from_user(prompt: str | None) -> bool:
+    return prompt is None or not prompt.lstrip().startswith((*NOTICES, rules.CONTINUE_START))
 
 
-def queued_unrecorded(started: dict[str, Any], waiting: list[str]) -> bool:
+def queued_unrecorded(started: dict[str, Any], waiting: list[str | None]) -> bool:
     is_command = str(started["message"]["content"]).startswith(COMMAND_START)
-    return is_command and not any(prompt.startswith("/") for prompt in waiting[:1])
+    return is_command and not any(
+        prompt is None or prompt.startswith("/") for prompt in waiting[:1]
+    )
 
 
-def waiting_prompts(transcript: Path) -> list[str]:
-    waiting: list[str] = []
+def waiting_prompts(transcript: Path) -> list[str | None]:
+    waiting: list[str | None] = []
     taken = 0
     with transcript.open(encoding="utf-8") as rows:
         for row in (json.loads(line) for line in rows if taken or f'"{QUEUE_ROW}"' in line):
@@ -59,9 +61,9 @@ def waiting_prompts(transcript: Path) -> list[str]:
             if row["type"] != QUEUE_ROW:
                 continue
             if row["operation"] == "enqueue":
-                waiting.append(row["content"])
+                waiting.append(row.get("content"))
             elif row["operation"] == "remove":
-                waiting.remove(row["content"])
+                waiting.remove(row["content"] if row["content"] in waiting else None)
             elif row["operation"] == "dequeue":
                 taken += 1
             elif row["operation"] == "popAll":
