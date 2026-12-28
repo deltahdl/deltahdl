@@ -221,7 +221,9 @@ jobs:
         shell: bash
   assert-cpp-definition-is-used-in-lib-cpp-scan:
     name: assert-cpp-definition-is-used-in-lib-cpp-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs: determine-which-files-to-scan-for-lib-cpp-definitions
+    needs:
+      - assert-cpp-definition-is-used-in-src-verdict
+      - determine-which-files-to-scan-for-lib-cpp-definitions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -346,7 +348,9 @@ jobs:
           --verbose
           $LIB_CPP_DEFINITION_SCOPE
           --merge definition-scans/*.json
-  assert-cpp-definition-is-used-in-src:
+  assert-cpp-definition-is-used-in-src-scan:
+    name: assert-cpp-definition-is-used-in-src-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    needs: determine-which-files-to-scan-for-src-definitions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -359,6 +363,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
+          major: ${{ needs.determine-which-files-to-scan-for-src-definitions.outputs.llvm-major }}
           packages: clang-@MAJOR@ libclang1-@MAJOR@ python3-clang-@MAJOR@
       - name: Generate compile_commands.json
         run: |
@@ -366,6 +371,61 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - id: scans
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+          restore-keys: |
+            cpp-definition-cache-
+      - name: >-
+          Scan the shard's units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          mkdir -p definition-scans
+          assert-cpp-definition-is-used \
+            --verbose \
+            --jobs "$(( $(nproc) - 1 ))" \
+            --build-dir build \
+            --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1 \
+            --cache cpp-definition-cache \
+            --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
+            --save definition-scans/${{ matrix.shard }}.json \
+            $SRC_DEFINITION_SCOPE
+      - if: ${{ always() && steps.scans.outcome == 'success' }}
+        name: Pack the shard's scan
+        run: |
+          mkdir -p cpp-definition-cache definition-scans
+          tar -I "zstd -T$(( $(nproc) - 1 ))" -cf shard.tar.zst \
+            definition-scans cpp-definition-cache
+      - if: ${{ always() && steps.scans.outcome == 'success' }}
+        name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          if-no-files-found: error
+          name: src-definition-scan-shard-${{ matrix.shard }}
+          overwrite: true
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-src-definitions.outputs.shards) }}
+  assert-cpp-definition-is-used-in-src-verdict:
+    if: always() && needs.assert-cpp-definition-is-used-in-src-scan.result != 'skipped'
+    needs: assert-cpp-definition-is-used-in-src-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
       - name: Restore pip cache
         uses: actions/cache@v6
         with:
@@ -377,7 +437,7 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - id: scans
+      - if: needs.assert-cpp-definition-is-used-in-src-scan.result != 'success'
         name: Restore the unit scans earlier runs kept
         uses: actions/cache/restore@v6
         with:
@@ -385,21 +445,35 @@ jobs:
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - name: Assert every src definition is reached from main or the C interface
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: definition-shards
+          pattern: src-definition-scan-shard-*
+      - name: Join the unit scans the shards kept
+        run: |
+          mkdir -p cpp-definition-cache definition-shards definition-scans
+          find definition-shards -name shard.tar.zst -print | sort \
+            > "$RUNNER_TEMP/archives"
+          while IFS= read -r archive; do
+            echo "Unpacking ${archive}"
+            tar --zstd -xf "${archive}"
+            rm "${archive}"
+          done < "$RUNNER_TEMP/archives"
+          ls -l definition-scans
+          find cpp-definition-cache -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+      - if: needs.assert-cpp-definition-is-used-in-src-scan.result != 'cancelled'
+        name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
-          --jobs "$(( $(nproc) - 1 ))"
-          --build-dir build
-          --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1
-          --cache cpp-definition-cache
           $SRC_DEFINITION_SCOPE
-      - if: ${{ always() && steps.scans.outcome == 'success' }}
-        name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: ${{ steps.scans.outputs.cache-primary-key }}
-          path: cpp-definition-cache
+          --merge definition-scans/*.json
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2531,6 +2605,71 @@ jobs:
           most-in-one-job: '100'
           shards: '7'
           units: ${{ steps.count.outputs.units }}
+  determine-which-files-to-scan-for-src-definitions:
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ libclang1-@MAJOR@ python3-clang-@MAJOR@
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - id: scans
+        name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+          restore-keys: |
+            cpp-definition-cache-
+      - id: count
+        name: Count the units no kept scan covers
+        run: |
+          python3 - $SRC_DEFINITION_SCOPE --build-dir build --cache cpp-definition-cache \
+            --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1 \
+            << 'COUNT'
+          import os
+          import sys
+          from assert_cpp_definition_is_used.cli import create_parser, prepare
+          plan = prepare(create_parser().parse_args(sys.argv[1:]))
+          left = [unit.path for unit in plan.units
+                  if plan.store.recall(unit) is None]
+          print(f"{len(left)} of {len(plan.units)} units to scan", *left, sep="\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"units={len(left)}\n")
+          COUNT
+      - id: split
+        name: Split the units to scan into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shards: '7'
+          units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-testing-tier:
     needs: assert-unit-tests-are-unit-tests
     outputs:
@@ -3304,7 +3443,8 @@ jobs:
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp-scan
       - assert-cpp-definition-is-used-in-lib-cpp-verdict
-      - assert-cpp-definition-is-used-in-src
+      - assert-cpp-definition-is-used-in-src-scan
+      - assert-cpp-definition-is-used-in-src-verdict
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers
@@ -3341,7 +3481,7 @@ jobs:
     if: always() && github.ref_name == 'main'
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp-verdict
-      - assert-cpp-definition-is-used-in-src
+      - assert-cpp-definition-is-used-in-src-verdict
       - assert-every-dataclass-field-is-read
       - assert-no-comments
       - assert-no-inline-directives
