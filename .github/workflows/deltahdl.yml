@@ -2122,7 +2122,41 @@ jobs:
           path: .unit-results
   clang-include-cleaner-headers-scan:
     name: clang-include-cleaner-headers-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs: determine-which-headers-to-check
+    needs:
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-empty-test-files
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-is-requested
+      - assert-pytest-fixture-name-is-needed
+      - assert-pytest-test-can-fail
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - clang-format
+      - copy-paste-src
+      - copy-paste-test
+      - determine-which-headers-to-check
+      - determine-which-python-tier-checks-to-run
+      - determine-which-script-tests-to-run
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - summarize-commits
+      - yamllint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -4123,7 +4157,6 @@ jobs:
           - '15'
           - '16'
   summarize-commits:
-    if: github.event_name == 'push'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -4131,7 +4164,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/actions/summarize-commits
-      - name: Summarize pushed commits
+      - if: github.event_name == 'push'
+        name: Summarize pushed commits
         uses: ./.github/actions/summarize-commits
   test-assert-coverage-of-each-tier:
     if: >-
