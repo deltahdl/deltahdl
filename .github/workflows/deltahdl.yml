@@ -2022,7 +2022,7 @@ jobs:
         name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
   cache-sv-tests:
-    needs: run-integration-tests-for-coverage
+    needs: assert-coverage-integration-tests
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
