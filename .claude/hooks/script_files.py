@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
+import program_writes
 import rules
 import script_writes
 import shell_reader
@@ -19,6 +20,7 @@ OTHERS = {"node", "perl", "ruby"}
 VALUED = {**dict.fromkeys(SHELLS, {"-O", "-o"}), **dict.fromkeys(OTHERS, {"-C", "-I", "-r"})}
 FIRST_LINE = re.compile(r"#!\s*(?:\S*/env\s+(?:-S\s+)?)?(?:\S*/)?([\w.+-]+)")
 SHOWS = {"cat", "grep", "head", "sed", "tac", "tail"}
+COPIES = {"cp", "ditto", "install", "ln", "mv", "rsync"}
 PRINTS = SHOWS | {"echo", "printf", "tee"}
 
 
@@ -100,14 +102,28 @@ def texts_at(path: Path, shell: Shell, passed: frozenset[Path] = frozenset()) ->
     yield from on_disk(path)
     for printing in files.printing.get(path, []):
         yield from put_out(printing, passed | {path})
+    for onto in (path, *path.parents):
+        for source in files.copied.get(onto, []):
+            yield from texts_at(source / path.relative_to(onto), shell, passed | {path})
+
+
+def let_in(shell: Shell, passed: frozenset[Path] = frozenset()) -> Iterator[str]:
+    for operator, word in shell.command.inputs:
+        yield from outputs(word, shell, passed)
+        if operator == "<":
+            for path in called([word], shell):
+                yield from texts_at(path, shell, passed)
+
+
+def called(words: Sequence[Token], shell: Shell) -> Iterator[Path]:
+    for way in shell.variables.ways(words):
+        for name in map(shell.variables.filled, way):
+            yield from places(name, shell)
 
 
 def shown(words: Sequence[Token], shell: Shell) -> Iterator[Path]:
-    fill = shell.variables.filled
-    if words and os.path.basename(fill(words[0])) in SHOWS:
-        for way in shell.variables.ways(words[1:]):
-            for name in map(fill, way):
-                yield from places(name, shell)
+    if words and os.path.basename(shell.variables.filled(words[0])) in SHOWS:
+        yield from called(words[1:], shell)
 
 
 def outputs(word: Token, shell: Shell, passed: frozenset[Path] = frozenset()) -> Iterator[str]:
@@ -122,8 +138,10 @@ def put_out(shell: Shell, passed: frozenset[Path] = frozenset()) -> Iterator[str
     yield from printed(shell.command.words, shell)
     for path in shown(shell.command.words, shell):
         yield from texts_at(path, shell, passed)
-    for word in [*shell.command.words, *(given for _, given in shell.command.inputs)]:
+    for word in shell.command.words:
         yield from outputs(word, shell, passed)
+    if os.path.basename("".join(shell.command.words[:1])) in PRINTS:
+        yield from let_in(shell, passed)
 
 
 def piped_in(shell: Shell, passed: frozenset[Path] = frozenset()) -> Iterator[str]:
@@ -140,11 +158,24 @@ def printed(words: Sequence[str], shell: Shell) -> list[str]:
     return [text for each in inputs for text in script_writes.expanded(*each, shell)]
 
 
+def copy(words: Sequence[Token], shell: Shell) -> None:
+    name, copied = os.path.basename(words[0]), shell.command.files.copied
+    for target in program_writes.targets(name, words[1:]):
+        for source in target.sources:
+            for into in (target.path, *program_writes.landed(target.path, [source])):
+                for path in places(into, shell):
+                    beside = [Path(os.path.normpath(path.parent / source))] if name == "ln" else []
+                    copied.setdefault(path, []).extend([*places(source, shell), *beside])
+
+
 def keep(targets: Sequence[Token], readings: Sequence[Sequence[Token]], shell: Shell) -> None:
     into: list[Token] = [*targets]
     for words in readings:
-        if words and os.path.basename(words[0]) == "tee":
+        name = os.path.basename(words[0]) if words else ""
+        if name == "tee":
             into += [word for word in words[1:] if not word.startswith("-")]
+        for way in shell.variables.ways(words) if name in COPIES else ():
+            copy([Token(shell.variables.filled(word)) for word in way], shell)
     texts = printed(shell.command.words, shell) if into else []
     for name in into:
         for path in places(shell.variables.filled(name), shell):

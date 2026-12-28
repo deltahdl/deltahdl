@@ -164,6 +164,25 @@ def test_a_script_that_other_commands_print_is_read(command: str, tmp_path: Path
     assert ("bash", "text") in programs(command, tmp_path)
 
 
+@pytest.mark.parametrize("command", [
+    "cp a b; bash b",
+    "mv a b; bash b",
+    "install a b; bash b",
+    "ln -s ../a c/b; bash c/b",
+    "cp a c; bash c/a",
+    "cp -r . ../c; bash ../c/a",
+    "cp a b; cp b c; cp c b; bash b",
+    "s=a; cp $s b; bash b",
+    "cp a b; bash <(cat < b)",
+    "cp a b; bash <(cat b)",
+])
+def test_a_script_that_is_copied_first_is_read_where_it_came_from(
+    command: str, tmp_path: Path
+) -> None:
+    (tmp_path / "a").write_text("text")
+    assert programs(command, tmp_path) == [("bash", "text")]
+
+
 def test_the_words_behind_a_script_that_is_printed_are_its_arguments(tmp_path: Path) -> None:
     (tmp_path / "a").write_text("text")
     assert [list(script.args) for script in found("c=d; bash <(cat a) b $c", tmp_path)] == [
@@ -186,7 +205,7 @@ def test_a_script_on_the_disk_and_what_the_command_writes_there_are_both_read(
 
 @pytest.mark.parametrize("command", [
     "cat a", "cat a | grep b", "cat a > b", "cat a | tee b", "echo \"$(cat a)\"",
-    "echo \"$(cat a)\" > b; bash c", "diff <(cat a) b",
+    "echo \"$(cat a)\" > b; bash c", "diff <(cat a) b", "cp a b", "cp a b; cat b", "wc < a",
 ])
 def test_a_file_that_is_shown_is_opened_only_for_a_shell(
     command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

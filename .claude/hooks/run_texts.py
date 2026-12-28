@@ -57,8 +57,7 @@ def within(words: Iterable[Token], shell: Shell) -> list[str]:
 
 
 def handed_over(shell: Shell) -> list[str]:
-    given = [word for _, word in shell.command.inputs]
-    return [*within(given, shell), *script_files.piped_in(shell)]
+    return [*script_files.let_in(shell), *script_files.piped_in(shell)]
 
 
 def taken_in(shell: Shell) -> list[str]:

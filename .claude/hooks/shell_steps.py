@@ -131,6 +131,7 @@ class Files:
     opened: frozenset[Path] = frozenset()
     begun: frozenset[str] = frozenset()
     printing: dict[Path, list["Shell"]] = dataclasses.field(default_factory=dict)
+    copied: dict[Path, list[Path]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True)
