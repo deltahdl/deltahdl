@@ -93,7 +93,7 @@ jobs:
         shell: bash
   assert-coverage-integration-tests:
     needs:
-      - determine-testing-tier-of-source-code
+      - determine-testing-tier-of-source-code-scan
       - link-libdeltahdl-for-coverage-testing
       - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
@@ -117,8 +117,9 @@ jobs:
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          name: bodies-reaching-outside
+          merge-multiple: true
           path: bodies/
+          pattern: bodies-reaching-outside-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -156,9 +157,8 @@ jobs:
         shell: bash
   assert-coverage-unit-tests:
     needs:
-      - determine-testing-tier-of-source-code
+      - determine-testing-tier-of-source-code-scan
       - link-libdeltahdl-for-coverage-testing
-      - run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -181,8 +181,9 @@ jobs:
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          name: bodies-reaching-outside
+          merge-multiple: true
           path: bodies/
+          pattern: bodies-reaching-outside-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -2347,19 +2348,56 @@ jobs:
         run: >-
           jscpd --workers "$(( $(nproc) - 1 ))" --pattern "**/*.py" --threshold 0
           --reporters console lib/python/ test/scripts/ test/lib/python/
-  determine-testing-tier-of-source-code:
+  determine-testing-tier-of-source-code-cache:
+    if: always() && needs.determine-testing-tier-of-source-code-scan.result != 'skipped'
+    needs: determine-testing-tier-of-source-code-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
+      - name: Download the selection
+        uses: actions/download-artifact@v8
         with:
-          check-latest: true
-          python-version: '3.x'
-      - id: llvm
-        name: Install LLVM
+          name: testing-tier-selection
+          path: ${{ runner.temp }}
+      - name: Download the bodies that reach outside the process
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: bodies/
+          pattern: bodies-reaching-outside-*
+      - name: Name each body by the key of its source file
+        run: |
+          mkdir -p .unit-results
+          while IFS=$'\t' read -r key file; do
+            body="bodies/$(printf %s "$file" | tr / _).out"
+            if [ -e "$body" ]; then
+              cp -v "$body" ".unit-results/$key"
+            else
+              echo "No shard found the bodies of ${file#"$GITHUB_WORKSPACE/"}"
+            fi
+          done < "$RUNNER_TEMP/select/keys"
+          echo "$(find .unit-results -type f | wc -l) of" \
+            "$(wc -l < "$RUNNER_TEMP/select/keys") source files are kept"
+      - name: Keep the bodies for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            unit-results-tier-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
+          path: .unit-results
+  determine-testing-tier-of-source-code-scan:
+    name: determine-testing-tier-of-source-code-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    needs:
+      - determine-which-files-to-scan-for-testing-tier
+      - run-unit-tests-for-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
+          major: ${{ needs.determine-which-files-to-scan-for-testing-tier.outputs.llvm-major }}
           packages: clang-@MAJOR@ clang-tools-@MAJOR@
       - name: Generate compile_commands.json
         run: |
@@ -2367,67 +2405,38 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write the query
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: testing-tier-selection
+          path: ${{ runner.temp }}
+      - name: Compare clang-query's version with the selection's
         run: |
-          PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
-            > "$RUNNER_TEMP/query"
-          cat "$RUNNER_TEMP/query"
-          clang-query-${{ steps.llvm.outputs.major }} --version \
-            | tee "$RUNNER_TEMP/clang-query-version"
-      - name: List the source files
+          clang-query-${{ needs.determine-which-files-to-scan-for-testing-tier.outputs.llvm-major }} --version \
+            | diff "$RUNNER_TEMP/clang-query-version" -
+      - env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          TO_RUN: ${{ needs.determine-which-files-to-scan-for-testing-tier.outputs.to-run }}
+        id: take
+        name: Take the shard's source files
         run: |
-          jq --arg src "$GITHUB_WORKSPACE/src/" \
-            '[.[] | select(.file | startswith($src) and endswith(".cpp"))]' \
-            build/compile_commands.json > "$RUNNER_TEMP/units.json"
-          count=$(jq length "$RUNNER_TEMP/units.json")
-          echo "${count}"
-          if [ "${count}" -eq 0 ]; then
-            echo "::error::src holds no source file to query"
+          awk -v n="$SHARDS" -v s="$SHARD" 'NR % n == s % n' \
+            "$RUNNER_TEMP/select/todo-files" | tee "$RUNNER_TEMP/todo"
+          if [ "$TO_RUN" != 0 ] && [ ! -s "$RUNNER_TEMP/todo" ]; then
+            echo "::error::shard $SHARD holds no source file to query"
             exit 1
           fi
-      - id: entries
-        name: Restore the bodies earlier runs found
-        uses: actions/cache/restore@v6
-        with:
-          key: >-
-            unit-results-tier-${{
-            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
-            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
-          path: .unit-results
-          restore-keys: |
-            unit-results-tier-${{
-              hashFiles('.github/actions/select-changed-units/action.yml') }}-
-      - name: Select the source files whose bodies are not kept
-        uses: ./.github/actions/select-changed-units
-        with:
-          database: ${{ runner.temp }}/units.json
-          entries: .unit-results
-          identity: clang-query -p build -f query
-          identity-files: >-
-            ${{ runner.temp }}/query ${{ runner.temp }}/clang-query-version
-          output: ${{ runner.temp }}/select
-          scan-deps: clang-scan-deps-${{ steps.llvm.outputs.major }}
       - name: Find the bodies that reach outside the process
         run: |
-          mkdir -p .unit-results bodies "$RUNNER_TEMP/unfinished"
-          cut -f1 "$RUNNER_TEMP/select/keys" | sort > "$RUNNER_TEMP/current"
-          ls .unit-results | sort | comm -23 - "$RUNNER_TEMP/current" \
-            | sed 's|^|.unit-results/|' | xargs -r rm -v
-          while IFS=$'\t' read -r key file; do
-            echo "${file#"$GITHUB_WORKSPACE/"}, as an earlier run found it:"
-            cat ".unit-results/$key"
-          done < "$RUNNER_TEMP/select/hits"
-          awk -F'\t' 'FILENAME == ARGV[1] { kept[$1]; next } !($1 in kept)' \
-            "$RUNNER_TEMP/select/hits" "$RUNNER_TEMP/select/keys" \
-            > "$RUNNER_TEMP/todo"
+          mkdir -p bodies "$RUNNER_TEMP/unfinished"
           echo "Querying $(wc -l < "$RUNNER_TEMP/todo") source files"
           xargs -r -d '\n' -P "$(( $(nproc) - 1 ))" -n 1 sh -c '
-            key=$(printf "%s\n" "$2" | cut -f1)
-            file=$(printf "%s\n" "$2" | cut -f2)
-            name=${file#"$GITHUB_WORKSPACE/"}
-            found="$RUNNER_TEMP/unfinished/$key"
+            name=${2#"$GITHUB_WORKSPACE/"}
+            body=$(printf %s "$2" | tr / _).out
+            found="$RUNNER_TEMP/unfinished/$body"
             flock "$RUNNER_TEMP/print.lock" echo "Querying $name"
-            "clang-query-$1" -p build -f "$RUNNER_TEMP/query" "$file" \
+            "clang-query-$1" -p build -f "$RUNNER_TEMP/query" "$2" \
               > "$found"
             status=$?
             { echo "$name, as clang-query finds it:"; cat "$found"; } \
@@ -2436,25 +2445,24 @@ jobs:
               echo "::error::clang-query exited with $status on $name"
               exit 1
             fi
-            mv "$found" ".unit-results/$key"' \
-            sh "${{ steps.llvm.outputs.major }}" < "$RUNNER_TEMP/todo"
-          while IFS=$'\t' read -r key file; do
-            cp -v ".unit-results/$key" \
-              "bodies/$(printf %s "$file" | tr / _).out"
-          done < "$RUNNER_TEMP/select/keys"
-      - if: ${{ always() && steps.entries.outputs.cache-primary-key != '' }}
-        name: Keep the bodies for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: ${{ steps.entries.outputs.cache-primary-key }}
-          path: .unit-results
-      - name: Upload the bodies
+            mv "$found" "bodies/$body"' \
+            sh "${{ needs.determine-which-files-to-scan-for-testing-tier.outputs.llvm-major }}" < "$RUNNER_TEMP/todo"
+      - if: >-
+          always()
+          && steps.take.outcome == 'success'
+          && needs.determine-which-files-to-scan-for-testing-tier.outputs.to-run != '0'
+        name: Upload the bodies the shard found
         uses: actions/upload-artifact@v7
         with:
           if-no-files-found: error
-          name: bodies-reaching-outside
+          name: bodies-reaching-outside-shard-${{ matrix.shard }}
+          overwrite: true
           path: bodies/
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-testing-tier.outputs.shards) }}
   determine-which-files-to-scan-for-lib-cpp-definitions:
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
@@ -2521,6 +2529,111 @@ jobs:
           most-in-one-job: '100'
           shards: '7'
           units: ${{ steps.count.outputs.units }}
+  determine-which-files-to-scan-for-testing-tier:
+    needs: assert-unit-tests-are-unit-tests
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
+      to-run: ${{ steps.select.outputs.to-run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ clang-tools-@MAJOR@
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Write the query
+        run: |
+          PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
+            > "$RUNNER_TEMP/query"
+          cat "$RUNNER_TEMP/query"
+          clang-query-${{ steps.llvm.outputs.major }} --version \
+            | tee "$RUNNER_TEMP/clang-query-version"
+      - name: List the source files
+        run: |
+          jq --arg src "$GITHUB_WORKSPACE/src/" \
+            '[.[] | select(.file | startswith($src) and endswith(".cpp"))]' \
+            build/compile_commands.json > "$RUNNER_TEMP/units.json"
+          count=$(jq length "$RUNNER_TEMP/units.json")
+          echo "${count}"
+          if [ "${count}" -eq 0 ]; then
+            echo "::error::src holds no source file to query"
+            exit 1
+          fi
+      - name: Restore the bodies earlier runs found
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            unit-results-tier-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}.${{ github.run_id }}.${{ github.run_attempt }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-tier-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - id: select
+        name: Select the source files whose bodies are not kept
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: ${{ runner.temp }}/units.json
+          entries: .unit-results
+          identity: clang-query -p build -f query
+          identity-files: >-
+            ${{ runner.temp }}/query ${{ runner.temp }}/clang-query-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps-${{ steps.llvm.outputs.major }}
+      - id: split
+        name: Split the source files to scan into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shards: '17'
+          units: ${{ steps.select.outputs.to-run }}
+      - id: kept
+        name: Take the bodies earlier runs found
+        run: |
+          mkdir -p bodies
+          while IFS=$'\t' read -r key file; do
+            echo "${file#"$GITHUB_WORKSPACE/"}, as an earlier run found it:"
+            cat ".unit-results/$key"
+            cp -v ".unit-results/$key" \
+              "bodies/$(printf %s "$file" | tr / _).out"
+          done < "$RUNNER_TEMP/select/hits"
+          echo "files=$(wc -l < "$RUNNER_TEMP/select/hits")" \
+            | tee -a "$GITHUB_OUTPUT"
+      - if: steps.kept.outputs.files != '0'
+        name: Upload the bodies earlier runs found
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: bodies-reaching-outside-kept
+          overwrite: true
+          path: bodies/
+          retention-days: 1
+      - name: Upload the selection for the jobs that scan
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: testing-tier-selection
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/clang-query-version
+            ${{ runner.temp }}/query
+            ${{ runner.temp }}/select/keys
+            ${{ runner.temp }}/select/todo-files
+          retention-days: 1
   determine-which-python-tier-checks-to-run:
     outputs:
       integration-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-coverage-of-each-tier }}
@@ -3193,7 +3306,7 @@ jobs:
       - build-integration-tests-for-coverage
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers
-      - determine-testing-tier-of-source-code
+      - determine-testing-tier-of-source-code-cache
       - lint-src-with-clang-tidy
       - lint-tests-with-clang-tidy-cache
       - lint-tests-with-clang-tidy-scan-verdict
