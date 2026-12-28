@@ -2607,7 +2607,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-testing-tier.outputs.shards) }}
   determine-which-files-to-scan-for-lib-cpp-definitions:
-    needs: determine-which-files-to-scan-for-src-definitions
+    needs: assert-cpp-definition-is-used-in-src-verdict
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -3176,7 +3176,7 @@ jobs:
             ${{ runner.temp }}/select/todo/compile_commands.json
           retention-days: 1
   determine-which-test-files-to-lint:
-    needs: determine-which-src-files-to-lint
+    needs: lint-src-with-clang-tidy-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
