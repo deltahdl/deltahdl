@@ -183,10 +183,6 @@ void RegisterPackageEnumConstants(const RtlirDesign* design, SimContext& ctx,
                                   Arena& arena);
 void RegisterTypeTargets(const RtlirDesign* design, SimContext& ctx);
 
-void RegisterClassTypeAliases(const RtlirDesign* design, SimContext& ctx,
-                              Arena& arena);
-void RegisterClassScopeTypedefAliases(ClassTypeInfo* info, SimContext& ctx,
-                                      Arena& arena);
 void RegisterModuleSequenceDecls(const RtlirModule* mod, SimContext& ctx);
 void RegisterProcessClassType(SimContext& ctx, Arena& arena);
 

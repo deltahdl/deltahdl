@@ -31,6 +31,7 @@
 #include "simulator/awaiters.h"
 #include "simulator/awaiters_event_control.h"
 #include "simulator/class_object.h"
+#include "simulator/class_type_aliases.h"
 #include "simulator/code_coverage.h"
 #include "simulator/coverage_control.h"
 #include "simulator/disable_scope.h"

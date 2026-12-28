@@ -23,6 +23,7 @@
 #include "simulator/class_enum_members.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization_key.h"
+#include "simulator/class_type_aliases.h"
 #include "simulator/class_typedef_layout.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"

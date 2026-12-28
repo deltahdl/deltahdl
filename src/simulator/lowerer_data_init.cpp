@@ -9,6 +9,7 @@
 #include "parser/ast_module.h"
 #include "simulator/block_enums.h"
 #include "simulator/class_object.h"
+#include "simulator/class_type_aliases.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"

@@ -328,4 +328,175 @@ TEST(ClassParamsSim, ATypedefOfASpecializationTakesTheParameterItNames) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassTypedefOfASpecializationSim,
+     APropertyHasTheSpecializationATypedefNames) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class h #(type u = int); u w; endclass\n"
+       "module top;\n"
+       "  typedef logic [4:0] a;\n"
+       "  typedef h #(a) t;\n"
+       "  class c; typedef t z; z v = new; endclass\n"
+       "  c o = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; typedef t z; z v = new; endclass\n"
+       "module top;\n"
+       "  c o = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"package p;\n"
+       "class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; typedef t z; z v = new; endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  p::c o = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"package g; class h #(type u = int); u w; endclass endpackage\n"
+       "package p;\n"
+       "  import g::h;\n"
+       "  typedef h #(logic [4:0]) t;\n"
+       "  class c; typedef t z; z v = new; endclass\n"
+       "endpackage\n"
+       "package q;\n"
+       "  import g::h;\n"
+       "  typedef h #(logic [2:0]) t;\n"
+       "  class c; typedef t z; z v = new; endclass\n"
+       "endpackage\n"
+       "module top;\n"
+       "  p::c o = new;\n"
+       "  q::c k = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    k.v.w = '1;\n"
+       "    $display(\"%0d %0d\", o.v.w, k.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31 7\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; typedef t y; typedef y z; z v = new; endclass\n"
+       "module top;\n"
+       "  c o = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class h #(int n = 2); logic [n-1:0] w; endclass\n"
+       "typedef h #(8) t;\n"
+       "class c; typedef t z; z v = new; endclass\n"
+       "module top;\n"
+       "  c o = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "255\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h t;\n"
+       "class c; typedef t z; z v = new; endclass\n"
+       "module top;\n"
+       "  c o = new;\n"
+       "  initial begin\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "-1\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(ClassTypedefOfASpecializationSim,
+     EveryPlaceBuildsTheSpecializationATypedefNames) {
+  struct Design {
+    const char* source;
+    const char* output;
+  };
+  const Design kDesigns[] = {
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; typedef t z; z v; endclass\n"
+       "module top;\n"
+       "  c o = new;\n"
+       "  initial begin\n"
+       "    o.v = new;\n"
+       "    o.v.w = '1;\n"
+       "    $display(\"%0d\", o.v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; typedef t z; static z v; endclass\n"
+       "module top;\n"
+       "  initial begin\n"
+       "    c::v = new;\n"
+       "    c::v.w = '1;\n"
+       "    $display(\"%0d\", c::v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c;\n"
+       "  typedef t z;\n"
+       "  function int f();\n"
+       "    z v = new;\n"
+       "    v.w = '1;\n"
+       "    return v.w;\n"
+       "  endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  c o = new;\n"
+       "  initial $display(\"%0d\", o.f());\n"
+       "endmodule\n",
+       "31\n"},
+      {"class h #(type u = int); u w; endclass\n"
+       "typedef h #(logic [4:0]) t;\n"
+       "class c; typedef t z; endclass\n"
+       "module top;\n"
+       "  c::z v = new;\n"
+       "  initial begin\n"
+       "    v.w = '1;\n"
+       "    $display(\"%0d\", v.w);\n"
+       "  end\n"
+       "endmodule\n",
+       "31\n"},
+  };
+  for (const Design& design : kDesigns) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(design.source, f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace

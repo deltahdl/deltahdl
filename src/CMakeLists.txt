@@ -752,6 +752,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/coverage_cross.cpp
     simulator/coverage_db.cpp
     simulator/coverage_options.cpp
+    simulator/class_type_aliases.cpp
     simulator/declared_class_key.cpp
     simulator/dpi_runtime_assertion.cpp
     simulator/dpi_runtime_global_names.cpp
