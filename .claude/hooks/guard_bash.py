@@ -425,8 +425,6 @@ def git_calls_in(
         script_files.keep(targets, readings, at)
         if at is shell and at.operator not in shell_looks.PIPES:
             piped = []
-        if readings:
-            piped += run_texts.taken_in(at)
         for runner, words in runs(readings, at, {"git"}):
             if may_run_git(words, at, texts):
                 yield from git_call(by or runner, words, at, texts)

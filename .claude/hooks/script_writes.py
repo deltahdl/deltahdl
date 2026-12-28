@@ -172,7 +172,9 @@ def expanded(operator: str, word: Token, shell: Shell) -> list[str]:
     return [text for name in told for text in shell.read(name) or ()]
 
 
-def given(words: Sequence[Token], shell: Shell) -> Script | None:
+def given(
+    words: Sequence[Token], shell: Shell, piped: Callable[[Shell], Iterable[str]]
+) -> Script | None:
     if not words or not PYTHON.fullmatch(os.path.basename(words[0])):
         return None
     fill = shell.variables.filled
@@ -185,6 +187,7 @@ def given(words: Sequence[Token], shell: Shell) -> Script | None:
         return None
     else:
         texts = [text for each in shell.command.inputs for text in expanded(*each, shell)]
+        texts += piped(shell)
         argv = ["-", *said[1:]]
     read_in = [read(text, argv, lambda name: fill(f"${{{name}}}")) for text in texts]
     known = [script for script in read_in if script is not None]

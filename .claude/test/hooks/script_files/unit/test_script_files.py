@@ -146,8 +146,56 @@ def test_a_script_the_command_writes_first_is_read(
     assert [script.text for script in found(command, tmp_path)] == expected
 
 
+@pytest.mark.parametrize("command", [
+    "bash <(cat a)",
+    "bash -x <(cat a)",
+    "bash <(echo text)",
+    "bash <(cat < <(cat a))",
+    "bash <(cat a | tee b)",
+    "cat a > b; bash b",
+    "cat none a > b; bash b",
+    "cat a | tee b; bash b",
+    "echo \"$(cat a)\" > b; bash b",
+    "cat a > b; cat b > c; bash c",
+    "cat a > b; cat b > c; cat c > b; bash b",
+])
+def test_a_script_that_other_commands_print_is_read(command: str, tmp_path: Path) -> None:
+    (tmp_path / "a").write_text("text")
+    assert ("bash", "text") in programs(command, tmp_path)
+
+
+def test_the_words_behind_a_script_that_is_printed_are_its_arguments(tmp_path: Path) -> None:
+    (tmp_path / "a").write_text("text")
+    assert [list(script.args) for script in found("c=d; bash <(cat a) b $c", tmp_path)] == [
+        ["b", "d"]
+    ]
+
+
+def test_a_script_of_the_repository_is_not_opened_where_it_is_printed(tmp_path: Path) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/a").write_text("text")
+    assert not found("bash <(cat scripts/a)", tmp_path)
+
+
 def test_a_script_on_the_disk_and_what_the_command_writes_there_are_both_read(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "a").write_text("old")
     assert [script.text for script in found("echo new > a; bash a", tmp_path)] == ["new", "old"]
+
+
+@pytest.mark.parametrize("command", [
+    "cat a", "cat a | grep b", "cat a > b", "cat a | tee b", "echo \"$(cat a)\"",
+    "echo \"$(cat a)\" > b; bash c", "diff <(cat a) b",
+])
+def test_a_file_that_is_shown_is_opened_only_for_a_shell(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[Path] = []
+
+    def note(path: Path) -> list[str]:
+        opened.append(path)
+        return []
+
+    monkeypatch.setattr(script_files, "on_disk", note)
+    assert (found(command, tmp_path), tmp_path / "a" in opened) == ([], False)

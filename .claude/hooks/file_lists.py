@@ -67,8 +67,8 @@ def upstream(shell: Shell) -> list[Target]:
     fed = [text for given in shell.stdin_texts() for text in given or ()]
     return in_lines(fed) + [
         target
-        for place, words in enumerate(shell.command.piped)
-        for target in listed(words, shell, not place)
+        for place, command in enumerate(shell.command.piped)
+        for target in listed(command.words, shell, not place)
     ]
 
 

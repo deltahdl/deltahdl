@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import re
 from collections.abc import Iterable, Iterator, Sequence
@@ -11,7 +12,7 @@ import shell_variables
 from python_values import UNKNOWN
 from script_files import ScriptFile
 from shell_reader import Token
-from shell_steps import Files, Running, Shell
+from shell_steps import Running, Shell
 
 SCRIPT_FLAG = re.compile(r"-[a-z]*c")
 
@@ -24,7 +25,7 @@ def started(text: str, shell: Shell, script: ScriptFile | None) -> tuple[Shell, 
     if script:
         known.args = [str(script.path), *script.args]
         opened |= {script.path}
-    files = Files(files.texts, opened, files.begun | {text})
+    files = dataclasses.replace(files, opened=opened, begun=files.begun | {text})
     inner = type(shell)(shell.command.cwds, shell.seen, shell.root, known)
     inner.command = Running(set(), files=files)
     return inner, tokens
@@ -39,30 +40,42 @@ def handed_by(words: Sequence[Token], shell: Shell) -> list[str]:
     name, *rest = [shell.variables.filled(word) for word in words] or [""]
     name = os.path.basename(name)
     if name == "eval":
-        return [" ".join(rest)]
+        return shell.fresh([" ".join(rest), *within(words[1:], shell)])
     if name == "git":
         return git_trees.runs(words[1:])
     if name in script_files.SHELLS:
         flags = [place for place, word in enumerate(rest) if SCRIPT_FLAG.fullmatch(word)]
-        return rest[flags[0] + 1:][:1] if flags else taken_in(shell)
+        if not flags:
+            return taken_in(shell)
+        text = slice(flags[0] + 1, flags[0] + 2)
+        return shell.fresh([*rest[text], *within(words[1:][text], shell)])
     return python_runs(words, shell)
 
 
-def fresh(texts: Iterable[str], shell: Shell) -> list[str]:
-    return [text for text in texts if text not in shell.command.files.begun]
+def within(words: Iterable[Token], shell: Shell) -> list[str]:
+    return [text for word in words for text in script_files.outputs(word, shell)]
+
+
+def handed_over(shell: Shell) -> list[str]:
+    given = [word for _, word in shell.command.inputs]
+    return [*within(given, shell), *script_files.piped_in(shell)]
 
 
 def taken_in(shell: Shell) -> list[str]:
+    return shell.fresh([*redirected(shell), *handed_over(shell)])
+
+
+def redirected(shell: Shell) -> list[str]:
     as_written = [text for given in shell.stdin_texts() for text in given or ()]
     same = {*as_written, *map(script_writes.braced, as_written)}
     inputs = shell.command.inputs
     filled = [text for each in inputs for text in script_writes.expanded(*each, shell)]
-    return fresh([*as_written, *(text for text in filled if text not in same)], shell)
+    return shell.fresh([*as_written, *(text for text in filled if text not in same)])
 
 
 def python_runs(words: Sequence[Token], shell: Shell) -> list[str]:
-    script = script_writes.given(words, shell)
-    return fresh(script.commands if script else (), shell)
+    script = script_writes.given(words, shell, handed_over)
+    return shell.fresh(script.commands if script else ())
 
 
 def in_files(words: Sequence[Token], shell: Shell) -> Iterator[tuple[str, ScriptFile]]:

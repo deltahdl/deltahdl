@@ -130,6 +130,7 @@ class Files:
     texts: dict[Path, list[str]] = dataclasses.field(default_factory=dict)
     opened: frozenset[Path] = frozenset()
     begun: frozenset[str] = frozenset()
+    printing: dict[Path, list["Shell"]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -137,7 +138,7 @@ class Running:
     cwds: set[Path | None]
     inputs: Sequence[tuple[Token, Token]] = ()
     words: Sequence[Token] = ()
-    piped: Sequence[Sequence[Token]] = ()
+    piped: Sequence["Running"] = ()
     files: Files = dataclasses.field(default_factory=Files)
 
 
@@ -177,6 +178,14 @@ class Shell:
         inner.command = self.command
         return inner
 
+    def at(self, command: Running) -> Self:
+        inner = self.inside()
+        inner.command = command
+        return inner
+
+    def fresh(self, texts: Iterable[str]) -> list[str]:
+        return [text for text in dict.fromkeys(texts) if text not in self.command.files.begun]
+
     def running(self) -> set[State]:
         return {state for state in self.states if state[1] != GATES.get(self.operator)}
 
@@ -198,7 +207,7 @@ class Shell:
         running = self.running()
         cwds = {cwd for cwd, _ in running}
         joined = self.operator in shell_looks.PIPES
-        piped = (*self.command.piped, self.command.words) if joined else ()
+        piped = (*self.command.piped, self.command) if joined else ()
         self.command = Running(cwds, inputs, words, piped, self.command.files)
         name = os.path.basename(words[0]) if words else ""
         after: set[State] = {(cwd, "any") for cwd in cwds}

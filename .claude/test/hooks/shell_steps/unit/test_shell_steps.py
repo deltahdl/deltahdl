@@ -211,3 +211,15 @@ def test_the_files_a_command_wrote_are_known_to_what_follows(command: str) -> No
     shell, tokens = begun(command)
     known = shell.command.files
     assert all(at.command.files is known for at, _, _ in shell_steps.steps(shell, tokens))
+
+
+def test_a_command_before_a_pipe_is_gone_back_to_where_it_ran() -> None:
+    last = [at for at, _, _ in shell_steps.steps(*begun("cd a && ls b | cat"))][-1]
+    before = last.at(last.command.piped[0])
+    assert ([*before.command.words], before.command.cwds) == (["ls", "b"], {ROOT / "a"})
+
+
+def test_a_text_that_is_being_read_is_left_out_and_each_other_kept_once() -> None:
+    shell, _ = begun("")
+    shell.command = shell_steps.Running(set(), files=shell_steps.Files(begun=frozenset(["a"])))
+    assert shell.fresh(["b", "a", "c", "b"]) == ["b", "c"]

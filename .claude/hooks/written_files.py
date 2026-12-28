@@ -260,7 +260,7 @@ def destinations(words: Sequence[Token], shell: Shell) -> list[Target]:
         found += program_writes.targets(name, rest)
     if name in FINDERS:
         found += FINDERS[name](rest, shell)
-    script = script_writes.given(words, shell)
+    script = script_writes.given(words, shell, run_texts.handed_over)
     return [*found, *(script.targets if script else other_scripts.given(words, shell))]
 
 

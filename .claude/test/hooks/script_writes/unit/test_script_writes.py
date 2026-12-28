@@ -19,11 +19,11 @@ def read(text: str) -> Script:
     return script
 
 
-def given(command: str) -> list[Script | None]:
+def given(command: str, *piped: str) -> list[Script | None]:
     tokens, _ = shell_reader.attempt(command)
     shell = Shell.first(tokens, Path("/work"), Path("/work"))
     return [
-        script_writes.given(words, at)
+        script_writes.given(words, at, lambda _: piped)
         for at, _, readings in shell_steps.steps(shell, tokens)
         for words in readings
     ]
@@ -153,3 +153,14 @@ def test_the_text_a_command_hands_to_python_is_read(
     command: str, expected: list[list[str] | None]
 ) -> None:
     assert paths(command) == expected
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("python3", ["a"]),
+    ("python3 - b", ["a"]),
+    ("python3 -c 'print()'", []),
+    ("python3 b.py", None),
+])
+def test_the_text_piped_into_python_is_read(command: str, expected: list[str] | None) -> None:
+    script = given(command, "open('a', 'w')")[0]
+    assert (script and [target.path for target in script.targets]) == expected
