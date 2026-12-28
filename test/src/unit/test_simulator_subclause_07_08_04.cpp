@@ -477,6 +477,22 @@ TEST(IntegralIndexAssocArraySimulation,
 }
 
 TEST(IntegralIndexAssocArraySimulation,
+     ABlocksArrayKeepsItsEntriesUnderATypedefOfTheModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  typedef byte T;\n"
+                       "  initial begin\n"
+                       "    int a [T];\n"
+                       "    a[300] = 5;\n"
+                       "    $display(\"%0d %0d\", a.num(), a[44]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(IntegralIndexAssocArraySimulation,
      DISABLED_AnIndexTypeOfABlockOrAClassKeepsItsEntries) {
   struct Design {
     const char* source;
