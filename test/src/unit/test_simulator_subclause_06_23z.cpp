@@ -203,6 +203,170 @@ TEST(MemberTypeReferenceSim, KeepsTheDimensionsOfTheArrayItNames) {
       "4 9 103 192\n");
 }
 
+TEST(TypedefMemberReferenceSim, HoldsTheTypeInEachAggregate) {
+  EXPECT_EQ(
+      RunSource(
+          "module top;\n"
+          "  typedef logic [6:0] q;\n"
+          "  typedef struct { type(q) d; int k; } s_t;\n"
+          "  typedef struct packed { type(q) d; bit k; } p_t;\n"
+          "  typedef union { type(q) d; bit [2:0] k; } u_t;\n"
+          "  s_t s;\n"
+          "  p_t p;\n"
+          "  u_t u;\n"
+          "  initial begin\n"
+          "    s.d = 200;\n"
+          "    s.k = -3;\n"
+          "    p = 8'hFE;\n"
+          "    u.d = 200;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", s.d, s.k,\n"
+          "             $bits(s.d), p.d, p.k, $bits(p), u.d, $bits(u.d));\n"
+          "  end\n"
+          "endmodule\n"),
+      "72 -3 7 127 0 8 72 7\n");
+}
+
+struct TypedefPlace {
+  std::string_view opening;
+  std::string_view closing;
+};
+
+constexpr TypedefPlace kTypedefPlaces[] = {
+    {"typedef logic [6:0] q;\nmodule top;\n"
+     "  typedef struct { type(q) d; int k; } t;\n",
+     "endmodule\n"},
+    {"package p;\n  typedef logic [6:0] q;\nendpackage\nmodule top;\n"
+     "  typedef struct { type(p::q) d; int k; } t;\n",
+     "endmodule\n"},
+    {"package p;\n  typedef logic [6:0] q;\nendpackage\nimport p::*;\n"
+     "module top;\n  typedef struct { type(q) d; int k; } t;\n",
+     "endmodule\n"},
+    {"class C;\n  typedef logic [6:0] q;\nendclass\nmodule top;\n"
+     "  typedef struct { type(C::q) d; int k; } t;\n",
+     "endmodule\n"},
+    {"module top;\n  typedef logic [6:0] q;\n"
+     "  typedef struct { type(q) d; int k; } t;\n",
+     "endmodule\n"},
+    {"module top;\n  if (1) begin : g\n  typedef logic [6:0] q;\n"
+     "  typedef struct { type(q) d; int k; } t;\n",
+     "  end\nendmodule\n"},
+};
+
+TEST(TypedefMemberReferenceSim, HoldsTheTypeInEachPlace) {
+  for (const TypedefPlace& place : kTypedefPlaces) {
+    const std::string kSource =
+        std::string(place.opening)
+            .append(
+                "  t s;\n  initial begin\n    s.d = 200;\n    s.k = -3;\n"
+                "    $display(\"%0d %0d %0d\", s.d, s.k, $bits(s.d));\n"
+                "  end\n")
+            .append(place.closing);
+    SCOPED_TRACE(kSource);
+    EXPECT_EQ(RunSource(kSource), "72 -3 7\n");
+  }
+}
+
+TEST(TypedefMemberReferenceSim, HoldsATypedefOfEachType) {
+  EXPECT_EQ(
+      RunSource(
+          "class C;\n"
+          "  int n;\n"
+          "endclass\n"
+          "module top;\n"
+          "  typedef string text_t;\n"
+          "  typedef real real_t;\n"
+          "  typedef enum { A, B = 5 } enum_t;\n"
+          "  typedef struct { shortint a; byte b; } pair_t;\n"
+          "  typedef C class_t;\n"
+          "  typedef struct {\n"
+          "    type(text_t) s;\n"
+          "    type(real_t) r;\n"
+          "    type(enum_t) e;\n"
+          "    type(pair_t) p;\n"
+          "    type(class_t) c;\n"
+          "    int k;\n"
+          "  } t;\n"
+          "  t v;\n"
+          "  initial begin\n"
+          "    v.s = \"ab\";\n"
+          "    v.r = 2.5;\n"
+          "    v.e = B;\n"
+          "    v.p.a = 300;\n"
+          "    v.p.b = -7;\n"
+          "    v.c = new;\n"
+          "    v.c.n = 9;\n"
+          "    v.k = 4;\n"
+          "    $display(\"%s %0.2f %0d %0d %0d %0d %0d\", v.s, v.r, v.e,\n"
+          "             v.p.a, v.p.b, v.c.n, v.k);\n"
+          "  end\n"
+          "endmodule\n"),
+      "ab 2.50 5 300 -7 9 4\n");
+}
+
+TEST(TypedefMemberReferenceSim, HoldsEachInstancesTypeParameter) {
+  EXPECT_EQ(
+      RunSource(
+          "module sub #(type T = byte);\n"
+          "  typedef struct { type(T) d; int k; } t;\n"
+          "  t s;\n"
+          "  int w;\n"
+          "  initial begin\n"
+          "    s.d = 300;\n"
+          "    w = $bits(s.d);\n"
+          "  end\n"
+          "endmodule\n"
+          "module top;\n"
+          "  sub a();\n"
+          "  sub #(.T(shortint)) b();\n"
+          "  initial #1 $display(\"%0d %0d %0d %0d\", a.s.d, a.w, b.s.d,\n"
+          "                      b.w);\n"
+          "endmodule\n"),
+      "44 8 300 16\n");
+}
+
+TEST(TypedefMemberReferenceSim, HoldsTheTypeInEachElementOfAnArray) {
+  EXPECT_EQ(
+      RunSource("module top;\n"
+                "  typedef shortint q;\n"
+                "  typedef struct { type(q) d [2]; int k; } t;\n"
+                "  t s;\n"
+                "  initial begin\n"
+                "    s.d[0] = 9;\n"
+                "    s.d[1] = 70000;\n"
+                "    s.k = 4;\n"
+                "    $display(\"%0d %0d %0d %0d %0d\", s.d[0], s.d[1], s.k,\n"
+                "             $size(s.d), $bits(s.d[0]));\n"
+                "  end\n"
+                "endmodule\n"),
+      "9 4464 4 2 16\n");
+}
+
+TEST(TypedefMemberReferenceSim, DISABLED_AnElementOfAnArrayKeepsItsSign) {
+  EXPECT_EQ(RunSource("module top;\n"
+                      "  typedef shortint q;\n"
+                      "  typedef struct { type(q) d [2]; int k; } t;\n"
+                      "  t s;\n"
+                      "  initial begin\n"
+                      "    s.d[1] = -8;\n"
+                      "    $display(\"%0d %0d\", s.d[1], s.d[1] < 0);\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "-8 1\n");
+}
+
+TEST(TypedefMemberReferenceSim, DISABLED_AnEnumerationMemberHasItsMethods) {
+  EXPECT_EQ(RunSource("module top;\n"
+                      "  typedef enum { A, B } q;\n"
+                      "  typedef struct { type(q) d; int k; } t;\n"
+                      "  t s;\n"
+                      "  initial begin\n"
+                      "    s.d = B;\n"
+                      "    $display(\"%s %0d\", s.d.name(), s.d.num());\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "B 2\n");
+}
+
 TEST(PackageTypeReferenceSim, AParametersValueCountsReferencedWidths) {
   EXPECT_EQ(RunSource("package p;\n"
                       "  logic [6:0] y;\n"
