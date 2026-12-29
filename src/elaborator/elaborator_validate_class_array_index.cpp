@@ -832,20 +832,20 @@ static void CheckScopeForAssocIndexSelect(
   const IndexClassTable kClasses = CollectIndexClassTable(items, tables.unit);
   const BodyDeclScopes kScope = ScopeVariables(items);
   const RootDecls kNoRoots;
-  const AssocIndexCtx ctx{kNoArrays,   kNoTypes,      tables.typedef_dims,
-                          kClasses,    tables.values, tables.unit,
-                          tables.diag, &kScope,       &kNoRoots};
-  CheckItemExprsForAssocIndexSelect(items, ctx);
+  const AssocIndexCtx kCtx{kNoArrays,   kNoTypes,      tables.typedef_dims,
+                           kClasses,    tables.values, tables.unit,
+                           tables.diag, &kScope,       &kNoRoots};
+  CheckItemExprsForAssocIndexSelect(items, kCtx);
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kFunctionDecl ||
         item->kind == ModuleItemKind::kTaskDecl) {
-      WalkSubroutineForAssocIndexSelect(item, kScope, ctx);
+      WalkSubroutineForAssocIndexSelect(item, kScope, kCtx);
     } else if (item->kind == ModuleItemKind::kClassDecl) {
-      WalkClassForAssocIndexSelect(item->class_decl, kScope, ctx);
+      WalkClassForAssocIndexSelect(item->class_decl, kScope, kCtx);
     }
   }
   for (const ClassDecl* cls : classes)
-    WalkClassForAssocIndexSelect(cls, kScope, ctx);
+    WalkClassForAssocIndexSelect(cls, kScope, kCtx);
 }
 
 void Elaborator::ValidateAssocIndexSelectInUnitScopes() {
@@ -872,13 +872,13 @@ void Elaborator::ValidateAssocIndexSelect(const ModuleDecl* decl) {
                            func_decls_, typedefs_,        class_names_,
                            &roots.types};
   const BodyDeclScopes kNoLocals(false);
-  const AssocIndexCtx ctx{var_array_info_, kNamedVarTypes, td_array_dims_,
-                          kClasses,        kValues,        unit_,
-                          diag_,           &kNoLocals,     &roots.decls};
-  AddHandleRoots(decl, ctx, roots);
-  CheckItemExprsForAssocIndexSelect(decl->items, ctx);
-  WalkProceduralRootsForAssocIndexSelect(decl->items, ctx);
-  WalkModuleClassesForAssocIndexSelect(decl->items, ctx);
+  const AssocIndexCtx kCtx{var_array_info_, kNamedVarTypes, td_array_dims_,
+                           kClasses,        kValues,        unit_,
+                           diag_,           &kNoLocals,     &roots.decls};
+  AddHandleRoots(decl, kCtx, roots);
+  CheckItemExprsForAssocIndexSelect(decl->items, kCtx);
+  WalkProceduralRootsForAssocIndexSelect(decl->items, kCtx);
+  WalkModuleClassesForAssocIndexSelect(decl->items, kCtx);
 }
 
 }  // namespace delta
