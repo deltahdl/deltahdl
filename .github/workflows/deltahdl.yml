@@ -2234,13 +2234,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
-    needs:
-      - assert-cpp-definition-is-used-in-lib-cpp-verdict
-      - assert-cpp-definition-is-used-in-src-verdict
-      - cache-googletest
-      - clang-include-cleaner-headers-scan
-      - lint-src-with-clang-tidy-scan
-      - lint-tests-with-clang-tidy-scan
+    needs: cache-googletest
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
