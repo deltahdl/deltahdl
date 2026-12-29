@@ -240,6 +240,12 @@ TEST(BidirectionalSwitchTerminals, APortIsJudgedByItsOwnBits) {
        {"p[1]", false},
        {"o", false}});
   ExpectTerminalsJudged(
+      "typedef struct packed { logic [1:0] f; } s_t;\n"
+      "module m(inout wire s_t s, inout wire a);\n"
+      "  wire b, en;\n"
+      "  ",
+      "endmodule\n", {{"s.f", false}, {"a", true}});
+  ExpectTerminalsJudged(
       "module m(a, v, p);\n"
       "  inout a;\n"
       "  inout [1:0] v;\n"
