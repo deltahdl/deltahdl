@@ -25,10 +25,10 @@ struct CallEffectTables {
 class StateChangingCalls {
  public:
   void NoteScope(const SubroutineNameScope& scope, Arena& arena);
-  void NoteOutsideElements(const CompilationUnit& unit, Arena& arena);
-  void Settle();
+  void Settle(const CompilationUnit& unit, Arena& arena);
 
  private:
+  void NoteOutsideElements(const CompilationUnit& unit, Arena& arena);
   void SpreadToCallers();
 
   CallEffectTables tables_;

@@ -280,11 +280,11 @@ void StateChangingCalls::NoteOutsideElements(const CompilationUnit& unit,
 void StateChangingCalls::SpreadToCallers() {
   std::unordered_map<const ModuleItem*, std::vector<const ModuleItem*>> callers;
   std::vector<const ModuleItem*> changing;
-  for (const auto& [subroutine, effects] : tables_.subroutines) {
-    for (const ModuleItem* callee : effects.calls) {
-      callers[callee].push_back(subroutine);
+  for (const auto& entry : tables_.subroutines) {
+    for (const ModuleItem* callee : entry.second.calls) {
+      callers[callee].push_back(entry.first);
     }
-    if (effects.changes_state) changing.push_back(subroutine);
+    if (entry.second.changes_state) changing.push_back(entry.first);
   }
   while (!changing.empty()) {
     const ModuleItem* callee = changing.back();
@@ -298,11 +298,12 @@ void StateChangingCalls::SpreadToCallers() {
   }
 }
 
-void StateChangingCalls::Settle() {
+void StateChangingCalls::Settle(const CompilationUnit& unit, Arena& arena) {
+  NoteOutsideElements(unit, arena);
   SpreadToCallers();
-  for (auto& [effect, callees] : tables_.sites) {
-    for (const ModuleItem* callee : callees) {
-      effect->changes_state |= tables_.subroutines[callee].changes_state;
+  for (const auto& entry : tables_.sites) {
+    for (const ModuleItem* callee : entry.second) {
+      entry.first->changes_state |= tables_.subroutines[callee].changes_state;
     }
   }
 }
