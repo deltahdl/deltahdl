@@ -16,6 +16,7 @@
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/operator_classes.h"
 #include "elaborator/scoped_array_shape.h"
 #include "elaborator/system_function_types.h"
