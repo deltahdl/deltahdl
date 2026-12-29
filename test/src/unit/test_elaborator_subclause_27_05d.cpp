@@ -9,6 +9,7 @@
 #include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "parser/ast_module.h"
 
 using namespace delta;
 
