@@ -6,10 +6,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/assertion_walk.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/type_eval.h"
@@ -627,12 +629,14 @@ static ParamArrayValue ValueOfParamArray(
   return value;
 }
 
-static void BindParamArrayLocal(const BoundParam& param,
-                                const ClassTypeInfo& cls,
-                                const ClassTypeInfo::PropertyInfo& prop,
-                                SimContext& ctx, Arena& arena) {
+static HeldParamArray BindParamArrayLocal(
+    const BoundParam& param, const ClassTypeInfo& cls,
+    const ClassTypeInfo::PropertyInfo& prop, SimContext& ctx, Arena& arena) {
   const ParamArrayValue kValue = ValueOfParamArray(cls, prop, ctx, arena);
   const ArrayInfo& shape = kValue.shape;
+  HeldParamArray held{
+      .name = param.name, .shape = shape, .elements = {}, .entries = nullptr};
+  held.elements.reserve(ArrayElementCount(shape));
   ctx.RegisterLocalArray(param.name, shape);
   for (uint32_t k = 0; k < ArrayElementCount(shape); ++k) {
     auto* key = arena.Create<std::string>(std::string(param.name) +
@@ -643,16 +647,17 @@ static void BindParamArrayLocal(const BoundParam& param,
     ShapeParamLocal(param.type, leaf, ctx, arena);
     if (k < kValue.elements.size())
       StoreArrayElement(leaf, kValue.elements[k], arena);
+    held.elements.push_back(leaf);
   }
-  if (kValue.takes_array) return;
+  if (kValue.takes_array) return held;
   const ActualReaderScope kReader(cls, prop.name, ctx);
   FillParamArrayLocal(param.name, shape, prop.init_expr, ctx, arena);
+  return held;
 }
 
-static void BindParamAssocLocal(const BoundParam& param,
-                                const ClassTypeInfo::PropertyInfo& prop,
-                                const ClassTypeInfo* sized, SimContext& ctx,
-                                Arena& arena) {
+static HeldParamArray BindParamAssocLocal(
+    const BoundParam& param, const ClassTypeInfo::PropertyInfo& prop,
+    const ClassTypeInfo* sized, SimContext& ctx, Arena& arena) {
   const Expr* dim = param.dims->front();
   AssocArrayObject* aa =
       ctx.CreateAssocArray(param.name, prop.width, IsStringIndexDim(dim, ctx),
@@ -663,6 +668,15 @@ static void BindParamAssocLocal(const BoundParam& param,
                          ctx.FindStructType(prop.type_name));
   ShapePackedElements(&type, aa, ctx, arena);
   InitAssocFromDeclInit(prop.init_expr, aa, ctx, arena);
+  return {.name = param.name, .shape = {}, .elements = {}, .entries = aa};
+}
+
+static HeldParamArray BindUnpackedParamLocal(
+    const BoundParam& param, const ClassTypeInfo& cls,
+    const ClassTypeInfo::PropertyInfo& prop, SimContext& ctx, Arena& arena) {
+  return param.dims->size() == 1 && IsAssocIndexDim(param.dims->front(), ctx)
+             ? BindParamAssocLocal(param, prop, &cls, ctx, arena)
+             : BindParamArrayLocal(param, cls, prop, ctx, arena);
 }
 
 static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
@@ -671,13 +685,8 @@ static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
   const bool kUnpacked = param.dims != nullptr && !param.dims->empty();
   const ClassTypeInfo::PropertyInfo* prop =
       kUnpacked && sized != nullptr ? sized->FindProperty(param.name) : nullptr;
-  if (prop != nullptr && param.dims->size() == 1 &&
-      IsAssocIndexDim(param.dims->front(), ctx)) {
-    BindParamAssocLocal(param, *prop, sized, ctx, arena);
-    return;
-  }
   if (prop != nullptr) {
-    BindParamArrayLocal(param, *sized, *prop, ctx, arena);
+    BindUnpackedParamLocal(param, *sized, *prop, ctx, arena);
     return;
   }
   CreateParamLocal(param.name, param.type, value, ctx, arena);
@@ -687,6 +696,92 @@ static const std::vector<Expr*>* PortParamDims(const ClassDecl& decl,
                                                std::string_view name) {
   auto dims = decl.param_port_unpacked_dims.find(name);
   return dims != decl.param_port_unpacked_dims.end() ? &dims->second : nullptr;
+}
+
+static BoundParam HeaderArrayParam(const ClassDecl& decl, size_t i,
+                                   std::string_view bound_as) {
+  return {bound_as, ParamType(decl, i),
+          PortParamDims(decl, decl.params[i].first)};
+}
+
+static HeldParamArray HoldWrittenHeaderArray(const ClassTypeInfo& cls, size_t i,
+                                             Expr* written, SimContext& ctx,
+                                             Arena& arena) {
+  static constexpr std::string_view kStandIn = "header array";
+  const std::string_view kName = cls.decl->params[i].first;
+  ClassTypeInfo::PropertyInfo prop = *cls.FindProperty(kName);
+  prop.init_expr = written;
+  ctx.PushScope();
+  HeldParamArray held = BindUnpackedParamLocal(
+      HeaderArrayParam(*cls.decl, i, kStandIn), cls, prop, ctx, arena);
+  ctx.PopScope();
+  held.name = kName;
+  return held;
+}
+
+static void BindHeldHeaderArray(const HeldParamArray& held, SimContext& ctx,
+                                Arena& arena) {
+  if (held.entries != nullptr) {
+    *ctx.CreateAssocArray(held.name, held.entries->elem_width,
+                          held.entries->is_string_key) = *held.entries;
+    return;
+  }
+  ctx.RegisterLocalArray(held.name, held.shape);
+  for (uint32_t k = 0; k < held.elements.size(); ++k) {
+    const auto* key = arena.Create<std::string>(
+        std::string(held.name) + ArrayElementSuffixAt(held.shape, k));
+    ctx.BindLocalVariable(*key, held.elements[k]);
+  }
+}
+
+void BindDefaultHeaderArray(const ClassTypeInfo& cls, size_t i, SimContext& ctx,
+                            Arena& arena) {
+  const std::string_view kName = cls.decl->params[i].first;
+  BindUnpackedParamLocal(HeaderArrayParam(*cls.decl, i, kName), cls,
+                         *cls.FindProperty(kName), ctx, arena);
+}
+
+static bool ReadsAHeaderArray(const Expr* value, const ClassDecl& decl) {
+  return AnySubExpr(value, [&decl](const Expr* e) {
+    return e->kind == ExprKind::kIdentifier &&
+           decl.param_port_unpacked_dims.contains(e->text);
+  });
+}
+
+Expr* OverrideExprOf(const std::vector<DataType>& actuals, size_t i,
+                     std::string_view name) {
+  const DataType* actual = ActualForParam(actuals, i, name);
+  return actual == nullptr ? nullptr : actual->type_ref_expr;
+}
+
+std::vector<EarlierHeaderArray> HeaderArraysReadByDefault(
+    const ClassTypeInfo& cls, size_t i, const std::vector<DataType>& actuals,
+    SimContext& ctx, Arena& arena) {
+  std::vector<EarlierHeaderArray> arrays;
+  const ClassDecl& decl = *cls.decl;
+  if (!ReadsAHeaderArray(decl.params[i].second, decl)) return arrays;
+  arrays.reserve(i);
+  for (size_t j = 0; j < i; ++j) {
+    const std::string_view kName = decl.params[j].first;
+    if (!decl.param_port_unpacked_dims.contains(kName)) continue;
+    EarlierHeaderArray earlier{.index = j, .written = std::nullopt};
+    if (Expr* written = OverrideExprOf(actuals, j, kName))
+      earlier.written = HoldWrittenHeaderArray(cls, j, written, ctx, arena);
+    arrays.push_back(std::move(earlier));
+  }
+  return arrays;
+}
+
+void BindHeaderArrays(const ClassTypeInfo& cls,
+                      const std::vector<EarlierHeaderArray>& arrays,
+                      SimContext& ctx, Arena& arena) {
+  for (const EarlierHeaderArray& earlier : arrays) {
+    if (earlier.written.has_value()) {
+      BindHeldHeaderArray(*earlier.written, ctx, arena);
+    } else {
+      BindDefaultHeaderArray(cls, earlier.index, ctx, arena);
+    }
+  }
 }
 
 void FoldClassBodyParams(ClassParamSizer sizer,

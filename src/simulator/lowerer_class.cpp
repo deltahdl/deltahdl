@@ -760,6 +760,8 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
     StoreClassParam(info, kPname,
                     kPexpr ? sizer.Value(i, kPexpr, ctx, arena)
                            : MakeLogic4VecVal(arena, 32, 0));
+    if (kPexpr != nullptr && cls->param_port_unpacked_dims.contains(kPname))
+      BindDefaultHeaderArray(*info, i, ctx, arena);
   }
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty || !member->is_param)

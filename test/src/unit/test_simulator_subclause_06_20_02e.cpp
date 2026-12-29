@@ -675,4 +675,241 @@ TEST(ReadsOfAHeaderArray, OfACalledMethodAreSet) {
             "8 15\n");
 }
 
+struct ReadHeaderArray {
+  std::string_view type;
+  std::string_view dims;
+  std::string_view value;
+  std::string_view actual;
+  std::string_view element;
+  std::string_view shown_as;
+};
+
+std::string ParameterReads(const ReadHeaderArray& array, SimFixture& f) {
+  return RunCapture(
+      std::format(
+          "class C #(parameter {0} A {1} = {2}, parameter {0} X = A{4});\n"
+          "  static function {0} of_class();\n"
+          "    return X;\n"
+          "  endfunction\n"
+          "  function {0} of_object();\n"
+          "    return X;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  typedef C#({3}) D;\n"
+          "  C#() c;\n"
+          "  D d;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    d = new;\n"
+          "    $display(\"{5} {5} {5}\", C#()::of_class(), c.of_object(), "
+          "C#()::X);\n"
+          "    $display(\"{5} {5} {5}\", D::of_class(), d.of_object(), D::X);\n"
+          "  end\n"
+          "endmodule\n",
+          array.type, array.dims, array.value, array.actual, array.element,
+          array.shown_as),
+      f);
+}
+
+TEST(HeaderParameterSetFromAnArray, OfAFixedSizeArrayIsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(ParameterReads({.type = "int",
+                            .dims = "[2]",
+                            .value = "'{1, 2}",
+                            .actual = "'{7, 8}",
+                            .element = "[1]",
+                            .shown_as = "%0d"},
+                           f),
+            "2 2 2\n8 8 8\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HeaderParameterSetFromAnArray, OfAQueueIsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(ParameterReads({.type = "int",
+                            .dims = "[$]",
+                            .value = "'{1, 2}",
+                            .actual = "'{7, 8}",
+                            .element = "[1]",
+                            .shown_as = "%0d"},
+                           f),
+            "2 2 2\n8 8 8\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HeaderParameterSetFromAnArray, OfADynamicArrayIsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(ParameterReads({.type = "int",
+                            .dims = "[]",
+                            .value = "'{1, 2}",
+                            .actual = "'{7, 8}",
+                            .element = "[1]",
+                            .shown_as = "%0d"},
+                           f),
+            "2 2 2\n8 8 8\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HeaderParameterSetFromAnArray, OfAnAssociativeArrayIsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(ParameterReads({.type = "int",
+                            .dims = "[string]",
+                            .value = "'{\"a\": 1, \"b\": 2}",
+                            .actual = "'{\"a\": 7, \"b\": 8}",
+                            .element = "[\"b\"]",
+                            .shown_as = "%0d"},
+                           f),
+            "2 2 2\n8 8 8\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HeaderParameterSetFromAnArray, OfAnArrayOfTwoDimensionsIsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(ParameterReads({.type = "int",
+                            .dims = "[2][2]",
+                            .value = "'{'{3, 1}, '{4, 2}}",
+                            .actual = "'{'{5, 7}, '{6, 8}}",
+                            .element = "[1][1]",
+                            .shown_as = "%0d"},
+                           f),
+            "2 2 2\n8 8 8\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HeaderParameterSetFromAnArray, OfAnArrayOfRealsIsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(ParameterReads({.type = "real",
+                            .dims = "[2]",
+                            .value = "'{1.5, 2.5}",
+                            .actual = "'{7.5, 8.5}",
+                            .element = "[1]",
+                            .shown_as = "%0.1f"},
+                           f),
+            "2.5 2.5 2.5\n8.5 8.5 8.5\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HeaderParameterSetFromAnArray, ThroughAnotherArrayIsItsValue) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int A [2] = '{1, 2},\n"
+      "          parameter int B [2] = '{A[1], A[0]},\n"
+      "          parameter int X = B[0],\n"
+      "          parameter int W [2] = B,\n"
+      "          parameter int Y = W[1]);\n"
+      "  static function void show();\n"
+      "    $display(\"%0d %0d %0d %0d\", B[0], X, W[1], Y);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    C#()::show();\n"
+      "    C#('{7, 8})::show();\n"
+      "    C#(.B('{7, 8}))::show();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 2 1 1\n"
+            "8 8 7 7\n"
+            "7 7 8 8\n");
+}
+
+TEST(HeaderParameterSetFromAnArray, OfAnOverrideOfTheModulesNamesIsItsValue) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int A [2] = '{1, 2},\n"
+      "          parameter int N = 5,\n"
+      "          parameter int X = A[1],\n"
+      "          parameter int Y = A[N - 5]);\n"
+      "  static function void show();\n"
+      "    $display(\"%0d %0d\", X, Y);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int N = 30;\n"
+      "  localparam int A [2] = '{10, 20};\n"
+      "  localparam int M [2] = '{11, 21};\n"
+      "  initial begin\n"
+      "    C#()::show();\n"
+      "    C#('{7, 8})::show();\n"
+      "    C#('{N, N + 1}, 6)::show();\n"
+      "    C#(M)::show();\n"
+      "    C#('{A[1], A[0]})::show();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 1\n"
+            "8 7\n"
+            "31 31\n"
+            "21 11\n"
+            "10 20\n");
+}
+
+TEST(HeaderParameterSetFromAnArray, ReachesWhatReadsTheParameter) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int A [2] = '{1, 2}, parameter int X = A[1]);\n"
+      "  localparam int E = X + 1;\n"
+      "  static int s = X * 10;\n"
+      "  function void show();\n"
+      "    $display(\"%0d %0d\", E, s);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C#() c;\n"
+      "  C#('{7, 8}) d;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    d = new;\n"
+      "    c.show();\n"
+      "    d.show();\n"
+      "    $display(\"%0d %0d\", C#()::E, C#()::s);\n"
+      "    $display(\"%0d %0d\", C#('{7, 8})::E, C#('{7, 8})::s);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "3 20\n"
+            "9 80\n"
+            "3 20\n"
+            "9 80\n");
+}
+
+TEST(HeaderParameterSetFromAnArray, InAPackageAndAModuleIsItsValue) {
+  SimFixture f;
+  auto out = RunCapture(
+      "package p;\n"
+      "  class K #(parameter int A [2] = '{1, 2}, parameter int X = A[1]);\n"
+      "    static function int value();\n"
+      "      return X;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endpackage\n"
+      "module t;\n"
+      "  class M #(parameter int A [2] = '{1, 2}, parameter int X = A[1]);\n"
+      "    static function int value();\n"
+      "      return X;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d %0d\", p::K#()::value(), p::K#()::X,\n"
+      "             p::K#('{7, 8})::value(), p::K#('{7, 8})::X);\n"
+      "    $display(\"%0d %0d %0d %0d\", M#()::value(), M#()::X, M#('{7, "
+      "8})::value(),\n"
+      "             M#('{7, 8})::X);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 2 8 8\n"
+            "2 2 8 8\n");
+}
+
 }  // namespace

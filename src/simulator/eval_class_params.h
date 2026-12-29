@@ -10,16 +10,19 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
+#include "simulator/sim_context_types.h"
 
 namespace delta {
 
 class Arena;
+struct AssocArrayObject;
 struct ClassDecl;
 struct ClassObject;
 struct ClassTypeInfo;
 struct DataType;
 struct Expr;
 class SimContext;
+struct Variable;
 
 uint32_t SimParamTypeWidth(const DataType& type, const ScopeMap& scope,
                            const SimContext& ctx);
@@ -108,6 +111,32 @@ class ActualReaderScope {
 
 std::vector<DataType> TypesOfTheReader(const std::vector<DataType>& written,
                                        SimContext& ctx);
+
+struct HeldParamArray {
+  std::string_view name;
+  ArrayInfo shape;
+  std::vector<Variable*> elements;
+  const AssocArrayObject* entries = nullptr;
+};
+
+struct EarlierHeaderArray {
+  size_t index = 0;
+  std::optional<HeldParamArray> written;
+};
+
+Expr* OverrideExprOf(const std::vector<DataType>& actuals, size_t i,
+                     std::string_view name);
+
+std::vector<EarlierHeaderArray> HeaderArraysReadByDefault(
+    const ClassTypeInfo& cls, size_t i, const std::vector<DataType>& actuals,
+    SimContext& ctx, Arena& arena);
+
+void BindHeaderArrays(const ClassTypeInfo& cls,
+                      const std::vector<EarlierHeaderArray>& arrays,
+                      SimContext& ctx, Arena& arena);
+
+void BindDefaultHeaderArray(const ClassTypeInfo& cls, size_t i, SimContext& ctx,
+                            Arena& arena);
 
 void FoldClassBodyParams(ClassParamSizer sizer,
                          const ClassParamStorage& storage, SimContext& ctx,

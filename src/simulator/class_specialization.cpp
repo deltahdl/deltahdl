@@ -445,6 +445,7 @@ struct WrittenActuals {
 struct EarlierParams {
   const ClassTypeInfo* generic = nullptr;
   const ParamValues* values = nullptr;
+  const std::vector<DataType>* spelled = nullptr;
 };
 
 Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
@@ -452,8 +453,11 @@ Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
                                     Arena& arena) {
   const ClassTypeInfo* generic = earlier.generic;
   const ClassDecl* decl = generic->decl;
+  const std::vector<EarlierHeaderArray> kArrays =
+      HeaderArraysReadByDefault(*generic, i, *earlier.spelled, ctx, arena);
   ctx.PushScope();
   for (const auto& [kName, kValue] : *earlier.values) {
+    if (decl->param_port_unpacked_dims.contains(kName)) continue;
     const auto kParam = std::ranges::find(
         decl->params, kName, &std::pair<std::string_view, Expr*>::first);
     CreateClassParamLocal(
@@ -465,6 +469,7 @@ Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
   }
   EnterClassDeclaration(*generic, ctx);
   ctx.PushMethodClass(generic);
+  BindHeaderArrays(*generic, kArrays, ctx, arena);
   Logic4Vec value = sizer.Value(i, decl->params[i].second, ctx, arena);
   ctx.PopMethodClass();
   ctx.PopScope();
@@ -488,12 +493,14 @@ std::string SpecializationKey(const ClassTypeInfo* generic,
       key += TypeActualKey(decl, i, actual, ctx);
       continue;
     }
-    const bool kWritten = actual != nullptr && actual->type_ref_expr != nullptr;
+    const Expr* written = OverrideExprOf(spelled, i, pname);
     Logic4Vec value =
-        kWritten ? sizer.Value(i, actual->type_ref_expr, ctx, arena)
+        written != nullptr ? sizer.Value(i, written, ctx, arena)
         : decl->params[i].second != nullptr
             ? DefaultUnderEarlierValues(
-                  sizer, i, {.generic = generic, .values = &values}, ctx, arena)
+                  sizer, i,
+                  {.generic = generic, .values = &values, .spelled = &spelled},
+                  ctx, arena)
             : MakeLogic4VecVal(arena, 32, 0);
     key += std::to_string(value.ToUint64());
     values.emplace_back(pname, value);
