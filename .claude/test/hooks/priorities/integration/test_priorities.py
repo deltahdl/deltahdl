@@ -6,6 +6,8 @@ from typing import Any
 
 import pytest
 
+import rules
+
 MAIN = "src/main.cpp"
 SPARE = "src/spare.cpp"
 WORK = "python3 .claude/scripts/lrm.py work"
@@ -838,3 +840,72 @@ def test_no_task_starts_while_github_does_not_say_what_comes_first(
     program("gh", "sys.exit('no network')")
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
     assert start("Mend #7").startswith("GitHub did not say")
+
+
+@pytest.fixture()
+def three_tasks(listed: Callable[..., None]) -> None:
+    listed(3, "Task #3 · Mend #70", about="It rests on issue 72.")
+    listed(40, "Task #40 · Mend #71", "pending", (3,))
+    listed(41, "Task #41 · Mend #72", "pending", (40,))
+
+
+@pytest.mark.usefixtures("three_tasks")
+@pytest.mark.parametrize(("tool", "given", "named"), [
+    ("Bash", {"command": "cat /tmp/task40/a.sv"}, "task 40"),
+    ("Bash", {"command": "ls /tmp", "description": "Look at task #40"}, "task 40"),
+    ("Bash", {"command": "gh issue view 71"}, "#71"),
+    ("Bash", {"command": "gh issue view --json body 71"}, "#71"),
+    ("Write", {"file_path": "/tmp/a.txt", "content": "For issue 71"}, "#71"),
+    ("Edit", {"file_path": "/tmp/a.txt", "old_string": "a", "new_string": "Mend #71"}, "#71"),
+    ("NotebookEdit", {"notebook_path": "/tmp/a.ipynb", "new_source": "Task 40"}, "task 40"),
+    ("Agent", {"prompt": "Read github.com/o/r/issues/71", "description": "Read it"}, "#71"),
+])
+def test_a_call_that_names_another_task_is_refused(
+    ask: Callable[..., str], tool: str, given: dict[str, str], named: str
+) -> None:
+    assert ask(tool, "", tool_input=given).startswith(
+        f"This names {named}, which is for task #40 (Mend #71), and task #3 (Mend #70) is the one"
+        " in progress."
+    )
+
+
+@pytest.mark.usefixtures("three_tasks")
+@pytest.mark.parametrize(("tool", "given"), [
+    ("Bash", "cat /tmp/task3/a.sv"),
+    ("Bash", "gh issue view 70"),
+    ("Bash", "gh issue view 72"),
+    ("Bash", "gh issue view 73"),
+    ("Bash", "head -n 71 /tmp/a.txt"),
+    ("Bash", "python3 /tmp/offtask40.py"),
+    ("Read", "/tmp/task40/a.sv"),
+    ("Bash", "echo 'Next: task 40, #71' >> /tmp/push_state.md"),
+    ("Write", "/tmp/task40/push_state.md"),
+    ("Bash", "gh issue create --title 'It goes on after #71'"),
+    ("Bash", "gh issue edit 71 --body-file /tmp/a.md"),
+    ("Bash", f"{COMMIT} -m 'It leaves #71 as it is'"),
+    ("Bash", "git push origin main && echo 'task 40 is next'"),
+])
+def test_a_call_that_names_no_other_task_or_has_rules_of_its_own_passes(
+    ask: Callable[..., str], tool: str, given: str
+) -> None:
+    assert ask(tool, given) == ""
+
+
+@pytest.mark.usefixtures("three_tasks")
+def test_a_turn_the_user_starts_may_be_about_another_task(
+    ask: Callable[..., str], run_hook: Callable[..., str]
+) -> None:
+    refused = []
+    for prompt in ("What is #71 about?", rules.CONTINUE_START):
+        run_hook("ci_wait.py", {"prompt": prompt}, "hook-prompt")
+        refused.append(bool(ask("Bash", "gh issue view 71")))
+    assert refused == [False, True]
+
+
+@pytest.mark.parametrize("status", ["pending", "completed"])
+def test_no_call_is_about_another_task_while_none_is_in_progress(
+    ask: Callable[..., str], listed: Callable[..., None], status: str
+) -> None:
+    listed(3, "Mend #70", status)
+    listed(40, "Mend #71", "pending", (3,))
+    assert ask("Bash", "gh issue view 71") == ""

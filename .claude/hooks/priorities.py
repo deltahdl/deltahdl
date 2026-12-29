@@ -5,6 +5,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import autopilot
+import ci_wait
 import citations
 import commit_files
 import guard_bash
@@ -22,6 +23,15 @@ SCOPE = re.compile(
 )
 LRM = re.compile(r"\blrm\.py(?:\s+--doc[ =]\S+)?\s+(show|search|related|work)\b")
 PURPOSE = "work_for"
+NUMBER = re.compile(r"\b\d+\b")
+TASK = re.compile(r"\btasks? ?#?(\d+)\b", re.IGNORECASE)
+ISSUE = re.compile(
+    r"(?:\bissues?[ /]#?|\bgh +issue +\w+ +(?:[^\s\d]\S* +)*)(\d+)\b", re.IGNORECASE
+)
+SAYING = ("command", "prompt", "description", "file_path", "notebook_path", "content",
+          "new_string", "new_source")
+STATE = "push_state.md"
+FILING = re.compile(r"\bgh +issue +(?:create|edit)\b")
 WORK = {"declaration", "edit", "commit"}
 DECLARE = f"{citations.LRM_SCRIPT} work --for <name> <clause> ..."
 HOW = {
@@ -78,6 +88,14 @@ START = (
     "{first} Task #{number} ({subject}) is for none of that, so it does not start. Start the task"
     " that is: its title names the issue, or its title or description the failure. When there is"
     " none yet, create it and put it in front of the others with addBlocks."
+)
+OTHER = (
+    "This names {named}, which is for task #{other} ({about}), and task #{number} ({subject}) is"
+    " the one in progress. Nothing else is worked on, not even while a build or a run of it goes,"
+    " so leave this for its turn. While there is nothing else to do for #{number}, end the turn."
+    " When this belongs to #{number}, write it in there with TaskUpdate; when it has to come first,"
+    " delete #{other}, create it again so that it blocks #{number}, set #{number} back to pending"
+    " and start the new one."
 )
 REDECLARE = (
     "What is declared belongs to another task than #{number}, the one in progress, so declare this"
@@ -321,6 +339,48 @@ def off_the_task(
     return None
 
 
+def held_back(
+    data: rules.Event, tasks: guard_task.Tasks, level: Level | None, asked: Iterable[Call]
+) -> str | None:
+    return guard_task.held_back(tasks) or off_the_task(data, tasks, level, asked)
+
+
+def has_rules_of_its_own(data: rules.Event, root: Path, said: str) -> bool:
+    if STATE in said or ci_wait.recorded(root, str(data.get("session_id"))) is not None:
+        return True
+    return data["tool_name"] == "Bash" and bool(
+        FILING.search(said) or guard_bash.called(data, "commit") or guard_bash.called(data, "push")
+    )
+
+
+def names_another(tasks: guard_task.Tasks, begun: int, said: str) -> tuple[int, str] | None:
+    known = set(NUMBER.findall(tasks[begun].text))
+    named = set(TASK.findall(said)) - known
+    issues = {*guard_task.ISSUE.findall(said), *ISSUE.findall(said)} - known
+    for number, task in tasks.items():
+        if str(number) in named:
+            return number, f"task {number}"
+        for issue in guard_task.ISSUE.findall(task.subject):
+            if issue in issues:
+                return number, f"#{issue}"
+    return None
+
+
+def another_task(data: rules.Event, root: Path, tasks: guard_task.Tasks) -> str | None:
+    begun = next((number for number, task in tasks.items() if task.begun), None)
+    if begun is None or data["tool_name"] == "Read":
+        return None
+    said = "\n".join(str(data["tool_input"].get(key, "")) for key in SAYING)
+    elsewhere = names_another(tasks, begun, said)
+    if elsewhere is None or has_rules_of_its_own(data, root, said):
+        return None
+    other, named = elsewhere
+    return OTHER.format(
+        named=named, other=other, about=tasks[other].subject, number=begun,
+        subject=tasks[begun].subject,
+    )
+
+
 def refusal(root: Path, level: Level, call: Call) -> str | None:
     if call.kind == "read":
         strays = level.ready and call.places - red_runs.fixed_files(root, level.names)
@@ -407,12 +467,14 @@ def main() -> None:
     if any(refused):
         rules.deny(dict.fromkeys(filter(None, refused)), [])
         return
-    if changes_anything(data, root) or any(call.kind in WORK for call in asked):
-        tasks = guard_task.open_tasks(data)
-        told = guard_task.held_back(tasks) or off_the_task(data, tasks, level, asked)
-        if told is not None:
-            rules.deny([told], [])
-            return
+    tasks = guard_task.open_tasks(data)
+    changes = changes_anything(data, root) or any(call.kind in WORK for call in asked)
+    told = held_back(data, tasks, level, asked) if changes else None
+    told = told or another_task(data, root, tasks)
+    if told is not None:
+        rules.deny([told], [])
+        return
+    if changes:
         keep_purpose(data, guard_task.first(tasks), asked)
     if level and level.rank < 3 and any(call.kind == "read" for call in asked):
         unseen = rules.once(data, [f"{level.first} {READ}"])
