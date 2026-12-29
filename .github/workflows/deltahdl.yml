@@ -18,7 +18,7 @@ env:
     BEGIN { for (c = 32; c < 127; c++) ord[sprintf("%c", c)] = c }
     { h = 0; for (i = 1; i <= length($0); i++)
     h = (h * 31 + ord[substr($0, i, 1)]) % 1000003;
-    if (h % n == s + 0) print }
+    if (h % n == s % n) print }
   SRC_DEFINITION_SCOPE: >-
     --roots-declared-in src/simulator/vpi_user.h
     --roots-declared-in src/simulator/sv_vpi_user.h
@@ -558,8 +558,9 @@ jobs:
       - name: Unpack the build trees
         run: |
           mkdir -p build
-          ls integration-test-builds | wc -l
-          for archive in integration-test-builds/*/build.tar.zst; do
+          shopt -s globstar
+          for archive in integration-test-builds/**/build.tar.zst; do
+            echo "Unpacking ${archive}"
             tar -C build --zstd -xf "$archive"
             rm "$archive"
           done
@@ -1500,8 +1501,10 @@ jobs:
   assert-unit-tests-are-unit-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: build-unit-tests-for-coverage
+    name: assert-unit-tests-are-unit-tests${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    needs:
+      - build-unit-tests-for-coverage
+      - determine-which-files-to-compile-for-coverage-testing
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1581,24 +1584,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
+        shard: ${{ fromJSON(needs.determine-which-files-to-compile-for-coverage-testing.outputs.unit-shards) }}
   assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -1754,12 +1740,13 @@ jobs:
   build-integration-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache-integration-tests
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
+    name: build-integration-tests-for-coverage${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs:
       - assert-coverage-unit-tests
+      - determine-which-files-to-compile-for-coverage-testing
       - link-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
@@ -1776,6 +1763,18 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: ccache ninja
+      - name: Restore the ccache of the integration tests
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ccache-build-coverage-integration-tests-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache-integration-tests
+          restore-keys: |
+            ccache-build-coverage-integration-tests-${{
+              hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-
       - name: Download prebuilt library
         uses: actions/download-artifact@v8
         with:
@@ -1788,29 +1787,14 @@ jobs:
           rm build.tar.zst
       - name: Stamp the sources as older than the prebuilt tree
         run: |
-          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache-integration-tests \) \
             -prune -o -print0 |
             xargs -0 touch -d '2001-01-01T00:00:00Z'
-      - id: ccache
-        name: Restore ccache
-        uses: actions/cache/restore@v6
-        with:
-          key: >-
-            ccache-build-coverage-integration-tests-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-coverage-integration-tests-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-coverage-integration-tests-shard-${{
-              matrix.shard }}-
-            ccache-build-coverage-integration-tests-
-      - name: Reset ccache statistics
+      - id: reset
+        name: Reset ccache statistics
         run: |
           ccache --zero-stats
-          date +%s > "$RUNNER_TEMP/ccache-epoch"
+          touch "$RUNNER_TEMP/before-the-build"
       - name: >-
           Build the shard's integration tests (shard ${{ matrix.shard }}/${{
           strategy.job-total }})
@@ -1829,26 +1813,29 @@ jobs:
           cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $targets
       - name: Report free space after the build
         run: df -h /
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report the ccache size the build left
-        run: du -sk "$CCACHE_DIR"
-      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Evict what the build did not use
-        run: |
-          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
-          echo "Evicting entries unused for the last ${age} seconds"
-          ccache --evict-older-than "${age}s"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+      - if: ${{ always() && steps.reset.outcome == 'success' }}
         name: Report ccache statistics
         run: |
           ccache -s
           du -sk "$CCACHE_DIR"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Save ccache
-        uses: actions/cache/save@v6
+      - if: ${{ always() && steps.reset.outcome == 'success' }}
+        name: Pack what the shard compiled or found in ccache
+        run: |
+          (cd "$CCACHE_DIR" && find . -type f ! -name '*.lock' \
+            -newer "$RUNNER_TEMP/before-the-build") > "$RUNNER_TEMP/packed"
+          wc -l < "$RUNNER_TEMP/packed"
+          tar -C "$CCACHE_DIR" -cf "ccache-shard-${{ matrix.shard }}.tar" \
+            --files-from "$RUNNER_TEMP/packed"
+      - if: ${{ always() && steps.reset.outcome == 'success' }}
+        name: Upload what the shard packed
+        uses: actions/upload-artifact@v7
         with:
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-          path: .ccache
+          compression-level: 0
+          if-no-files-found: error
+          name: ccache-coverage-integration-tests-shard-${{ matrix.shard }}
+          overwrite: true
+          path: ccache-shard-${{ matrix.shard }}.tar
+          retention-days: 1
       - name: Slim build output
         run: find build -name '*.o' -delete
       - name: Pack the build tree
@@ -1863,32 +1850,65 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
+        shard: ${{ fromJSON(needs.determine-which-files-to-compile-for-coverage-testing.outputs.integration-shards) }}
+  build-integration-tests-for-coverage-cache:
+    if: >-
+      always()
+      && needs.determine-which-files-to-compile-for-coverage-testing.result == 'success'
+      && needs.build-integration-tests-for-coverage.result != 'skipped'
+    needs:
+      - build-integration-tests-for-coverage
+      - determine-which-files-to-compile-for-coverage-testing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: ccache
+        name: Restore the ccache of the integration tests
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ccache-build-coverage-integration-tests-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache-integration-tests
+          restore-keys: |
+            ccache-build-coverage-integration-tests-${{
+              hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: compile-selection
+          path: ${{ runner.temp }}/select
+      - name: Download what every shard packed
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: ccache-shards
+          pattern: ccache-coverage-integration-tests-shard-*
+      - name: Join the ccache of the shards
+        uses: ./.github/actions/join-ccache
+        with:
+          ccache-dir: .ccache-integration-tests
+          shards: ccache-shards
+          used: ${{ runner.temp }}/select/integration-tests/used
+      - name: Save ccache
+        uses: actions/cache/save@v6
+        with:
+          key: >-
+            ${{ steps.ccache.outputs.cache-primary-key }}.${{
+            github.run_id }}.${{ github.run_attempt }}
+          path: .ccache-integration-tests
   build-unit-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
-    needs: link-libdeltahdl-for-coverage-testing
+    name: build-unit-tests-for-coverage${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    needs:
+      - determine-which-files-to-compile-for-coverage-testing
+      - link-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
     runs-on: ubuntu-latest
@@ -1990,24 +2010,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
+        shard: ${{ fromJSON(needs.determine-which-files-to-compile-for-coverage-testing.outputs.unit-shards) }}
   cache-googletest:
     needs: &ungated-jobs
       - assert-every-dataclass-field-is-read
@@ -2631,9 +2634,11 @@ jobs:
       CCACHE_MAXSIZE: '0'
     needs: *ungated-jobs
     outputs:
+      integration-shards: ${{ steps.split-integration.outputs.shards }}
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
       to-run: ${{ steps.select.outputs.to-run }}
+      unit-shards: ${{ steps.split-unit.outputs.shards }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2655,6 +2660,18 @@ jobs:
           restore-keys: |
             ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
             ccache-build-lib-coverage-
+      - name: Restore the ccache of the integration tests
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ccache-build-coverage-integration-tests-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache-integration-tests
+          restore-keys: |
+            ccache-build-coverage-integration-tests-${{
+              hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-
       - name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
       - name: Configure
@@ -2675,6 +2692,23 @@ jobs:
           ccache-dir: .ccache
           output: ${{ runner.temp }}/select/library
           targets: deltahdl outside_use_proof
+      - id: tests
+        name: List the integration tests and count the unit tests
+        run: |
+          targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
+            test/src/integration/CMakeLists.txt \
+            | sed 's/^/integration_/' | tr '\n' ' ')
+          echo "integration=${targets}" | tee -a "$GITHUB_OUTPUT"
+          count=$(grep -c '^add_unit_test(' test/src/unit/CMakeLists.txt)
+          echo "unit=${count}" | tee -a "$GITHUB_OUTPUT"
+      - id: select-integration
+        name: Select the objects of the integration tests ccache does not hold
+        uses: ./.github/actions/look-up-objects-in-ccache
+        with:
+          ccache-dir: .ccache-integration-tests
+          except-those-of: deltahdl outside_use_proof
+          output: ${{ runner.temp }}/select/integration-tests
+          targets: ${{ steps.tests.outputs.integration }}
       - id: split
         name: Split the objects to compile into shards
         uses: ./.github/actions/split-into-shards
@@ -2682,6 +2716,20 @@ jobs:
           most-in-one-job: '100'
           shards: '17'
           units: ${{ steps.select.outputs.to-run }}
+      - id: split-integration
+        name: Split the integration tests into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shards: '17'
+          units: ${{ steps.select-integration.outputs.to-run }}
+      - id: split-unit
+        name: Split the unit tests into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shards: '17'
+          units: ${{ steps.tests.outputs.unit }}
       - name: Upload the selection for the jobs that compile
         uses: actions/upload-artifact@v7
         with:
@@ -3848,7 +3896,7 @@ jobs:
       - assert-cpp-definition-is-used-in-lib-cpp-verdict
       - assert-cpp-definition-is-used-in-src-scan
       - assert-cpp-definition-is-used-in-src-verdict
-      - build-integration-tests-for-coverage
+      - build-integration-tests-for-coverage-cache
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers-cache
       - clang-include-cleaner-headers-scan
@@ -4024,8 +4072,9 @@ jobs:
       - name: Unpack the build trees
         run: |
           mkdir -p build
-          ls integration-test-builds | wc -l
-          for archive in integration-test-builds/*/build.tar.zst; do
+          shopt -s globstar
+          for archive in integration-test-builds/**/build.tar.zst; do
+            echo "Unpacking ${archive}"
             tar -C build --zstd -xf "$archive"
             rm "$archive"
           done
@@ -4158,10 +4207,11 @@ jobs:
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
+    name: run-unit-tests-for-coverage${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
     needs:
       - assert-unit-tests-are-unit-tests
       - build-unit-tests-for-coverage
+      - determine-which-files-to-compile-for-coverage-testing
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -4233,24 +4283,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
+        shard: ${{ fromJSON(needs.determine-which-files-to-compile-for-coverage-testing.outputs.unit-shards) }}
   summarize-commits:
     permissions:
       contents: read
