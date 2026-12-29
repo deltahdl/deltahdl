@@ -101,9 +101,9 @@ std::string KeyUnder(std::string scope, std::string_view path,
       scope = std::move(block);
       continue;
     }
-    const std::string_view kPort =
-        ctx.FindInterfacePortInstance(scope + kLevel);
-    scope = kPort.empty() ? scope + kLevel : std::string(kPort);
+    scope += kLevel;
+    const std::string_view kPort = ctx.FindInterfacePortInstance(scope);
+    if (!kPort.empty()) scope = kPort;
     scope += '.';
   }
   scope += path;
