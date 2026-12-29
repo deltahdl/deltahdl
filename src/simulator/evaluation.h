@@ -352,6 +352,7 @@ std::string FormatTime(const Logic4Vec& val, const FormatConversion& conversion,
                        const TimeFormatSpec& format, int value_order);
 std::string FormatStrength(const NetStrength& ns);
 std::string FormatValueAsString(const Logic4Vec& val);
+std::string FormatSingularForP(const Logic4Vec& val, bool is_string);
 
 Logic4Vec EvalUnbasedUnsized(const Expr* expr, Arena& arena);
 

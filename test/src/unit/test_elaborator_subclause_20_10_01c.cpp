@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -330,6 +331,158 @@ TEST(ElabSeverityTask, AConstantFunctionShowsItsEnumeratedLocalsByName) {
                   "elaboration INFO in scope '$unit::f': " + each.shown})
         << each.text;
   }
+}
+
+constexpr const char* kConstants =
+    "  parameter real R = 2.5;\n"
+    "  localparam real LR = -0.125;\n"
+    "  parameter shortreal SR = 0.75;\n"
+    "  parameter int I = 7;\n"
+    "  parameter string S = \"hi\";\n"
+    "  localparam string LS = \"a longer string\";\n"
+    "  parameter string E = \"\";\n"
+    "  function automatic real half(int n);\n"
+    "    return n / 2.0;\n"
+    "  endfunction\n";
+
+struct ShownArguments {
+  std::string arguments;
+  std::string shown;
+};
+
+void ExpectShown(const std::vector<ShownArguments>& cases) {
+  for (const ShownArguments& each : cases) {
+    EXPECT_EQ(
+        ElabMessagesOf(std::format("module t;\n{}  $info({});\nendmodule\n",
+                                   kConstants, each.arguments)),
+        std::vector<std::string>{"elaboration INFO in scope 't': " +
+                                 each.shown})
+        << each.arguments;
+  }
+}
+
+TEST(ElabSeverityTask, ARealConstantIsShownByItsValue) {
+  ExpectShown({
+      {.arguments = "\"%f|%e|%g|%0.1f|%8.2f|\", R, R, R, R, R",
+       .shown = "2.500000|2.500000e+00|2.5|2.5|    2.50|"},
+      {.arguments = "\"%f|%e|%g|%0.3f\", LR, LR, LR, LR",
+       .shown = "-0.125000|-1.250000e-01|-0.125|-0.125"},
+      {.arguments = "\"%f|%g\", SR, SR", .shown = "0.750000|0.75"},
+  });
+}
+
+TEST(ElabSeverityTask, AStringConstantIsShownByItsCharacters) {
+  ExpectShown({
+      {.arguments = "\"[%s][%5s][%1s]\", S, S, S", .shown = "[hi][   hi][hi]"},
+      {.arguments = "\"[%s]\", LS", .shown = "[a longer string]"},
+      {.arguments = "\"[%s][%3s]\", E, E", .shown = "[][   ]"},
+  });
+}
+
+TEST(ElabSeverityTask, AStringOfNoSpecificationIsShownByItsCharacters) {
+  ExpectShown({
+      {.arguments = "S", .shown = "hi"},
+      {.arguments = "S, LS", .shown = "hia longer string"},
+      {.arguments = "\"[\", E, \"]\"", .shown = "[]"},
+      {.arguments = "{S, \"!\"}", .shown = "hi!"},
+      {.arguments = "{\"a\", \"b\"}", .shown = "24930"},
+  });
+}
+
+TEST(ElabSeverityTask, AStringConstantIsShownAsAPatternInQuotes) {
+  ExpectShown({
+      {.arguments = "\"%p|%p|%p\", S, LS, E",
+       .shown = "\"hi\"|\"a longer string\"|\"\""},
+      {.arguments = "\"%p\", {S, \"!\"}", .shown = "\"hi!\""},
+  });
+}
+
+TEST(ElabSeverityTask, AnExpressionOfRealsOrStringsIsShownByItsValue) {
+  ExpectShown({
+      {.arguments = "\"%0.1f %s\", 2.5, \"hi\"", .shown = "2.5 hi"},
+      {.arguments = "\"%0.2f|%0.2f|%0.1f\", R * 2.0, R + I, -R",
+       .shown = "5.00|9.50|-2.5"},
+      {.arguments = "\"%0.1f|%0.1f\", half(5), I > 3 ? R : LR",
+       .shown = "2.5|2.5"},
+      {.arguments = "\"[%s][%s][%s]\", {S, LS}, {2{S}}, {S, \"!\"}",
+       .shown = "[hia longer string][hihi][hi!]"},
+      {.arguments = "\"[%s][%s]\", {\"a\", \"b\"}, {2{\"ab\"}}",
+       .shown = "[ab][abab]"},
+  });
+}
+
+TEST(ElabSeverityTask, EachTaskShowsTheRealAndStringOfItsInstance) {
+  const std::vector<std::string> kMessages = ElabMessagesOf(
+      "module c #(parameter string S = \"hi\", parameter real R = 2.5);\n"
+      "  $info(\"%s %0.2f\", S, R, , \"end\");\n"
+      "  $warning(\"%s %0.2f\", S, R);\n"
+      "  $error(\"%s %0.2f\", S, R);\n"
+      "  $fatal(1, \"%s %0.2f\", S, R);\n"
+      "endmodule\n"
+      "module t;\n"
+      "  c u();\n"
+      "  c #(.S(\"other\"), .R(9.75)) v();\n"
+      "  c w();\n"
+      "  defparam w.S = \"later\";\n"
+      "  defparam w.R = 1.25;\n"
+      "endmodule\n");
+  std::vector<std::string> expected;
+  for (const std::string_view kSeverity :
+       {"ERROR", "FATAL", "INFO", "WARNING"}) {
+    for (const char* shown :
+         {"t.u': hi 2.50", "t.v': other 9.75", "t.w': later 1.25"}) {
+      expected.push_back(std::format("elaboration {} in scope '{}{}", kSeverity,
+                                     shown, kSeverity == "INFO" ? " end" : ""));
+    }
+  }
+  EXPECT_EQ(kMessages, expected);
+}
+
+TEST(ElabSeverityTask, ARealOrStringOfAnotherScopeIsShownByItsValue) {
+  EXPECT_EQ(
+      ElabMessagesOf("package p;\n"
+                     "  parameter real PR = 6.5;\n"
+                     "  parameter string PS = \"pkg\";\n"
+                     "endpackage\n"
+                     "localparam real UR = 0.75;\n"
+                     "localparam string US = \"unit\";\n"
+                     "class k;\n"
+                     "  localparam real KR = 0.25;\n"
+                     "  localparam string KS = \"cls\";\n"
+                     "endclass\n"
+                     "module t;\n"
+                     "  import p::*;\n"
+                     "  $info(\"%0.1f %s %0.1f %s\", PR, PS, p::PR, p::PS);\n"
+                     "  $info(\"%0.2f %s\", k::KR, k::KS);\n"
+                     "  $info(\"%0.2f %s\", UR, US);\n"
+                     "  for (genvar i = 0; i < 2; i++) begin : g\n"
+                     "    localparam real GR = i + 0.5;\n"
+                     "    localparam string GS = {(i + 1){\"ab\"}};\n"
+                     "    $info(\"%0.1f %s\", GR, GS);\n"
+                     "  end\n"
+                     "endmodule\n"),
+      (std::vector<std::string>{
+          "elaboration INFO in scope 't': 0.25 cls",
+          "elaboration INFO in scope 't': 0.75 unit",
+          "elaboration INFO in scope 't': 6.5 pkg 6.5 pkg",
+          "elaboration INFO in scope 't.g[0]': 0.5 ab",
+          "elaboration INFO in scope 't.g[1]': 1.5 abab",
+      }));
+}
+
+TEST(ElabSeverityTask, AConstantFunctionShowsItsRealArgumentAndLocal) {
+  EXPECT_EQ(ElabMessagesOf(
+                "module t;\n"
+                "  function automatic int f(real r);\n"
+                "    real twice;\n"
+                "    twice = r * 2.0;\n"
+                "    $info(\"%0.2f %0.2f %0.1f\", r, twice, twice * 2.0);\n"
+                "    return 1;\n"
+                "  endfunction\n"
+                "  localparam int P = f(1.5);\n"
+                "endmodule\n"),
+            std::vector<std::string>{
+                "elaboration INFO in scope 't.f': 1.50 3.00 6.0"});
 }
 
 }  // namespace

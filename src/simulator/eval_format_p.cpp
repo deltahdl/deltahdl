@@ -34,7 +34,7 @@
 
 namespace delta {
 
-static std::string FormatSingularForP(const Logic4Vec& val, bool is_string) {
+std::string FormatSingularForP(const Logic4Vec& val, bool is_string) {
   if (is_string || val.is_string) {
     return "\"" + FormatValueAsString(val) + "\"";
   }

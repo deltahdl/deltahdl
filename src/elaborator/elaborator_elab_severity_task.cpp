@@ -22,6 +22,7 @@
 #include "elaborator/elab_messages.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
@@ -85,6 +86,38 @@ Logic4Vec ConstArgValue(const ConstVal& v, Arena& arena) {
   return out;
 }
 
+bool IsWrittenInLiterals(const Expr* expr) {
+  return expr->kind == ExprKind::kStringLiteral ||
+         (!expr->elements.empty() &&
+          std::ranges::all_of(expr->elements, IsWrittenInLiterals));
+}
+
+std::optional<Logic4Vec> StringArgValue(const Expr* written,
+                                        const ScopeMap& scope, Arena& arena) {
+  if (IsWrittenInLiterals(written)) return std::nullopt;
+  return ConstEvalString(written, scope)
+      .transform([&arena](const std::string& characters) {
+        Logic4Vec text = StringToLogic4Vec(arena, characters);
+        text.is_string = true;
+        return text;
+      });
+}
+
+std::optional<Logic4Vec> FoldArgValue(const Expr* written,
+                                      const ScopeMap& scope, Arena& arena) {
+  if (written == nullptr) return std::nullopt;
+  if (IsRealConstant(written)) {
+    return ConstEvalReal(written, scope).transform([&arena](double value) {
+      return MakeRealVec(arena, value, 64);
+    });
+  }
+  if (auto text = StringArgValue(written, scope, arena)) return text;
+  return ConstEvalFull(written, scope)
+      .transform([&arena](const ConstVal& value) {
+        return ConstArgValue(value, arena);
+      });
+}
+
 std::vector<ElabTaskArg> FoldElabTaskArgs(const Expr* call, size_t first,
                                           const ScopeMap& scope, Arena& arena) {
   std::vector<ElabTaskArg> args;
@@ -92,8 +125,7 @@ std::vector<ElabTaskArg> FoldElabTaskArgs(const Expr* call, size_t first,
   for (size_t i = first; i < call->args.size(); ++i) {
     ElabTaskArg& arg = args.emplace_back();
     arg.written = call->args[i];
-    if (const auto kValue = ConstEvalFull(arg.written, scope))
-      arg.value = ConstArgValue(*kValue, arena);
+    arg.value = FoldArgValue(arg.written, scope, arena);
   }
   return args;
 }
@@ -104,15 +136,14 @@ struct ElabTaskText {
 };
 
 std::string PatternText(const ElabTaskArg& arg, const Logic4Vec& value) {
-  if (arg.written->kind == ExprKind::kStringLiteral)
-    return "\"" + FormatValueAsString(value) + "\"";
   const auto kNamed = std::ranges::find_if(
       arg.enumeration,
       [wanted = LongintValue(value)](const RtlirEnumMember& member) {
         return member.xz_value == nullptr && member.value == wanted;
       });
-  return kNamed != arg.enumeration.end() ? std::string(kNamed->name)
-                                         : FormatArg(value, 'd');
+  if (kNamed != arg.enumeration.end()) return std::string(kNamed->name);
+  return FormatSingularForP(value,
+                            arg.written->kind == ExprKind::kStringLiteral);
 }
 
 std::string TimeText(const FormatConversion& conversion, const Logic4Vec& value,
@@ -180,7 +211,8 @@ ElabTaskText TextOf(const ElabMessage& message, const std::string& scope) {
     if (arg.written == nullptr) {
       out.text += ' ';
     } else if (arg.value) {
-      out.text += FormatArgAutoSized(*arg.value, 'd');
+      out.text +=
+          FormatArgAutoSized(*arg.value, arg.value->is_string ? 's' : 'd');
     }
   }
   return out;
@@ -379,8 +411,8 @@ void Elaborator::RefoldElabMessages(RtlirModule* mod) {
     if (!held[i].below.empty()) continue;
     std::vector<ElabTaskArg> args = held[i].args;
     for (ElabTaskArg& arg : args) {
-      if (const auto kValue = ConstEvalFull(arg.written, kScope))
-        arg.value = ConstArgValue(*kValue, arena_);
+      if (auto value = FoldArgValue(arg.written, kScope, arena_))
+        arg.value = value;
     }
     held[i].args = std::move(args);
   }
