@@ -656,6 +656,7 @@ void Lowerer::Lower(const RtlirDesign* design) {
   ctx_.RegisterTopModule(tops.front()->name);
   ConstructDesignData();
   LowerTopModules(tops);
+  ctx_.CompleteTop();
   RegisterClassTypeAliases(design, TypedefPlace::kAnywhere, ctx_, arena_);
   MakeNamedSpecializations();
   InitializeStaticLocals();

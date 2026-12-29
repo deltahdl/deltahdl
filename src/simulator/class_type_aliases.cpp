@@ -70,7 +70,8 @@ static ClassTypeInfo* SpecializationOfTypedef(
   ClassTypeInfo* spec = SpecializationReading(
       generic, actuals,
       [&](Expr* bound) {
-        return IsReadable(bound, written, ctx, arena)
+        return ctx.IsOfTheCompleteTop(written) ||
+                       IsReadable(bound, written, ctx, arena)
                    ? WrittenBound(bound, ctx, arena)
                    : bound;
       },

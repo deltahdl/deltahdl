@@ -786,6 +786,105 @@ TEST(TypedefArgumentRangeSim, AModulesTypedefIsABaseClass) {
   ExpectOutputs(kDesigns);
 }
 
+TEST(TypedefArgumentRangeSim, AModulesVariableIsMeasuredInTheRange) {
+  const Design kDesigns[] = {
+      {"class K #(type P = int);\n"
+       "  P held;\n"
+       "  static function int w();\n"
+       "    return $bits(P);\n"
+       "  endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  logic [5:0] v;\n"
+       "  typedef K #(logic [$bits(v):0]) kp;\n"
+       "  typedef kp kq;\n"
+       "  initial $display(\"%0d %0d\", kp::w(), kq::w());\n"
+       "endmodule\n",
+       "7 7\n"},
+      {"module top;\n"
+       "  logic [5:0] v;\n"
+       "  class K #(type P = int);\n"
+       "    P v;\n"
+       "    static function int w();\n"
+       "      return $bits(P);\n"
+       "    endfunction\n"
+       "  endclass\n"
+       "  typedef K #(logic [$bits(v):0]) kp;\n"
+       "  typedef kp kq;\n"
+       "  initial $display(\"%0d %0d\", kp::w(), kq::w());\n"
+       "endmodule\n",
+       "7 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypedefArgumentRangeSim, AnElementOfAModulesArrayIsReadInTheRange) {
+  const Design kDesigns[] = {
+      {"class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w();\n"
+       "    return $bits(P);\n"
+       "  endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  localparam int A [2] = '{3, 6};\n"
+       "  typedef K #(logic [A[1]:0]) kp;\n"
+       "  class X extends kp;\n"
+       "  endclass\n"
+       "  initial $display(\"%0d %0d\", kp::w(), X::w());\n"
+       "endmodule\n",
+       "7 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypedefArgumentRangeSim,
+     DISABLED_AVariableNamedAsAPropertyIsMeasuredInTheRange) {
+  const Design kDesigns[] = {
+      {"class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w();\n"
+       "    return $bits(P);\n"
+       "  endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  logic [5:0] v;\n"
+       "  typedef K #(logic [$bits(v):0]) kp;\n"
+       "  typedef kp kq;\n"
+       "  initial $display(\"%0d %0d\", kp::w(), kq::w());\n"
+       "endmodule\n",
+       "7 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypedefArgumentRangeSim, AFunctionTakesTheInstancesParameterInTheRange) {
+  const Design kDesigns[] = {
+      {"function automatic int up(int n);\n"
+       "  return n + 1;\n"
+       "endfunction\n"
+       "class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w();\n"
+       "    return $bits(P);\n"
+       "  endfunction\n"
+       "endclass\n"
+       "module m #(int N = 1);\n"
+       "  typedef K #(logic [up(N):0]) kp;\n"
+       "  initial begin\n"
+       "    #N;\n"
+       "    $write(\"%0d%s\", kp::w(), N == 3 ? \" \" : \"\\n\");\n"
+       "  end\n"
+       "endmodule\n"
+       "module top;\n"
+       "  m #(3) a();\n"
+       "  m #(7) b();\n"
+       "endmodule\n",
+       "5 9\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(TypedefArgumentRangeSim, ATypedefOfANestedClassReadsItsOwnScopesConstant) {
   const Design kDesigns[] = {
       {"localparam int N = 6;\n"
