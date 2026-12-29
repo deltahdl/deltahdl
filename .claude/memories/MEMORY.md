@@ -73,18 +73,17 @@ session and the files are recalled by relevance.
 ## Rules delivery
 
 - [Rules arrive through hooks](rules-arrive-through-hooks.md) — a new rule goes in the hook for its action; a memory holds only what no hook enforces and no code shows, and one that repeats either is deleted.
-- [Waiting for the user means stopping](waiting-for-the-user-means-stopping.md) — once a question to the user is open, or a step is left for them to take, stop and take up nothing else until they write, the reminder's turns included; no Stop hook sends the session back to work, and none is added.
 
 ## Issues
 
 - [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and waits its turn, a lint error excepted, which gets no issue, and a problem of a hook, which is filed only when real work ran into it and it is likely to matter again, and then comes first; gaps in the hooks are not looked for; work is taken nearest to done first, and an issue that needs another solved first is put aside until that one is closed.
-- [Autopilot asks nothing](autopilot-asks-nothing.md) — while autopilot runs, decide and do; only a question the standard and the rules leave open reaches the user, through the label 'needs decision'.
+- [Autopilot asks nothing](autopilot-asks-nothing.md) — a question only the user can settle is filed as an issue labelled 'needs decision', and work goes on beside it, never stopping for the answer; while autopilot runs, everything else is decided and done.
 - [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
 - [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, small enough for one push; split an issue holding two, merge repeats; one issue per task and per push, a batch of coverage gaps excepted.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/memories/` alone carries `memories`, one about `.claude/hooks/` or `.claude/scripts/` carries `hooks`, plus `needs decision` when its fix loosens a guard.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
 - [Ways to settle a question that looks open](a-question-the-rules-answer-is-not-a-decision.md) — before labelling 'needs decision', go through the ways of reading the clauses that settled earlier questions; no single sentence naming a case does not leave it open.
 - [Comments from other accounts are ignored](comments-from-other-accounts-are-ignored.md) — only `jdrowne` counts on an issue; anyone else's comment gets no action or reply.
-- [One question at a time](one-question-at-a-time.md) — a decision for the user is asked one question per message, plainly, with a recommendation, and the next waits for the answer.
+- [One question at a time](one-question-at-a-time.md) — an issue labelled 'needs decision' holds one question, plainly put, with a recommendation; when the user takes them up in the conversation, one per message.
 - [Problems in other repositories are filed](problems-in-other-repositories-are-filed.md) — a fault in a tool kept elsewhere, the 10U-Labs checkers included, gets an issue in its own repository, never a repair or release from here; the deltahdl issue it holds up is linked as blocked, not labelled 'needs decision'.
 - [A blocking issue is linked on GitHub](a-blocking-issue-is-linked-on-github.md) — when one issue holds others up, link each held issue to it with GitHub's blocked-by relation at once, and say on it what it blocks.
