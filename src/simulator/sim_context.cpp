@@ -15,14 +15,12 @@
 
 #include "common/types.h"
 #include "elaborator/rtlir_scopes.h"
-#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
 #include "simulator/coverage.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/dpi_runtime.h"
-#include "simulator/eval_class_array.h"
 #include "simulator/exec_task.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
@@ -238,33 +236,9 @@ void SimContext::PopMethodClass() {
   if (!method_class_stack_.empty()) method_class_stack_.pop_back();
 }
 
-static bool NamesParameter(const ClassMember* member, std::string_view name) {
-  return member->is_param && member->name == name;
-}
-
-static bool DeclaresParameter(const ClassTypeInfo* cls, std::string_view name) {
-  for (const ClassTypeInfo* t = cls; t != nullptr; t = t->parent) {
-    for (const ClassMember* member : t->decl->members) {
-      if (NamesParameter(member, name)) return true;
-    }
-    for (const ClassMember* member : t->port_param_members) {
-      if (member->name == name) return true;
-    }
-  }
-  return false;
-}
-
-static bool HoldsItemsOf(const ClassTypeInfo* cls, std::string_view name) {
-  const ClassTypeInfo* owner = cls;
-  while (!owner->DeclaresProperty(name)) owner = owner->parent;
-  return owner->static_queue_properties.contains(std::string(name)) ||
-         owner->static_properties.contains(ClassArraySizeKey(name));
-}
-
 bool SimContext::MethodPropertyHides(std::string_view name) const {
   const ClassTypeInfo* cls = CurrentMethodClass();
-  if (cls == nullptr || cls->FindProperty(name) == nullptr) return false;
-  return !DeclaresParameter(cls, name) || HoldsItemsOf(cls, name);
+  return cls != nullptr && cls->FindProperty(name) != nullptr;
 }
 
 const ClassTypeInfo* SimContext::CurrentMethodClass() const {

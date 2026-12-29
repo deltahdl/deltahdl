@@ -701,4 +701,222 @@ TEST(LocalClassTypes, OfAWeakReferenceHideAnOuterInt) {
   }
 }
 
+TEST(OwnParameterArrays, OfFixedSizeHideTheModulesInTheMethodsOfTheClass) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter logic [1:0][3:0] HA [2] = '{8'h1A, 8'h2B},\n"
+      "          parameter logic [1:0][3:0] HE [2][2] = '{'{8'h3C, 8'h4D}, "
+      "'{8'h5E, 8'h6F}},\n"
+      "          parameter logic [1:0][3:0] HB [2] = HA);\n"
+      "  parameter logic [1:0][3:0] A [2] = '{8'h6C, 8'h9A};\n"
+      "  parameter logic [1:0][3:0] E [2][2] = '{'{8'h12, 8'h34}, '{8'h96, "
+      "8'h78}};\n"
+      "  parameter logic [1:0][3:0] B [2] = A;\n"
+      "  static function void of_class();\n"
+      "    $display(\"%h %h %h %h\", HA[1], HE[1][0][1], HE[0][1], HB[1]);\n"
+      "    $display(\"%h %h %h %h\", A[1], E[1][0][1], E[0][1], B[1]);\n"
+      "  endfunction\n"
+      "  function void of_object();\n"
+      "    $display(\"%h %h %h %h\", HA[1], HE[1][0][1], HE[0][1], HB[1]);\n"
+      "    $display(\"%h %h %h %h\", A[1], E[1][0][1], E[0][1], B[1]);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  parameter logic [1:0][3:0] HA [2] = '{8'hA1, 8'hB2};\n"
+      "  parameter logic [1:0][3:0] HE [2][2] = '{'{8'hC3, 8'hD4}, '{8'hE5, "
+      "8'hF6}};\n"
+      "  parameter logic [1:0][3:0] HB [2] = '{8'hA6, 8'hB7};\n"
+      "  parameter logic [1:0][3:0] A [2] = '{8'hC6, 8'hA9};\n"
+      "  parameter logic [1:0][3:0] E [2][2] = '{'{8'h21, 8'h43}, '{8'h65, "
+      "8'h87}};\n"
+      "  parameter logic [1:0][3:0] B [2] = '{8'h11, 8'hC8};\n"
+      "  C#() c;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    C#()::of_class();\n"
+      "    c.of_object();\n"
+      "    $display(\"%h %h %h %h\", HA[1], HE[1][0][1], HE[0][1], HB[1]);\n"
+      "    $display(\"%h %h %h %h\", A[1], E[1][0][1], E[0][1], B[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2b 5 4d 2b\n"
+            "9a 9 34 9a\n"
+            "2b 5 4d 2b\n"
+            "9a 9 34 9a\n"
+            "b2 e d4 b7\n"
+            "a9 6 43 c8\n");
+}
+
+TEST(OwnParameterArrays,
+     OfAnAssociativeArrayHideTheModulesInMethodsAndInADerivedClass) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  localparam int H [string] = '{\"a\": 10, \"b\": 20, \"c\": 30};\n"
+      "  localparam int A [string] = '{\"a\": 40, \"b\": 50};\n"
+      "  class C #(parameter int H [string] = '{\"a\": 1, \"b\": 2});\n"
+      "    localparam int A [string] = '{\"b\": 4};\n"
+      "    static function void of_class();\n"
+      "      $display(\"%0d %0d %0d %0d\", H[\"b\"], A[\"b\"], H.num(), "
+      "A.num());\n"
+      "    endfunction\n"
+      "    function void of_object();\n"
+      "      $display(\"%0d %0d %0d %0d\", H[\"b\"], A[\"b\"], H.num(), "
+      "A.num());\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  class D extends C#();\n"
+      "    static function void of_derived();\n"
+      "      $display(\"%0d %0d %0d %0d\", H[\"b\"], A[\"b\"], H.num(), "
+      "A.num());\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  C#() c;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    C#()::of_class();\n"
+      "    c.of_object();\n"
+      "    D::of_derived();\n"
+      "    $display(\"%0d %0d %0d %0d\", H[\"b\"], A[\"b\"], H.num(), "
+      "A.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 4 2 1\n"
+            "2 4 2 1\n"
+            "2 4 2 1\n"
+            "20 50 3 2\n");
+}
+
+TEST(OwnParameterArrays, OfAClassInAPackageHideThePackages) {
+  SimFixture f;
+  auto out = RunCapture(
+      "package p;\n"
+      "  parameter int H [2] = '{50, 60};\n"
+      "  parameter int A [2] = '{10, 20};\n"
+      "  parameter int B [2] = '{70, 80};\n"
+      "  parameter int F [2][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  parameter int M [string] = '{\"a\": 30, \"b\": 40};\n"
+      "  class C #(parameter int H [2] = '{5, 6});\n"
+      "    parameter int A [2] = '{1, 2};\n"
+      "    parameter int B [2] = A;\n"
+      "    parameter int F [2][2] = '{'{11, 12}, '{13, 14}};\n"
+      "    parameter int M [string] = '{\"a\": 3};\n"
+      "    static function void of_class();\n"
+      "      $display(\"%0d %0d %0d %0d %0d %0d %0d\", H[1], A[1], B[1], "
+      "F[1][0], F[0][1], M[\"a\"], M.num());\n"
+      "    endfunction\n"
+      "    function void of_object();\n"
+      "      $display(\"%0d %0d %0d %0d %0d %0d %0d\", H[1], A[1], B[1], "
+      "F[1][0], F[0][1], M[\"a\"], M.num());\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endpackage\n"
+      "module t;\n"
+      "  import p::*;\n"
+      "  C#() c;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    C#()::of_class();\n"
+      "    c.of_object();\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", H[1], A[1], B[1], "
+      "F[1][0], F[0][1], M[\"a\"], M.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "6 2 2 13 12 3 1\n"
+            "6 2 2 13 12 3 1\n"
+            "60 20 80 3 2 30 2\n");
+}
+
+TEST(OwnParameterArrays, LeaveTheNamesInAnActualToTheModuleThatWritesIt) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int A [2] = '{1, 2}, parameter int M [string] = "
+      "'{\"a\": 3});\n"
+      "  parameter int B [2] = A;\n"
+      "  static function void show();\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", A[0], A[1], B[1], M[\"a\"], "
+      "M.num());\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int A [2] = '{10, 20};\n"
+      "  localparam int B [2] = '{70, 80};\n"
+      "  localparam int M [string] = '{\"a\": 30, \"b\": 40};\n"
+      "  initial begin\n"
+      "    C#()::show();\n"
+      "    C#(.A(A), .M(M))::show();\n"
+      "    C#(.A('{A[1], A[0]}))::show();\n"
+      "    C#(.A(B))::show();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "1 2 2 3 1\n"
+            "10 20 20 30 2\n"
+            "20 10 10 3 1\n"
+            "70 80 80 3 1\n");
+}
+
+TEST(OwnParameterArrays,
+     DISABLED_LeaveTheNamesInAPatternToTheModuleThatWritesIt) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int M [string] = '{\"a\": 3});\n"
+      "  localparam int E = M[\"a\"];\n"
+      "  static function void show();\n"
+      "    $display(\"%0d %0d %0d\", M[\"a\"], M.num(), E);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int M [string] = '{\"a\": 30, \"b\": 40};\n"
+      "  initial begin\n"
+      "    C#()::show();\n"
+      "    C#(.M('{\"a\": M[\"b\"]}))::show();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "3 1 3\n"
+            "40 1 40\n");
+}
+
+TEST(OwnParameterArrays, OfOneValueHideTheModulesArrays) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  localparam int H [4] = '{10, 20, 120, 40};\n"
+      "  localparam int P [4] = '{1, 2, 3, 4};\n"
+      "  localparam int Q [string] = '{\"a\": 30};\n"
+      "  class C #(parameter logic [7:0] H = 8'h5C);\n"
+      "    localparam logic [7:0] P = 8'h36;\n"
+      "    localparam logic [1:0][3:0] Q = 8'h2F;\n"
+      "    static function void show();\n"
+      "      $display(\"%h %b %h\", H[3:0], P[2], P[7:4]);\n"
+      "      $display(\"%h %b %h\", H[7:4], P[0], Q[1]);\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  initial begin\n"
+      "    C#()::show();\n"
+      "    $display(\"%0d %0d %0d\", H[2], P[2], Q[\"a\"]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "c 1 3\n"
+            "5 0 2\n"
+            "120 3 30\n");
+}
+
 }  // namespace
