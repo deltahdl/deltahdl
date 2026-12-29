@@ -87,7 +87,7 @@ static bool TryRealSetMembership(const Expr* rel, std::vector<RandInfo>& rands,
   if (range == nullptr || range->kind != ExprKind::kSelect ||
       range->index_end == nullptr || range->op == TokenKind::kPlusSlashMinus ||
       range->op == TokenKind::kPlusPercentMinus) {
-    return BuildRealSetDist(rel, rc, out);
+    return BuildRealSet(rel, rc, out);
   }
   auto compare = [&](TokenKind op, Expr* bound) {
     auto* e = rc.arena.Create<Expr>();

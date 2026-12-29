@@ -74,6 +74,8 @@ bool ConstraintSolver::EvalConstraint(const ConstraintExpr& expr) const {
       return EvalUnique(expr);
     case ConstraintKind::kCustom:
       return expr.eval_fn(values_);
+    case ConstraintKind::kRealSet:
+      return RealSetHolds(expr);
     default:
       return true;
   }

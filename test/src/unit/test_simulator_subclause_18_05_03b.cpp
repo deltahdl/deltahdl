@@ -304,4 +304,226 @@ TEST(SetMembershipRun, AnIntegerIsHeldToEveryFormOfSet) {
             "16\n");
 }
 
+TEST(RealSetCases, ASetInAConsequentHolds) {
+  const std::string kSet = "(g == 1) -> r inside {2.5, 3.5};";
+  const std::string kTaken = "(o.r == 2.5 || o.r == 3.5)";
+  EXPECT_EQ(
+      Held("rand real r; bit g = 1; constraint k { " + kSet + " }\n", kTaken),
+      "16\n");
+  EXPECT_EQ(Held("rand real r; rand bit g;\n"
+                 "constraint k { " +
+                     kSet + " g == 1; }\n",
+                 "o.g == 1 && " + kTaken),
+            "16\n");
+  EXPECT_EQ(Held("rand real r; rand bit g; constraint k { " + kSet + " }\n",
+                 "o.g == 0 || " + kTaken),
+            "16\n");
+  EXPECT_EQ(Held("rand real r; rand bit [3:0] n; bit g = 1;\n"
+                 "constraint k { g -> { r inside {2.5, 3.5}; n > 2; } }\n",
+                 kTaken + " && o.n > 2"),
+            "16\n");
+  EXPECT_EQ(HeldWith("rand real r; bit g = 1;\n", kSet, kTaken), "16\n");
+  EXPECT_EQ(HeldInScopeOf("real r; bit g = 1;\n",
+                          "std::randomize(r) with { " + kSet + " }",
+                          "r == 2.5 || r == 3.5"),
+            "16\n");
+}
+
+TEST(RealSetCases, ASetInEachBranchOfAnIfHolds) {
+  const std::string kSets = "if (g) r inside {2.5}; else r inside {3.5};";
+  const std::string kTaken = "o.r == (o.g ? 2.5 : 3.5)";
+  EXPECT_EQ(Held("rand real r; bit g = 1; constraint k { " + kSets + " }\n",
+                 "o.r == 2.5"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r; bit g = 0; constraint k { " + kSets + " }\n",
+                 "o.r == 3.5"),
+            "16\n");
+  EXPECT_EQ(
+      Held("rand real r; rand bit g; constraint k { " + kSets + " }\n", kTaken),
+      "16\n");
+  EXPECT_EQ(HeldWith("rand real r; rand bit g;\n", kSets, kTaken), "16\n");
+  EXPECT_EQ(HeldInScopeOf("real r; bit g;\n",
+                          "std::randomize(r, g) with { " + kSets + " }",
+                          "r == (g ? 2.5 : 3.5)"),
+            "16\n");
+}
+
+TEST(RealSetCases, ASetBesideAnotherConditionHolds) {
+  const std::string kVars = "rand real r; rand bit [3:0] n;\n";
+  const std::string kBoth = "r inside {2.5, 3.5} && n > 2;";
+  const std::string kTaken = "(o.r == 2.5 || o.r == 3.5) && o.n > 2";
+  EXPECT_EQ(Held(kVars + "constraint k { " + kBoth + " }\n", kTaken), "16\n");
+  EXPECT_EQ(
+      Held(kVars + "constraint k { n > 2 && r inside {2.5, 3.5}; }\n", kTaken),
+      "16\n");
+  EXPECT_EQ(HeldWith(kVars, kBoth, kTaken), "16\n");
+  EXPECT_EQ(HeldInScopeOf("real r; bit [3:0] m;\n",
+                          "std::randomize(r, m) with {\n"
+                          "  r inside {2.5, 3.5} && m > 2; }",
+                          "(r == 2.5 || r == 3.5) && m > 2"),
+            "16\n");
+}
+
+TEST(RealSetCases, AnInlineSetHolds) {
+  const std::string kSet = "r inside {2.5, 3.5};";
+  EXPECT_EQ(HeldWith("rand real r;\n", kSet, "o.r == 2.5 || o.r == 3.5"),
+            "16\n");
+  EXPECT_EQ(HeldWith("rand real r; constraint k { r inside {1.5, 2.5}; }\n",
+                     kSet, "o.r == 2.5"),
+            "16\n");
+}
+
+TEST(RealSetCases, AnInactiveRealIsJudgedByItsValue) {
+  for (const char* set :
+       {"r inside {2.5, 3.5};", "(g == 1) -> r inside {2.5, 3.5};"}) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture("class C;\n"
+                         "  rand real r;\n"
+                         "  rand bit [3:0] n;\n"
+                         "  bit g = 1;\n"
+                         "  constraint k { " +
+                             std::string(set) +
+                             " }\n"
+                             "endclass\n"
+                             "module t;\n"
+                             "  int ok;\n"
+                             "  initial begin\n"
+                             "    static C o = new;\n"
+                             "    o.r.rand_mode(0);\n"
+                             "    o.r = 9.5;\n"
+                             "    ok = o.randomize();\n"
+                             "    $display(\"%0d %0.1f\", ok, o.r);\n"
+                             "    o.r = 2.5;\n"
+                             "    ok = o.randomize();\n"
+                             "    $display(\"%0d %0.1f\", ok, o.r);\n"
+                             "  end\n"
+                             "endmodule\n",
+                         f),
+              "0 9.5\n1 2.5\n")
+        << set;
+  }
+}
+
+TEST(RealSetCases, ASoftSetGivesWayToAHardOne) {
+  EXPECT_EQ(Held("rand real r; constraint k { soft r inside {1.5}; }\n",
+                 "o.r == 1.5"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r;\n"
+                 "constraint k { soft r inside {1.5}; r inside {2.5}; }\n",
+                 "o.r == 2.5"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r;\n"
+                 "constraint k { soft r inside {1.5, 2.5};\n"
+                 "  r inside {2.5, 3.5}; }\n",
+                 "o.r == 2.5"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r;\n"
+                 "constraint k { soft r inside {1.5}; soft r inside {3.5}; }\n",
+                 "o.r == 3.5"),
+            "16\n");
+}
+
+TEST(RealSetCases, ASoftSetInAConsequentHolds) {
+  EXPECT_EQ(Held("rand real r; rand bit g;\n"
+                 "constraint k { soft g -> r inside {2.5, 3.5}; g == 1; }\n",
+                 "o.g == 1 && (o.r == 2.5 || o.r == 3.5)"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r; rand bit g;\n"
+                 "constraint k { soft g -> r inside {2.5}; r inside {1.5};\n"
+                 "  g == 1; }\n",
+                 "o.g == 1 && o.r == 1.5"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r; rand bit [3:0] n;\n"
+                 "constraint k { soft r inside {2.5, 3.5} && n > 2; }\n",
+                 "(o.r == 2.5 || o.r == 3.5) && o.n > 2"),
+            "16\n");
+}
+
+TEST(RealSetCases, EachElementOfAnArrayTakesAMember) {
+  EXPECT_EQ(Held("rand real a[3];\n"
+                 "constraint k { foreach (a[i]) a[i] inside {2.5, 3.5}; }\n",
+                 "(o.a[0] == 2.5 || o.a[0] == 3.5) && "
+                 "(o.a[1] == 2.5 || o.a[1] == 3.5) && "
+                 "(o.a[2] == 2.5 || o.a[2] == 3.5)"),
+            "16\n");
+  EXPECT_EQ(Held("rand real a[3];\n"
+                 "constraint k { foreach (a[i]) {\n"
+                 "  (i == 1) -> a[i] inside {2.5};\n"
+                 "  (i != 1) -> a[i] inside {3.5}; } }\n",
+                 "o.a[0] == 3.5 && o.a[1] == 2.5 && o.a[2] == 3.5"),
+            "16\n");
+}
+
+TEST(RealSetCases, EachElementOfADynamicArrayTakesAMember) {
+  EXPECT_EQ(Held("rand real a[];\n"
+                 "constraint n { a.size() == 3; }\n"
+                 "constraint k { foreach (a[i]) a[i] inside {2.5, 3.5}; }\n",
+                 "o.a.size() == 3 && (o.a[0] == 2.5 || o.a[0] == 3.5) && "
+                 "(o.a[1] == 2.5 || o.a[1] == 3.5) && "
+                 "(o.a[2] == 2.5 || o.a[2] == 3.5)"),
+            "16\n");
+  EXPECT_EQ(Held("rand real a[];\n"
+                 "constraint k { foreach (a[i]) a[i] inside {2.5}; }\n"
+                 "function new(); a = new[2]; endfunction\n",
+                 "o.a.size() == 2 && o.a[0] == 2.5 && o.a[1] == 2.5"),
+            "16\n");
+}
+
+TEST(RealSetCases, ASetHoldsUnderASolveOrder) {
+  EXPECT_EQ(Held("rand real r; rand bit g;\n"
+                 "constraint k { if (g) r inside {2.5};\n"
+                 "  else r inside {3.5}; }\n"
+                 "constraint o { solve g before r; }\n",
+                 "o.r == (o.g ? 2.5 : 3.5)"),
+            "16\n");
+  EXPECT_EQ(Held("rand real r; rand bit g; rand bit [3:0] n, m;\n"
+                 "constraint k { g -> r inside {2.5, 3.5}; g == 1; n > m; }\n"
+                 "constraint o { solve n before m; }\n",
+                 "(o.r == 2.5 || o.r == 3.5) && o.n > o.m"),
+            "16\n");
+}
+
+TEST(RealSetCases, ASetHoldsWhereOnlyRealsAreOrdered) {
+  EXPECT_EQ(Held("rand real q, r;\n"
+                 "constraint k { (q > 1.0) -> r inside {2.5}; q > 1.0; }\n"
+                 "constraint o { solve q before r; }\n",
+                 "o.q > 1.0 && o.r == 2.5"),
+            "16\n");
+  EXPECT_EQ(Held("rand real q, r;\n"
+                 "function real half(real x); return x / 2.0; endfunction\n"
+                 "constraint k { q inside {20.0}; half(q) > r;\n"
+                 "  (q > 1.0) -> r inside {2.5}; }\n",
+                 "o.r == 2.5 && o.q == 20.0"),
+            "16\n");
+}
+
+TEST(RealSetCases, ASetUnderACyclicConditionKeepsTheCycle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  randc bit [1:0] n;\n"
+                 "  rand real r;\n"
+                 "  constraint k { n > 1 -> r inside {2.5, 3.5}; }\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  bit [3:0] seen;\n"
+                 "  int held, cycles;\n"
+                 "  initial begin\n"
+                 "    static C o = new;\n"
+                 "    repeat (8) begin\n"
+                 "      seen = 0;\n"
+                 "      repeat (4) begin\n"
+                 "        void'(o.randomize());\n"
+                 "        seen[o.n] = 1;\n"
+                 "        if (o.n > 1 && (o.r == 2.5 || o.r == 3.5)) held++;\n"
+                 "      end\n"
+                 "      if (seen == 4'b1111) cycles++;\n"
+                 "    end\n"
+                 "    $display(\"%0d %0d\", cycles, held);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "8 16\n");
+}
+
 }  // namespace

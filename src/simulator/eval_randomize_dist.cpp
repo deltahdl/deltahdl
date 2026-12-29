@@ -93,9 +93,10 @@ bool BuildDistConstraint(const ConstraintDistRef& ref, RandomizeCtx& rc,
   return true;
 }
 
-bool BuildRealSetDist(const Expr* rel, RandomizeCtx& rc, ConstraintExpr& out) {
-  out.kind = ConstraintKind::kDist;
+bool BuildRealSet(const Expr* rel, RandomizeCtx& rc, ConstraintExpr& out) {
+  out.kind = ConstraintKind::kRealSet;
   out.var_name = std::string(rel->lhs->text);
+  out.ref_vars.push_back(out.var_name);
   ConstraintEvalScope scope(rc.obj, rc.ctx);
   for (const Expr* item : rel->elements) {
     DistWeight w;

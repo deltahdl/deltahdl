@@ -69,6 +69,10 @@ void ConstraintSolver::RepairConstraint(const ConstraintExpr& c) {
     RepairReduction(c);
     return;
   }
+  if (c.kind == ConstraintKind::kRealSet) {
+    RepairRealSet(c);
+    return;
+  }
   if (c.kind == ConstraintKind::kForeach) {
     size_t count =
         ClampCountToSize(c.sub_constraints.size(), c.size_var, values_);
@@ -99,7 +103,8 @@ void ConstraintSolver::DrawAmong(const std::string& name,
 void ConstraintSolver::RepairConsequent(const ConstraintExpr& sub) {
   if (sub.kind == ConstraintKind::kCustom ||
       sub.kind == ConstraintKind::kImplication ||
-      sub.kind == ConstraintKind::kArrayReduction) {
+      sub.kind == ConstraintKind::kArrayReduction ||
+      sub.kind == ConstraintKind::kRealSet) {
     RepairConstraint(sub);
     return;
   }

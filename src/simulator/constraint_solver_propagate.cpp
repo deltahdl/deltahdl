@@ -12,6 +12,16 @@
 
 namespace delta {
 
+bool HoldsAtDecidedValues(
+    const ConstraintExpr& implication,
+    const std::unordered_map<std::string, int64_t>& values) {
+  if (!implication.cond_refs) return false;
+  return std::ranges::all_of(
+             *implication.cond_refs,
+             [&values](const std::string& n) { return values.contains(n); }) &&
+         implication.cond_fn(values);
+}
+
 namespace {
 
 struct BinaryBound {
@@ -24,16 +34,6 @@ struct PropagationSet {
   std::vector<BinaryBound> binary;
   std::vector<const ConstraintExpr*> unary;
 };
-
-bool HoldsAtDecidedValues(
-    const ConstraintExpr& implication,
-    const std::unordered_map<std::string, int64_t>& values) {
-  if (!implication.cond_refs) return false;
-  return std::ranges::all_of(
-             *implication.cond_refs,
-             [&values](const std::string& n) { return values.contains(n); }) &&
-         implication.cond_fn(values);
-}
 
 void CollectPropagated(
     const ConstraintExpr& c,

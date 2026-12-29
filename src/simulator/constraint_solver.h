@@ -35,6 +35,7 @@ enum class ConstraintKind : uint8_t {
   kForeach,
   kUnique,
   kDist,
+  kRealSet,
   kSoft,
   kDisableSoft,
   kArrayReduction,
@@ -231,6 +232,11 @@ class ConstraintSolver {
   double SampleRealDist(const ConstraintExpr& c);
 
   void SeedDist(const ConstraintExpr& c);
+
+  bool RealSetHolds(const ConstraintExpr& c) const;
+  void RepairRealSet(const ConstraintExpr& c);
+  void SeedDecidedRealSet(const ConstraintExpr& c);
+  void SeedDecidedRealSets();
 
   bool DistValueAdmissible(const std::string& name) const;
 

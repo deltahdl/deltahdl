@@ -248,7 +248,10 @@ void ConstraintSolver::RepairWithin(const std::vector<std::string>& names) {
 
 bool ConstraintSolver::SolveOrderedGroups(
     const std::vector<std::vector<std::string>>& groups, size_t idx) {
-  if (idx == groups.size()) return CheckAllConstraints();
+  if (idx == groups.size()) {
+    if (groups.empty()) RepairConstraints();
+    return CheckAllConstraints();
+  }
   static constexpr int kGroupAttempts = 200;
   const bool kLast = idx + 1 == groups.size();
   for (int attempt = 0; attempt < kGroupAttempts; ++attempt) {
@@ -384,6 +387,7 @@ bool ConstraintSolver::SolvePriorityLayers(
     if (!DrawPriorityLayer(layer, committed)) return false;
     for (const auto& name : layer) committed.insert(name);
   }
+  if (layers.empty()) RepairConstraints();
   return CheckAllConstraints();
 }
 
@@ -472,6 +476,7 @@ void ConstraintSolver::SeedAttempt(
   if (!repair) SeedSoftBounds();
   HoldArraySizes(sizes);
   DrawRandcVariables(variables_, values_, gen_randc);
+  SeedDecidedRealSets();
   SeedEnumerableVariables(enumerated_);
 }
 

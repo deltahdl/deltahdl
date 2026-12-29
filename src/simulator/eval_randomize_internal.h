@@ -197,7 +197,7 @@ bool EnumerateInsideItems(const std::vector<Expr*>& elements,
                           ClassObject* owner, RandomizeCtx& rc,
                           std::vector<int64_t>& out);
 
-bool BuildRealSetDist(const Expr* rel, RandomizeCtx& rc, ConstraintExpr& out);
+bool BuildRealSet(const Expr* rel, RandomizeCtx& rc, ConstraintExpr& out);
 
 bool BuildDistConstraint(const ConstraintDistRef& ref, RandomizeCtx& rc,
                          ConstraintExpr& out);

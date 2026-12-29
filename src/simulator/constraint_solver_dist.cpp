@@ -174,7 +174,11 @@ double ConstraintSolver::SampleRealDist(const ConstraintExpr& c) {
         weights[item].is_range || weights[item].is_default ? kDrawsPerItem : 1;
     for (int draw = 0; draw < draws; ++draw) {
       v = DrawRealDistItem(weights[item], weights, var.real_min, var.real_max);
-      if (var.real_min <= v && v <= var.real_max) return v;
+      real_values_[c.var_name] = v;
+      if (var.real_min <= v && v <= var.real_max &&
+          DistValueAdmissible(c.var_name)) {
+        return v;
+      }
     }
     weights[item].weight = 0;
   }
@@ -187,6 +191,43 @@ void ConstraintSolver::SeedDist(const ConstraintExpr& c) {
     return;
   }
   values_[c.var_name] = SampleDist(c);
+}
+
+bool ConstraintSolver::RealSetHolds(const ConstraintExpr& c) const {
+  auto drawn = real_values_.find(c.var_name);
+  return drawn != real_values_.end() &&
+         DistRealCovered(c.dist_weights, drawn->second);
+}
+
+void ConstraintSolver::RepairRealSet(const ConstraintExpr& c) {
+  if (RealSetHolds(c) || HoldsStateValue(c.var_name)) return;
+  SeedDist(c);
+}
+
+void ConstraintSolver::SeedDecidedRealSet(const ConstraintExpr& c) {
+  if (c.kind == ConstraintKind::kRealSet) {
+    RepairRealSet(c);
+    return;
+  }
+  if (c.kind == ConstraintKind::kSoft) {
+    if (SoftHonored(c)) SeedDecidedRealSet(*c.inner);
+    return;
+  }
+  size_t count = c.sub_constraints.size();
+  if (c.kind == ConstraintKind::kForeach) {
+    count = ClampCountToSize(count, c.size_var, values_);
+  } else if (c.kind != ConstraintKind::kImplication ||
+             !HoldsAtDecidedValues(c, values_)) {
+    return;
+  }
+  for (size_t i = 0; i < count; ++i) SeedDecidedRealSet(c.sub_constraints[i]);
+}
+
+void ConstraintSolver::SeedDecidedRealSets() {
+  for (const auto& block : blocks_) {
+    if (!block.enabled) continue;
+    for (const auto& c : block.constraints) SeedDecidedRealSet(c);
+  }
 }
 
 }  // namespace delta

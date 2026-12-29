@@ -33,6 +33,10 @@ void SeedInactiveVariables(
 
 bool ConfinedTo(const ConstraintExpr& c, const std::string& name);
 
+bool HoldsAtDecidedValues(
+    const ConstraintExpr& implication,
+    const std::unordered_map<std::string, int64_t>& values);
+
 size_t ClampCountToSize(size_t count, const std::string& size_var,
                         const std::unordered_map<std::string, int64_t>& values);
 
