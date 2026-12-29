@@ -170,14 +170,39 @@ TEST(DisableSoftCases, ARandomConditionDecidesWhereTheSoftHolds) {
   }
 }
 
-std::string WithRandomCondition(const std::string& vars,
-                                const std::string& condition,
-                                const std::string& check) {
-  return SoftCount("class D; rand bit [1:0] v; endclass\n",
-                   "  rand bit [3:0] a;\n  " + vars +
-                       "\n  constraint k { soft a == 3; a inside {3, 4}; " +
-                       condition + " -> disable soft a; }\n",
-                   "", "o.randomize()", check);
+struct ClassParts {
+  std::string vars;
+  std::string items;
+  std::string after;
+};
+
+std::string CountAt(ItemPlace place, const ClassParts& parts,
+                    const std::string& directive, const std::string& check) {
+  const std::string kOther = "class D; rand bit [1:0] v; endclass\n";
+  const std::string kVars = "  " + parts.vars + "\n";
+  const std::string kAfter = "  " + parts.after + "\n";
+  const std::string kOpened = "  constraint k { " + parts.items;
+  switch (place) {
+    case ItemPlace::kOutOfBlock:
+      return SoftCount(kOther, kVars + "  constraint k;\n" + kAfter,
+                       "constraint C::k { " + parts.items + directive + " }\n",
+                       "o.randomize()", check);
+    case ItemPlace::kInline:
+      return SoftCount(kOther, kVars + kOpened + "}\n" + kAfter, "",
+                       "o.randomize() with { " + directive + " }", check);
+    default:
+      return SoftCount(kOther, kVars + kOpened + directive + " }\n" + kAfter,
+                       "", "o.randomize()", check);
+  }
+}
+
+std::string WithConditionAt(ItemPlace place, const std::string& vars,
+                            const std::string& condition,
+                            const std::string& check) {
+  return CountAt(
+      place,
+      {.vars = "rand bit [3:0] a; " + vars, .items = kSoftThree, .after = ""},
+      condition + " -> disable soft a;", check);
 }
 
 TEST(DisableSoftCases, AConditionReadsWhateverIsDrawn) {
@@ -214,45 +239,55 @@ TEST(DisableSoftCases, AConditionReadsWhateverIsDrawn) {
         Read{.vars = "rand D h = new;",
              .condition = "h.v inside {1, 2}; (h.v == 1)",
              .holds = "o.h.v == 1"}}) {
-    EXPECT_EQ(WithRandomCondition(read.vars, read.condition,
-                                  std::string(read.holds) + " || o.a == 3"),
-              "32\n")
-        << read.vars;
-    EXPECT_TRUE(BothValuesDrawn(
-        WithRandomCondition(read.vars, read.condition, "o.a == 3")))
-        << read.vars;
+    for (ItemPlace place : kClassPlaces) {
+      EXPECT_EQ(WithConditionAt(place, read.vars, read.condition,
+                                std::string(read.holds) + " || o.a == 3"),
+                "32\n")
+          << ItemPlaceName(place) << ": " << read.vars;
+      EXPECT_TRUE(BothValuesDrawn(
+          WithConditionAt(place, read.vars, read.condition, "o.a == 3")))
+          << ItemPlaceName(place) << ": " << read.vars;
+    }
   }
 }
 
 TEST(DisableSoftCases, AConditionReadsAStateVariableThroughThis) {
-  for (const char* vars :
-       {"bit g = 1;", "bit g = 1; rand bit gg; rand D h = new;"}) {
-    EXPECT_EQ(WithRandomCondition(vars, "!this.g", "o.a == 3"), "32\n") << vars;
-    EXPECT_TRUE(
-        BothValuesDrawn(WithRandomCondition(vars, "this.g", "o.a == 3")))
-        << vars;
+  for (ItemPlace place : kClassPlaces) {
+    for (const char* vars :
+         {"bit g = 1;", "bit g = 1; rand bit gg; rand D h = new;"}) {
+      EXPECT_EQ(WithConditionAt(place, vars, "!this.g", "o.a == 3"), "32\n")
+          << ItemPlaceName(place) << ": " << vars;
+      EXPECT_TRUE(
+          BothValuesDrawn(WithConditionAt(place, vars, "this.g", "o.a == 3")))
+          << ItemPlaceName(place) << ": " << vars;
+    }
   }
 }
 
 TEST(DisableSoftCases, AConditionReadsTheSizeAnArrayHasWhenNothingDrawsIt) {
   const std::string kVars =
       "rand bit w[]; function new(); w = new[2]; endfunction";
-  EXPECT_EQ(WithRandomCondition(kVars, "(w.size() == 1)", "o.a == 3"), "32\n");
-  EXPECT_TRUE(BothValuesDrawn(
-      WithRandomCondition(kVars, "(w.size() == 2)", "o.a == 3")));
+  for (ItemPlace place : kClassPlaces) {
+    EXPECT_EQ(WithConditionAt(place, kVars, "(w.size() == 1)", "o.a == 3"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_TRUE(BothValuesDrawn(
+        WithConditionAt(place, kVars, "(w.size() == 2)", "o.a == 3")))
+        << ItemPlaceName(place);
+  }
+}
+
+std::string DistributionAt(ItemPlace place, const std::string& soft,
+                           const std::string& condition,
+                           const std::string& check) {
+  return CountAt(place,
+                 {.vars = "rand bit [3:0] a, b; rand real r;",
+                  .items = "soft a dist {" + soft + "}; r >= 0.0; r <= 1.0; ",
+                  .after = ""},
+                 condition + " -> disable soft a;", check);
 }
 
 TEST(DisableSoftCases, ADistributionHoldsWhereTheConditionIsFalse) {
-  auto counted = [](const std::string& soft, const std::string& condition,
-                    const std::string& check) {
-    return SoftCount("",
-                     "  rand bit [3:0] a, b;\n"
-                     "  rand real r;\n"
-                     "  constraint k { soft a dist {" +
-                         soft + "}; r >= 0.0; r <= 1.0;\n    " + condition +
-                         " -> disable soft a; }\n",
-                     "", "o.randomize()", check);
-  };
   struct Condition {
     const char* condition;
     const char* holds;
@@ -262,18 +297,32 @@ TEST(DisableSoftCases, ADistributionHoldsWhereTheConditionIsFalse) {
                   .holds = "o.b == 1"},
         Condition{.condition = "b >= 1; b <= 2; (b == 1)", .holds = "o.b == 1"},
         Condition{.condition = "(r > 0.5)", .holds = "o.r > 0.5"}}) {
-    EXPECT_EQ(counted("3 := 1", drawn.condition,
-                      std::string(drawn.holds) + " || o.a == 3"),
-              "32\n")
-        << drawn.condition;
-    EXPECT_NE(counted("3 := 1", drawn.condition, "o.a == 3"), "32\n")
-        << drawn.condition;
+    for (ItemPlace place : kClassPlaces) {
+      EXPECT_EQ(DistributionAt(place, "3 := 1", drawn.condition,
+                               std::string(drawn.holds) + " || o.a == 3"),
+                "32\n")
+          << ItemPlaceName(place) << ": " << drawn.condition;
+      EXPECT_NE(DistributionAt(place, "3 := 1", drawn.condition, "o.a == 3"),
+                "32\n")
+          << ItemPlaceName(place) << ": " << drawn.condition;
+    }
   }
+}
+
+TEST(DisableSoftCases, ADistributionKeepsItsWeightsWhereTheConditionIsFalse) {
   const char* const kNeverHolds = "b inside {2, 5}; (b == 1)";
-  EXPECT_EQ(counted("3 := 1", kNeverHolds, "o.a == 3"), "32\n");
-  EXPECT_EQ(counted("3 := 1, 4 := 99", kNeverHolds, "o.a == 3 || o.a == 4"),
-            "32\n");
-  EXPECT_LT(std::stoi(counted("3 := 1, 4 := 99", kNeverHolds, "o.a == 3")), 4);
+  const char* const kWeights = "3 := 1, 4 := 99";
+  for (ItemPlace place : kClassPlaces) {
+    EXPECT_EQ(DistributionAt(place, "3 := 1", kNeverHolds, "o.a == 3"), "32\n")
+        << ItemPlaceName(place);
+    EXPECT_EQ(
+        DistributionAt(place, kWeights, kNeverHolds, "o.a == 3 || o.a == 4"),
+        "32\n")
+        << ItemPlaceName(place);
+    EXPECT_LT(
+        std::stoi(DistributionAt(place, kWeights, kNeverHolds, "o.a == 3")), 4)
+        << ItemPlaceName(place);
+  }
 }
 
 TEST(DisableSoftCases, ARealSetHoldsWhereTheConditionIsFalse) {
@@ -358,80 +407,101 @@ TEST(DisableSoftCases, AWideVariableHoldsWhereTheConditionIsFalse) {
   EXPECT_EQ(counted("a == c + 1", "o.a == o.c + 1"), "32\n");
 }
 
-std::string SizeUnder(const std::string& condition, const std::string& check) {
-  return SoftCount("",
-                   "  rand bit q[];\n"
-                   "  rand bit [3:0] b;\n"
-                   "  bit g = 1;\n"
-                   "  constraint k { soft q.size() == 3; q.size() inside "
-                   "{3, 4}; b inside {1, 2};\n    " +
-                       condition + " -> disable soft q.size; }\n",
-                   "", "o.randomize()", check);
+std::string SizeUnder(ItemPlace place, const std::string& condition,
+                      const std::string& check) {
+  return CountAt(place,
+                 {.vars = "rand bit q[]; rand bit [3:0] b; bit g = 1;",
+                  .items = "soft q.size() == 3; q.size() inside {3, 4}; "
+                           "b inside {1, 2}; ",
+                  .after = ""},
+                 condition + " -> disable soft q.size;", check);
 }
 
 TEST(DisableSoftCases, AFalseConditionKeepsTheSoftOnASize) {
-  EXPECT_EQ(SizeUnder("!g", "o.q.size() == 3"), "32\n");
-  EXPECT_TRUE(BothValuesDrawn(SizeUnder("g", "o.q.size() == 3")));
-  EXPECT_EQ(SizeUnder("(b == 1)", "o.b == 1 || o.q.size() == 3"), "32\n");
-  EXPECT_TRUE(BothValuesDrawn(SizeUnder("(b == 1)", "o.q.size() == 3")));
-}
-
-TEST(DisableSoftCases, AnArrayKeepsItsSizeWhereItsOnlySoftIsDiscarded) {
-  auto sized = [](const std::string& array, const std::string& condition,
-                  const std::string& check) {
-    return SoftCount("",
-                     "  " + array +
-                         "\n  rand bit [3:0] b;\n"
-                         "  bit g = 1;\n"
-                         "  constraint k { soft q.size() == 3; "
-                         "b inside {1, 2};\n    " +
-                         condition + " -> disable soft q.size; }\n",
-                     "", "o.randomize()", check);
-  };
-  for (const char* array :
-       {"rand bit q[];\n  function void pre_randomize(); q = new[2]; "
-        "endfunction",
-        "rand bit q[$];\n  function void pre_randomize(); q = {1, 0}; "
-        "endfunction"}) {
-    EXPECT_EQ(sized(array, "g", "o.q.size() == 2"), "32\n") << array;
-    EXPECT_EQ(sized(array, "!g", "o.q.size() == 3"), "32\n") << array;
-    EXPECT_EQ(sized(array, "(b == 1)", "o.q.size() == (o.b == 1 ? 2 : 3)"),
+  for (ItemPlace place : kClassPlaces) {
+    EXPECT_EQ(SizeUnder(place, "!g", "o.q.size() == 3"), "32\n")
+        << ItemPlaceName(place);
+    EXPECT_TRUE(BothValuesDrawn(SizeUnder(place, "g", "o.q.size() == 3")))
+        << ItemPlaceName(place);
+    EXPECT_EQ(SizeUnder(place, "(b == 1)", "o.b == 1 || o.q.size() == 3"),
               "32\n")
-        << array;
-    EXPECT_TRUE(BothValuesDrawn(sized(array, "(b == 1)", "o.q.size() == 2")))
-        << array;
+        << ItemPlaceName(place);
+    EXPECT_TRUE(
+        BothValuesDrawn(SizeUnder(place, "(b == 1)", "o.q.size() == 3")))
+        << ItemPlaceName(place);
   }
 }
 
+std::string OnlySoftOnSizeAt(ItemPlace place, const std::string& array,
+                             const std::string& condition,
+                             const std::string& check) {
+  return CountAt(place,
+                 {.vars = array + " rand bit [3:0] b; bit g = 1;",
+                  .items = "soft q.size() == 3; b inside {1, 2}; ",
+                  .after = ""},
+                 condition + " -> disable soft q.size;", check);
+}
+
+TEST(DisableSoftCases, AnArrayKeepsItsSizeWhereItsOnlySoftIsDiscarded) {
+  for (const char* array :
+       {"rand bit q[]; function void pre_randomize(); q = new[2]; "
+        "endfunction",
+        "rand bit q[$]; function void pre_randomize(); q = {1, 0}; "
+        "endfunction"}) {
+    for (ItemPlace place : kClassPlaces) {
+      EXPECT_EQ(OnlySoftOnSizeAt(place, array, "g", "o.q.size() == 2"), "32\n")
+          << ItemPlaceName(place) << ": " << array;
+      EXPECT_EQ(OnlySoftOnSizeAt(place, array, "!g", "o.q.size() == 3"), "32\n")
+          << ItemPlaceName(place) << ": " << array;
+      EXPECT_EQ(OnlySoftOnSizeAt(place, array, "(b == 1)",
+                                 "o.q.size() == (o.b == 1 ? 2 : 3)"),
+                "32\n")
+          << ItemPlaceName(place) << ": " << array;
+      EXPECT_TRUE(BothValuesDrawn(
+          OnlySoftOnSizeAt(place, array, "(b == 1)", "o.q.size() == 2")))
+          << ItemPlaceName(place) << ": " << array;
+    }
+  }
+}
+
+std::string AmongOtherSoftsAt(ItemPlace place, const std::string& directive,
+                              const std::string& check) {
+  return CountAt(
+      place,
+      {.vars = "rand bit q[]; rand bit [3:0] a; bit g = 1;",
+       .items = "soft q.size() == 3; soft a == 3; a inside {3, 4}; ",
+       .after = "constraint off { soft q.size() == 4; }\n"
+                "  function new(); this.off.constraint_mode(0); endfunction\n"
+                "  function void pre_randomize(); q = new[2]; endfunction"},
+      directive, check);
+}
+
 TEST(DisableSoftCases, OtherSoftsAndInactiveBlocksDoNotSizeAnArray) {
-  auto counted = [](const std::string& directive, const std::string& check) {
-    return SoftCount("",
-                     "  rand bit q[];\n"
-                     "  rand bit [3:0] a;\n"
-                     "  bit g = 1;\n"
-                     "  constraint k { soft q.size() == 3; soft a == 3; "
-                     "a inside {3, 4};\n    " +
-                         directive +
-                         " }\n"
-                         "  constraint off { soft q.size() == 4; }\n"
-                         "  function new(); this.off.constraint_mode(0); "
-                         "endfunction\n"
-                         "  function void pre_randomize(); q = new[2]; "
-                         "endfunction\n",
-                     "", "o.randomize()", check);
-  };
-  EXPECT_EQ(counted("g -> disable soft q.size;", "o.q.size() == 2 && o.a == 3"),
-            "32\n");
-  EXPECT_EQ(counted("!g -> disable soft q.size;", "o.q.size() == 3"), "32\n");
-  EXPECT_EQ(counted("disable soft a;", "o.q.size() == 3"), "32\n");
-  EXPECT_TRUE(BothValuesDrawn(counted("disable soft a;", "o.a == 3")));
   const std::string kFour = "disable soft a; soft a dist {4 := 1};";
-  EXPECT_EQ(counted("g -> disable soft q.size; " + kFour,
-                    "o.q.size() == 2 && o.a == 4"),
-            "32\n");
-  EXPECT_EQ(counted("!g -> disable soft q.size; " + kFour,
-                    "o.q.size() == 3 && o.a == 4"),
-            "32\n");
+  for (ItemPlace place : kClassPlaces) {
+    EXPECT_EQ(AmongOtherSoftsAt(place, "g -> disable soft q.size;",
+                                "o.q.size() == 2 && o.a == 3"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_EQ(AmongOtherSoftsAt(place, "!g -> disable soft q.size;",
+                                "o.q.size() == 3"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_EQ(AmongOtherSoftsAt(place, "disable soft a;", "o.q.size() == 3"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_TRUE(BothValuesDrawn(
+        AmongOtherSoftsAt(place, "disable soft a;", "o.a == 3")))
+        << ItemPlaceName(place);
+    EXPECT_EQ(AmongOtherSoftsAt(place, "g -> disable soft q.size; " + kFour,
+                                "o.q.size() == 2 && o.a == 4"),
+              "32\n")
+        << ItemPlaceName(place);
+    EXPECT_EQ(AmongOtherSoftsAt(place, "!g -> disable soft q.size; " + kFour,
+                                "o.q.size() == 3 && o.a == 4"),
+              "32\n")
+        << ItemPlaceName(place);
+  }
 }
 
 TEST(DisableSoftCases, AnInlineConditionReadsTheVariablesOfTheCaller) {
