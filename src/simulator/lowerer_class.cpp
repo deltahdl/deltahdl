@@ -173,13 +173,35 @@ static void InitStaticProperty(ClassTypeInfo* info,
       arena);
 }
 
+static int StaticInitRank(const ClassDecl& decl, std::string_view name) {
+  if (decl.param_port_unpacked_dims.contains(name)) return 0;
+  const bool kBodyParam =
+      std::ranges::any_of(decl.members, [name](const ClassMember* member) {
+        return member->is_param && member->name == name;
+      });
+  return kBodyParam ? 1 : 2;
+}
+
+static std::vector<const ClassTypeInfo::PropertyInfo*> StaticsInInitOrder(
+    const ClassTypeInfo& info) {
+  std::vector<const ClassTypeInfo::PropertyInfo*> statics;
+  statics.reserve(info.properties.size());
+  for (const auto& p : info.properties) {
+    if (p.is_static) statics.push_back(&p);
+  }
+  std::ranges::stable_sort(statics, {},
+                           [&info](const ClassTypeInfo::PropertyInfo* p) {
+                             return StaticInitRank(*info.decl, p->name);
+                           });
+  return statics;
+}
+
 static void InitStaticProperties(ClassTypeInfo* info, SimContext& ctx,
                                  Arena& arena) {
   ctx.PushMethodClass(info);
-  for (const auto& p : info->properties) {
-    if (!p.is_static) continue;
-    const ActualReaderScope kReader(*info, p.name, ctx);
-    InitStaticProperty(info, p, ctx, arena);
+  for (const ClassTypeInfo::PropertyInfo* p : StaticsInInitOrder(*info)) {
+    const ActualReaderScope kReader(*info, p->name, ctx);
+    InitStaticProperty(info, *p, ctx, arena);
   }
   ctx.PopMethodClass();
   for (const auto* member : info->decl->members) {

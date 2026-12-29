@@ -513,4 +513,166 @@ TEST(UntypedClassConstantThroughAHandle, OfANestedClassHasItsValue) {
   EXPECT_FALSE(f.has_errors);
 }
 
+struct HeaderArray {
+  std::string_view dims;
+  std::string_view value;
+  std::string_view actual;
+  std::string_view element;
+};
+
+void ExpectEachReadIsSet(const HeaderArray& array) {
+  SimFixture f;
+  const std::string kSource = std::format(
+      "class C #(parameter int A {0} = {1});\n"
+      "  localparam int E = A{3};\n"
+      "  localparam int L {0} = A;\n"
+      "  static int s = A{3} * 10;\n"
+      "  static int w {0} = A;\n"
+      "  static function void of_class();\n"
+      "    $display(\"%0d %0d %0d %0d\", E, L{3}, s, w{3});\n"
+      "  endfunction\n"
+      "  function void of_object();\n"
+      "    $display(\"%0d %0d %0d %0d\", E, L{3}, s, w{3});\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef C#({2}) D;\n"
+      "  C#() c;\n"
+      "  D d;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    d = new;\n"
+      "    C#()::of_class();\n"
+      "    c.of_object();\n"
+      "    $display(\"%0d %0d %0d %0d\", C#()::E, C#()::L{3}, C#()::s,\n"
+      "             C#()::w{3});\n"
+      "    D::of_class();\n"
+      "    d.of_object();\n"
+      "    $display(\"%0d %0d %0d %0d\", D::E, D::L{3}, D::s,\n"
+      "             D::w{3});\n"
+      "  end\n"
+      "endmodule\n",
+      array.dims, array.value, array.actual, array.element);
+  EXPECT_EQ(RunCapture(kSource, f),
+            "2 2 20 2\n2 2 20 2\n2 2 20 2\n8 8 80 8\n8 8 80 8\n8 8 80 8\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(ReadsOfAHeaderArray, OfAFixedSizeArrayIsSet) {
+  ExpectEachReadIsSet({.dims = "[2]",
+                       .value = "'{1, 2}",
+                       .actual = "'{7, 8}",
+                       .element = "[1]"});
+}
+
+TEST(ReadsOfAHeaderArray, OfAQueueIsSet) {
+  ExpectEachReadIsSet({.dims = "[$]",
+                       .value = "'{1, 2}",
+                       .actual = "'{7, 8}",
+                       .element = "[1]"});
+}
+
+TEST(ReadsOfAHeaderArray, OfADynamicArrayIsSet) {
+  ExpectEachReadIsSet({.dims = "[]",
+                       .value = "'{1, 2}",
+                       .actual = "'{7, 8}",
+                       .element = "[1]"});
+}
+
+TEST(ReadsOfAHeaderArray, OfAnAssociativeArrayIsSet) {
+  ExpectEachReadIsSet({.dims = "[string]",
+                       .value = "'{\"a\": 1, \"b\": 2}",
+                       .actual = "'{\"a\": 7, \"b\": 8}",
+                       .element = "[\"b\"]"});
+}
+
+TEST(ReadsOfAHeaderArray, OfAnArrayOfTwoDimensionsIsSet) {
+  ExpectEachReadIsSet({.dims = "[2][2]",
+                       .value = "'{'{3, 1}, '{4, 2}}",
+                       .actual = "'{'{5, 7}, '{6, 8}}",
+                       .element = "[1][1]"});
+}
+
+TEST(ReadsOfAHeaderArray, InAPackageAndAModuleAreSet) {
+  SimFixture f;
+  auto out = RunCapture(
+      "package p;\n"
+      "  class K #(parameter int A [2] = '{1, 2});\n"
+      "    localparam int L [2] = A;\n"
+      "    static int s = A[1] * 10;\n"
+      "    static int r = L[1] + A[0];\n"
+      "    static int w [2] = A;\n"
+      "    static function void show();\n"
+      "      $display(\"%0d %0d %0d %0d\", L[1], s, r, w[1]);\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endpackage\n"
+      "module t;\n"
+      "  class M #(parameter int A [2] = '{1, 2});\n"
+      "    localparam int L [2] = A;\n"
+      "    static int s = A[1] * 10;\n"
+      "    static int r = L[1] + A[0];\n"
+      "    static int w [2] = A;\n"
+      "    static function void show();\n"
+      "      $display(\"%0d %0d %0d %0d\", L[1], s, r, w[1]);\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  initial begin\n"
+      "    p::K#()::show();\n"
+      "    $display(\"%0d %0d %0d %0d\", p::K#()::L[1], p::K#()::s, "
+      "p::K#()::r,\n"
+      "             p::K#()::w[1]);\n"
+      "    p::K#('{7, 8})::show();\n"
+      "    $display(\"%0d %0d %0d %0d\", p::K#('{7, 8})::L[1], p::K#('{7, "
+      "8})::s, p::K#('{7, 8})::r,\n"
+      "             p::K#('{7, 8})::w[1]);\n"
+      "    M#()::show();\n"
+      "    $display(\"%0d %0d %0d %0d\", M#()::L[1], M#()::s, M#()::r,\n"
+      "             M#()::w[1]);\n"
+      "    M#('{7, 8})::show();\n"
+      "    $display(\"%0d %0d %0d %0d\", M#('{7, 8})::L[1], M#('{7, 8})::s, "
+      "M#('{7, 8})::r,\n"
+      "             M#('{7, 8})::w[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 20 3 2\n"
+            "2 20 3 2\n"
+            "8 80 15 8\n"
+            "8 80 15 8\n"
+            "2 20 3 2\n"
+            "2 20 3 2\n"
+            "8 80 15 8\n"
+            "8 80 15 8\n");
+}
+
+TEST(ReadsOfAHeaderArray, OfACalledMethodAreSet) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int A [2] = '{1, 2});\n"
+      "  static int s = last();\n"
+      "  static int r = sum();\n"
+      "  localparam int L [2] = A;\n"
+      "  static function int last();\n"
+      "    return A[1];\n"
+      "  endfunction\n"
+      "  static function int sum();\n"
+      "    return L[1] + L[0];\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d\", C#()::s, C#()::r);\n"
+      "    $display(\"%0d %0d\", C#('{7, 8})::s, C#('{7, 8})::r);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 3\n"
+            "8 15\n");
+}
+
 }  // namespace
