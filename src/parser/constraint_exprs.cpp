@@ -26,6 +26,10 @@ void ForEachConstraintExpr(const ClassMember& block,
   for (const Expr* relation : block.constraint_soft_exprs) fn(relation);
   ForEachDistExpr(block.constraint_dist_refs, fn);
   ForEachDistExpr(block.constraint_soft_dist_refs, fn);
+  for (const ConstraintDisableSoftRef& directive :
+       block.constraint_disable_soft_refs) {
+    fn(directive.condition);
+  }
   for (const ConstraintForeachRef& loop : block.constraint_foreach_refs) {
     for (const Expr* relation : loop.body) fn(relation);
   }

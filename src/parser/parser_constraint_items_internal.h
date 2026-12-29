@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include "lexer/token.h"
@@ -14,9 +15,27 @@ inline bool OpensBrace(TokenKind kind) {
   return kind == TokenKind::kLBrace || kind == TokenKind::kApostropheLBrace;
 }
 
+struct DirectivePlace {
+  Expr* condition = nullptr;
+  bool in_loop = false;
+};
+
+struct DirectiveCursor {
+  std::vector<ConstraintDisableSoftRef>& refs;
+  size_t next = 0;
+  size_t passed = 0;
+};
+
 struct ParserConstraintItemHelpers {
   static void Capture(Parser& p, ClassMember* member);
   static void ReportLocalQualifiers(Parser& p);
+  static void RecordDirectiveConditions(Parser& p, ClassMember* member);
+  static DirectivePlace PlaceUnder(Parser& p, const DirectivePlace& place,
+                                   Expr* condition);
+  static void RecordConditionsIn(Parser& p,
+                                 const std::vector<ConstraintItem*>& items,
+                                 const DirectivePlace& place,
+                                 DirectiveCursor& at);
   static bool ParseItemsToBrace(Parser& p, std::vector<ConstraintItem*>& out,
                                 bool in_set);
   static ConstraintItem* ParseExpressionItem(Parser& p);

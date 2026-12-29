@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -117,19 +116,6 @@ GuardCheckResult ResolveConstraintGuard(
   }
 }
 
-bool CheckActiveSoftConstraints(
-    const std::vector<const ConstraintExpr*>& soft,
-    const std::unordered_set<const ConstraintExpr*>& dropped_soft,
-    const std::unordered_set<const ConstraintExpr*>& disabled_soft,
-    const std::function<bool(const ConstraintExpr&)>& eval) {
-  for (const auto* c : soft) {
-    if (dropped_soft.count(c) || disabled_soft.count(c)) continue;
-    const ConstraintExpr* inner = c->inner;
-    if (!eval(*inner)) return false;
-  }
-  return true;
-}
-
 }  // namespace
 
 bool ConstraintSolver::CheckAllConstraints() {
@@ -143,9 +129,10 @@ bool ConstraintSolver::CheckAllConstraints() {
     if (kGuard == GuardCheckResult::kProceed && !EvalConstraint(*c))
       return false;
   }
-  return CheckActiveSoftConstraints(
-      soft, dropped_soft_, disabled_soft_,
-      [this](const ConstraintExpr& e) { return EvalConstraint(e); });
+  return UnconstrainedSizesKept() &&
+         std::ranges::all_of(soft, [this](const ConstraintExpr* c) {
+           return !SoftHonored(*c) || EvalConstraint(*c->inner);
+         });
 }
 
 bool ConstraintSolver::EvalImplication(const ConstraintExpr& expr) const {

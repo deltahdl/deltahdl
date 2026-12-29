@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -196,6 +197,63 @@ const Expr* PackedMembersAsSelects(const Expr* rel,
       rc.arena);
 }
 
+static std::vector<std::string> NamesOf(const std::vector<RandInfo>& rands) {
+  std::vector<std::string> names;
+  names.reserve(rands.size());
+  for (const auto& ri : rands) names.push_back(ri.name);
+  return names;
+}
+
+static void ConditionOnOwnVariables(const Expr* condition,
+                                    const std::vector<RandInfo>& rands,
+                                    RandomizeCtx& rc, ConstraintExpr& out) {
+  out.cond_refs = RandNamesRead(condition, rands);
+  out.cond_fn = [condition, names = NamesOf(rands),
+                 &rc](const std::unordered_map<std::string, int64_t>& vals) {
+    return EvalCustomRelation(condition, names, rc, vals);
+  };
+}
+
+static bool LeadsToADrawnValue(std::string_view name,
+                               const std::vector<RandInfo>& rands,
+                               const RandomizeCtx& rc) {
+  auto leads_to = [name](std::string_view drawn) {
+    return drawn.starts_with(name) &&
+           (drawn.size() == name.size() || drawn[name.size()] == '.' ||
+            drawn[name.size()] == '[');
+  };
+  return std::ranges::any_of(
+             rands, [&](const RandInfo& ri) { return leads_to(ri.name); }) ||
+         (rc.joint != nullptr &&
+          std::ranges::any_of(rc.joint->names, leads_to));
+}
+
+static const Expr* WithoutThis(const Expr* e,
+                               const std::vector<RandInfo>& rands,
+                               RandomizeCtx& rc) {
+  return RewriteExpr(
+      e,
+      [&](const Expr* n) -> Expr* {
+        if (n->kind != ExprKind::kMemberAccess ||
+            n->lhs->kind != ExprKind::kIdentifier || n->lhs->text != "this" ||
+            !LeadsToADrawnValue(n->rhs->text, rands, rc)) {
+          return nullptr;
+        }
+        return IdentifierExpr(n->rhs->text, n, rc.arena);
+      },
+      rc.arena);
+}
+
+void SetDirectiveCondition(const Expr* condition, std::vector<RandInfo>& rands,
+                           RandomizeCtx& rc, ConstraintExpr& out) {
+  condition = WithoutThis(condition, rands, rc);
+  if (TryJointCondition(condition, rands, rc, out)) return;
+  ConditionOnOwnVariables(
+      PackedMembersAsSelects(ResolveDrawnSizes(condition, rands, rc), rands,
+                             rc),
+      rands, rc, out);
+}
+
 bool TryImplicationConstraint(const Expr* rel, std::vector<RandInfo>& rands,
                               RandomizeCtx& rc, ConstraintExpr& out) {
   if (rel->kind != ExprKind::kBinary || rel->op != TokenKind::kArrow) {
@@ -204,16 +262,9 @@ bool TryImplicationConstraint(const Expr* rel, std::vector<RandInfo>& rands,
   ConstraintExpr consequent = TranslateRelation(rel->rhs, rands, rc, false);
   if (consequent.kind == ConstraintKind::kCustom && !consequent.derive_fn)
     return false;
-  std::vector<std::string> names;
-  names.reserve(rands.size());
-  for (const auto& ri : rands) names.push_back(ri.name);
   out.kind = ConstraintKind::kImplication;
-  out.ref_vars = names;
-  out.cond_refs = RandNamesRead(rel->lhs, rands);
-  out.cond_fn = [antecedent = rel->lhs, names,
-                 &rc](const std::unordered_map<std::string, int64_t>& vals) {
-    return EvalCustomRelation(antecedent, names, rc, vals);
-  };
+  out.ref_vars = NamesOf(rands);
+  ConditionOnOwnVariables(rel->lhs, rands, rc, out);
   out.sub_constraints.push_back(std::move(consequent));
   return true;
 }
@@ -221,17 +272,10 @@ bool TryImplicationConstraint(const Expr* rel, std::vector<RandInfo>& rands,
 ConstraintExpr SoftImplication(const Expr* rel, std::vector<RandInfo>& rands,
                                RandomizeCtx& rc) {
   ConstraintExpr consequent = TranslateRelation(rel->rhs, rands, rc, false);
-  std::vector<std::string> names;
-  names.reserve(rands.size());
-  for (const auto& ri : rands) names.push_back(ri.name);
   ConstraintExpr out;
   out.kind = ConstraintKind::kImplication;
   out.ref_vars = consequent.ref_vars;
-  out.cond_refs = RandNamesRead(rel->lhs, rands);
-  out.cond_fn = [antecedent = rel->lhs, names,
-                 &rc](const std::unordered_map<std::string, int64_t>& vals) {
-    return EvalCustomRelation(antecedent, names, rc, vals);
-  };
+  ConditionOnOwnVariables(rel->lhs, rands, rc, out);
   out.sub_constraints.push_back(std::move(consequent));
   return out;
 }

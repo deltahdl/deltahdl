@@ -197,6 +197,7 @@ bool ConstraintSolver::Solve() {
 
   dropped_soft_.clear();
   disabled_soft_.clear();
+  conditional_soft_.clear();
 
   if (!solved) {
     values_ = kPrevValues;
@@ -476,6 +477,8 @@ void ConstraintSolver::SeedAttempt(
   if (!repair) SeedSoftBounds();
   HoldArraySizes(sizes);
   DrawRandcVariables(variables_, values_, gen_randc);
+  SeedConditionalSofts();
+  HoldArraySizes(sizes);
   SeedDecidedRealSets();
   SeedEnumerableVariables(enumerated_);
 }

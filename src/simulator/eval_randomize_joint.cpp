@@ -260,6 +260,16 @@ bool TryJointSetMembership(const Expr* rel, JointVarScope& scope,
 ConstraintExpr BuildJointRelation(const Expr* rel, JointVarScope& scope,
                                   RandomizeCtx& rc, bool fold);
 
+void ConditionOnJointVariables(const Expr* condition, JointVarScope& scope,
+                               RandomizeCtx& rc, ConstraintExpr& out) {
+  CollectJointRefs(condition, scope.names, out.cond_refs.emplace());
+  out.cond_fn = [condition, &scope,
+                 &rc](const std::unordered_map<std::string, int64_t>& vals) {
+    return EvalJointTrial(condition, scope.owner, scope.rands, rc, vals)
+        .IsTruthy();
+  };
+}
+
 bool TryJointImplication(const Expr* rel, JointVarScope& scope,
                          RandomizeCtx& rc, ConstraintExpr& out) {
   if (rel->kind != ExprKind::kBinary || rel->op != TokenKind::kArrow)
@@ -269,12 +279,7 @@ bool TryJointImplication(const Expr* rel, JointVarScope& scope,
     return false;
   out.kind = ConstraintKind::kImplication;
   out.ref_vars.assign(scope.names.begin(), scope.names.end());
-  CollectJointRefs(rel->lhs, scope.names, out.cond_refs.emplace());
-  out.cond_fn = [antecedent = rel->lhs, &scope,
-                 &rc](const std::unordered_map<std::string, int64_t>& vals) {
-    return EvalJointTrial(antecedent, scope.owner, scope.rands, rc, vals)
-        .IsTruthy();
-  };
+  ConditionOnJointVariables(rel->lhs, scope, rc, out);
   out.sub_constraints.push_back(std::move(consequent));
   return true;
 }
@@ -330,6 +335,14 @@ bool ReachesAnotherObject(const Expr* e, std::vector<RandInfo>& own,
       if (ReachesAnotherObject(sub, own, rc)) return true;
   }
   return false;
+}
+
+bool TryJointCondition(const Expr* condition, std::vector<RandInfo>& rands,
+                       RandomizeCtx& rc, ConstraintExpr& out) {
+  if (rc.joint == nullptr || !ReachesAnotherObject(condition, rands, rc))
+    return false;
+  ConditionOnJointVariables(condition, *rc.joint, rc, out);
+  return true;
 }
 
 bool TryJointRelation(const Expr* rel, std::vector<RandInfo>& rands,

@@ -156,6 +156,10 @@ void ResolveConstraintPrefixTypeRefs(const ClassMember& block, SourceLoc loc,
        {&block.constraint_exprs, &block.constraint_soft_exprs}) {
     for (const Expr* e : *exprs) in_expr(e);
   }
+  for (const ConstraintDisableSoftRef& directive :
+       block.constraint_disable_soft_refs) {
+    in_expr(directive.condition);
+  }
   ForEachDistExpr(block.constraint_dist_refs, in_expr);
   ForEachDistExpr(block.constraint_soft_dist_refs, in_expr);
 }

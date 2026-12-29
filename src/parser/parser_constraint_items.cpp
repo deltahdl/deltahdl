@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <utility>
@@ -61,6 +62,53 @@ void ParserConstraintItemHelpers::Capture(Parser& p, ClassMember* member) {
   }
   member->constraint_items = std::move(items);
   member->constraint_items_parsed = true;
+}
+
+namespace {
+
+void RecordCondition(const Expr* condition, DirectiveCursor& at) {
+  const size_t kOrdinal = at.passed++;
+  if (at.next < at.refs.size() && at.refs[at.next].ordinal == kOrdinal)
+    at.refs[at.next++].condition = condition;
+}
+
+}  // namespace
+
+DirectivePlace ParserConstraintItemHelpers::PlaceUnder(
+    Parser& p, const DirectivePlace& place, Expr* condition) {
+  if (place.in_loop) return place;
+  if (place.condition != nullptr)
+    condition = p.MakeConstraintAnd(place.condition, condition);
+  return {.condition = condition, .in_loop = false};
+}
+
+void ParserConstraintItemHelpers::RecordConditionsIn(
+    Parser& p, const std::vector<ConstraintItem*>& items,
+    const DirectivePlace& place, DirectiveCursor& at) {
+  for (const ConstraintItem* item : items) {
+    if (item->kind == ConstraintItemKind::kDisableSoft) {
+      RecordCondition(place.condition, at);
+    } else if (item->kind == ConstraintItemKind::kForeach) {
+      RecordConditionsIn(p, item->body,
+                         {.condition = place.condition, .in_loop = true}, at);
+    } else if (item->kind == ConstraintItemKind::kImplication ||
+               item->kind == ConstraintItemKind::kIfElse) {
+      RecordConditionsIn(p, item->body, PlaceUnder(p, place, item->expr), at);
+      if (item->has_else) {
+        RecordConditionsIn(
+            p, item->else_body,
+            PlaceUnder(p, place, p.MakeConstraintNot(item->expr)), at);
+      }
+    }
+  }
+}
+
+void ParserConstraintItemHelpers::RecordDirectiveConditions(
+    Parser& p, ClassMember* member) {
+  if (member->constraint_disable_soft_refs.empty()) return;
+  DirectiveCursor at{
+      .refs = member->constraint_disable_soft_refs, .next = 0, .passed = 0};
+  RecordConditionsIn(p, member->constraint_items, {}, at);
 }
 
 bool ParserConstraintItemHelpers::ParseItemsToBrace(

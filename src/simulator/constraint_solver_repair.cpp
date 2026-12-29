@@ -56,9 +56,18 @@ void ConstraintSolver::RepairConstraints() {
   }
 }
 
+void ConstraintSolver::RepairSoft(const ConstraintExpr& c) {
+  if (!SoftHonored(c)) return;
+  if (conditional_soft_.contains(&c)) {
+    RepairConsequent(*c.inner);
+  } else {
+    RepairConstraint(*c.inner);
+  }
+}
+
 void ConstraintSolver::RepairConstraint(const ConstraintExpr& c) {
   if (c.kind == ConstraintKind::kSoft) {
-    if (SoftHonored(c)) RepairConstraint(*c.inner);
+    RepairSoft(c);
     return;
   }
   if (c.kind == ConstraintKind::kCustom) {
@@ -159,10 +168,6 @@ static void NarrowBy(RandVariable& dom, ConstraintKind kind, int64_t value) {
   bound.lo = value;
   bound.hi = value;
   dom = Narrowed(dom, bound);
-}
-
-bool ConstraintSolver::SoftHonored(const ConstraintExpr& c) const {
-  return dropped_soft_.count(&c) == 0 && disabled_soft_.count(&c) == 0;
 }
 
 void ConstraintSolver::NarrowBoundAtValues(const ConstraintExpr& c,

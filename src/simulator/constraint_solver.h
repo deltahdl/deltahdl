@@ -185,6 +185,7 @@ struct RandVariable {
   std::shared_ptr<std::vector<int64_t>> shared_randc_domain;
 
   bool is_array_size = false;
+  std::optional<int64_t> size_when_unconstrained;
 };
 
 class ConstraintSolver {
@@ -254,6 +255,14 @@ class ConstraintSolver {
   bool HonoredBoundsConflict() const;
 
   void ComputeDisabledSoft();
+  void ReadDirective(const ConstraintExpr& directive,
+                     const std::vector<const ConstraintExpr*>& seen_soft);
+  void DrawUndecided(const std::string& name);
+  bool IsDecided(const std::string& name) const;
+  bool IsMetOnlyBySeeding(const ConstraintExpr& inner) const;
+  void SeedConditionalSofts();
+  bool SizeIsUnconstrained(const RandVariable& size) const;
+  bool UnconstrainedSizesKept() const;
 
   bool EvalConstraint(const ConstraintExpr& expr) const;
 
@@ -275,6 +284,7 @@ class ConstraintSolver {
 
   std::unordered_map<std::string, int64_t> DrawArraySizesOnce(
       const std::function<int64_t(RandVariable&)>& gen);
+  void DrawArraySizeVariables(const std::function<int64_t(RandVariable&)>& gen);
   bool SizeConstraintsHold();
   void HoldArraySizes(const std::unordered_map<std::string, int64_t>& sizes);
 
@@ -303,6 +313,7 @@ class ConstraintSolver {
 
   void RepairConstraints();
   void RepairConstraint(const ConstraintExpr& c);
+  void RepairSoft(const ConstraintExpr& c);
   void DrawAmong(const std::string& name, const std::vector<int64_t>& members);
   void RepairConsequent(const ConstraintExpr& sub);
   void RepairReduction(const ConstraintExpr& c);
@@ -368,6 +379,12 @@ class ConstraintSolver {
   std::unordered_map<std::string, std::vector<int64_t>> enumerated_;
 
   std::unordered_set<const ConstraintExpr*> disabled_soft_;
+  struct SoftConditions {
+    std::vector<const ConstraintExpr*> directives;
+    std::vector<std::string> reads;
+  };
+  std::unordered_map<const ConstraintExpr*, SoftConditions> conditional_soft_;
+  std::vector<std::string> array_sizes_;
 };
 
 }  // namespace delta

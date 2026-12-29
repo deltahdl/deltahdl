@@ -78,6 +78,7 @@ void Parser::CaptureConstraintRelation(ClassMember* member) {
 void Parser::CaptureDisableSoftConstraint(ClassMember* member) {
   Consume();
   if (!Match(TokenKind::kKwSoft)) return;
+  const size_t kOrdinal = member->constraint_directive_count++;
   if (Check(TokenKind::kIdentifier)) {
     Token id = CurrentToken();
     Consume();
@@ -89,9 +90,10 @@ void Parser::CaptureDisableSoftConstraint(ClassMember* member) {
       name = {arena_.AllocString(kKey.data(), kKey.size()), kKey.size()};
     }
     if (Check(TokenKind::kSemicolon)) {
-      ConstraintSoftVarRef ref;
+      ConstraintDisableSoftRef ref;
       ref.name = name;
       ref.loc = id.loc;
+      ref.ordinal = kOrdinal;
       member->constraint_soft_order.push_back(
           {.kind = ConstraintSoftKind::kDisable,
            .index = member->constraint_disable_soft_refs.size()});
@@ -350,6 +352,7 @@ void Parser::ScanConstraintBodyRelations(ClassMember* member,
     prev = kScanned;
     at_relation_start = kScanned == TokenKind::kSemicolon;
   }
+  ParserConstraintItemHelpers::RecordDirectiveConditions(*this, member);
   --constraint_block_depth_;
 }
 

@@ -54,6 +54,13 @@ struct ConstraintSoftVarRef {
   SourceLoc loc;
 };
 
+struct ConstraintDisableSoftRef {
+  std::string_view name;
+  SourceLoc loc;
+  size_t ordinal = 0;
+  const Expr* condition = nullptr;
+};
+
 enum class ConstraintSoftKind : uint8_t {
   kRelation,
   kDist,
@@ -144,7 +151,8 @@ struct ClassMember {
 
   std::vector<ConstraintDistRef> constraint_dist_refs;
 
-  std::vector<ConstraintSoftVarRef> constraint_disable_soft_refs;
+  std::vector<ConstraintDisableSoftRef> constraint_disable_soft_refs;
+  size_t constraint_directive_count = 0;
 
   std::vector<Expr*> constraint_soft_exprs;
 

@@ -54,6 +54,17 @@ static void AddSoftDist(const ConstraintDistRef& ref, RandomizeCtx& rc,
   AddSoft(std::move(inner), std::move(ref_vars), rc, block);
 }
 
+static void AddDirective(const ConstraintDisableSoftRef& directive,
+                         std::vector<RandInfo>& rands, RandomizeCtx& rc,
+                         ConstraintBlock& block) {
+  ConstraintExpr ce;
+  ce.kind = ConstraintKind::kDisableSoft;
+  ce.var_name = std::string(directive.name);
+  if (directive.condition != nullptr)
+    SetDirectiveCondition(directive.condition, rands, rc, ce);
+  block.constraints.push_back(std::move(ce));
+}
+
 static void AddSoftSteps(const ClassMember* m, std::vector<RandInfo>& rands,
                          RandomizeCtx& rc, ConstraintBlock& block) {
   for (const ConstraintSoftStep& step : m->constraint_soft_order) {
@@ -62,11 +73,8 @@ static void AddSoftSteps(const ClassMember* m, std::vector<RandInfo>& rands,
     } else if (step.kind == ConstraintSoftKind::kDist) {
       AddSoftDist(m->constraint_soft_dist_refs[step.index], rc, block);
     } else {
-      ConstraintExpr ce;
-      ce.kind = ConstraintKind::kDisableSoft;
-      ce.var_name =
-          std::string(m->constraint_disable_soft_refs[step.index].name);
-      block.constraints.push_back(std::move(ce));
+      AddDirective(m->constraint_disable_soft_refs[step.index], rands, rc,
+                   block);
     }
   }
 }

@@ -311,7 +311,7 @@ bool AnyDomainEmpty(const PropagationSet& set,
 }  // namespace
 
 bool ConstraintSolver::HonoredBoundsConflict() const {
-  auto honored = [this](const ConstraintExpr& c) { return SoftHonored(c); };
+  auto honored = [this](const ConstraintExpr& c) { return SoftSeedApplies(c); };
   PropagationSet set;
   for (const auto& block : blocks_) {
     if (!block.enabled) continue;

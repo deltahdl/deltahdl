@@ -117,6 +117,10 @@ bool IsJointVariable(const std::string& name, const RandomizeCtx& rc);
 std::string JointVariableName(const Expr* e, const RandomizeCtx& rc);
 bool TryJointRelation(const Expr* rel, std::vector<RandInfo>& rands,
                       RandomizeCtx& rc, bool fold, ConstraintExpr& out);
+bool TryJointCondition(const Expr* condition, std::vector<RandInfo>& rands,
+                       RandomizeCtx& rc, ConstraintExpr& out);
+void SetDirectiveCondition(const Expr* condition, std::vector<RandInfo>& rands,
+                           RandomizeCtx& rc, ConstraintExpr& out);
 
 const Expr* PackedMembersAsSelects(const Expr* rel,
                                    std::vector<RandInfo>& rands,
@@ -166,6 +170,8 @@ RandInfo BuildRandMember(const ClassMember* m, const ClassTypeInfo* level,
                          SimContext& ctx);
 void AddDynamicArrayVariables(std::vector<RandInfo>& rands, RandomizeCtx& rc);
 const Expr* ResolveArraySizes(const Expr* rel, RandomizeCtx& rc);
+const Expr* ResolveDrawnSizes(const Expr* e, std::vector<RandInfo>& rands,
+                              RandomizeCtx& rc);
 bool ComparisonKind(TokenKind op, ConstraintKind& out);
 void FoldBound(RandInfo& ri, ConstraintKind kind, int64_t c);
 void FoldRealBound(RandInfo& ri, ConstraintKind kind, double c);

@@ -121,9 +121,11 @@ bool FoldHardSizeRelations(const std::vector<Expr*>& rels, RandInfo& size,
 void ReadSoftSize(const ClassMember* m, const RandInfo& size, RandomizeCtx& rc,
                   bool& soft) {
   for (const ConstraintSoftStep& step : m->constraint_soft_order) {
-    if (step.kind == ConstraintSoftKind::kDisable &&
-        m->constraint_disable_soft_refs[step.index].name == size.name) {
-      soft = false;
+    if (step.kind == ConstraintSoftKind::kDisable) {
+      const ConstraintDisableSoftRef& directive =
+          m->constraint_disable_soft_refs[step.index];
+      if (directive.name == size.name && directive.condition == nullptr)
+        soft = false;
     } else if (step.kind == ConstraintSoftKind::kRelation &&
                SizeRelation(m->constraint_soft_exprs[step.index], size, rc) !=
                    nullptr) {
@@ -148,8 +150,8 @@ void ReadBlockSize(const ClassMember* m, RandInfo& size,
   ReadSoftSize(m, size, rc, reading.soft);
 }
 
-bool FoldSizeConstraints(RandInfo& size, std::vector<RandInfo>& rands,
-                         RandomizeCtx& rc) {
+bool FoldSizeConstraints(RandInfo& size, int64_t held,
+                         std::vector<RandInfo>& rands, RandomizeCtx& rc) {
   SizeReading reading;
   for (const ClassMember* m : ConstraintMembersInOrder(rc.obj->type)) {
     if (!IsObjectConstraintActive(rc.obj, m->name)) continue;
@@ -158,6 +160,7 @@ bool FoldSizeConstraints(RandInfo& size, std::vector<RandInfo>& rands,
   if (rc.inline_block != nullptr) {
     ReadBlockSize(rc.inline_block, size, rands, rc, reading);
   }
+  if (!reading.hard) size.var.size_when_unconstrained = held;
   const bool kConstrained = reading.hard || reading.soft;
   if (kConstrained) {
     FoldBound(size, ConstraintKind::kLessEqual, reading.largest);
@@ -180,9 +183,10 @@ void AddDynamicArray(const DynamicMember& member, std::vector<RandInfo>& rands,
   rands.push_back(SizeVariable(m->name, member.level));
   rands.back().in_queue = member.in_queue;
   int64_t count = member.held;
-  if (FoldSizeConstraints(rands.back(), rands, rc)) {
-    count =
-        std::clamp<int64_t>(rands.back().var.max_val, 0, kMaxDynamicElements);
+  if (FoldSizeConstraints(rands.back(), member.held, rands, rc)) {
+    const RandVariable& size = rands.back().var;
+    count = std::max(std::clamp<int64_t>(size.max_val, 0, kMaxDynamicElements),
+                     size.size_when_unconstrained.value_or(0));
   } else {
     rands.pop_back();
   }
@@ -240,15 +244,13 @@ void AddObjectSizedMember(const ClassMember* m, const ClassTypeInfo* lvl,
   }
   const auto* array = FindClassArrayProperty(lvl, m->name);
   if (array == nullptr || !array->is_dynamic) return;
+  const auto kHeld = static_cast<int64_t>(ClassArraySize(rc.obj, lvl, *array));
   if (IsClassHandleMember(m, rc.ctx)) {
     rands.push_back(SizeVariable(m->name, lvl));
-    if (!FoldSizeConstraints(rands.back(), rands, rc)) rands.pop_back();
+    if (!FoldSizeConstraints(rands.back(), kHeld, rands, rc)) rands.pop_back();
     return;
   }
-  AddDynamicArray(
-      {m, lvl, static_cast<int64_t>(ClassArraySize(rc.obj, lvl, *array)),
-       false},
-      rands, rc);
+  AddDynamicArray({m, lvl, kHeld, false}, rands, rc);
 }
 
 }  // namespace
@@ -272,6 +274,21 @@ const Expr* ResolveArraySizes(const Expr* rel, RandomizeCtx& rc) {
   }
   cache[rel] = resolved;
   return resolved != nullptr ? resolved : rel;
+}
+
+const Expr* ResolveDrawnSizes(const Expr* e, std::vector<RandInfo>& rands,
+                              RandomizeCtx& rc) {
+  return RewriteExpr(
+      e,
+      [&rands, &rc](const Expr* n) -> Expr* {
+        std::string_view array;
+        if (!IsSizeCall(n, rc.obj->type, rc.ctx, array)) return nullptr;
+        const std::string kSize = ClassArraySizeKey(array);
+        return FindRand(rands, kSize) != nullptr
+                   ? IdentifierExpr(kSize, n, rc.arena)
+                   : nullptr;
+      },
+      rc.arena);
 }
 
 void AddDynamicArrayVariables(std::vector<RandInfo>& rands, RandomizeCtx& rc) {
