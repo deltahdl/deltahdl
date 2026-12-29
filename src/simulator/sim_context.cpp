@@ -566,13 +566,13 @@ const std::vector<Process*>& SimContext::FindNamedScopeProcesses(
   return (it != named_scope_map_.end()) ? it->second : kEmptyNamedScopeList;
 }
 
-void SimContext::RegisterOutermostScope(std::string_view name, Process* proc) {
-  outermost_scope_map_[std::string(name)].push_back(proc);
+void SimContext::RegisterOutermostScope(const std::string& key, Process* proc) {
+  outermost_scope_map_[key].push_back(proc);
 }
 
 const std::vector<Process*>& SimContext::FindOutermostScopeProcesses(
-    std::string_view name) const {
-  auto it = outermost_scope_map_.find(std::string(name));
+    const std::string& key) const {
+  auto it = outermost_scope_map_.find(key);
   return (it != outermost_scope_map_.end()) ? it->second : kEmptyNamedScopeList;
 }
 

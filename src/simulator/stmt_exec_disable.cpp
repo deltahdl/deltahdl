@@ -2,6 +2,7 @@
 #include <coroutine>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/types.h"
@@ -23,10 +24,10 @@
 
 namespace delta {
 
-static bool FlushDeferredQueueOfOutermostScope(std::string_view target,
+static bool FlushDeferredQueueOfOutermostScope(const std::string& key,
                                                const Process* current,
                                                SimContext& ctx) {
-  const auto& procs = ctx.FindOutermostScopeProcesses(target);
+  const auto& procs = ctx.FindOutermostScopeProcesses(key);
   for (auto* proc : procs) {
     FlushProceduralAssertionQueue(*proc);
     if (proc == current) continue;
@@ -36,12 +37,8 @@ static bool FlushDeferredQueueOfOutermostScope(std::string_view target,
 }
 
 static std::string_view DisableTargetLabel(const Expr* e) {
-  while (e != nullptr && e->kind == ExprKind::kMemberAccess &&
-         !e->is_scope_resolution) {
-    e = e->rhs;
-  }
-  return e != nullptr && e->kind == ExprKind::kIdentifier ? e->text
-                                                          : std::string_view{};
+  while (e->kind == ExprKind::kMemberAccess) e = e->rhs;
+  return e->text;
 }
 
 static bool TryUnwindForDisable(Process* proc, std::string_view target,
@@ -71,46 +68,50 @@ static bool TryUnwindForDisable(Process* proc, std::string_view target,
   return true;
 }
 
-static std::vector<std::string> DisabledDefinitionInstances(const Expr* e,
-                                                            SimContext& ctx) {
-  std::vector<std::string> instances;
-  if (e->kind != ExprKind::kMemberAccess) return instances;
-  const auto kDefinedIn = [&instances, &ctx](std::string_view key) {
+static std::vector<std::string> DisabledDefinitionPlaces(const Expr* e,
+                                                         SimContext& ctx) {
+  std::vector<std::string> places;
+  if (e->kind != ExprKind::kMemberAccess) return places;
+  const auto kDefinedIn = [&places, &ctx](std::string_view key) {
     const GenBlockSubroutineScope* scope = ctx.FindGenBlockSubroutineScope(key);
-    if (scope != nullptr) instances.push_back(scope->inst_prefix);
-    return scope != nullptr;
+    if (scope == nullptr) return false;
+    places.push_back(scope->inst_prefix);
+    if (!scope->gen_prefixes.empty()) {
+      places.back() += scope->gen_prefixes.back();
+    }
+    return true;
   };
   const std::string kPath = EvaluatedHierarchicalPath(e, ctx, ctx.GetArena());
   const std::string kLocal = ctx.ActiveInstancePrefix() + kPath;
   if (!kDefinedIn(kLocal)) kDefinedIn(kPath);
-  if (!instances.empty()) return instances;
+  if (!places.empty()) return places;
   const std::vector<std::string_view>* definitions =
       ctx.FindForkjoinTask(kLocal);
   if (definitions == nullptr) definitions = ctx.FindForkjoinTask(kPath);
   if (definitions != nullptr) {
     for (std::string_view definition : *definitions) kDefinedIn(definition);
   }
-  return instances;
+  return places;
 }
 
-StmtResult ExecDisableImpl(const Stmt* stmt, SimContext& ctx) {
-  auto target = DisableTargetLabel(stmt->expr);
-  if (target.empty()) return StmtResult::kDone;
-
+DisableReach EndDisabledScope(const Stmt* stmt, SimContext& ctx) {
+  const std::string_view kTarget = DisableTargetLabel(stmt->expr);
   auto* current = ctx.CurrentProcess();
 
-  auto procs = ctx.FindNamedScopeProcesses(target);
+  auto procs = ctx.FindNamedScopeProcesses(kTarget);
   std::sort(procs.begin(), procs.end());
   procs.erase(std::unique(procs.begin(), procs.end()), procs.end());
-  const std::vector<std::string> kInstances =
-      DisabledDefinitionInstances(stmt->expr, ctx);
-  if (!kInstances.empty()) {
-    std::erase_if(procs, [&kInstances](const Process* proc) {
-      return std::ranges::find(kInstances, proc->inst_prefix) ==
-             kInstances.end();
+  std::string key;
+  const std::vector<std::string> kPlaces =
+      DisabledDefinitionPlaces(stmt->expr, ctx);
+  if (!kPlaces.empty()) {
+    std::erase_if(procs, [&kPlaces](const Process* proc) {
+      return std::ranges::find(kPlaces, StandingPlace(*proc)) == kPlaces.end();
     });
   } else {
-    procs = ProcessesInDisabledScope(stmt->expr, procs, ctx);
+    DisabledScope scope = FindDisabledScope(stmt->expr, procs, ctx);
+    key = std::move(scope.key);
+    procs = std::move(scope.running);
   }
   bool self_disable = false;
 
@@ -119,24 +120,33 @@ StmtResult ExecDisableImpl(const Stmt* stmt, SimContext& ctx) {
       self_disable = true;
       continue;
     }
-    if (TryUnwindForDisable(proc, target, ctx)) continue;
+    if (TryUnwindForDisable(proc, kTarget, ctx)) continue;
 
     TerminateProcess(*proc, ctx);
     proc->deferred_report_generation++;
   }
 
   bool named_a_procedure_scope =
-      FlushDeferredQueueOfOutermostScope(target, current, ctx);
+      FlushDeferredQueueOfOutermostScope(key, current, ctx);
   GetGlobalVpiContext().NoteDisabled(stmt, ctx.ActiveInstancePrefix());
 
-  if (self_disable) {
-    ctx.SetDisableTarget(target);
+  if (self_disable) return DisableReach::kSelfToo;
+  return procs.empty() && !named_a_procedure_scope ? DisableReach::kNothing
+                                                   : DisableReach::kOthers;
+}
+
+StmtResult ExecDisableImpl(const Stmt* stmt, SimContext& ctx) {
+  const std::string_view kTarget = DisableTargetLabel(stmt->expr);
+  const DisableReach kReach = EndDisabledScope(stmt, ctx);
+  if (kReach == DisableReach::kSelfToo) {
+    ctx.SetDisableTarget(kTarget);
     return StmtResult::kDisable;
   }
 
-  if (procs.empty() && !named_a_procedure_scope && current) {
-    current->cancelled_deferred_labels.insert(std::string(target));
-    DisableProceduralAssertion(*current, target);
+  auto* current = ctx.CurrentProcess();
+  if (kReach == DisableReach::kNothing && current) {
+    current->cancelled_deferred_labels.insert(std::string(kTarget));
+    DisableProceduralAssertion(*current, kTarget);
   }
 
   return StmtResult::kDone;

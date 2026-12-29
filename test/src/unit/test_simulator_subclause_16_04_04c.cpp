@@ -194,4 +194,122 @@ TEST(DisableNonOutermostScopeLive,
             "0 p\n");
 }
 
+TEST(DisableOutermostScopeLive, AFunctionFlushesTheProcedureItDisables) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  function void stop(); disable p; endfunction\n"
+                       "  initial begin : p\n"
+                       "    assert #0 (0) else $display(\"p reported\");\n"
+                       "    #5 $display(\"p ran on\");\n"
+                       "  end\n"
+                       "  initial #0 stop();\n"
+                       "  initial #9 $display(\"end\");\n"
+                       "endmodule\n",
+                       f),
+            "end\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DisableOutermostScopeLive, AnotherInstancesReportStays) {
+  {
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture("module child #(parameter int ID = 0);\n"
+                   "  initial begin : p\n"
+                   "    assert #0 (0) else $display(\"%0d reported\", ID);\n"
+                   "    #(ID) $display(\"%0d ran on\", ID);\n"
+                   "  end\n"
+                   "endmodule\n"
+                   "module top;\n"
+                   "  child #(5) u();\n"
+                   "  child #(6) v();\n"
+                   "  function void stop(); disable v.p; endfunction\n"
+                   "  initial #0 stop();\n"
+                   "endmodule\n",
+                   f),
+        "5 reported\n"
+        "5 ran on\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture("module child #(parameter int ID = 0);\n"
+                   "  initial begin : p\n"
+                   "    assert #0 (0) else $display(\"%0d reported\", ID);\n"
+                   "    #(ID) $display(\"%0d ran on\", ID);\n"
+                   "  end\n"
+                   "endmodule\n"
+                   "module top;\n"
+                   "  child #(5) u();\n"
+                   "  child #(6) v();\n"
+                   "  initial #0 disable v.p;\n"
+                   "endmodule\n",
+                   f),
+        "5 reported\n"
+        "5 ran on\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(DisableOutermostScopeLive, AnotherGenerateBlocksReportStays) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  for (genvar i = 0; i < 2; i++) begin : g\n"
+                 "    initial begin : p\n"
+                 "      assert #0 (0) else $display(\"%0d reported\", i);\n"
+                 "      #5 $display(\"%0d ran on\", i);\n"
+                 "    end\n"
+                 "    if (i == 1) initial #0 disable p;\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0 reported\n"
+      "0 ran on\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DisableOutermostScopeLive,
+     DisablingATaskLeavesALikeNamedProceduresReport) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module child;\n"
+                 "  initial begin : p\n"
+                 "    assert #0 (0) else $display(\"child reported\");\n"
+                 "    #5 $display(\"child ran on\");\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  child u();\n"
+                 "  task p(); #7 $display(\"task ran on\"); endtask\n"
+                 "  initial begin p(); $display(\"back at %0d\", $time); end\n"
+                 "  initial #0 disable p;\n"
+                 "endmodule\n",
+                 f),
+      "back at 0\n"
+      "child reported\n"
+      "child ran on\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DisableOutermostScopeLive, AProcedureInATaskOfAnotherInstanceIsFlushed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child;\n"
+                       "  task wait5(); #5; endtask\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  child u();\n"
+                       "  initial begin : p\n"
+                       "    assert #0 (0) else $display(\"p reported\");\n"
+                       "    u.wait5();\n"
+                       "  end\n"
+                       "  initial #0 disable p;\n"
+                       "  initial #9 $display(\"end\");\n"
+                       "endmodule\n",
+                       f),
+            "end\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

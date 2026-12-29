@@ -290,8 +290,7 @@ TEST(InterfaceForkjoinSim, TheSectionsInterruptsEndTheCallsTheyName) {
             kTheSectionsRun);
 }
 
-TEST(InterfaceForkjoinSim,
-     DISABLED_TheSectionsInterruptFunctionEndsTheCallsItNames) {
+TEST(InterfaceForkjoinSim, TheSectionsInterruptFunctionEndsTheCallsItNames) {
   EXPECT_EQ(RunTheSectionsExample(
                 "  function void interrupt();\n"
                 "    disable mem1.a.Read;\n"

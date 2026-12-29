@@ -399,7 +399,9 @@ void Lowerer::LowerProcess(const RtlirProcess& proc, bool from_program,
   RecordStaticLocalProcess(p, proc.body);
 
   if (proc.body->kind == StmtKind::kBlock && !proc.body->label.empty()) {
-    ctx_.RegisterOutermostScope(proc.body->label, p);
+    std::string key = StandingPlace(*p);
+    key += proc.body->label;
+    ctx_.RegisterOutermostScope(key, p);
   }
 
   switch (proc.kind) {

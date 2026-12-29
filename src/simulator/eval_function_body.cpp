@@ -11,6 +11,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/disable_scope.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_function_body_internal.h"
 #include "simulator/eval_function_hier.h"
@@ -147,15 +148,22 @@ static FuncFlow ExecFuncFork(const Stmt* stmt, const FuncExecCtx& exec) {
   return FuncFlow::kNext;
 }
 
+static bool NamesARunningBlockOfTheFunction(const Expr& name,
+                                            const FuncExecCtx& exec) {
+  return name.kind == ExprKind::kIdentifier &&
+         std::ranges::find(*exec.named_scopes, name.text) !=
+             exec.named_scopes->end();
+}
+
 static FuncFlow ExecFuncDisable(const Stmt* stmt, const FuncExecCtx& exec) {
-  if (stmt->expr->kind != ExprKind::kIdentifier) return FuncFlow::kNext;
-  std::string_view target = stmt->expr->text;
-  const auto& scopes = *exec.named_scopes;
-  if (std::find(scopes.begin(), scopes.end(), target) == scopes.end()) {
+  if (!NamesARunningBlockOfTheFunction(*stmt->expr, exec)) {
+    if (!RunningFunctionDeclares(stmt->expr, exec.ctx)) {
+      EndDisabledScope(stmt, exec.ctx);
+    }
     return FuncFlow::kNext;
   }
   GetGlobalVpiContext().NoteDisabled(stmt, exec.ctx.ActiveInstancePrefix());
-  exec.ctx.SetDisableTarget(target);
+  exec.ctx.SetDisableTarget(stmt->expr->text);
   return FuncFlow::kDisable;
 }
 

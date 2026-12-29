@@ -64,6 +64,12 @@ class DeclaredNameTables {
   bool DeclaresNamedScope(const std::string& key) const {
     return declared_named_scopes_.contains(key);
   }
+  void DeclareGenBlock(std::string prefix) {
+    declared_gen_blocks_.insert(std::move(prefix));
+  }
+  bool DeclaresGenBlock(const std::string& prefix) const {
+    return declared_gen_blocks_.contains(prefix);
+  }
 
   void RegisterModportExpression(std::string key, ModportExpressionPort port);
   const ModportExpressionPort* FindModportExpression(
@@ -288,6 +294,7 @@ class DeclaredNameTables {
       forkjoin_tasks_;
   std::unordered_map<const Expr*, const Stmt*> forkjoin_calls_;
   std::unordered_set<std::string> declared_named_scopes_;
+  std::unordered_set<std::string> declared_gen_blocks_;
   std::unordered_map<std::string, ModportExpressionPort> modport_expressions_;
   std::map<std::pair<const Stmt*, const ModportExpressionPort*>, const Stmt*>
       modport_expression_nbas_;

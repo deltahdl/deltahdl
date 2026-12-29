@@ -48,6 +48,8 @@ StmtResult ExecImmediateBlockingAssign(const Stmt* stmt, SimContext& ctx,
 ExecTask ExecWait(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool CurrentProcessEnded(const SimContext& ctx);
 bool ProcessGoesOn(const SimContext& ctx);
+enum class DisableReach : uint8_t { kNothing, kOthers, kSelfToo };
+DisableReach EndDisabledScope(const Stmt* stmt, SimContext& ctx);
 StmtResult ExecDisableImpl(const Stmt* stmt, SimContext& ctx);
 StmtResult ExecDisableForkImpl(SimContext& ctx);
 bool IsSuspendingProcessCall(const Expr* expr, SimContext& ctx, Arena& arena);

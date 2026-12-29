@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -10,8 +11,18 @@ struct Process;
 struct RtlirModule;
 class SimContext;
 
-std::vector<Process*> ProcessesInDisabledScope(
-    const Expr* name, const std::vector<Process*>& procs, SimContext& ctx);
+struct DisabledScope {
+  std::string key;
+  std::vector<Process*> running;
+};
+
+DisabledScope FindDisabledScope(const Expr* name,
+                                const std::vector<Process*>& procs,
+                                SimContext& ctx);
+
+std::string StandingPlace(const Process& proc);
+
+bool RunningFunctionDeclares(const Expr* name, SimContext& ctx);
 
 void DeclareModuleNamedScopes(const RtlirModule& mod,
                               std::string_view inst_prefix, SimContext& ctx);

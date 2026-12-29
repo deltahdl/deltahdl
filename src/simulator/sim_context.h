@@ -265,9 +265,9 @@ class SimContext : public DeclaredNameTables,
   const std::vector<Process*>& FindNamedScopeProcesses(
       std::string_view name) const;
 
-  void RegisterOutermostScope(std::string_view name, Process* proc);
+  void RegisterOutermostScope(const std::string& key, Process* proc);
   const std::vector<Process*>& FindOutermostScopeProcesses(
-      std::string_view name) const;
+      const std::string& key) const;
 
   void PushActiveNamedScope(std::string_view name);
   void PopActiveNamedScope() { active_scope_stack_.pop_back(); }
