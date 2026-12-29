@@ -13,6 +13,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/force_lhs.h"
 #include "elaborator/interconnect_uses.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "parser/ast_expr.h"
@@ -359,11 +360,13 @@ void CheckArrayQueryOnDynamicTypeExpr(
   CheckArrayQueryOnDynamicTypeExpr(e->index, dyn_types, diag);
   CheckArrayQueryOnDynamicTypeExpr(e->index_end, dyn_types, diag);
   CheckArrayQueryOnDynamicTypeExpr(e->repeat_count, dyn_types, diag);
-  CheckArrayQueryOnDynamicTypeExpr(e->with_expr, dyn_types, diag);
   CheckArrayQueryOnDynamicTypeExpr(e->stream_range, dyn_types, diag);
   for (auto* a : e->args) CheckArrayQueryOnDynamicTypeExpr(a, dyn_types, diag);
   for (auto* el : e->elements)
     CheckArrayQueryOnDynamicTypeExpr(el, dyn_types, diag);
+  if (e->with_expr == nullptr) return;
+  CheckArrayQueryOnDynamicTypeExpr(e->with_expr, WithoutIterator(dyn_types, *e),
+                                   diag);
 }
 
 void CheckArrayQueryOnDynamicTypeStmt(
@@ -432,10 +435,11 @@ void CheckRandomSeedExpr(const Expr* e, const TypeMap& types,
   CheckRandomSeedExpr(e->index, types, diag);
   CheckRandomSeedExpr(e->index_end, types, diag);
   CheckRandomSeedExpr(e->repeat_count, types, diag);
-  CheckRandomSeedExpr(e->with_expr, types, diag);
   CheckRandomSeedExpr(e->stream_range, types, diag);
   for (auto* a : e->args) CheckRandomSeedExpr(a, types, diag);
   for (auto* el : e->elements) CheckRandomSeedExpr(el, types, diag);
+  if (e->with_expr == nullptr) return;
+  CheckRandomSeedExpr(e->with_expr, WithoutIterator(types, *e), diag);
 }
 
 void CheckRandomSeedStmt(const Stmt* s, const TypeMap& types,

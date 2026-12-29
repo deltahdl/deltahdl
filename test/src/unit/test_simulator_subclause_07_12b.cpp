@@ -511,4 +511,319 @@ TEST(ArraySliceMethods, ACallInTheIndexOfTheSliceRunsOnce) {
                  .printed = "7 1\n7 2\n'{3} 3\n'{4}\n4\n"});
 }
 
+TEST(ArrayMethodIterators, TheIteratorIsMeasuredBesideALikeNamedDeclaration) {
+  SimFixture f;
+  auto out = RunCaptureAllTops(
+      "interface class IC;\n"
+      "endclass\n"
+      "module bits_of_a_handle;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  chandle x, item;\n"
+      "  initial #1 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($bits(x)),\n"
+      "      a.sum() with ($bits(item)),\n"
+      "      a.sum with ($bits(item)));\n"
+      "endmodule\n"
+      "module bits_of_a_type;\n"
+      "  int a [2][4] = '{'{1, 2, 3, 4}, '{5, 6, 7, 8}};\n"
+      "  typedef int x [];\n"
+      "  typedef int item [];\n"
+      "  initial #2 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($bits(x)),\n"
+      "      a.sum() with ($bits(item)),\n"
+      "      a.sum with ($bits(item)));\n"
+      "endmodule\n"
+      "module bits_of_an_object;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  IC x, item;\n"
+      "  initial #3 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($bits(x)),\n"
+      "      a.sum() with ($bits(item)),\n"
+      "      a.sum with ($bits(item)));\n"
+      "endmodule\n"
+      "module seed;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  string x, item;\n"
+      "  initial #4 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($bits($random(x))),\n"
+      "      a.sum() with ($bits($random(item))),\n"
+      "      a.sum with ($bits($random(item))));\n"
+      "endmodule\n"
+      "module size_of_a_type;\n"
+      "  int a [2][4] = '{'{1, 2, 3, 4}, '{5, 6, 7, 8}};\n"
+      "  typedef int x [];\n"
+      "  typedef int item [];\n"
+      "  initial #5 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($size(x)),\n"
+      "      a.sum() with ($size(item)),\n"
+      "      a.sum with ($size(item)));\n"
+      "endmodule\n"
+      "module size_of_a_dimension;\n"
+      "  int a [2][3][5];\n"
+      "  int x [3][], item [3][];\n"
+      "  initial #6 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($size(x, 2)),\n"
+      "      a.sum() with ($size(item, 2)),\n"
+      "      a.sum with ($size(item, 2)));\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out,
+            "96 96 96\n"
+            "256 256 256\n"
+            "96 96 96\n"
+            "96 96 96\n"
+            "8 8 8\n"
+            "10 10 10\n");
+}
+
+TEST(ArrayMethodIterators,
+     TheIteratorIndexesAnAssociativeArrayBesideALikeNamedVariable) {
+  SimFixture f;
+  auto out = RunCaptureAllTops(
+      "module real_index;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  int m [int] = '{1: 10, 2: 20, 3: 30};\n"
+      "  real x, item;\n"
+      "  initial #1 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with (m[x]),\n"
+      "      a.sum() with (m[item]),\n"
+      "      a.sum with (m[item]));\n"
+      "endmodule\n"
+      "module string_index;\n"
+      "  string a [2] = '{\"a\", \"b\"};\n"
+      "  int m [string] = '{\"a\": 4, \"b\": 5};\n"
+      "  int x, item;\n"
+      "  string q [$];\n"
+      "  initial begin\n"
+      "    #2;\n"
+      "    q = a.find(x) with (m[x] == 5);\n"
+      "    $display(\"%0d %s\", q.size(), q[0]);\n"
+      "    q = a.find() with (m[item] == 5);\n"
+      "    $display(\"%0d %s\", q.size(), q[0]);\n"
+      "    q = a.find with (m[item] == 5);\n"
+      "    $display(\"%0d %s\", q.size(), q[0]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out,
+            "60 60 60\n"
+            "1 b\n"
+            "1 b\n"
+            "1 b\n");
+}
+
+TEST(ArrayMethodIterators,
+     TheIteratorIndexesAnAssociativeArrayBesideOtherKindsOfLikeNamedVariable) {
+  SimFixture f;
+  auto out = RunCaptureAllTops(
+      "class K;\n"
+      "endclass\n"
+      "class D;\n"
+      "endclass\n"
+      "module named_type;\n"
+      "  typedef real r;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  int m [int] = '{1: 10, 2: 20, 3: 30};\n"
+      "  r x, item;\n"
+      "  initial #1 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with (m[x]),\n"
+      "      a.sum() with (m[item]),\n"
+      "      a.sum with (m[item]));\n"
+      "endmodule\n"
+      "module object_as_the_index;\n"
+      "  K a [2];\n"
+      "  int m [K];\n"
+      "  D x, item;\n"
+      "  K q1 [$], q2 [$], q3 [$];\n"
+      "  initial begin\n"
+      "    #2;\n"
+      "    a[0] = new;\n"
+      "    a[1] = new;\n"
+      "    m[a[0]] = 3;\n"
+      "    m[a[1]] = 4;\n"
+      "    q1 = a.find(x) with (m[x] == 4);\n"
+      "    q2 = a.find() with (m[item] == 4);\n"
+      "    q3 = a.find with (m[item] == 4);\n"
+      "    $display(\"%0d %0d %0d\", q1.size(), q2.size(), q3.size());\n"
+      "  end\n"
+      "endmodule\n"
+      "module variable_of_the_block;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  int m [int] = '{1: 10, 2: 20, 3: 30};\n"
+      "  initial begin\n"
+      "    real x, item;\n"
+      "    #3;\n"
+      "    $display(\"%0d %0d %0d\",\n"
+      "        a.sum(x) with (m[x]),\n"
+      "        a.sum() with (m[item]),\n"
+      "        a.sum with (m[item]));\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out,
+            "60 60 60\n"
+            "1 1 1\n"
+            "60 60 60\n");
+}
+
+TEST(ArrayMethodIterators,
+     AMemberOfTheIteratorIndexesAnAssociativeArrayBesideALikeNamedStructure) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module member_as_the_index;\n"
+      "  typedef struct packed {int f;} st;\n"
+      "  st a [2] = '{'{1}, '{2}};\n"
+      "  int m [int] = '{1: 10, 2: 20};\n"
+      "  struct {real f;} x, item;\n"
+      "  initial #1 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with (m[x.f]),\n"
+      "      a.sum() with (m[item.f]),\n"
+      "      a.sum with (m[item.f]));\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "30 30 30\n");
+}
+
+TEST(ArrayMethodIterators,
+     AnArrayInTheIteratorIsIndexedBesideALikeNamedStructure) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module array_in_a_member;\n"
+      "  typedef struct {int m [2];} row;\n"
+      "  row a [2] = '{'{'{1, 2}}, '{'{3, 4}}};\n"
+      "  struct {int m [string];} x, item;\n"
+      "  row q1 [$], q2 [$], q3 [$];\n"
+      "  initial begin\n"
+      "    #1;\n"
+      "    q1 = a.find(x) with (x.m[1] == 4);\n"
+      "    q2 = a.find() with (item.m[1] == 4);\n"
+      "    q3 = a.find with (item.m[1] == 4);\n"
+      "    $display(\"%0d %0d %0d\", q1.size(), q2.size(), q3.size());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1 1 1\n");
+}
+
+TEST(ArrayMethodIterators,
+     TheIteratorIsReadOutsideAProcedureBesideALikeNamedVariable) {
+  SimFixture f;
+  auto out = RunCaptureAllTops(
+      "class K;\n"
+      "  int f;\n"
+      "endclass\n"
+      "interface I;\n"
+      "  logic [31:0] v;\n"
+      "endinterface\n"
+      "module member;\n"
+      "  typedef struct packed {int f;} st;\n"
+      "  st a [2] = '{'{3}, '{4}};\n"
+      "  K x, item;\n"
+      "  wire [31:0] y1, y2, y3;\n"
+      "  assign y1 = a.sum(x) with (x.f);\n"
+      "  assign y2 = a.sum() with (item.f);\n"
+      "  assign y3 = a.sum with (item.f);\n"
+      "  initial #2 $display(\"%0d %0d %0d\", y1, y2, y3);\n"
+      "endmodule\n"
+      "module driven;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  virtual I x, item;\n"
+      "  wire [31:0] y1, y2, y3;\n"
+      "  assign y1 = a.sum(x) with (x * 2);\n"
+      "  assign y2 = a.sum() with (item * 2);\n"
+      "  assign y3 = a.sum with (item * 2);\n"
+      "  initial #3 $display(\"%0d %0d %0d\", y1, y2, y3);\n"
+      "endmodule\n"
+      "module combinational;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  virtual I x, item;\n"
+      "  int y1, y2, y3;\n"
+      "  always_comb y1 = a.sum(x) with (x * 2);\n"
+      "  always_comb y2 = a.sum() with (item * 2);\n"
+      "  always_comb y3 = a.sum with (item * 2);\n"
+      "  initial #4 $display(\"%0d %0d %0d\", y1, y2, y3);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out,
+            "7 7 7\n"
+            "12 12 12\n"
+            "12 12 12\n");
+}
+
+TEST(ArrayMethodIterators,
+     TheIteratorIsPassedByReferenceBesideALikeNamedVariable) {
+  SimFixture f;
+  auto out = RunCaptureAllTops(
+      "module whole;\n"
+      "  int a [3] = '{1, 2, 3};\n"
+      "  logic [7:0] x, item;\n"
+      "  function automatic int f(ref int v);\n"
+      "    return v + 1;\n"
+      "  endfunction\n"
+      "  initial #1 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with (f(x)),\n"
+      "      a.sum() with (f(item)),\n"
+      "      a.sum with (f(item)));\n"
+      "endmodule\n"
+      "module element;\n"
+      "  int a [2][4] = '{'{1, 2, 3, 4}, '{5, 6, 7, 8}};\n"
+      "  logic [7:0] x, item;\n"
+      "  function automatic int f(ref int v);\n"
+      "    return v + 1;\n"
+      "  endfunction\n"
+      "  initial #2 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with (f(x[1])),\n"
+      "      a.sum() with (f(item[1])),\n"
+      "      a.sum with (f(item[1])));\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out,
+            "9 9 9\n"
+            "10 10 10\n");
+}
+
+TEST(ArrayMethodIterators,
+     DISABLED_TheIteratorIsReadBesideALikeNamedArrayOfVariableSize) {
+  SimFixture f;
+  auto out = RunCaptureAllTops(
+      "module size_of_a_string_index;\n"
+      "  int a [2][4] = '{'{1, 2, 3, 4}, '{5, 6, 7, 8}};\n"
+      "  int x [string], item [string];\n"
+      "  initial #1 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with ($size(x)),\n"
+      "      a.sum() with ($size(item)),\n"
+      "      a.sum with ($size(item)));\n"
+      "endmodule\n"
+      "module string_indexed_base;\n"
+      "  int a [2][4] = '{'{1, 2, 3, 4}, '{5, 6, 7, 8}};\n"
+      "  int x [string], item [string];\n"
+      "  initial #2 $display(\"%0d %0d %0d\",\n"
+      "      a.sum(x) with (x[1]),\n"
+      "      a.sum() with (item[1]),\n"
+      "      a.sum with (item[1]));\n"
+      "endmodule\n"
+      "module element;\n"
+      "  int a [2][4] = '{'{1, 2, 3, 4}, '{5, 6, 7, 8}};\n"
+      "  int x [], item [];\n"
+      "  wire [31:0] y1, y2, y3;\n"
+      "  assign y1 = a.sum(x) with (x[1]);\n"
+      "  assign y2 = a.sum() with (item[1]);\n"
+      "  assign y3 = a.sum with (item[1]);\n"
+      "  initial #3 $display(\"%0d %0d %0d\", y1, y2, y3);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out,
+            "8 8 8\n"
+            "8 8 8\n"
+            "8 8 8\n");
+}
+
 }  // namespace

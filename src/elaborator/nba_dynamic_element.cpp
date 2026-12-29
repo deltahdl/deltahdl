@@ -12,6 +12,7 @@
 #include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/unpacked_array_type.h"
 #include "parser/ast_class.h"
@@ -235,7 +236,13 @@ class DynamicElementWalk {
         return;
       }
     }
-    ForEachExprChild(e, [this](const Expr* child) { ReportReads(child); });
+    ForEachExprChild(e, [&](const Expr* child) {
+      if (child != e->with_expr) ReportReads(child);
+    });
+    if (e->with_expr == nullptr) return;
+    const ShapeMap kOutside = WithoutIterator(module_vars_, *e);
+    DynamicElementWalk(tables_, kOutside, cls_, diag_)
+        .ReportReads(e->with_expr);
   }
 
   const DynamicElementTables& tables_;

@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -132,7 +133,11 @@ void WalkRefExpr(const Expr* e, const RefScope& scope, const RefWalk& w) {
     CheckRefCall(e, scope, w.funcs, w.diag);
     CheckRefRanges(e, w.callees, w.diag);
   }
-  ForEachExprChild(e, [&](const Expr* child) { WalkRefExpr(child, scope, w); });
+  ForEachExprChild(e, [&](const Expr* child) {
+    if (child != e->with_expr) WalkRefExpr(child, scope, w);
+  });
+  if (e->with_expr == nullptr) return;
+  WalkRefExpr(e->with_expr, WithoutIterator(scope, *e), w);
 }
 
 void WalkRefStmt(const Stmt* s, RefScope& scope, bool automatic,

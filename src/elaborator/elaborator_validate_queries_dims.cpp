@@ -18,6 +18,7 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/generate_body_scope.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/procedural_names.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/scoped_array_shape.h"
@@ -100,10 +101,19 @@ void CheckBitsCallExpr(const Expr* e, const BitsDynamicNames& names,
   CheckBitsCallExpr(e->index, names, diag);
   CheckBitsCallExpr(e->index_end, names, diag);
   CheckBitsCallExpr(e->repeat_count, names, diag);
-  CheckBitsCallExpr(e->with_expr, names, diag);
   CheckBitsCallExpr(e->stream_range, names, diag);
   for (auto* a : e->args) CheckBitsCallExpr(a, names, diag);
   for (auto* el : e->elements) CheckBitsCallExpr(el, names, diag);
+  if (e->with_expr == nullptr) return;
+  const std::unordered_set<std::string_view> kTypes =
+      WithoutIterator(names.dyn_types, *e);
+  const std::unordered_set<std::string_view> kInterfaceVars =
+      WithoutIterator(names.iface_vars, *e);
+  CheckBitsCallExpr(e->with_expr,
+                    BitsDynamicNames{.dyn_types = kTypes,
+                                     .dyn_funcs = names.dyn_funcs,
+                                     .iface_vars = kInterfaceVars},
+                    diag);
 }
 
 void CheckBitsCallStmt(const Stmt* s, const BitsDynamicNames& names,

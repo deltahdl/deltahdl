@@ -34,6 +34,13 @@ const BodyDeclScopes::Decl* BodyDeclScopes::Find(std::string_view name) const {
   return nullptr;
 }
 
+BodyDeclScopes BodyDeclScopes::Without(std::string_view name) const {
+  BodyDeclScopes others = *this;
+  std::erase_if(others.decls_,
+                [name](const Decl& decl) { return decl.name == name; });
+  return others;
+}
+
 ScopeMap BodyDeclScopes::ConstantsWithin(const ScopeMap& outer) const {
   ScopeMap constants = outer;
   for (const Decl& decl : decls_) {

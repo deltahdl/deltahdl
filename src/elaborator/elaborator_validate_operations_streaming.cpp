@@ -19,6 +19,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_array_type.h"
 #include "lexer/token.h"
@@ -409,8 +410,17 @@ void ElaboratorOperationRules::ReportBitsOfNonBitStream(const Expr* expr) {
 void ElaboratorOperationRules::WalkBitsOperands(const Expr* expr) {
   if (expr == nullptr) return;
   ReportBitsOfNonBitStream(expr);
-  ForEachExprChild(expr,
-                   [this](const Expr* child) { WalkBitsOperands(child); });
+  ForEachExprChild(expr, [&](const Expr* child) {
+    if (child != expr->with_expr) WalkBitsOperands(child);
+  });
+  if (expr->with_expr == nullptr) return;
+  static const DataType kElement = {};
+  static const std::vector<Expr*> kNoDims;
+  stream_scope_names_.push_back({.name = NameGiven(*expr, 0, "item"),
+                                 .type = &kElement,
+                                 .dims = &kNoDims});
+  WalkBitsOperands(expr->with_expr);
+  stream_scope_names_.pop_back();
 }
 
 void ElaboratorOperationRules::CheckStreamingUnpackSourceType(const Expr* lhs,

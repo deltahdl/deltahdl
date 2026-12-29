@@ -15,6 +15,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -408,11 +409,13 @@ void CheckArrayQueryOnVarDimExpr(const Expr* e, const VarDimMap& vars,
   CheckArrayQueryOnVarDimExpr(e->index, vars, scope, diag);
   CheckArrayQueryOnVarDimExpr(e->index_end, vars, scope, diag);
   CheckArrayQueryOnVarDimExpr(e->repeat_count, vars, scope, diag);
-  CheckArrayQueryOnVarDimExpr(e->with_expr, vars, scope, diag);
   CheckArrayQueryOnVarDimExpr(e->stream_range, vars, scope, diag);
   for (auto* a : e->args) CheckArrayQueryOnVarDimExpr(a, vars, scope, diag);
   for (auto* el : e->elements)
     CheckArrayQueryOnVarDimExpr(el, vars, scope, diag);
+  if (e->with_expr == nullptr) return;
+  CheckArrayQueryOnVarDimExpr(e->with_expr, WithoutIterator(vars, *e),
+                              WithoutIterator(scope, *e), diag);
 }
 
 void CheckArrayQueryOnVarDimStmt(const Stmt* s, const VarDimMap& vars,

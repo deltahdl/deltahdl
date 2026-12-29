@@ -481,6 +481,8 @@ class BodyDeclScopes {
 
   const Decl* Find(std::string_view name) const;
 
+  BodyDeclScopes Without(std::string_view name) const;
+
   const std::vector<TypeDecl>& TypeDecls() const { return type_decls_; }
 
   ScopeMap ConstantsWithin(const ScopeMap& outer) const;

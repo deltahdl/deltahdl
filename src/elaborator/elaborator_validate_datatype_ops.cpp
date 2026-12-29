@@ -13,6 +13,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/iterator_scope.h"
 #include "elaborator/new_placement.h"
 #include "elaborator/real_use_rules.h"
 #include "elaborator/rtlir.h"
@@ -294,11 +295,14 @@ static bool ExprUsesVirtualInterface(const Expr* e, const TypeMap& types) {
     return true;
   }
   const Expr* const kChildren[] = {
-      e->lhs,          e->rhs,       e->base,        e->index,
-      e->index_end,    e->condition, e->true_expr,   e->false_expr,
-      e->repeat_count, e->with_expr, e->stream_range};
+      e->lhs,          e->rhs,         e->base,      e->index,
+      e->index_end,    e->condition,   e->true_expr, e->false_expr,
+      e->repeat_count, e->stream_range};
   for (const auto* child : kChildren) {
     if (ExprUsesVirtualInterface(child, types)) return true;
+  }
+  if (e->with_expr != nullptr) {
+    return ExprUsesVirtualInterface(e->with_expr, WithoutIterator(types, *e));
   }
   for (const auto* arg : e->args) {
     if (ExprUsesVirtualInterface(arg, types)) return true;

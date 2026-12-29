@@ -18,6 +18,8 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/iterator_scope.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/value_kind.h"
@@ -61,13 +63,13 @@ struct AssocIndexCtx {
   const ValueScope& values;
   const CompilationUnit* unit;
   DiagEngine& diag;
-  const BodyDeclScopes* locals = nullptr;
-  const RootDecls* roots = nullptr;
+  const BodyDeclScopes* locals;
+  const RootDecls* roots;
 };
 
 static const BodyDeclScopes::Decl* LocalNamed(std::string_view name,
                                               const AssocIndexCtx& ctx) {
-  return ctx.locals != nullptr ? ctx.locals->Find(name) : nullptr;
+  return ctx.locals->Find(name);
 }
 
 static const ClassDecl* ImportedClass(std::string_view name,
@@ -241,7 +243,6 @@ static std::string RootKeyOf(const Expr* e) {
 }
 
 static const RootDecl* RootNamed(const Expr* e, const AssocIndexCtx& ctx) {
-  if (ctx.roots == nullptr) return nullptr;
   auto it = ctx.roots->find(RootKeyOf(e));
   return it != ctx.roots->end() ? &it->second : nullptr;
 }
@@ -458,9 +459,51 @@ static void CheckAssocIndexSelectNode(const Expr* e, const AssocIndexCtx& ctx) {
   ReportIllegalIndex(e, *array, ctx);
 }
 
+template <typename Names>
+static Names WithoutPathsFrom(const Names& names, std::string_view root) {
+  Names others = names;
+  std::erase_if(others, [root](const auto& entry) {
+    return entry.first.substr(0, entry.first.find('.')) == root;
+  });
+  return others;
+}
+
+static void CheckAssocIndexSelectExpr(const Expr* e, const AssocIndexCtx& ctx);
+
+static void CheckWithExprForAssocIndexSelect(const Expr& host,
+                                             const AssocIndexCtx& ctx) {
+  const std::string_view kIterator = NameGiven(host, 0, "item");
+  const auto kArrays = WithoutIterator(ctx.var_array_info, host);
+  const auto kDeclared = WithoutIterator(ctx.var_decl_types, host);
+  const auto kKinds = WithoutIterator(ctx.values.var_types, host);
+  const auto kTypeNames = WithoutIterator(ctx.values.var_named_types, host);
+  const auto kRootTypes = WithoutPathsFrom(*ctx.values.root_types, kIterator);
+  const RootDecls kRoots = WithoutPathsFrom(*ctx.roots, kIterator);
+  const BodyDeclScopes kLocals = ctx.locals->Without(kIterator);
+  const ValueScope kValues{kKinds,
+                           kTypeNames,
+                           kArrays,
+                           ctx.values.functions,
+                           ctx.values.typedefs,
+                           ctx.values.class_names,
+                           &kRootTypes};
+  CheckAssocIndexSelectExpr(
+      host.with_expr,
+      AssocIndexCtx{kArrays, kDeclared, ctx.typedef_dims, ctx.classes, kValues,
+                    ctx.unit, ctx.diag, &kLocals, &kRoots});
+}
+
 static void CheckAssocIndexSelectExpr(const Expr* e, const AssocIndexCtx& ctx) {
-  auto check = [&ctx](const Expr* sub) { CheckAssocIndexSelectNode(sub, ctx); };
-  ForEachExprUnder(e, check);
+  if (e == nullptr) return;
+  CheckAssocIndexSelectNode(e, ctx);
+  if (e->kind == ExprKind::kMemberAccess) {
+    CheckAssocIndexSelectExpr(e->lhs, ctx);
+  } else {
+    ForEachExprChild(e, [&](const Expr* child) {
+      if (child != e->with_expr) CheckAssocIndexSelectExpr(child, ctx);
+    });
+  }
+  if (e->with_expr != nullptr) CheckWithExprForAssocIndexSelect(*e, ctx);
 }
 
 static void CheckStmtExprsForAssocIndexSelect(const Stmt* s,
@@ -787,10 +830,11 @@ static void CheckScopeForAssocIndexSelect(
       kNoArrays;
   const std::unordered_map<std::string_view, const DataType*> kNoTypes;
   const IndexClassTable kClasses = CollectIndexClassTable(items, tables.unit);
-  AssocIndexCtx ctx{kNoArrays,     kNoTypes,    tables.typedef_dims, kClasses,
-                    tables.values, tables.unit, tables.diag};
   const BodyDeclScopes kScope = ScopeVariables(items);
-  ctx.locals = &kScope;
+  const RootDecls kNoRoots;
+  const AssocIndexCtx ctx{kNoArrays,   kNoTypes,      tables.typedef_dims,
+                          kClasses,    tables.values, tables.unit,
+                          tables.diag, &kScope,       &kNoRoots};
   CheckItemExprsForAssocIndexSelect(items, ctx);
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kFunctionDecl ||
@@ -809,8 +853,9 @@ void Elaborator::ValidateAssocIndexSelectInUnitScopes() {
   const std::unordered_map<std::string_view, std::string_view> kNoNames;
   const std::unordered_map<std::string_view, VarArrayInfo> kNoArrays;
   const std::unordered_map<std::string_view, const ModuleItem*> kNoFunctions;
-  const ValueScope kValues{kNoKinds,  kNoNames,     kNoArrays, kNoFunctions,
-                           typedefs_, class_names_, nullptr};
+  const std::unordered_map<std::string_view, const DataType*> kNoRootTypes;
+  const ValueScope kValues{kNoKinds,  kNoNames,     kNoArrays,    kNoFunctions,
+                           typedefs_, class_names_, &kNoRootTypes};
   const AssocIndexScopeTables kTables{td_array_dims_, kValues, unit_, diag_};
   CheckScopeForAssocIndexSelect(unit_->cu_items, unit_->classes, kTables);
   const std::vector<ClassDecl*> kNoClasses;
@@ -826,9 +871,10 @@ void Elaborator::ValidateAssocIndexSelect(const ModuleDecl* decl) {
   const ValueScope kValues{var_types_,  var_named_types_, var_array_info_,
                            func_decls_, typedefs_,        class_names_,
                            &roots.types};
-  AssocIndexCtx ctx{var_array_info_, kNamedVarTypes, td_array_dims_, kClasses,
-                    kValues,         unit_,          diag_};
-  ctx.roots = &roots.decls;
+  const BodyDeclScopes kNoLocals(false);
+  const AssocIndexCtx ctx{var_array_info_, kNamedVarTypes, td_array_dims_,
+                          kClasses,        kValues,        unit_,
+                          diag_,           &kNoLocals,     &roots.decls};
   AddHandleRoots(decl, ctx, roots);
   CheckItemExprsForAssocIndexSelect(decl->items, ctx);
   WalkProceduralRootsForAssocIndexSelect(decl->items, ctx);
