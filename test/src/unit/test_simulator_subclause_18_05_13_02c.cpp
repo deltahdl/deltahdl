@@ -425,6 +425,13 @@ TEST(DisableSoftCases, OtherSoftsAndInactiveBlocksDoNotSizeAnArray) {
   EXPECT_EQ(counted("!g -> disable soft q.size;", "o.q.size() == 3"), "32\n");
   EXPECT_EQ(counted("disable soft a;", "o.q.size() == 3"), "32\n");
   EXPECT_TRUE(BothValuesDrawn(counted("disable soft a;", "o.a == 3")));
+  const std::string kFour = "disable soft a; soft a dist {4 := 1};";
+  EXPECT_EQ(counted("g -> disable soft q.size; " + kFour,
+                    "o.q.size() == 2 && o.a == 4"),
+            "32\n");
+  EXPECT_EQ(counted("!g -> disable soft q.size; " + kFour,
+                    "o.q.size() == 3 && o.a == 4"),
+            "32\n");
 }
 
 TEST(DisableSoftCases, AnInlineConditionReadsTheVariablesOfTheCaller) {
