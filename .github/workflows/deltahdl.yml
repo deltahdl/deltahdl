@@ -221,9 +221,7 @@ jobs:
         shell: bash
   assert-cpp-definition-is-used-in-lib-cpp-scan:
     name: assert-cpp-definition-is-used-in-lib-cpp-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs:
-      - assert-cpp-definition-is-used-in-src-verdict
-      - determine-which-files-to-scan-for-lib-cpp-definitions
+    needs: determine-which-files-to-scan-for-lib-cpp-definitions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2011,7 +2009,38 @@ jobs:
           - '15'
           - '16'
   cache-googletest:
-    needs: assert-cpp-definition-is-used-in-lib-cpp-scan
+    needs: &ungated-jobs
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-empty-test-files
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-is-requested
+      - assert-pytest-fixture-name-is-needed
+      - assert-pytest-test-can-fail
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - clang-format
+      - copy-paste-src
+      - copy-paste-test
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - summarize-commits
+      - yamllint
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
       tag: ${{ steps.googletest.outputs.tag }}
@@ -2122,41 +2151,7 @@ jobs:
           path: .unit-results
   clang-include-cleaner-headers-scan:
     name: clang-include-cleaner-headers-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-empty-test-files
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-is-requested
-      - assert-pytest-fixture-name-is-needed
-      - assert-pytest-test-can-fail
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - clang-format
-      - copy-paste-src
-      - copy-paste-test
-      - determine-which-headers-to-check
-      - determine-which-python-tier-checks-to-run
-      - determine-which-script-tests-to-run
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - summarize-commits
-      - yamllint
+    needs: determine-which-headers-to-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2241,7 +2236,10 @@ jobs:
     name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
     needs:
       - assert-cpp-definition-is-used-in-lib-cpp-verdict
+      - assert-cpp-definition-is-used-in-src-verdict
       - cache-googletest
+      - clang-include-cleaner-headers-scan
+      - lint-src-with-clang-tidy-scan
       - lint-tests-with-clang-tidy-scan
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
@@ -2607,7 +2605,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-testing-tier.outputs.shards) }}
   determine-which-files-to-scan-for-lib-cpp-definitions:
-    needs: assert-cpp-definition-is-used-in-src-scan
+    needs: *ungated-jobs
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2674,7 +2672,7 @@ jobs:
           shards: '17'
           units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-src-definitions:
-    needs: lint-tests-with-clang-tidy-scan
+    needs: *ungated-jobs
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2740,7 +2738,7 @@ jobs:
           shards: '17'
           units: ${{ steps.count.outputs.units }}
   determine-which-files-to-scan-for-testing-tier:
-    needs: assert-unit-tests-are-unit-tests
+    needs: *ungated-jobs
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2845,6 +2843,7 @@ jobs:
             ${{ runner.temp }}/select/todo-files
           retention-days: 1
   determine-which-headers-to-check:
+    needs: *ungated-jobs
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -2932,6 +2931,7 @@ jobs:
             ${{ runner.temp }}/select/todo/compile_commands.json
           retention-days: 1
   determine-which-python-tier-checks-to-run:
+    needs: *ungated-jobs
     outputs:
       integration-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-coverage-of-each-tier }}
       integration-tests-in-assert-no-duplicate-type-definitions: ${{ steps.find.outputs.integration-tests-in-assert-no-duplicate-type-definitions }}
@@ -2999,6 +2999,7 @@ jobs:
           done
           exit "$failed"
   determine-which-script-tests-to-run:
+    needs: *ungated-jobs
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
       assert-coverage-of-each-tier-key: ${{ steps.find.outputs.assert-coverage-of-each-tier-key }}
@@ -3091,7 +3092,7 @@ jobs:
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
   determine-which-src-files-to-lint:
-    needs: clang-include-cleaner-headers-scan
+    needs: *ungated-jobs
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -3176,7 +3177,7 @@ jobs:
             ${{ runner.temp }}/select/todo/compile_commands.json
           retention-days: 1
   determine-which-test-files-to-lint:
-    needs: lint-src-with-clang-tidy-scan
+    needs: *ungated-jobs
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
       shards: ${{ steps.split.outputs.shards }}
@@ -3407,9 +3408,7 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: lint-src-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs:
-      - clang-include-cleaner-headers-cache
-      - determine-which-src-files-to-lint
+    needs: determine-which-src-files-to-lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3584,9 +3583,7 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: lint-tests-with-clang-tidy-scan${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
-    needs:
-      - determine-which-test-files-to-lint
-      - lint-src-with-clang-tidy-cache
+    needs: determine-which-test-files-to-lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
