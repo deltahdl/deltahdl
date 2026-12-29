@@ -124,9 +124,6 @@ const std::vector<Expr*>& ForeachInstances(const ConstraintForeachRef& ref,
   }
   cached.count = count;
   cached.relations.clear();
-  if (ref.loop_vars.size() != 1 || ref.loop_vars[0].empty()) {
-    return cached.relations;
-  }
   for (uint32_t i = 0; i < count; ++i) {
     ForeachInstance inst{
         ref.loop_vars[0], array, lo + static_cast<int64_t>(i), lo, count, rc};
@@ -277,7 +274,6 @@ Expr* AssocInstance(const Expr* n, const RandInfo& ri,
 bool AppendAssocForeachInstances(const ConstraintForeachRef& ref,
                                  std::vector<RandInfo>& rands, RandomizeCtx& rc,
                                  std::vector<Expr*>& out) {
-  if (ref.loop_vars.size() != 1 || ref.loop_vars[0].empty()) return false;
   bool any = false;
   for (const auto& ri : rands) {
     if (!ri.in_assoc || ri.array_base != ref.array_name) continue;
@@ -331,7 +327,7 @@ bool StateArrayElements(std::string_view name, RandomizeCtx& rc,
     return true;
   }
   const ArrayInfo* info = rc.ctx.FindArrayInfo(name);
-  if (info == nullptr || info->dim_sizes.size() >= 2) return false;
+  if (info == nullptr) return false;
   out.lo = info->lo;
   out.count = info->size;
   return true;
@@ -568,10 +564,13 @@ bool IteratedOf(const ConstraintForeachRef& ref,
 void AddForeachConstraint(const ConstraintForeachRef& ref,
                           std::vector<RandInfo>& rands, RandomizeCtx& rc,
                           ConstraintBlock& block) {
+  if (ref.loop_vars.empty()) {
+    AddInstances(ref.body, rands, rc, block);
+    return;
+  }
   const auto* array = FindClassArrayProperty(rc.obj->type, ref.array_name);
   std::vector<Expr*> instances;
-  if (array != nullptr && array->dim_sizes.size() >= 2 &&
-      ref.loop_vars.size() >= 2) {
+  if (array != nullptr && array->dim_sizes.size() >= 2) {
     AppendMultiForeachInstances(ref, *array, rc, instances);
     AddInstances(instances, rands, rc, block);
     return;
@@ -583,8 +582,7 @@ void AddForeachConstraint(const ConstraintForeachRef& ref,
   }
   const ArrayInfo* state =
       array == nullptr ? rc.ctx.FindArrayInfo(ref.array_name) : nullptr;
-  if (state != nullptr && state->dim_sizes.size() >= 2 &&
-      ref.loop_vars.size() >= 2) {
+  if (state != nullptr && state->dim_sizes.size() >= 2) {
     AppendStateMultiForeachInstances(ref, *state, rc, instances);
     AddInstances(instances, rands, rc, block);
     return;

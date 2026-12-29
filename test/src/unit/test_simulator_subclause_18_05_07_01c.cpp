@@ -153,15 +153,109 @@ TEST(ForeachConstraintCases, ALeadingEmptySlotIteratesTheSecondDimension) {
   EXPECT_EQ(HeldWith(body, items, check), kAll);
 }
 
-TEST(ForeachConstraintCases,
-     DISABLED_OneVariableOverTwoDimensionsIteratesTheFirst) {
-  const char* body = "  rand bit [3:0] m[3][4];\n";
-  const char* items = "foreach (m[j]) m[j][0] == j + 1;";
+std::string HeldFromOutside(const std::string& body, const std::string& items,
+                            const std::string& check) {
+  return CountHeld(Tally("", body + "  constraint c;\n",
+                         "constraint C::c { " + items + " }\n", "o.randomize()",
+                         check));
+}
+
+TEST(ForeachConstraintCases, OneVariableOverTwoDimensionsIteratesTheFirst) {
+  const std::string kBody = "  rand bit [3:0] m[3][4];\n";
+  const std::string kItems = "foreach (m[j]) m[j][0] == j + 1;";
   const char* check = "o.m[0][0] == 1 && o.m[1][0] == 2 && o.m[2][0] == 3";
+  EXPECT_EQ(Held(kBody + "  constraint c { " + kItems + " }\n", check), kAll);
+  EXPECT_EQ(HeldFromOutside(kBody, kItems, check), kAll);
+  EXPECT_EQ(HeldWith(kBody, kItems, check), kAll);
+  EXPECT_EQ(Held("  rand bit [3:0] m[2][2][3];\n"
+                 "  constraint c { foreach (m[i]) m[i][1][2] == i + 5; }\n",
+                 "o.m[0][1][2] == 5 && o.m[1][1][2] == 6"),
+            kAll);
+}
+
+TEST(ForeachConstraintCases, OneVariableIteratesTheRowsOfAStateArray) {
+  const std::string kModuleArray =
+      "int lim[2][3] = '{'{4, 15, 15}, '{12, 15, 15}};\n";
+  const std::string kRows = "foreach (lim[i]) x > lim[i][0];";
+  const std::string kX = "  rand bit [3:0] x;\n";
   EXPECT_EQ(
-      Held(std::string(body) + "  constraint c { " + items + " }\n", check),
+      CountHeld(Tally(kModuleArray, kX + "  constraint c { " + kRows + " }\n",
+                      "", "o.randomize()", "o.x > 12")),
       kAll);
-  EXPECT_EQ(HeldWith(body, items, check), kAll);
+  EXPECT_EQ(
+      CountHeld(Tally(kModuleArray, kX, "",
+                      "o.randomize() with { " + kRows + " }", "o.x > 12")),
+      kAll);
+  EXPECT_EQ(Held("  int own[5:4][3] = '{'{4, 15, 15}, '{12, 15, 15}};\n" + kX +
+                     "  constraint c { foreach (own[i]) x > own[i][0]; }\n",
+                 "o.x > 12"),
+            kAll);
+}
+
+TEST(ForeachConstraintCases, NoLoopVariableAppliesTheConstraintOnce) {
+  const std::string kX = "  rand bit [3:0] x;\n";
+  for (const char* array :
+       {"  int f[3];\n  constraint c { foreach (f[]) x == 3; }\n",
+        "  int m[2][3];\n  constraint c { foreach (m[,]) x == 3; }\n",
+        "  int q[$] = '{7, 8};\n  constraint c { foreach (q[]) x == 3; }\n",
+        "  string s = \"ab\";\n  constraint c { foreach (s[]) x == 3; }\n",
+        "  rand bit [3:0] aa[int];\n"
+        "  constraint c { foreach (aa[]) x == 3; }\n"
+        "  function new; aa[2] = 0; aa[9] = 0; endfunction\n"}) {
+    EXPECT_EQ(Held(kX + array, "o.x == 3"), kAll) << array;
+  }
+  EXPECT_EQ(HeldWith("  rand bit [3:0] r[3];\n", "foreach (r[]) r[1] == 9;",
+                     "o.r[1] == 9"),
+            kAll);
+}
+
+TEST(ForeachConstraintCases, AVariableOfAPackedDimensionNeedNotBeRead) {
+  EXPECT_EQ(Held("  rand bit [3:0] a[3];\n"
+                 "  constraint c { foreach (a[i, j]) a[i] == i + 4; }\n",
+                 "o.a[0] == 4 && o.a[1] == 5 && o.a[2] == 6"),
+            kAll);
+  EXPECT_EQ(Held("  rand bit [3:0] m[2][2];\n"
+                 "  constraint c {\n"
+                 "    foreach (m[i, j, k]) m[i][j] == 4 * i + j + 1;\n"
+                 "  }\n",
+                 "o.m[0][0] == 1 && o.m[0][1] == 2 && o.m[1][0] == 5 && "
+                 "o.m[1][1] == 6"),
+            kAll);
+  EXPECT_EQ(Held("  rand bit [3:0] aa[int];\n"
+                 "  constraint c { foreach (aa[k, j]) aa[k] == k; }\n"
+                 "  function new; aa[2] = 0; aa[9] = 0; endfunction\n",
+                 "o.aa[2] == 2 && o.aa[9] == 9"),
+            kAll);
+}
+
+TEST(ForeachConstraintCases, AnArrayWithoutElementsConstrainsNothing) {
+  EXPECT_EQ(Held("  rand bit [3:0] aa[int];\n"
+                 "  rand bit [3:0] d[], q[$];\n"
+                 "  rand bit [3:0] x;\n"
+                 "  constraint c {\n"
+                 "    foreach (aa[k]) x == 1;\n"
+                 "    foreach (d[i]) x == 2;\n"
+                 "    foreach (q[i]) x == 3;\n"
+                 "    x == 9;\n"
+                 "  }\n",
+                 "o.x == 9"),
+            kAll);
+  EXPECT_EQ(HeldWith("  rand bit [3:0] aa[int];\n  rand bit [3:0] x;\n",
+                     "foreach (aa[k]) x == 1; x == 9;", "o.x == 9"),
+            kAll);
+}
+
+TEST(ForeachConstraintCases, DISABLED_AStateAssociativeArrayIsIterated) {
+  const std::string kUnbanned =
+      "  rand int x;\n"
+      "  constraint c { foreach (ban[k]) x != ban[k]; x inside {[1:4]}; }\n";
+  EXPECT_EQ(
+      Held("  int ban[int] = '{1: 1, 5: 2, 9: 3};\n" + kUnbanned, "o.x == 4"),
+      kAll);
+  EXPECT_EQ(
+      Held("  int ban[string] = '{\"p\": 1, \"q\": 2, \"r\": 3};\n" + kUnbanned,
+           "o.x == 4"),
+      kAll);
 }
 
 TEST(ForeachConstraintCases, AnInteriorEmptySlotSkipsTheMiddleDimension) {
