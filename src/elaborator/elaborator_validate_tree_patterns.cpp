@@ -42,10 +42,9 @@ void CheckTreeBody(const PatternBody& body, const TreePlace& at,
                    const TreeWalk& walk) {
   const ScopeMap kConstants = TreeConstants(at, walk.ctx.unit_constants);
   const ClassBodyPlace kBody =
-      at.cls == nullptr ? ClassBodyPlace{.decls = BodyDeclScopes(false),
-                                         .constants = kConstants}
-                        : OpenClassBody(*at.cls, BodyDeclScopes(false),
-                                        kConstants, walk.ctx.unit);
+      at.cls == nullptr
+          ? ClassBodyPlace{.decls = BodyDeclScopes(), .constants = kConstants}
+          : OpenClassBody(*at.cls, BodyDeclScopes(), kConstants, walk.ctx.unit);
   const TreeSite kSite{.mod = at.mod,
                        .scopes = at.scopes,
                        .ancestors = walk.lineage,
@@ -87,7 +86,7 @@ void CheckTreeAssign(const RtlirModule& mod, const RtlirContAssign& assign,
                      .consts = assign.gen_block_consts,
                      .cls = nullptr},
                     walk.ctx.unit_constants);
-  const BodyDeclScopes kNoLocals(false);
+  const BodyDeclScopes kNoLocals;
   const TreeSite kSite{.mod = mod,
                        .scopes = assign.gen_block_prefixes,
                        .ancestors = walk.lineage,

@@ -88,7 +88,7 @@ class DynamicElementWalk {
 
   void CheckBody(const std::vector<FunctionArg>& formals,
                  const std::vector<Stmt*>& body) {
-    BodyDeclScopes scopes(false);
+    BodyDeclScopes scopes;
     for (const auto& arg : formals) scopes.DeclareFormal(arg);
     for (const Stmt* s : body) {
       scopes.Walk(s,
@@ -249,7 +249,7 @@ class DynamicElementWalk {
   const ShapeMap& module_vars_;
   const ClassDecl* cls_;
   DiagEngine& diag_;
-  BodyDeclScopes no_locals_{false};
+  BodyDeclScopes no_locals_;
 };
 
 void CheckItemBodies(const ModuleItem* item, DynamicElementWalk& walk) {

@@ -215,7 +215,7 @@ static void CheckTypedArrayPatternsIn(const Expr* e,
 static void CheckProceduralTypedArrayPatterns(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
     TypedPatternScope scope) {
-  BodyDeclScopes decls(false);
+  BodyDeclScopes decls;
   for (const auto& arg : formals) decls.DeclareFormal(arg);
   scope.body = &decls;
   for (const Stmt* s : body) {
@@ -277,7 +277,7 @@ static void CheckBodyStructPattern(const Expr* value, const DataType* type,
 static void CheckProceduralStructPatterns(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
     const StructPatternScope& scope) {
-  BodyDeclScopes scopes(false);
+  BodyDeclScopes scopes;
   for (const auto& arg : formals) scopes.DeclareFormal(arg);
   for (const Stmt* s : body) {
     scopes.Walk(s, [&](const Stmt* st) {
@@ -301,7 +301,7 @@ static void CheckItemStructPatterns(const ModuleItem* item,
     CheckProceduralStructPatterns({}, {item->body}, scope);
   CheckProceduralStructPatterns(item->func_args, item->func_body_stmts, scope);
   if (item->kind != ModuleItemKind::kContAssign) return;
-  const BodyDeclScopes kNoLocals(false);
+  const BodyDeclScopes kNoLocals;
   CheckBodyStructPattern(
       item->assign_rhs,
       WholeTargetType(item->assign_lhs, kNoLocals, scope.module_types),
@@ -357,7 +357,7 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
                                       pattern_target_arrays_, nullptr};
   for (const auto& param : decl->params)
     CheckTypedArrayPatternsIn(param.second, kTypedScope);
-  BodyDeclScopes module_decls(false);
+  BodyDeclScopes module_decls;
   DeclareScopeVariables(decl->items, module_decls);
   const PatternBodyPlace kPlace{.outer = &module_decls,
                                 .constants = &replicate_multiplier_scope_,

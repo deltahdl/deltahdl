@@ -180,6 +180,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/block_import_binding.cpp
     elaborator/block_name_space.cpp
     elaborator/body_decl_scopes.cpp
+    elaborator/nba_automatic_target.cpp
     elaborator/nba_dynamic_element.cpp
     elaborator/lhs_pattern_widths.cpp
     elaborator/library_cell_writes.cpp

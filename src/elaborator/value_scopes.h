@@ -91,6 +91,7 @@ struct ValueSymbol {
   const Expr* constant_value = nullptr;
   SourceLoc declared_at = {};
   bool is_variable = false;
+  bool is_automatic = false;
   bool is_checker_formal = false;
   bool is_overridable = false;
   const ModuleItem* instance = nullptr;
@@ -485,6 +486,10 @@ class ValueScopes {
                    GenerateBlockScope>
       generate_blocks_;
 };
+
+const NameScope& BodyAround(const NameScope& scope);
+
+bool IsAutomaticBody(const NameScope& body);
 
 void DeclareFormals(const std::vector<FunctionArg>& formals, NameScope& scope);
 

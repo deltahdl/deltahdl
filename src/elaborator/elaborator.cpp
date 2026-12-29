@@ -26,6 +26,7 @@
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/final_param_values.h"
+#include "elaborator/nba_automatic_target.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/package_assertion_scope.h"
 #include "elaborator/packed_bound_rules.h"
@@ -532,6 +533,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
                                             .class_names = class_names_,
                                             .rules = kTreeRules});
   CheckElaboratedStdPrototypeCalls(*unit_, design->top_modules, diag_);
+  ReportNbaAutomaticTargets(*unit_, design->top_modules, diag_);
   for (auto* top : design->top_modules) {
     ValidateInterfaceConnections(top);
     CollectAllModules(top, design->all_modules);

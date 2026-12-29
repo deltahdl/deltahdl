@@ -463,7 +463,6 @@ class BodyDeclScopes {
     std::string_view name;
     const DataType* type = nullptr;
     const std::vector<Expr*>* unpacked_dims = nullptr;
-    bool automatic = false;
     const Expr* constant = nullptr;
   };
 
@@ -471,8 +470,6 @@ class BodyDeclScopes {
     const ModuleItem* item = nullptr;
     size_t depth = 0;
   };
-
-  explicit BodyDeclScopes(bool default_auto) : default_auto_(default_auto) {}
 
   void DeclareFormal(const FunctionArg& arg);
 
@@ -493,7 +490,6 @@ class BodyDeclScopes {
   void Walk(const Stmt* s, const std::function<void(const Stmt*)>& visit);
 
  private:
-  bool default_auto_;
   size_t depth_ = 0;
   std::vector<Decl> decls_;
   std::vector<TypeDecl> type_decls_;

@@ -413,7 +413,7 @@ static void ForEachBodyTarget(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
     std::initializer_list<StmtKind> kinds,
     const std::function<void(std::string_view, SourceLoc)>& visit) {
-  BodyDeclScopes scopes(false);
+  BodyDeclScopes scopes;
   for (const auto& arg : formals) scopes.DeclareFormal(arg);
   std::unordered_map<std::string_view, SourceLoc> written;
   for (const Stmt* s : body) {

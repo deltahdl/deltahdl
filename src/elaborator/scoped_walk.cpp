@@ -47,6 +47,14 @@ std::unordered_set<std::string_view> BoundBeside(const Expr& filtered) {
   return bound;
 }
 
+void MarkAutomatic(const std::vector<FunctionArg>& formals, NameScope& body) {
+  const bool kIsAutomatic = IsAutomaticBody(body);
+  for (auto& [kName, symbol] : body.names) symbol.is_automatic = kIsAutomatic;
+  for (const FunctionArg& formal : formals) {
+    if (formal.is_ref_static) body.names[formal.name].is_automatic = false;
+  }
+}
+
 void DeclareLabels(const Stmt* stmt, NameScope& scope) {
   if (stmt == nullptr) return;
   if (!stmt->label.empty()) scope.names.try_emplace(stmt->label);
@@ -318,7 +326,9 @@ void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
     if (stmt.for_init_types[i].kind == DataTypeKind::kImplicit) continue;
     DeclareData(stmt.for_inits[i]->lhs->text, stmt.for_init_types[i], kNoDims,
                 scope);
-    scope.names[stmt.for_inits[i]->lhs->text].is_variable = true;
+    ValueSymbol& variable = scope.names[stmt.for_inits[i]->lhs->text];
+    variable.is_variable = true;
+    variable.is_automatic = true;
   }
 }
 
@@ -342,10 +352,20 @@ void ScopedWalk::WalkRandsequence(const Stmt& stmt, const NameScope& outer) {
       const NameScope& scope = scopes_.KeepLocals(locals);
       ForEachRandsequenceRuleExpr(rule,
                                   [&](const Expr* e) { WalkExpr(e, scope); });
-      ForEachRandsequenceRuleStmt(
-          rule, [&](const Stmt* sub) { WalkStmt(sub, scope); });
+      WalkCodeBlock(rule.weight_code, scope);
+      for (const RsProd& prod : rule.prods)
+        WalkCodeBlock(prod.code_stmts, scope);
     }
   }
+}
+
+void ScopedWalk::WalkCodeBlock(const std::vector<Stmt*>& stmts,
+                               const NameScope& outer) {
+  NameScope& locals = scopes_.OpenLocals(outer);
+  scopes_.DeclareStmts(stmts, locals);
+  for (const Stmt* stmt : stmts) DeclareLabels(stmt, locals);
+  const NameScope& scope = scopes_.KeepLocals(locals);
+  for (const Stmt* stmt : stmts) WalkStmt(stmt, scope);
 }
 
 void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
@@ -400,6 +420,7 @@ void ScopedWalk::WalkBody(const ModuleItem& item, const NameScope& outer) {
   NameScope& locals = scopes_.OpenSubroutine(item, outer);
   DeclareResult(item, locals);
   DeclareFormals(item.func_args, locals);
+  MarkAutomatic(item.func_args, locals);
   if (item.kind == ModuleItemKind::kLetDecl) {
     for (auto& [kName, symbol] : locals.names) symbol.is_variable = false;
   }

@@ -19,13 +19,18 @@ namespace delta {
 static const std::vector<Expr*> kNoUnpackedDims;
 
 void BodyDeclScopes::DeclareFormal(const FunctionArg& arg) {
-  decls_.push_back(
-      {arg.name, &arg.data_type, &arg.unpacked_dims, default_auto_});
+  decls_.push_back({.name = arg.name,
+                    .type = &arg.data_type,
+                    .unpacked_dims = &arg.unpacked_dims,
+                    .constant = nullptr});
 }
 
 void BodyDeclScopes::DeclareVar(std::string_view name, const DataType* type,
                                 const std::vector<Expr*>* unpacked_dims) {
-  decls_.push_back({name, type, unpacked_dims, false});
+  decls_.push_back({.name = name,
+                    .type = type,
+                    .unpacked_dims = unpacked_dims,
+                    .constant = nullptr});
 }
 
 const BodyDeclScopes::Decl* BodyDeclScopes::Find(std::string_view name) const {
@@ -79,10 +84,10 @@ void BodyDeclScopes::Walk(const Stmt* s,
                           const std::function<void(const Stmt*)>& visit) {
   if (s == nullptr) return;
   if (s->kind == StmtKind::kVarDecl) {
-    decls_.push_back(
-        {s->var_name, &s->var_decl_type, &s->var_unpacked_dims,
-         s->var_is_automatic || (default_auto_ && !s->var_is_static),
-         s->var_is_param ? s->var_init : nullptr});
+    decls_.push_back({.name = s->var_name,
+                      .type = &s->var_decl_type,
+                      .unpacked_dims = &s->var_unpacked_dims,
+                      .constant = s->var_is_param ? s->var_init : nullptr});
   }
   if (DeclaresTypeName(s)) type_decls_.push_back({s->decl_item, depth_});
   visit(s);
@@ -91,8 +96,10 @@ void BodyDeclScopes::Walk(const Stmt* s,
   if (s->kind == StmtKind::kFor) {
     for (size_t i = 0; i < s->for_inits.size(); ++i) {
       if (s->for_init_types[i].kind == DataTypeKind::kImplicit) continue;
-      decls_.push_back({ExprIdent(s->for_inits[i]->lhs), &s->for_init_types[i],
-                        &kNoUnpackedDims, true});
+      decls_.push_back({.name = ExprIdent(s->for_inits[i]->lhs),
+                        .type = &s->for_init_types[i],
+                        .unpacked_dims = &kNoUnpackedDims,
+                        .constant = nullptr});
     }
   }
   const bool kOpensScope = OpensScope(s);

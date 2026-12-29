@@ -823,7 +823,7 @@ void Elaborator::CheckScopeBodyPatterns(const PatternSite& site,
                                         const ScopeMap& constants,
                                         const DeclPatternTypes& types) {
   const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  BodyDeclScopes decls(false);
+  BodyDeclScopes decls;
   DeclareScopeVariables(site.items, decls);
   const PatternBodyPlace kPlace{.outer = &decls,
                                 .constants = &constants,
@@ -848,7 +848,7 @@ void Elaborator::CheckScopeBodyPatterns(const PatternSite& site,
 void Elaborator::CheckGeneratedPatterns(const std::vector<ModuleItem*>& items,
                                         RtlirModule* mod) {
   const ModuleDecl* decl = module_decl_path_.back();
-  BodyDeclScopes decls(false);
+  BodyDeclScopes decls;
   DeclareScopeVariables(decl->items, decls);
   for (const void* owner : gen_body_owners_) {
     DeclareScopeVariables(*static_cast<const std::vector<ModuleItem*>*>(owner),

@@ -171,6 +171,22 @@ void DeclareData(std::string_view name, const DataType& type,
   scope.names.insert_or_assign(name, DataSymbol(type, dims, scope));
 }
 
+const NameScope& BodyAround(const NameScope& scope) {
+  const NameScope* body = &scope;
+  while (body->owner == nullptr && body->module == nullptr &&
+         body->outer != nullptr) {
+    body = body->outer;
+  }
+  return *body;
+}
+
+bool IsAutomaticBody(const NameScope& body) {
+  if (body.owner != nullptr) {
+    return body.owner->is_automatic || body.outer->cls != nullptr;
+  }
+  return body.module != nullptr && body.module->is_automatic;
+}
+
 void DeclareFormals(const std::vector<FunctionArg>& formals, NameScope& scope) {
   for (const FunctionArg& formal : formals) {
     DeclareData(formal.name, formal.data_type, formal.unpacked_dims, scope);
@@ -385,6 +401,9 @@ void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
                   scope);
       ValueSymbol& variable = scope.names[stmt->var_name];
       variable.is_variable = true;
+      variable.is_automatic =
+          stmt->var_is_automatic ||
+          (!stmt->var_is_static && IsAutomaticBody(BodyAround(scope)));
       variable.declared_at = stmt->range.start;
     }
   }

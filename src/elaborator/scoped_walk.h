@@ -165,6 +165,8 @@ class ScopedWalk {
 
   void WalkRandsequence(const Stmt& stmt, const NameScope& outer);
 
+  void WalkCodeBlock(const std::vector<Stmt*>& stmts, const NameScope& outer);
+
   void WalkStmt(const Stmt* stmt, const NameScope& outer);
 
   void WalkFormals(const std::vector<FunctionArg>& formals, SourceLoc loc,

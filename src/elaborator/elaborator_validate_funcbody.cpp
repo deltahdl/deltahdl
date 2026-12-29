@@ -10,6 +10,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/local_variable_paths.h"
+#include "elaborator/nba_automatic_target.h"
 #include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
@@ -305,88 +306,6 @@ static bool ContAssignWritesAutoVar(
          ExprRefsAutoVar(target, auto_vars);
 }
 
-struct AutoVarRule {
-  std::string_view variable;
-  Subclause subclause;
-};
-
-constexpr AutoVarRule kAutomaticTaskVar{"automatic task variable",
-                                        Subclause("13.3.2")};
-constexpr AutoVarRule kAutomaticVarInStaticScope{"automatic variable",
-                                                 Subclause("6.21")};
-constexpr AutoVarRule kAutomaticFunctionVar{"automatic variable",
-                                            Subclause("10.4.2")};
-
-struct HandleNames {
-  const NameSet& class_names;
-  const TypedefMap& typedefs;
-};
-
-static bool IsHandleType(const DataType& type, const HandleNames& names) {
-  const DataType* t = &type;
-  while (t->kind == DataTypeKind::kNamed &&
-         names.class_names.count(t->type_name) == 0) {
-    auto it = names.typedefs.find(t->type_name);
-    if (it == names.typedefs.end()) return false;
-    t = &it->second;
-  }
-  return t->kind == DataTypeKind::kVirtualInterface ||
-         t->kind == DataTypeKind::kNamed;
-}
-
-static bool NbaNameIsAutomatic(std::string_view name, bool through_member,
-                               const BodyDeclScopes& scopes,
-                               const HandleNames& class_names) {
-  const BodyDeclScopes::Decl* decl = scopes.Find(name);
-  if (decl == nullptr || !decl->automatic) return false;
-  return !through_member || !IsHandleType(*decl->type, class_names);
-}
-
-static bool NbaTargetWritesAutomatic(const Expr* e, bool through_member,
-                                     const BodyDeclScopes& scopes,
-                                     const HandleNames& class_names) {
-  if (e->kind == ExprKind::kConcatenation ||
-      e->kind == ExprKind::kAssignmentPattern) {
-    for (const Expr* el : e->elements)
-      if (NbaTargetWritesAutomatic(el, false, scopes, class_names)) return true;
-    return false;
-  }
-  if (e->kind == ExprKind::kSelect)
-    return NbaTargetWritesAutomatic(e->base, through_member, scopes,
-                                    class_names);
-  if (e->kind == ExprKind::kMemberAccess)
-    return NbaTargetWritesAutomatic(e->lhs, true, scopes, class_names);
-  return e->kind == ExprKind::kIdentifier && e->scope_prefix.empty() &&
-         NbaNameIsAutomatic(e->text, through_member, scopes, class_names);
-}
-
-struct NbaAutoReport {
-  const AutoVarRule& rule;
-  const HandleNames& class_names;
-  DiagEngine& diag;
-};
-
-static void CheckNbaAutomaticTargets(const std::vector<FunctionArg>& formals,
-                                     const std::vector<Stmt*>& body,
-                                     bool default_auto,
-                                     const NbaAutoReport& report) {
-  const AutoVarRule& rule = report.rule;
-  const HandleNames& class_names = report.class_names;
-  DiagEngine& diag = report.diag;
-  BodyDeclScopes scopes(default_auto);
-  for (const auto& arg : formals) scopes.DeclareFormal(arg);
-  for (const Stmt* s : body) {
-    scopes.Walk(s, [&](const Stmt* st) {
-      if (st->kind != StmtKind::kNonblockingAssign) return;
-      if (!NbaTargetWritesAutomatic(st->lhs, false, scopes, class_names))
-        return;
-      diag.Error(st->range.start,
-                 std::format("{} in nonblocking assignment", rule.variable),
-                 rule.subclause);
-    });
-  }
-}
-
 static void CheckNbaEventControlForAutoVar(
     const Stmt* s, const std::unordered_set<std::string_view>& auto_vars,
     const AutoVarRule& rule, DiagEngine& diag) {
@@ -534,7 +453,7 @@ static void ValidateRefArgsInForkBlocks(const ModuleItem* item,
 }
 
 static void ValidateTaskBody(const ModuleItem* item, bool is_auto,
-                             const HandleNames& class_names, DiagEngine& diag) {
+                             DiagEngine& diag) {
   std::unordered_set<std::string_view> auto_vars;
   if (is_auto) {
     for (const auto& arg : item->func_args) {
@@ -546,8 +465,6 @@ static void ValidateTaskBody(const ModuleItem* item, bool is_auto,
   }
   const AutoVarRule& rule =
       is_auto ? kAutomaticTaskVar : kAutomaticVarInStaticScope;
-  CheckNbaAutomaticTargets(item->func_args, item->func_body_stmts, is_auto,
-                           {rule, class_names, diag});
   TaskBodyScope scope{.auto_vars = auto_vars, .rule = rule};
   for (auto* s : item->func_body_stmts) {
     CheckTaskBodyStmt(s, scope, diag);
@@ -570,15 +487,11 @@ void Elaborator::ValidateFunctionBody(const ModuleItem* item,
   CheckBlockNameSpace(item->func_body_stmts, std::move(formals), diag_);
   for (auto* s : item->func_body_stmts) CheckNestedBlockNameSpaces(s, diag_);
 
-  bool is_auto = item->is_automatic || is_class_method;
   if (item->kind == ModuleItemKind::kTaskDecl) {
-    ValidateTaskBody(item, is_auto, {class_names_, typedefs_}, diag_);
+    ValidateTaskBody(item, item->is_automatic || is_class_method, diag_);
     return;
   }
   if (item->kind != ModuleItemKind::kFunctionDecl) return;
-  const HandleNames kHandles{class_names_, typedefs_};
-  CheckNbaAutomaticTargets(item->func_args, item->func_body_stmts, is_auto,
-                           {kAutomaticFunctionVar, kHandles, diag_});
   CheckFunctionStatements(item, where, diag_);
 }
 
@@ -631,28 +544,26 @@ static void ReportImplicitlyStaticInitsOfItem(const ModuleItem* item,
 
 static void ValidateAutomaticVarRulesOfItems(
     const std::vector<ModuleItem*>& items, bool module_is_automatic,
-    const HandleNames& class_names, DiagEngine& diag);
+    DiagEngine& diag);
 
 static void ValidateAutomaticVarRulesOfGenerate(const ModuleItem* item,
                                                 bool module_is_automatic,
-                                                const HandleNames& class_names,
                                                 DiagEngine& diag) {
   switch (item->kind) {
     case ModuleItemKind::kGenerateIf:
       ValidateAutomaticVarRulesOfItems(item->gen_body, module_is_automatic,
-                                       class_names, diag);
+                                       diag);
       if (item->gen_else != nullptr)
         ValidateAutomaticVarRulesOfGenerate(item->gen_else, module_is_automatic,
-                                            class_names, diag);
+                                            diag);
       return;
     case ModuleItemKind::kGenerateFor:
       ValidateAutomaticVarRulesOfItems(item->gen_body, module_is_automatic,
-                                       class_names, diag);
+                                       diag);
       return;
     case ModuleItemKind::kGenerateCase:
       for (const auto& ci : item->gen_case_items)
-        ValidateAutomaticVarRulesOfItems(ci.body, module_is_automatic,
-                                         class_names, diag);
+        ValidateAutomaticVarRulesOfItems(ci.body, module_is_automatic, diag);
       return;
     default:
       return;
@@ -661,15 +572,12 @@ static void ValidateAutomaticVarRulesOfGenerate(const ModuleItem* item,
 
 static void ValidateAutomaticVarRulesOfItems(
     const std::vector<ModuleItem*>& items, bool module_is_automatic,
-    const HandleNames& class_names, DiagEngine& diag) {
+    DiagEngine& diag) {
   for (const auto* item : items) {
     ReportImplicitlyStaticInitsOfItem(item, module_is_automatic, diag);
-    ValidateAutomaticVarRulesOfGenerate(item, module_is_automatic, class_names,
-                                        diag);
+    ValidateAutomaticVarRulesOfGenerate(item, module_is_automatic, diag);
     bool is_proc = IsProceduralItemKind(item->kind);
     if (!is_proc) continue;
-    CheckNbaAutomaticTargets({}, {item->body}, false,
-                             {kAutomaticVarInStaticScope, class_names, diag});
     std::unordered_set<std::string_view> auto_vars;
     CollectAutoVarNames(item->body, false, auto_vars);
     if (auto_vars.empty()) continue;
@@ -678,8 +586,7 @@ static void ValidateAutomaticVarRulesOfItems(
 }
 
 void Elaborator::ValidateAutomaticVarProcWrites(const ModuleDecl* decl) {
-  ValidateAutomaticVarRulesOfItems(decl->items, decl->is_automatic,
-                                   {class_names_, typedefs_}, diag_);
+  ValidateAutomaticVarRulesOfItems(decl->items, decl->is_automatic, diag_);
 }
 
 void Elaborator::ValidatePathsToLocalVariables(const ModuleDecl* decl) {

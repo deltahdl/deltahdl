@@ -522,7 +522,7 @@ static void WalkProceduralRootsForAssocIndexSelect(
   CollectProceduralRoots(items, roots);
   for (std::size_t i = 0; i < roots.size();) {
     const ModuleItem* owner = roots[i].item;
-    BodyDeclScopes scopes(false);
+    BodyDeclScopes scopes;
     for (const FunctionArg& arg : owner->func_args) scopes.DeclareFormal(arg);
     AssocIndexCtx in_body = ctx;
     in_body.locals = &scopes;
@@ -797,7 +797,7 @@ static void WalkClassForAssocIndexSelect(const ClassDecl* cls,
 
 static void WalkModuleClassesForAssocIndexSelect(
     const std::vector<ModuleItem*>& items, const AssocIndexCtx& ctx) {
-  const BodyDeclScopes kNoLocals(false);
+  const BodyDeclScopes kNoLocals;
   for (const ModuleItem* top : items) {
     ForEachItemAndGenerateDescendant(top, [&](const ModuleItem* item) {
       if (item->kind == ModuleItemKind::kClassDecl)
@@ -807,7 +807,7 @@ static void WalkModuleClassesForAssocIndexSelect(
 }
 
 static BodyDeclScopes ScopeVariables(const std::vector<ModuleItem*>& items) {
-  BodyDeclScopes scope(false);
+  BodyDeclScopes scope;
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kVarDecl)
       scope.DeclareVar(item->name, &item->data_type, &item->unpacked_dims);
@@ -871,7 +871,7 @@ void Elaborator::ValidateAssocIndexSelect(const ModuleDecl* decl) {
   const ValueScope kValues{var_types_,  var_named_types_, var_array_info_,
                            func_decls_, typedefs_,        class_names_,
                            &roots.types};
-  const BodyDeclScopes kNoLocals(false);
+  const BodyDeclScopes kNoLocals;
   const AssocIndexCtx kCtx{var_array_info_, kNamedVarTypes, td_array_dims_,
                            kClasses,        kValues,        unit_,
                            diag_,           &kNoLocals,     &roots.decls};
