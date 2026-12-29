@@ -448,6 +448,17 @@ TEST(TypedefArgumentRangeSim, AnEnumerationsMethodIsCalledInTheRange) {
        "  initial $display(\"%0d\", kp::w());\n"
        "endmodule\n",
        "7\n"},
+      {"class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w(); return $bits(P); endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef enum int {A = 3, C = 6} e_t;\n"
+       "  localparam e_t E = A;\n"
+       "  typedef K #(logic [E.next():0]) kp;\n"
+       "  initial $display(\"%0d\", kp::w());\n"
+       "endmodule\n",
+       "7\n"},
   };
   ExpectOutputs(kDesigns);
 }
@@ -715,6 +726,35 @@ TEST(TypedefArgumentRangeSim, ALetIsExpandedInTheRange) {
        "  initial $display(\"%0d\", kp::w());\n"
        "endmodule\n",
        "5\n"},
+      {"package q;\n"
+       "  let up(n) = n + 1;\n"
+       "endpackage\n"
+       "class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w(); return $bits(P); endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  import q::*;\n"
+       "  typedef K #(logic [up(3):0]) kp;\n"
+       "  initial $display(\"%0d\", kp::w());\n"
+       "endmodule\n",
+       "5\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypedefArgumentRangeSim, DISABLED_ALetOfTheUnitIsExpandedInTheRange) {
+  const Design kDesigns[] = {
+      {"let up(n) = n + 1;\n"
+       "class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w(); return $bits(P); endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef K #(logic [up(3):0]) kp;\n"
+       "  initial $display(\"%0d\", kp::w());\n"
+       "endmodule\n",
+       "5\n"},
   };
   ExpectOutputs(kDesigns);
 }
@@ -733,6 +773,20 @@ TEST(TypedefArgumentRangeSim, AStructuresMemberIsReadInTheRange) {
        "      return $bits(P);\n"
        "    endfunction\n"
        "  endclass\n"
+       "  typedef K #(logic [R.b:0]) kp;\n"
+       "  initial $display(\"%0d\", kp::w());\n"
+       "endmodule\n",
+       "7\n"},
+      {"class K #(type P = int);\n"
+       "  P v;\n"
+       "  static function int w(); return $bits(P); endfunction\n"
+       "endclass\n"
+       "module top;\n"
+       "  typedef struct packed {\n"
+       "    logic [7:0] a;\n"
+       "    logic [7:0] b;\n"
+       "  } s_t;\n"
+       "  localparam s_t R = '{a: 8'd3, b: 8'd6};\n"
        "  typedef K #(logic [R.b:0]) kp;\n"
        "  initial $display(\"%0d\", kp::w());\n"
        "endmodule\n",
