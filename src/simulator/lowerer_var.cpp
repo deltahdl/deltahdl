@@ -348,9 +348,12 @@ void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
                            SimContext& ctx, Arena& arena) {
   if (init == nullptr) return;
   init = UnwrapTypedPattern(init);
-  if (init->kind == ExprKind::kStreamingConcat)
-    ReportAssocTakesStream(init->range.start, ctx);
-  if (init->kind != ExprKind::kAssignmentPattern) return;
+  if (init->kind != ExprKind::kAssignmentPattern) {
+    const AssocArrayObject* taken = AssocAssigned(*aa, init, ctx, arena);
+    aa->int_data = taken->int_data;
+    aa->str_data = taken->str_data;
+    return;
+  }
   for (size_t i = 0; i < init->pattern_keys.size(); ++i) {
     if (i >= init->elements.size()) break;
     const auto* key = init->pattern_keys[i];

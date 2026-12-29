@@ -232,6 +232,19 @@ QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
   return taken;
 }
 
+AssocArrayObject* AssocAssigned(const AssocArrayObject& like, const Expr* value,
+                                SimContext& ctx, Arena& arena) {
+  static constexpr std::string_view kStandIn = "array value";
+  ctx.PushScope();
+  AssocArrayObject* taken =
+      ctx.CreateAssocArray(kStandIn, like.elem_width, like.is_string_key);
+  *taken = like;
+  taken->static_owner = nullptr;
+  AssignToNamed(kStandIn, value->range, value, ctx, arena);
+  ctx.PopScope();
+  return taken;
+}
+
 void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
                          Arena& arena) {
   if (CreateBlockAssocArray(stmt, elem_width, ctx, arena)) return;

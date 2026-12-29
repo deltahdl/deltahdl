@@ -126,6 +126,8 @@ void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
 void AssignDeclAggregateInit(const Stmt* stmt, SimContext& ctx, Arena& arena);
 QueueObject* QueueAssigned(const QueueObject& like, const Expr* value,
                            SimContext& ctx, Arena& arena);
+AssocArrayObject* AssocAssigned(const AssocArrayObject& like, const Expr* value,
+                                SimContext& ctx, Arena& arena);
 const Expr* DeclareCastValue(const Expr* cast, SimContext& ctx, Arena& arena);
 const Stmt* DeclParameterTypedByValue(const Stmt* stmt, SimContext& ctx,
                                       Arena& arena);

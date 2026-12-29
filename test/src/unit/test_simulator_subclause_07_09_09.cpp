@@ -309,4 +309,252 @@ TEST(AssocArrayAssignment, AnAssignmentToTheWholeArrayEndsAWaitOnIt) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(AssocArrayInitializer, AnArrayDeclaredOutsideAProcedureTakesEveryEntry) {
+  SimFixture f;
+  auto out = RunCapture(
+      "package pk;\n"
+      "  localparam int S [string] = '{\"a\": 1, \"b\": 2};\n"
+      "  localparam int T [string] = S;\n"
+      "  int v [string] = S;\n"
+      "endpackage\n"
+      "interface ifc;\n"
+      "  localparam int S [string] = '{\"a\": 3, \"b\": 4};\n"
+      "  localparam int T [string] = S;\n"
+      "  int v [string] = S;\n"
+      "endinterface\n"
+      "module t;\n"
+      "  localparam int S [string] = '{\"a\": 5, \"b\": 6, \"c\": 7};\n"
+      "  localparam int T [string] = S;\n"
+      "  int v [string] = S;\n"
+      "  ifc i();\n"
+      "  if (1) begin : g\n"
+      "    localparam int S [string] = '{\"b\": 8};\n"
+      "    localparam int T [string] = S;\n"
+      "    int v [string] = S;\n"
+      "    initial #1 $display(\"%0d %0d %0d %0d %0d %0d\", S[\"b\"], S.num(), "
+      "T[\"b\"],\n"
+      "                        T.num(), v[\"b\"], v.num());\n"
+      "  end\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", pk::S[\"b\"], pk::S.num(), "
+      "pk::T[\"b\"],\n"
+      "             pk::T.num(), pk::v[\"b\"], pk::v.num());\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", i.S[\"b\"], i.S.num(), "
+      "i.T[\"b\"],\n"
+      "             i.T.num(), i.v[\"b\"], i.v.num());\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", S[\"b\"], S.num(), T[\"b\"], "
+      "T.num(),\n"
+      "             v[\"b\"], v.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 2 2 2 2 2\n"
+            "4 2 4 2 4 2\n"
+            "6 3 6 3 6 3\n"
+            "8 1 8 1 8 1\n");
+}
+
+TEST(AssocArrayInitializer, AProgramsArrayTakesEveryEntry) {
+  SimFixture f;
+  auto out = RunCapture(
+      "program p;\n"
+      "  localparam int S [string] = '{\"a\": 3, \"b\": 4};\n"
+      "  localparam int T [string] = S;\n"
+      "  int v [string] = S;\n"
+      "  initial $display(\"%0d %0d %0d %0d\", T[\"b\"], T.num(), v[\"b\"], "
+      "v.num());\n"
+      "endprogram\n"
+      "module t;\n"
+      "  p u();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out, "4 2 4 2\n");
+}
+
+TEST(AssocArrayInitializer, AClassMemberTakesEveryEntry) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C #(parameter int H [string] = '{\"b\": 2});\n"
+      "  parameter int P [string] = '{\"a\": 7, \"b\": 8};\n"
+      "  parameter int R [string] = P;\n"
+      "  static int s [string] = P;\n"
+      "  int u [string] = P;\n"
+      "  static function int entry();\n"
+      "    return H[\"b\"];\n"
+      "  endfunction\n"
+      "  static function int count();\n"
+      "    return H.num();\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  localparam int M [string] = '{\"a\": 5, \"b\": 6, \"c\": 9};\n"
+      "  C#() c;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    $display(\"%0d %0d %0d %0d\", C#()::P[\"b\"], C#()::P.num(), "
+      "C#()::R[\"b\"],\n"
+      "             C#()::R.num());\n"
+      "    $display(\"%0d %0d %0d %0d\", C#()::s[\"b\"], C#()::s.num(), "
+      "c.u[\"b\"],\n"
+      "             c.u.num());\n"
+      "    $display(\"%0d %0d %0d %0d\", C#(.H(M))::entry(), "
+      "C#(.H(M))::count(),\n"
+      "             C#()::entry(), C#()::count());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "8 2 8 2\n"
+            "8 2 8 2\n"
+            "6 3 2 1\n");
+}
+
+TEST(AssocArrayInitializer, AVariableOfAProcedureTakesEveryEntry) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  localparam int S [string] = '{\"a\": 1, \"b\": 2};\n"
+      "  int v [string] = '{\"a\": 3, \"b\": 4};\n"
+      "  function int kept();\n"
+      "    static int l [string] = S;\n"
+      "    return l[\"b\"] * 10 + l.num();\n"
+      "  endfunction\n"
+      "  function automatic int fresh();\n"
+      "    int l [string] = v;\n"
+      "    return l[\"b\"] * 10 + l.num();\n"
+      "  endfunction\n"
+      "  task keep();\n"
+      "    static int l [string] = S;\n"
+      "    $display(\"%0d %0d\", l[\"b\"], l.num());\n"
+      "  endtask\n"
+      "  task automatic renew();\n"
+      "    int l [string] = v;\n"
+      "    $display(\"%0d %0d\", l[\"b\"], l.num());\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    static int bs [string] = S;\n"
+      "    automatic int ba [string] = v;\n"
+      "    $display(\"%0d %0d %0d %0d\", bs[\"b\"], bs.num(), ba[\"b\"], "
+      "ba.num());\n"
+      "    $display(\"%0d %0d\", kept(), fresh());\n"
+      "    keep();\n"
+      "    renew();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 2 4 2\n"
+            "22 42\n"
+            "2 2\n"
+            "4 2\n");
+}
+
+TEST(AssocArrayInitializer, ASourceIsNamedThroughAScopeAnInstanceOrAHandle) {
+  SimFixture f;
+  auto out = RunCapture(
+      "package pk;\n"
+      "  localparam int S [string] = '{\"a\": 1, \"b\": 2};\n"
+      "endpackage\n"
+      "class C;\n"
+      "  parameter int K [string] = '{\"b\": 4};\n"
+      "  static int s [string] = '{\"b\": 5};\n"
+      "  int p [string] = '{\"a\": 6, \"b\": 9, \"c\": 8};\n"
+      "endclass\n"
+      "module sub;\n"
+      "  int v [string] = '{\"a\": 6, \"b\": 7};\n"
+      "endmodule\n"
+      "module t;\n"
+      "  sub u();\n"
+      "  C h;\n"
+      "  int fp [string] = pk::S;\n"
+      "  int fc [string] = C::K;\n"
+      "  class D;\n"
+      "    int s [string] = C::s;\n"
+      "    int i [string] = u.v;\n"
+      "    int p [string] = h.p;\n"
+      "  endclass\n"
+      "  D d;\n"
+      "  initial begin\n"
+      "    h = new;\n"
+      "    d = new;\n"
+      "    $display(\"%0d %0d %0d %0d\", fp[\"b\"], fp.num(), fc[\"b\"], "
+      "fc.num());\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", d.s[\"b\"], d.s.num(), "
+      "d.i[\"b\"],\n"
+      "             d.i.num(), d.p[\"b\"], d.p.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "2 2 4 1\n"
+            "5 1 7 2 9 3\n");
+}
+
+TEST(AssocArrayInitializer, EachIndexAndElementTypeIsCopied) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  localparam int I [int] = '{3: 30, -4: 40};\n"
+      "  int i [int] = I;\n"
+      "  localparam int W [*] = '{3: 30, 5: 50};\n"
+      "  int w [*] = W;\n"
+      "  localparam string N [int] = '{1: \"one\", 2: \"two\"};\n"
+      "  string n [int] = N;\n"
+      "  localparam real R [byte] = '{1: 1.5, 2: 2.5};\n"
+      "  real r [byte] = R;\n"
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d\", i[-4], i[3], i.num());\n"
+      "    $display(\"%0d %0d\", w[5], w.num());\n"
+      "    $display(\"%s %0d\", n[2], n.num());\n"
+      "    $display(\"%0.1f %0d\", r[1], r.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "40 30 2\n"
+            "50 2\n"
+            "two 2\n"
+            "1.5 2\n");
+}
+
+TEST(AssocArrayInitializer, AWriteToTheSourceLeavesTheCopy) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class C;\n"
+      "  static int s [string] = '{\"a\": 1, \"b\": 2};\n"
+      "  int u [string] = s;\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c, d;\n"
+      "  initial begin\n"
+      "    automatic int l [string] = C::s;\n"
+      "    c = new;\n"
+      "    C::s[\"a\"] = 10;\n"
+      "    C::s[\"c\"] = 3;\n"
+      "    C::s.delete(\"b\");\n"
+      "    d = new;\n"
+      "    $display(\"%0d %0d %0d\", c.u[\"a\"], c.u[\"b\"], c.u.num());\n"
+      "    $display(\"%0d %0d %0d\", d.u[\"a\"], d.u[\"c\"], d.u.num());\n"
+      "    $display(\"%0d %0d %0d\", l[\"a\"], l[\"b\"], l.num());\n"
+      "    d.u[\"a\"] = 50;\n"
+      "    d.u.delete(\"c\");\n"
+      "    $display(\"%0d %0d\", C::s[\"a\"], C::s.num());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(out,
+            "1 2 2\n"
+            "10 3 2\n"
+            "1 2 2\n"
+            "10 2\n");
+}
+
 }  // namespace
