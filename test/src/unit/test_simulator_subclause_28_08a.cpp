@@ -576,4 +576,22 @@ TEST(BidirSwitchRun, AConcatenationAsAResistiveTerminalIsReported) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(BidirSwitchRun, AnArrayOfResistiveSwitchesPassesEachItsOwnBit) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  wire [3:0] v, w;\n"
+                       "  logic [3:0] d = 4'b1000;\n"
+                       "  assign v = d;\n"
+                       "  rtran r[3:0](v, w);\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%b\", w);\n"
+                       "    d = 4'b0110;\n"
+                       "    #1 $display(\"%b\", w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1000\n0110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -25,6 +25,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_port_binding_internal.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/rtlir.h"
@@ -297,21 +298,25 @@ static void ResizeUnpackedNet(RtlirNet& net, const ScopeMap& scope) {
   net.unpacked_dim_sizes = DimSizes(kDims);
 }
 
-static void ResizeParamSizedDecls(RtlirModule* mod, const TypedefMap& typedefs,
-                                  const ScopeMap& scope) {
+static std::vector<Expr*> WrittenDims(const RtlirNet& net) {
+  if (net.declared_unpacked_dims == nullptr) return {};
+  return *net.declared_unpacked_dims;
+}
+
+static void ResizeParamSizedDecls(RtlirModule* mod, const ParamSizes& sizes) {
+  const TypedefMap& typedefs = sizes.shapes.typedefs;
   for (auto& var : mod->variables) {
-    ScopeMap var_scope = scope;
-    for (const auto& [kName, kValue] : var.gen_block_consts)
-      var_scope[kName] = kValue;
-    ResizeUnpackedVariable(var, var_scope);
+    ResizeUnpackedVariable(var, sizes.scope);
     if (var.dtype == nullptr) continue;
-    var.width = EvalTypeWidth(*var.dtype, typedefs, var_scope);
+    var.width = EvalTypeWidth(*var.dtype, typedefs, sizes.scope);
   }
   for (auto& net : mod->nets) {
-    ResizeUnpackedNet(net, scope);
-    if (net.dtype == nullptr || net.name.find('.') != std::string_view::npos)
-      continue;
-    net.width = EvalTypeWidth(*net.dtype, typedefs, scope);
+    ResizeUnpackedNet(net, sizes.scope);
+    if (net.written_type == nullptr) continue;
+    net.bits_by_selects = BitsBySelects(*net.written_type, WrittenDims(net),
+                                        sizes.shapes, sizes.scope);
+    if (net.dtype != nullptr)
+      net.width = EvalTypeWidth(*net.dtype, typedefs, sizes.scope);
   }
 }
 
@@ -338,10 +343,11 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
     }
   }
   const ScopeMap kScope = BuildParamScope(mod, {});
-  ResizeParamSizedDecls(mod, typedefs, kScope);
-  ResizeParamSizedPorts(*mod->decl, *mod,
-                        {{typedefs, kOwn.dims, class_names_}, kScope}, arena_);
-  RetypeExpressionPorts(*mod, {typedefs, kOwn.dims, class_names_});
+  const TypeShapeTables kShapes{typedefs, kOwn.dims, class_names_};
+  const ParamSizes kSizes{kShapes, kScope};
+  ResizeParamSizedDecls(mod, kSizes);
+  ResizeParamSizedPorts(*mod->decl, *mod, kSizes, arena_);
+  RetypeExpressionPorts(*mod, kShapes);
   defparam_resized_modules_.insert(mod);
   RefoldElabMessages(mod);
   RefoldChildOverrides(mod, BuildParamScope(mod, {}));

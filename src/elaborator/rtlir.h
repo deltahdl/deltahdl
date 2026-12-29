@@ -83,6 +83,8 @@ struct RtlirPort {
   const DataType* declared_type = nullptr;
   const DataType* expr_type = nullptr;
   std::vector<Expr*> expr_dims;
+  std::vector<uint32_t> bits_by_selects;
+  std::string_view nettype_name;
   SourceLoc loc;
 };
 
@@ -102,6 +104,9 @@ struct RtlirNet {
   bool has_declared_packed_dim = false;
   const DataType* written_type = nullptr;
   const std::vector<Expr*>* declared_unpacked_dims = nullptr;
+  std::vector<uint32_t> bits_by_selects;
+  GenBlockConsts gen_block_consts;
+  std::string_view gen_block_prefix;
   std::string_view enum_type_name;
   const DataType* enum_type = nullptr;
 
@@ -395,6 +400,7 @@ struct RtlirModule {
   std::vector<ModuleItem*> specify_blocks;
   std::vector<ModuleItem*> gate_insts;
   std::vector<RtlirBidirSwitch> bidir_switches;
+  std::vector<RtlirSwitchInst> switch_insts;
   std::vector<std::string_view> specparam_names;
   std::vector<ModuleItem*> sequence_decls;
   std::vector<ModuleItem*> property_decls;

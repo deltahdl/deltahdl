@@ -6,6 +6,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_primitives.h"
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_class.h"
 #include "parser/ast_module.h"
@@ -126,6 +127,26 @@ void CheckTreeItem(const RtlirModule& mod, const ModuleItem& item,
       {.mod = mod, .scopes = kNoScopes, .consts = kNoConsts, .cls = cls}, walk);
 }
 
+void CheckTreeSwitches(const RtlirModule& mod, const TreeWalk& walk) {
+  for (const RtlirSwitchInst& inst : mod.switch_insts) {
+    const ScopeMap kConstants =
+        TreeConstants({.mod = mod,
+                       .scopes = inst.gen_block_prefixes,
+                       .consts = inst.gen_block_consts,
+                       .cls = nullptr},
+                      walk.ctx.unit_constants);
+    const TreeSite kSite{.mod = mod,
+                         .scopes = inst.gen_block_prefixes,
+                         .ancestors = walk.lineage,
+                         .tops = walk.tops};
+    CheckSwitchTerminals(*inst.item,
+                         {.site = kSite,
+                          .constants = kConstants,
+                          .unit_constants = walk.ctx.unit_constants},
+                         walk.ctx.rules.diag);
+  }
+}
+
 void CheckTreeBodies(const RtlirModule& mod, const TreeWalk& walk) {
   static const std::vector<FunctionArg> kNoFormals;
   for (const RtlirProcess& process : mod.processes) {
@@ -159,12 +180,13 @@ void CheckTreeInstance(const RtlirModule& mod, TreeWalk& walk) {
     walk.lineage.pop_back();
   }
   CheckTreeBodies(mod, walk);
+  CheckTreeSwitches(mod, walk);
 }
 
 }  // namespace
 
-void CheckTreePatterns(const std::vector<RtlirModule*>& tops,
-                       const TreePatternContext& ctx) {
+void CheckElaboratedTree(const std::vector<RtlirModule*>& tops,
+                         const TreePatternContext& ctx) {
   TreeWalk walk{.ctx = ctx, .tops = tops, .lineage = {}, .seen = {}};
   for (const RtlirModule* top : tops) CheckTreeInstance(*top, walk);
 }

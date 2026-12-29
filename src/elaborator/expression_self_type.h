@@ -52,6 +52,11 @@ const DataType* PackedArrayType(const DataType& type,
 
 DataType PackedElement(const DataType& array);
 
+std::vector<uint32_t> BitsBySelects(const DataType& type,
+                                    const std::vector<Expr*>& dims,
+                                    const TypeShapeTables& tables,
+                                    const ScopeMap& constants);
+
 DataType VectorType(uint32_t width, bool is_signed, bool four_state,
                     Arena& arena);
 

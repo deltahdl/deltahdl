@@ -36,6 +36,8 @@ bool AppendScopeSteps(const Expr* e, const ScopeMap& constants,
     return true;
   }
   if (e->kind != ExprKind::kIdentifier) return false;
+  if (e->scope_prefix == "$root")
+    steps.push_back({.name = e->scope_prefix, .indices = {}});
   steps.push_back({.name = e->text, .indices = {}});
   return true;
 }
@@ -75,27 +77,51 @@ const DataType* ResolvedTypeOf(const RtlirModule& mod, std::string_view name) {
   return nullptr;
 }
 
+std::optional<PatternTarget> ModuleItemTarget(const RtlirModule& mod,
+                                              std::string_view name,
+                                              const ScopeMap& unit_constants) {
+  std::optional<PatternTarget> target = InstanceItemTarget(*mod.decl, name);
+  if (!target) return std::nullopt;
+  target->type = TypeSeenFromOutside(target->type, ResolvedTypeOf(mod, name));
+  target->scope = InstanceConstants(mod, {}, {}, unit_constants);
+  target->module = &mod;
+  target->declared_name = name;
+  return target;
+}
+
+std::vector<Expr*> WrittenDims(const std::vector<Expr*>* dims) {
+  if (dims == nullptr) return {};
+  return *dims;
+}
+
+template <typename Declared>
+std::optional<PatternTarget> BlockItemTarget(
+    const std::vector<Declared>& items, const RtlirModule& mod,
+    const std::vector<std::string>& scopes, std::string_view name,
+    const ScopeMap& unit_constants) {
+  const std::string kScoped = scopes.back() + std::string(name);
+  for (const Declared& item : items) {
+    if (item.name != kScoped || item.gen_block_prefix != scopes.back())
+      continue;
+    PatternTarget target = ForeignTarget(
+        TypeSeenFromOutside(*item.written_type, item.dtype),
+        WrittenDims(item.declared_unpacked_dims),
+        InstanceConstants(mod, scopes, item.gen_block_consts, unit_constants));
+    target.module = &mod;
+    target.declared_name = kScoped;
+    return target;
+  }
+  return std::nullopt;
+}
+
 std::optional<PatternTarget> ElaboratedItemTarget(
     const RtlirModule& mod, const std::vector<std::string>& scopes,
     std::string_view name, const ScopeMap& unit_constants) {
-  if (scopes.empty()) {
-    std::optional<PatternTarget> target = InstanceItemTarget(*mod.decl, name);
-    if (!target) return std::nullopt;
-    target->type = TypeSeenFromOutside(target->type, ResolvedTypeOf(mod, name));
-    target->scope = InstanceConstants(mod, scopes, {}, unit_constants);
-    return target;
-  }
-  const std::string kScoped = scopes.back() + std::string(name);
-  for (const RtlirVariable& var : mod.variables) {
-    if (var.name != kScoped || var.written_type == nullptr ||
-        var.declared_unpacked_dims == nullptr)
-      continue;
-    return ForeignTarget(
-        TypeSeenFromOutside(*var.written_type, var.dtype),
-        *var.declared_unpacked_dims,
-        InstanceConstants(mod, scopes, var.gen_block_consts, unit_constants));
-  }
-  return std::nullopt;
+  if (scopes.empty()) return ModuleItemTarget(mod, name, unit_constants);
+  std::optional<PatternTarget> variable =
+      BlockItemTarget(mod.variables, mod, scopes, name, unit_constants);
+  if (variable) return variable;
+  return BlockItemTarget(mod.nets, mod, scopes, name, unit_constants);
 }
 
 std::string StepName(const ScopeStep& step, std::string_view open,

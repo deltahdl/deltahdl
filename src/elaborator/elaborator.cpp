@@ -527,10 +527,10 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
       .aggregate_typedefs = aggregate_typedef_names_,
       .var_types = kNoVariables,
       .diag = diag_};
-  CheckTreePatterns(design->top_modules, {.unit = unit_,
-                                          .unit_constants = cu_param_scope_,
-                                          .class_names = class_names_,
-                                          .rules = kTreeRules});
+  CheckElaboratedTree(design->top_modules, {.unit = unit_,
+                                            .unit_constants = cu_param_scope_,
+                                            .class_names = class_names_,
+                                            .rules = kTreeRules});
   CheckElaboratedStdPrototypeCalls(*unit_, design->top_modules, diag_);
   for (auto* top : design->top_modules) {
     ValidateInterfaceConnections(top);

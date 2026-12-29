@@ -21,6 +21,7 @@
 #include "elaborator/elaborator_decls_internal.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/referenced_enumerations.h"
@@ -575,6 +576,10 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
       ReconcilePartialPort(item->name, net.is_signed, net.net_type, mod);
 
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
+  net.gen_block_consts = gen_loop_consts_;
+  net.gen_block_prefix = InternedGenPrefix();
+  net.bits_by_selects = BitsBySelects(item->data_type, item->unpacked_dims,
+                                      kShapeTables, BuildParamScope(mod));
   ValidateNetDeclDataType(
       item, nettype_names_, kShapeTables,
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_), diag_);

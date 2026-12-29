@@ -178,6 +178,7 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
   size_t first_proc = mod->processes.size();
   size_t first_assign = mod->assigns.size();
   size_t first_udp = mod->udp_insts.size();
+  size_t first_switch = mod->switch_insts.size();
   size_t first_child = mod->children.size();
   size_t first_assertion = mod->assertions.size();
   size_t first_assertion_item = mod->assertion_item_decls.size();
@@ -221,6 +222,8 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
   StampGenBlockInstance(mod->assigns, first_assign, gen_loop_consts_,
                         gen_prefix_scopes_);
   StampGenBlockInstance(mod->udp_insts, first_udp, gen_loop_consts_,
+                        gen_prefix_scopes_);
+  StampGenBlockInstance(mod->switch_insts, first_switch, gen_loop_consts_,
                         gen_prefix_scopes_);
   StampGenBlockInstance(mod->children, first_child, gen_loop_consts_,
                         gen_prefix_scopes_);

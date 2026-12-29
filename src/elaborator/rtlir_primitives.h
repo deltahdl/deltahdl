@@ -22,6 +22,12 @@ struct RtlirBidirSwitch {
   Expr* turn_off_delay = nullptr;
 };
 
+struct RtlirSwitchInst {
+  const ModuleItem* item = nullptr;
+  GenBlockConsts gen_block_consts = {};
+  GenBlockPrefixes gen_block_prefixes = {};
+};
+
 struct RtlirUdpInst {
   const UdpDecl* decl = nullptr;
   const ModuleItem* source_item = nullptr;

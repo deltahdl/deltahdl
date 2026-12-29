@@ -6,6 +6,8 @@
 #include <functional>
 #include <numeric>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -13,11 +15,13 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_gate_array_terminals.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_primitives.h"
 #include "elaborator/rtlir_scopes.h"
@@ -54,31 +58,30 @@ static const Expr* SelectedName(const Expr* term) {
   return term;
 }
 
-static const RtlirNet* FindNet(const Expr* id, const NetScope& where) {
-  const std::string_view kName = where.NameOf(id);
-  for (const auto& n : where.mod->nets) {
-    if (n.name == kName) return &n;
+struct SwitchNet {
+  NetType net_type;
+  std::string_view nettype;
+  const std::vector<uint32_t>* bits_by_selects;
+};
+
+static std::optional<SwitchNet> SwitchNetNamed(std::string_view name,
+                                               const RtlirModule& mod) {
+  for (const RtlirNet& net : mod.nets) {
+    if (net.name == name)
+      return SwitchNet{net.net_type, net.nettype_name, &net.bits_by_selects};
   }
-  return nullptr;
+  for (const RtlirPort& port : mod.ports) {
+    if (port.name == name && !port.is_var)
+      return SwitchNet{port.net_type, port.nettype_name, &port.bits_by_selects};
+  }
+  return std::nullopt;
 }
 
-static const RtlirNet* TerminalNet(const Expr* term, const NetScope& where) {
+static std::optional<SwitchNet> OwnNet(const Expr* term,
+                                       const NetScope& where) {
   const Expr* id = SelectedName(term);
-  return id->kind == ExprKind::kIdentifier ? FindNet(id, where) : nullptr;
-}
-
-static bool NamesAnotherScope(const Expr* term, const NetScope& where) {
-  const Expr* root = SelectedName(term);
-  if (root->kind != ExprKind::kMemberAccess) return false;
-  while (root->kind == ExprKind::kMemberAccess) root = SelectedName(root->lhs);
-  return FindNet(root, where) == nullptr;
-}
-
-static bool MayBeScalarNetOrBitSelect(const Expr* term, const NetScope& where) {
-  if (term->index_end != nullptr) return false;
-  if (NamesAnotherScope(term, where)) return true;
-  const RtlirNet* net = TerminalNet(term, where);
-  return net != nullptr && (term->kind == ExprKind::kSelect || net->width == 1);
+  if (id->kind != ExprKind::kIdentifier) return std::nullopt;
+  return SwitchNetNamed(where.NameOf(id), *where.mod);
 }
 
 static const char* DisallowedControlVariableKind(const Expr* term,
@@ -113,43 +116,6 @@ static bool HasEachSwitchTerminal(const ModuleItem* item) {
   return item->gate_terminals.size() == kTerminals;
 }
 
-static void CheckBidirUwireTerminals(const ModuleItem* item,
-                                     const NetScope& where, DiagEngine& diag) {
-  const auto& terms = item->gate_terminals;
-  for (size_t i = 0; i < 2; ++i) {
-    auto* net = TerminalNet(terms[i], where);
-    if (net && net->net_type == NetType::kUwire) {
-      diag.Error(item->loc,
-                 "uwire net cannot connect to a bidirectional terminal of a "
-                 "bidirectional pass switch",
-                 Subclause("6.6.2"));
-    }
-  }
-}
-
-static void CheckResistiveBidirTerminals(const ModuleItem* item,
-                                         const NetScope& where,
-                                         DiagEngine& diag) {
-  const auto& terms = item->gate_terminals;
-  for (size_t i = 0; i < 2; ++i) {
-    auto* net = TerminalNet(terms[i], where);
-    if (net && net->is_user_nettype) {
-      diag.Error(item->loc,
-                 "resistive bidirectional pass switch terminal cannot "
-                 "connect to a user-defined net type",
-                 Subclause("28.8"));
-      continue;
-    }
-    if (!MayBeScalarNetOrBitSelect(terms[i], where)) {
-      diag.Error(item->loc,
-                 "a resistive bidirectional pass switch terminal connects to a "
-                 "single bit: a scalar net or one bit selected from a vector "
-                 "net",
-                 Subclause("28.8"));
-    }
-  }
-}
-
 static void CheckBidirControlInputType(const ModuleItem* item,
                                        const NetScope& where,
                                        DiagEngine& diag) {
@@ -164,27 +130,31 @@ static void CheckBidirControlInputType(const ModuleItem* item,
   }
 }
 
+static void ReportMixedNettypes(SourceLoc loc, DiagEngine& diag) {
+  diag.Error(loc,
+             "bidirectional pass switch cannot connect a user-defined "
+             "nettype to a built-in net",
+             Subclause("28.8"));
+}
+
 static void CheckBidirNettypeCompatibility(
     const ModuleItem* item, const NetScope& where, DiagEngine& diag,
     const std::unordered_map<std::string_view, std::string_view>&
         nettype_canonical) {
-  const auto& terms = item->gate_terminals;
-  auto* n0 = TerminalNet(terms[0], where);
-  auto* n1 = TerminalNet(terms[1], where);
-  if (!n0 || !n1) return;
-  if (n0->is_user_nettype != n1->is_user_nettype) {
-    diag.Error(item->loc,
-               "bidirectional pass switch cannot connect a user-defined "
-               "nettype to a built-in net",
-               Subclause("28.8"));
+  const std::optional<SwitchNet> kFirst =
+      OwnNet(item->gate_terminals[0], where);
+  const std::optional<SwitchNet> kSecond =
+      OwnNet(item->gate_terminals[1], where);
+  if (!kFirst || !kSecond) return;
+  if (kFirst->nettype.empty() != kSecond->nettype.empty()) {
+    ReportMixedNettypes(item->loc, diag);
     return;
   }
-  if (n0->is_user_nettype &&
-      !NettypesMatch(n0->nettype_name, n1->nettype_name, nettype_canonical)) {
+  if (!NettypesMatch(kFirst->nettype, kSecond->nettype, nettype_canonical)) {
     diag.Error(item->loc,
                std::format("bidirectional pass switch cannot connect "
                            "different user-defined nettypes ('{}' and '{}')",
-                           n0->nettype_name, n1->nettype_name),
+                           kFirst->nettype, kSecond->nettype),
                Subclause("28.8"));
   }
 }
@@ -197,18 +167,125 @@ void ValidateBidirectionalSwitchConnections(
   const GateKind kKind = item->gate_kind;
   if (!IsBidirectionalSwitch(kKind) || !HasEachSwitchTerminal(item)) return;
   const NetScope kWhere{mod, names};
-
-  CheckBidirUwireTerminals(item, kWhere, diag);
-
-  if (IsResistiveBidirectionalSwitch(kKind)) {
-    CheckResistiveBidirTerminals(item, kWhere, diag);
-  }
-
   if (IsControlBidirectionalSwitch(kKind)) {
     CheckBidirControlInputType(item, kWhere, diag);
   }
-
   CheckBidirNettypeCompatibility(item, kWhere, diag, nettype_canonical);
+}
+
+struct FoundTerminal {
+  std::optional<SwitchNet> net = std::nullopt;
+  bool names_something = true;
+  bool in_another_scope = false;
+};
+
+static std::optional<SwitchNet> NetSeenFrom(const TreeSite& site,
+                                            std::string_view name) {
+  for (auto scope = site.scopes.rbegin(); scope != site.scopes.rend();
+       ++scope) {
+    const std::string kScoped = std::string(*scope).append(name);
+    if (std::optional<SwitchNet> net = SwitchNetNamed(kScoped, site.mod))
+      return net;
+    if (FindVariableByName(kScoped, &site.mod) != nullptr) return std::nullopt;
+  }
+  return SwitchNetNamed(name, site.mod);
+}
+
+static bool IsMemberOfOwnObject(const Expr* member, const TreeSite& site) {
+  const Expr* root = member;
+  while (root->kind == ExprKind::kMemberAccess) root = SelectedName(root->lhs);
+  return NamesVariableOf(site.mod, site.scopes, root->text) ||
+         SwitchNetNamed(root->text, site.mod).has_value();
+}
+
+static FoundTerminal FindInAnotherScope(const Expr* name,
+                                        const SwitchPlace& at) {
+  FoundTerminal found{.names_something = false, .in_another_scope = true};
+  std::vector<ScopeStep> steps;
+  if (!AppendScopeSteps(name, at.constants, steps)) return found;
+  const std::span<const ScopeStep> kSteps(steps);
+  for (size_t kept = steps.size(); kept > 1; --kept) {
+    const std::optional<PatternTarget> kObject =
+        ResolveSteps(kSteps.first(kept), at.site, at.unit_constants);
+    if (!kObject) continue;
+    found.names_something = true;
+    if (kept == steps.size() && kObject->module != nullptr)
+      found.net = SwitchNetNamed(kObject->declared_name, *kObject->module);
+    break;
+  }
+  return found;
+}
+
+static FoundTerminal FindTerminal(const Expr* term, const SwitchPlace& at) {
+  const Expr* name = SelectedName(term);
+  if (name->kind == ExprKind::kIdentifier)
+    return {.net = NetSeenFrom(at.site, name->text)};
+  if (name->kind != ExprKind::kMemberAccess ||
+      IsMemberOfOwnObject(name, at.site))
+    return {};
+  return FindInAnotherScope(name, at);
+}
+
+static bool HoldsOneBit(const Expr* term, const SwitchNet& net) {
+  if (term->index_end != nullptr) return false;
+  size_t selects = 0;
+  for (const Expr* at = term; at->kind == ExprKind::kSelect; at = at->base)
+    ++selects;
+  const std::vector<uint32_t>& bits = *net.bits_by_selects;
+  return selects >= bits.size() || bits[selects] == 1;
+}
+
+static void CheckResistiveTerminal(const Expr* term, const FoundTerminal& found,
+                                   const ModuleItem& item, DiagEngine& diag) {
+  if (found.net && !found.net->nettype.empty()) {
+    diag.Error(item.loc,
+               "resistive bidirectional pass switch terminal cannot "
+               "connect to a user-defined net type",
+               Subclause("28.8"));
+    return;
+  }
+  const bool kEachTakesABit = item.inst_range_left != nullptr;
+  if (!found.names_something ||
+      (found.net && (kEachTakesABit || HoldsOneBit(term, *found.net))))
+    return;
+  diag.Error(item.loc,
+             "a resistive bidirectional pass switch terminal connects to a "
+             "single bit: a scalar net or one bit selected from a vector "
+             "net",
+             Subclause("28.8"));
+}
+
+static void CheckBidirTerminal(const Expr* term, const ModuleItem& item,
+                               const SwitchPlace& at, DiagEngine& diag) {
+  if (term->kind == ExprKind::kConcatenation &&
+      item.inst_range_left != nullptr) {
+    for (const Expr* part : term->elements)
+      CheckBidirTerminal(part, item, at, diag);
+    return;
+  }
+  const FoundTerminal kFound = FindTerminal(term, at);
+  if (kFound.net && kFound.net->net_type == NetType::kUwire) {
+    diag.Error(item.loc,
+               "uwire net cannot connect to a bidirectional terminal of a "
+               "bidirectional pass switch",
+               Subclause("6.6.2"));
+  }
+  if (IsResistiveBidirectionalSwitch(item.gate_kind))
+    CheckResistiveTerminal(term, kFound, item, diag);
+}
+
+void CheckSwitchTerminals(const ModuleItem& item, const SwitchPlace& at,
+                          DiagEngine& diag) {
+  const Expr* first = item.gate_terminals[0];
+  const Expr* second = item.gate_terminals[1];
+  CheckBidirTerminal(first, item, at, diag);
+  CheckBidirTerminal(second, item, at, diag);
+  const FoundTerminal kFirst = FindTerminal(first, at);
+  const FoundTerminal kSecond = FindTerminal(second, at);
+  if (!kFirst.in_another_scope && !kSecond.in_another_scope) return;
+  if (kFirst.net && kSecond.net &&
+      kFirst.net->nettype.empty() != kSecond.net->nettype.empty())
+    ReportMixedNettypes(item.loc, diag);
 }
 
 static size_t DrivenTerminalCount(const ModuleItem* item) {
@@ -543,6 +620,8 @@ bool ExpandInstanceArray(
 void ElaborateGateInst(ModuleItem* item, RtlirModule* mod, Arena& arena,
                        const ScopeMap& scope) {
   mod->gate_insts.push_back(item);
+  if (IsBidirectionalSwitch(item->gate_kind) && HasEachSwitchTerminal(item))
+    mod->switch_insts.push_back({.item = item});
 
   if (ExpandInstanceArray(item, mod, arena, scope,
                           [mod, &arena](ModuleItem* element) {

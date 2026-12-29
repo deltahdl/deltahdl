@@ -384,8 +384,6 @@ std::optional<PatternTarget> TreeTarget(const Expr* access,
     return std::nullopt;
   const Expr* free = FreeSelectWithin(access, scope.constants);
   std::vector<ScopeStep> steps;
-  if (root->scope_prefix == "$root")
-    steps.push_back({.name = root->scope_prefix, .indices = {}});
   if (!AppendScopeSteps(NamedPart(access, free), scope.constants, steps))
     return std::nullopt;
   const std::span<const ScopeStep> kSteps(steps);

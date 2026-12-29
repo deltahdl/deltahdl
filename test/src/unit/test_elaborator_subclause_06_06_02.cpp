@@ -706,4 +706,27 @@ TEST(UwireElaboration, UwireOfAGenerateBlockOnBidirectionalTerminalError) {
                             5, "6.6.2"));
 }
 
+TEST(UwireElaboration, UwireOfAnotherScopeOnBidirectionalTerminalError) {
+  for (const char* src : {"module sub;\n"
+                          "  uwire w;\n"
+                          "endmodule\n"
+                          "module t;\n"
+                          "  wire a;\n"
+                          "  sub u();\n"
+                          "  tran sw(a, u.w);\n"
+                          "endmodule\n",
+                          "module t(output uwire w);\n"
+                          "  wire a;\n"
+                          "  tran sw(w, a);\n"
+                          "endmodule\n"}) {
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "uwire net cannot connect to a bidirectional "
+                              "terminal of a bidirectional pass switch",
+                              LineHolding(src, "tran"), "6.6.2"))
+        << src;
+  }
+}
+
 }  // namespace

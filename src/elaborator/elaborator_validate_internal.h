@@ -317,6 +317,8 @@ struct PatternTarget {
   std::vector<Expr*> dims;
   std::optional<ScopeMap> scope;
   std::optional<int64_t> first_size;
+  const RtlirModule* module = nullptr;
+  std::string declared_name = {};
 };
 
 struct ArrayPatternCheck {
@@ -524,6 +526,15 @@ std::optional<PatternTarget> ResolveSteps(std::span<const ScopeStep> steps,
 bool NamesVariableOf(const RtlirModule& mod, const GenBlockPrefixes& scopes,
                      std::string_view name);
 
+struct SwitchPlace {
+  const TreeSite& site;
+  const ScopeMap& constants;
+  const ScopeMap& unit_constants;
+};
+
+void CheckSwitchTerminals(const ModuleItem& item, const SwitchPlace& at,
+                          DiagEngine& diag);
+
 struct PatternTargetScope {
   const BodyDeclScopes& decls;
   const ScopeMap& constants;
@@ -601,8 +612,8 @@ ClassBodyPlace OpenClassBody(const ClassDecl& cls, const BodyDeclScopes& outer,
                              const ScopeMap& constants,
                              const CompilationUnit* unit);
 
-void CheckTreePatterns(const std::vector<RtlirModule*>& tops,
-                       const TreePatternContext& ctx);
+void CheckElaboratedTree(const std::vector<RtlirModule*>& tops,
+                         const TreePatternContext& ctx);
 
 void CheckScopeItemPatterns(const ModuleItem& item, const PatternSite& site,
                             const PatternBodyPlace& place,

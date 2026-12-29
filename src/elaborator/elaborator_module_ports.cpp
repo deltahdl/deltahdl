@@ -428,6 +428,10 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   RtlirPort rp =
       BuildRtlirPortBase(port, port_is_var, width, ctx.param_scope, ctx.diag);
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
+  rp.bits_by_selects = BitsBySelects(port.data_type, port.unpacked_dims,
+                                     ctx.shapes, ctx.param_scope);
+  if (NettypeStandsAlone(port, ctx))
+    rp.nettype_name = *ctx.nettype_names.find(NamedTypeKey(port.data_type));
   rp.data_kind = ResolvedTypeKind(port.data_type, ctx.typedefs);
   rp.is_4state = PortNetType(port.data_type.kind) != NetType::kNone ||
                  Is4stateType(port.data_type, ctx.typedefs);
@@ -547,6 +551,8 @@ void ResizeParamSizedPorts(const ModuleDecl& decl, RtlirModule& mod,
         port, EvalTypeWidth(port.data_type, sizes.shapes.typedefs, sizes.scope),
         rp);
     ResizePortDims(port, sizes, rp);
+    rp.bits_by_selects = BitsBySelects(port.data_type, port.unpacked_dims,
+                                       sizes.shapes, sizes.scope);
     if (rp.init_value != nullptr) rp.init_value = port.default_value;
     if (rp.default_value != nullptr) rp.default_value = port.default_value;
     FoldPortDefaultValue(arena, sizes.scope, rp);
@@ -636,6 +642,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
       net.width = rp.width;
       net.dtype = rp.dtype;
       net.written_type = &obj.data_type;
+      net.bits_by_selects = rp.bits_by_selects;
       net.enum_type_name = kEnumeration.name;
       net.enum_type = kEnumeration.type;
       net.is_signed = rp.is_signed;

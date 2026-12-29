@@ -636,6 +636,21 @@ DataType PackedElement(const DataType& array) {
   return element;
 }
 
+std::vector<uint32_t> BitsBySelects(const DataType& type,
+                                    const std::vector<Expr*>& dims,
+                                    const TypeShapeTables& tables,
+                                    const ScopeMap& constants) {
+  const UnpackedArrayType kWhole = WithTypedefDims(type, dims, tables);
+  std::vector<uint32_t> bits(kWhole.dims.size(), 0);
+  DataType held = kWhole.element;
+  bits.push_back(EvalTypeWidth(held, tables.typedefs, constants));
+  while (const DataType* array = PackedArrayType(held, tables.typedefs)) {
+    held = PackedElement(*array);
+    bits.push_back(EvalTypeWidth(held, tables.typedefs, constants));
+  }
+  return bits;
+}
+
 DataType VectorType(uint32_t width, bool is_signed, bool four_state,
                     Arena& arena) {
   DataType type;

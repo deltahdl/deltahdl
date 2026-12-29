@@ -45,6 +45,14 @@ constexpr const char* kTargetsFoundPastOtherNames[] = {
     "module t;\n  c u1 ();\n  initial u1.ra = '{ITEMS};\nendmodule\n",
     "module c;\n  wire [7:0] wa [2];\nendmodule\n"
     "module t;\n  c u1 ();\n  assign u1.wa = '{ITEMS};\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    localparam int K = 2;\n"
+    "    wire [7:0] gn [K];\n  end\n  assign g.gn = '{ITEMS};\n"
+    "endmodule\n",
+    "module t;\n  for (genvar i = 0; i < 2; i++) begin : f\n"
+    "    wire [7:0] fn [i + 1];\n  end\n  assign f[1].fn = '{ITEMS};\n"
+    "endmodule\n",
+    "module t;\n  if (1) begin : g\n    logic [1:0] gv;\n  end\n"
+    "  initial g.gv = '{ITEMS};\nendmodule\n",
     "package other;\nendpackage\n"
     "class C;\n  localparam int N = 2;\n  int p [N];\nendclass\n"
     "module t;\n  C h;\n  initial h.p = '{ITEMS};\nendmodule\n",
