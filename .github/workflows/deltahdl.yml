@@ -2233,8 +2233,10 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-    name: compile-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
-    needs: cache-googletest
+    name: compile-libdeltahdl-for-coverage-testing${{ strategy.job-total > 1 && format('-shard-{0}', matrix.shard) || '' }}
+    needs:
+      - cache-googletest
+      - determine-which-files-to-compile-for-coverage-testing
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2245,34 +2247,25 @@ jobs:
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.determine-which-files-to-compile-for-coverage-testing.outputs.llvm-major }}
       - name: Install ccache and Ninja
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: ccache ninja
-      - id: ccache
-        name: Restore ccache
+      - name: Restore ccache
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ccache-build-lib-coverage-shard-${{
-            matrix.shard }}-of-${{
-            strategy.job-total }}-${{
+            ccache-build-lib-coverage-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-of-${{
-              strategy.job-total }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-of-${{
-              strategy.job-total }}-
             ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
             ccache-build-lib-coverage-
       - name: Reset ccache statistics
-        run: |
-          ccache --zero-stats
-          date +%s > "$RUNNER_TEMP/ccache-epoch"
+        run: ccache --zero-stats
       - name: Fetch googletest
         uses: ./.github/actions/fetch-googletest
         with:
@@ -2289,76 +2282,109 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-      - name: >-
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: compile-selection
+          path: ${{ runner.temp }}/select
+      - env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+          TO_RUN: ${{ needs.determine-which-files-to-compile-for-coverage-testing.outputs.to-run }}
+        id: take
+        name: Take the shard's objects
+        run: |
+          awk -v n="$SHARDS" -v s="$SHARD" '(NR - 1) % n == s - 1' \
+            "$RUNNER_TEMP/select/library/to-compile" > "$RUNNER_TEMP/objects"
+          cat "$RUNNER_TEMP/objects"
+          if [ "$TO_RUN" != 0 ] && [ ! -s "$RUNNER_TEMP/objects" ]; then
+            echo "::error::shard $SHARD holds no object to compile"
+            exit 1
+          fi
+          touch "$RUNNER_TEMP/before-the-build"
+      - if: needs.determine-which-files-to-compile-for-coverage-testing.outputs.to-run != '0'
+        name: >-
           Compile the shard's objects (shard ${{ matrix.shard }}/${{
           strategy.job-total }})
         run: |
-          objects=$(ninja -C build -t inputs deltahdl outside_use_proof \
-            | grep '\.o$' \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          printf '%s\n' $objects | wc -l
-          if [ -z "$objects" ]; then
-            echo "::error::shard ${{ matrix.shard }} holds none of the" \
-              "objects deltahdl and outside_use_proof link"
-            exit 1
-          fi
-          cmake --build build --parallel "$(( $(nproc) - 1 ))" --target $objects
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" \
+            --target $(cat "$RUNNER_TEMP/objects")
       - name: Report free space after the build
         run: df -h /
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report the ccache size the build left
-        run: du -sk "$CCACHE_DIR"
-      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Evict what the build did not use
-        run: |
-          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
-          echo "Evicting entries unused for the last ${age} seconds"
-          ccache --evict-older-than "${age}s"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+      - if: ${{ always() && steps.take.outcome == 'success' }}
         name: Report ccache statistics
         run: |
           ccache -s
           du -sk "$CCACHE_DIR"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Save ccache
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Pack what the shard compiled
+        run: |
+          (cd .ccache && find . -type f ! -name '*.lock' \
+            -newer "$RUNNER_TEMP/before-the-build") > "$RUNNER_TEMP/compiled"
+          wc -l < "$RUNNER_TEMP/compiled"
+          tar -C .ccache -cf "ccache-shard-${{ matrix.shard }}.tar" \
+            --files-from "$RUNNER_TEMP/compiled"
+      - if: ${{ always() && steps.take.outcome == 'success' }}
+        name: Upload what the shard compiled
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          if-no-files-found: error
+          name: ccache-coverage-lib-shard-${{ matrix.shard }}
+          overwrite: true
+          path: ccache-shard-${{ matrix.shard }}.tar
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.determine-which-files-to-compile-for-coverage-testing.outputs.shards) }}
+  compile-libdeltahdl-for-coverage-testing-cache:
+    if: >-
+      always()
+      && needs.determine-which-files-to-compile-for-coverage-testing.result == 'success'
+      && needs.compile-libdeltahdl-for-coverage-testing.result != 'skipped'
+    needs:
+      - compile-libdeltahdl-for-coverage-testing
+      - determine-which-files-to-compile-for-coverage-testing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: ccache
+        name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ccache-build-lib-coverage-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-lib-coverage-
+      - name: Download the selection
+        uses: actions/download-artifact@v8
+        with:
+          name: compile-selection
+          path: ${{ runner.temp }}/select
+      - name: Download what every shard compiled
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: ccache-shards
+          pattern: ccache-coverage-lib-shard-*
+      - name: Join the ccache of the shards
+        uses: ./.github/actions/join-ccache
+        with:
+          ccache-dir: .ccache
+          shards: ccache-shards
+          used: ${{ runner.temp }}/select/library/used
+      - name: Save ccache
         uses: actions/cache/save@v6
         with:
           key: >-
             ${{ steps.ccache.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}
           path: .ccache
-      - name: Pack the ccache
-        run: tar -C .ccache -cf "ccache-shard-${{ matrix.shard }}.tar" .
-      - name: Upload ccache
-        uses: actions/upload-artifact@v7
-        with:
-          compression-level: 0
-          if-no-files-found: error
-          name: ccache-coverage-lib-shard-${{ matrix.shard }}
-          path: ccache-shard-${{ matrix.shard }}.tar
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2598,6 +2624,72 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.determine-which-files-to-scan-for-testing-tier.outputs.shards) }}
+  determine-which-files-to-compile-for-coverage-testing:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    needs: *ungated-jobs
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+      shards: ${{ steps.split.outputs.shards }}
+      to-run: ${{ steps.select.outputs.to-run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+      - name: Install ccache and Ninja
+        uses: ./.github/actions/install-homebrew-formulae
+        with:
+          formulae: ccache ninja
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ccache-build-lib-coverage-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-lib-coverage-
+      - name: Resolve googletest
+        uses: ./.github/actions/resolve-googletest
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
+            -DCMAKE_C_FLAGS_DEBUG=-g0 \
+            -DDELTAHDL_COVERAGE=ON
+      - id: select
+        name: Select the objects of the library ccache does not hold
+        uses: ./.github/actions/look-up-objects-in-ccache
+        with:
+          ccache-dir: .ccache
+          output: ${{ runner.temp }}/select/library
+          targets: deltahdl outside_use_proof
+      - id: split
+        name: Split the objects to compile into shards
+        uses: ./.github/actions/split-into-shards
+        with:
+          most-in-one-job: '100'
+          shards: '17'
+          units: ${{ steps.select.outputs.to-run }}
+      - name: Upload the selection for the jobs that compile
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: compile-selection
+          overwrite: true
+          path: ${{ runner.temp }}/select/
+          retention-days: 1
   determine-which-files-to-scan-for-lib-cpp-definitions:
     needs: *ungated-jobs
     outputs:
@@ -3280,6 +3372,17 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: ccache ninja
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            ccache-build-lib-coverage-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-lib-coverage-
       - name: Download the shards' ccache
         uses: actions/download-artifact@v8
         with:
@@ -3749,6 +3852,7 @@ jobs:
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers-cache
       - clang-include-cleaner-headers-scan
+      - compile-libdeltahdl-for-coverage-testing-cache
       - determine-testing-tier-of-source-code-cache
       - lint-src-with-clang-tidy-cache
       - lint-src-with-clang-tidy-scan

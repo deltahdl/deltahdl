@@ -1,0 +1,42 @@
+---
+description: >-
+  Make one ccache of the one restored before a build was split and of what each
+  shard packed: drop every file no object was found in, then add the files of
+  the shards. A shard that failed adds what it compiled before it did, and one
+  that packed nothing leaves the rest as it is.
+inputs:
+  ccache-dir:
+    description: The directory of the restored ccache, which is changed.
+    required: true
+  shards:
+    description: >-
+      The directory the archives of the shards were downloaded to, each a .tar
+      of files relative to the ccache.
+    required: true
+  used:
+    description: The list look-up-objects-in-ccache wrote as used.
+    required: true
+name: Join ccache
+runs:
+  steps:
+    - env:
+        CCACHE_DIR: ${{ inputs.ccache-dir }}
+        SHARDS: ${{ inputs.shards }}
+        USED: ${{ inputs.used }}
+      name: Drop what no object uses and add what the shards compiled
+      run: |
+        mkdir -p "$CCACHE_DIR" "$SHARDS"
+        sort "$USED" > "$RUNNER_TEMP/used"
+        (cd "$CCACHE_DIR" && find . -type f | sort \
+          | comm -23 - "$RUNNER_TEMP/used" > "$RUNNER_TEMP/unused" \
+          && xargs -r rm < "$RUNNER_TEMP/unused")
+        echo "Dropped $(wc -l < "$RUNNER_TEMP/unused") files"
+        find "$SHARDS" -name '*.tar' -print | sort > "$RUNNER_TEMP/archives"
+        while IFS= read -r archive; do
+          echo "Unpacking ${archive}"
+          tar -C "$CCACHE_DIR" -xf "${archive}"
+        done < "$RUNNER_TEMP/archives"
+        find "$CCACHE_DIR" -type f | wc -l
+        du -sk "$CCACHE_DIR"
+      shell: bash
+  using: composite

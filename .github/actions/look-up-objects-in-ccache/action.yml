@@ -1,0 +1,92 @@
+---
+description: >-
+  List the objects some CMake targets link that a ccache does not hold, so that
+  a job can tell how much there is to compile before anything is compiled. The
+  objects are built in the tree already configured under build/, with
+  CCACHE_READONLY_DIRECT, which makes ccache run the compiler as soon as its
+  direct lookup misses, and a CCACHE_PREFIX that notes the object and fails in
+  place of the compiler. An object still missing that was not noted fails the
+  step, since the lookup then failed for another reason. Expects ccache as the
+  compiler launcher, cmake and ninja.
+inputs:
+  ccache-dir:
+    description: >-
+      The directory of the ccache, relative to the workspace. A missing one
+      holds nothing.
+    required: true
+  except-those-of:
+    description: >-
+      Whitespace-separated CMake targets whose objects are left out, because
+      another job builds them.
+    required: false
+  output:
+    description: >-
+      The directory to write into: objects, every object the targets link;
+      to-compile, those the ccache does not hold; and used, the files of the
+      ccache the others were found in, relative to it.
+    required: true
+  targets:
+    description: Whitespace-separated CMake targets whose objects are looked up.
+    required: true
+name: Look up objects in ccache
+outputs:
+  to-run:
+    description: How many objects the ccache does not hold.
+    value: ${{ steps.look-up.outputs.to-run }}
+runs:
+  steps:
+    - env:
+        CCACHE_DIR: ${{ github.workspace }}/${{ inputs.ccache-dir }}
+        EXCEPT_THOSE_OF: ${{ inputs.except-those-of }}
+        OUTPUT: ${{ inputs.output }}
+        TARGETS: ${{ inputs.targets }}
+      id: look-up
+      name: Look up every object
+      run: |
+        mkdir -p "$CCACHE_DIR" "$OUTPUT"
+        : > "$RUNNER_TEMP/left-out"
+        if [ -n "$EXCEPT_THOSE_OF" ]; then
+          ninja -C build -t inputs $EXCEPT_THOSE_OF | sort \
+            > "$RUNNER_TEMP/left-out"
+        fi
+        ninja -C build -t inputs $TARGETS | sort \
+          | comm -23 - "$RUNNER_TEMP/left-out" > "$RUNNER_TEMP/inputs"
+        if ! grep '\.o$' "$RUNNER_TEMP/inputs" > "$OUTPUT/objects"; then
+          echo "::error::the targets link no object to look up"
+          exit 1
+        fi
+        tee "$RUNNER_TEMP/note-a-miss" << 'MISS'
+        #!/bin/bash
+        while [ "$#" -gt 0 ]; do
+          if [ "$1" = -o ]; then
+            echo "$2" >> "$RUNNER_TEMP/misses"
+          fi
+          shift
+        done
+        exit 1
+        MISS
+        chmod +x "$RUNNER_TEMP/note-a-miss"
+        : > "$RUNNER_TEMP/misses"
+        touch "$RUNNER_TEMP/before-the-lookup"
+        echo "Nothing is compiled here: an object ccache does not hold fails"
+        CCACHE_READONLY_DIRECT=1 CCACHE_PREFIX="$RUNNER_TEMP/note-a-miss" \
+          cmake --build build --parallel "$(( $(nproc) - 1 ))" \
+          --target $(cat "$OUTPUT/objects") -- -k 0 \
+          || echo "The lookup ended with exit status $?"
+        while IFS= read -r object; do
+          if [ ! -e "build/$object" ]; then
+            echo "$object"
+          fi
+        done < "$OUTPUT/objects" > "$OUTPUT/to-compile"
+        if ! sort "$RUNNER_TEMP/misses" | diff - "$OUTPUT/to-compile"; then
+          echo "::error::the objects missing are not those ccache does not" \
+            "hold, so the lookup failed for another reason"
+          exit 1
+        fi
+        (cd "$CCACHE_DIR" && find . -type f ! -name '*.lock' \
+          -newer "$RUNNER_TEMP/before-the-lookup") > "$OUTPUT/used"
+        to_run=$(( $(wc -l < "$OUTPUT/to-compile") ))
+        echo "$(wc -l < "$OUTPUT/objects") objects: ${to_run} to compile"
+        echo "to-run=${to_run}" >> "$GITHUB_OUTPUT"
+      shell: bash
+  using: composite
