@@ -35,6 +35,7 @@ struct CliOptions {
   std::vector<std::pair<std::string, std::string>> defines;
   std::vector<std::string> plus_args;
   int64_t max_generate_iterations = delta::kDefaultMaxGenerateIterations;
+  int64_t max_instance_depth = delta::kDefaultMaxInstanceDepth;
   uint32_t seed = 0;
   bool synth_mode = false;
   bool lint_only = false;

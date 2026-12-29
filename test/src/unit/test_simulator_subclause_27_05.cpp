@@ -680,4 +680,72 @@ TEST(ConditionalGenerateRealOperandSim,
             "8 1\n");
 }
 
+struct EndingRecursion {
+  const char* source;
+  const char* printed;
+};
+
+constexpr EndingRecursion kEndingRecursions[] = {
+    {"module a #(parameter int N = 0) (output int d);\n"
+     "  if (N > 0) begin : g\n"
+     "    int e;\n"
+     "    a #(N - 1) u(e);\n"
+     "    assign d = e + 1;\n"
+     "  end else begin : g\n"
+     "    assign d = 0;\n"
+     "  end\n"
+     "endmodule\n"
+     "module top;\n"
+     "  int d;\n"
+     "  a #(200) u(d);\n"
+     "  initial #1 $display(\"%0d\", d);\n"
+     "endmodule\n",
+     "200\n"},
+    {"module a #(parameter int N = 0) (output int d);\n"
+     "  if (N > 0) begin : g\n"
+     "    int e;\n"
+     "    b #(N) u(e);\n"
+     "    assign d = e + 1;\n"
+     "  end else begin : g\n"
+     "    assign d = 5;\n"
+     "  end\n"
+     "endmodule\n"
+     "module b #(parameter int N = 0) (output int d);\n"
+     "  int e;\n"
+     "  a #(N - 1) u(e);\n"
+     "  assign d = e + 1;\n"
+     "endmodule\n"
+     "module top;\n"
+     "  int d;\n"
+     "  a #(3) u(d);\n"
+     "  initial #1 $display(\"%0d\", d);\n"
+     "endmodule\n",
+     "11\n"},
+    {"module a (output int d);\n"
+     "  parameter int N = 3;\n"
+     "  if (N > 0) begin : g\n"
+     "    int e;\n"
+     "    a u(e);\n"
+     "    defparam u.N = N - 1;\n"
+     "    assign d = e + 1;\n"
+     "  end else begin : g\n"
+     "    assign d = 0;\n"
+     "  end\n"
+     "endmodule\n"
+     "module top;\n"
+     "  int d;\n"
+     "  a u(d);\n"
+     "  initial #1 $display(\"%0d\", d);\n"
+     "endmodule\n",
+     "3\n"},
+};
+
+TEST(SelfInstantiationSim, EachInstanceOfAnEndingRecursionPassesItsValueUp) {
+  for (const EndingRecursion& recursion : kEndingRecursions) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(recursion.source, f), recursion.printed);
+    EXPECT_FALSE(f.diag.HasErrors()) << recursion.source;
+  }
+}
+
 }  // namespace

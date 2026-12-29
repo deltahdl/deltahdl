@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -560,6 +561,38 @@ void Elaborator::ConnectBoundInstance(RtlirModuleInst& inst,
   CheckInstanceConnections(inst, inst.item, target, dim_sizes, kInstances);
 }
 
+bool Elaborator::IsUnconditionalSince(std::size_t level) const {
+  if (in_config_elaboration_ || !gen_body_owners_.empty()) return false;
+  return std::all_of(
+      instantiating_bodies_.begin() + static_cast<std::ptrdiff_t>(level) + 1,
+      instantiating_bodies_.end(),
+      [](const std::vector<const void*>& bodies) { return bodies.empty(); });
+}
+
+bool Elaborator::InstantiatesWithoutEnd(const ModuleItem* item,
+                                        const ModuleDecl* child) {
+  const auto kLast = std::ranges::find(module_decl_path_.rbegin(),
+                                       module_decl_path_.rend(), child);
+  if (kLast == module_decl_path_.rend()) return false;
+  if (IsUnconditionalSince(static_cast<std::size_t>(
+          std::distance(kLast, module_decl_path_.rend()) - 1))) {
+    diag_.ErrorOnce(
+        item->loc,
+        std::format("'{}' instantiates itself without end", child->name),
+        Subclause("27.5"));
+    return true;
+  }
+  if (std::ssize(module_decl_path_) < max_instance_depth_)
+    return endless_modules_.contains(child);
+  diag_.ErrorOnce(item->loc,
+                  std::format("'{}' instantiates itself and does not end "
+                              "within {} levels of hierarchy",
+                              child->name, max_instance_depth_),
+                  Subclause("27.5"));
+  endless_modules_.insert(child);
+  return true;
+}
+
 void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
   std::string_view scoped_inst_name =
       item->inst_name.empty() ? item->inst_name : ScopedName(item->inst_name);
@@ -582,9 +615,9 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
                         nested_module_decls_.end();
   auto* child_decl = FindInstanceCell(item->inst_module);
   if (!child_decl) child_decl = PackageCheckerNamedBy(item, mod, unit_);
-  if (!child_decl) {
-    if (!ReportConfigRuleBindingNothing(unit_, item, diag_))
-      ReportUnknownModule(item, diag_);
+  if (!child_decl && !ReportConfigRuleBindingNothing(unit_, item, diag_))
+    ReportUnknownModule(item, diag_);
+  if (!child_decl || InstantiatesWithoutEnd(item, child_decl)) {
     mod->children.push_back(inst);
     current_inst_path_ = std::move(saved_inst_path);
     config_inst_path_ = std::move(saved_config_path);

@@ -128,6 +128,8 @@ bool TryParseSimNumericArg(std::string_view arg, int& i, int argc,
                            const char* const argv[], CliOptions& opts) {
   ArgCursor cur{i, argc, argv, opts};
   if (TakeNumber(arg, "--seed", cur, opts.seed)) return true;
+  if (TakeNumber(arg, "--max-instance-depth", cur, opts.max_instance_depth))
+    return true;
   return TakeNumber(arg, "--max-generate-iterations", cur,
                     opts.max_generate_iterations);
 }

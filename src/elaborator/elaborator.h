@@ -82,6 +82,8 @@ class Elaborator : public ElaboratorClassRules {
 
   void SetMaxGenerateIterations(int64_t max_iterations);
 
+  void SetMaxInstanceDepth(int64_t max_depth);
+
  private:
   friend struct ItemElaborationStateSaver;
   friend struct UnitScopeTables;
@@ -372,6 +374,8 @@ class Elaborator : public ElaboratorClassRules {
   void ResetItemElaborationState();
   void RunPostItemValidations(const ModuleDecl* decl, RtlirModule* mod);
 
+  bool IsUnconditionalSince(std::size_t level) const;
+  bool InstantiatesWithoutEnd(const ModuleItem* item, const ModuleDecl* child);
   void ElaborateModuleInst(ModuleItem* item, RtlirModule* mod);
   void CheckCheckerArguments(const ModuleItem* item, const ModuleDecl* checker,
                              RtlirModule* mod);

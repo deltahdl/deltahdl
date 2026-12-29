@@ -133,6 +133,12 @@ TEST(SeparateCompilationCommandLine, MaxGenerateIterationsReachesItsField) {
   EXPECT_EQ(opts.max_generate_iterations, 5000);
 }
 
+TEST(SeparateCompilationCommandLine, MaxInstanceDepthReachesItsField) {
+  CliOptions opts;
+  EXPECT_TRUE(ParseCommandLine({"--max-instance-depth", "5000"}, opts));
+  EXPECT_EQ(opts.max_instance_depth, 5000);
+}
+
 TEST(SeparateCompilationCommandLine,
      ConfigWithNoNameFollowingSetsRejectedArgument) {
   CliOptions opts;

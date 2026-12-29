@@ -8,6 +8,8 @@ General:
   --mintypmax <val>    min:typ:max member: min, typ or max
   --max-generate-iterations <n>
                        Loop generate iteration budget (default 262144)
+  --max-instance-depth <n>
+                       Levels a module may instantiate itself through (default 4096)
   -f <file>            Read options from file
   -L <name>            Library search order (repeatable)
   <file>.map           Library map file, read before the sources (33.3.1);

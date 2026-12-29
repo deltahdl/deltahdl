@@ -50,8 +50,9 @@ TEST(RunStageOptions, NoStageOptionLeavesBothUnset) {
 }
 
 TEST(NumericOptions, NumberWrittenLastIsReportedAsMissingItsValue) {
-  for (const char* name : {"--seed", "--max-generate-iterations",
-                           "--pulse-reject-limit", "--pulse-error-limit"}) {
+  for (const char* name :
+       {"--seed", "--max-generate-iterations", "--max-instance-depth",
+        "--pulse-reject-limit", "--pulse-error-limit"}) {
     CliOptions opts;
     std::string err;
     EXPECT_FALSE(ParseCommandLineCapturingStderr({"m.sv", name}, opts, err))
@@ -65,7 +66,8 @@ TEST(NumericOptions, NumberWrittenLastIsReportedAsMissingItsValue) {
 }
 
 TEST(NumericOptions, NegativeNumberIsRefused) {
-  for (const char* name : {"--seed", "--max-generate-iterations"}) {
+  for (const char* name :
+       {"--seed", "--max-generate-iterations", "--max-instance-depth"}) {
     CliOptions opts;
     std::string err;
     EXPECT_FALSE(ParseCommandLineCapturingStderr({name, "-1"}, opts, err))

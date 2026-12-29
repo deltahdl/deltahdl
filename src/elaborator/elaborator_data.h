@@ -59,6 +59,7 @@ struct RtlirModuleInst;
 struct RtlirParamDecl;
 
 inline constexpr int64_t kDefaultMaxGenerateIterations = 262144;
+inline constexpr int64_t kDefaultMaxInstanceDepth = 4096;
 
 struct DefparamWriterBlock {
   RtlirModule* holder;
@@ -408,6 +409,9 @@ class ElaboratorData {
   bool library_order_strict_ = false;
 
   int64_t max_generate_iterations_ = kDefaultMaxGenerateIterations;
+
+  int64_t max_instance_depth_ = kDefaultMaxInstanceDepth;
+  std::unordered_set<const ModuleDecl*> endless_modules_;
 
   struct CellUseOverride {
     std::string src_lib;

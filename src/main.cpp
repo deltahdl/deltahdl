@@ -77,6 +77,9 @@ void PrintHelp() {
             << "  --max-generate-iterations <n>\n"
             << "                       Loop generate iteration budget "
                "(default 262144)\n"
+            << "  --max-instance-depth <n>\n"
+            << "                       Levels a module may instantiate itself "
+               "through (default 4096)\n"
             << "  -f <file>            Read options from file\n"
             << "  -L <name>            Library search order (repeatable)\n"
             << "  <file>.map           Library map file, read before the "
@@ -244,6 +247,7 @@ Elaboration ElaborateDesign(const delta::CliOptions& opts,
   }
   delta::Elaborator& elaborator = *built;
   elaborator.SetMaxGenerateIterations(opts.max_generate_iterations);
+  elaborator.SetMaxInstanceDepth(opts.max_instance_depth);
 
   if (!InstallLibrarySearchOrder(opts, lib_map, elaborator)) {
     return {.failed = true};

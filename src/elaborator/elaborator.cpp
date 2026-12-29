@@ -626,6 +626,10 @@ void Elaborator::SetMaxGenerateIterations(int64_t max_iterations) {
   max_generate_iterations_ = max_iterations;
 }
 
+void Elaborator::SetMaxInstanceDepth(int64_t max_depth) {
+  max_instance_depth_ = max_depth;
+}
+
 static std::vector<std::pair<std::string_view, Expr*>>
 OverridesWithLocalparamLiterals(
     const ConfigDecl* cfg,
