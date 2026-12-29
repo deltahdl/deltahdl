@@ -54,6 +54,10 @@ struct Attribute {
   SourceLoc loc;
 };
 
+struct CallEffect {
+  bool changes_state = false;
+};
+
 struct Expr {
   ExprKind kind;
   SourceRange range;
@@ -76,6 +80,7 @@ struct Expr {
   std::vector<Expr*> args;
   std::vector<std::string_view> arg_names;
   bool has_arg_list = false;
+  CallEffect* effect = nullptr;
 
   Expr* base = nullptr;
   Expr* index = nullptr;

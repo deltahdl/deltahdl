@@ -121,4 +121,10 @@ bool TakesADataType(std::string_view name) {
   return std::ranges::find(kFunctions, name) != std::end(kFunctions);
 }
 
+bool DrawsARandomNumber(std::string_view name) {
+  static constexpr std::string_view kFunctions[] = {"$random", "$urandom",
+                                                    "$urandom_range"};
+  return std::ranges::find(kFunctions, name) != std::end(kFunctions);
+}
+
 }  // namespace delta

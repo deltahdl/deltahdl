@@ -559,6 +559,8 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
       TypeNameSources{typedefs_, aggregate_typedef_names_, arena_});
   RecordDesignAttributes(*design, diag_, cu_param_scope_);
   UnitScopeTables::PopulateUnitTypeFacts(*this, design);
+  state_changing_calls_.NoteOutsideElements(*unit_, arena_);
+  state_changing_calls_.Settle();
   return design;
 }
 

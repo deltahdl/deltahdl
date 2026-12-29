@@ -33,6 +33,7 @@
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/rtlir_typedef_facts.h"
 #include "elaborator/sensitivity.h"
+#include "elaborator/state_changing_calls.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
 #include "elaborator/unpacked_array_type.h"
@@ -513,6 +514,7 @@ class ElaboratorData {
       written_declarations_;
 
   std::vector<ModuleItem*> argument_typedefs_;
+  StateChangingCalls state_changing_calls_;
 
   std::unordered_map<std::string_view, std::string_view>
       pending_generic_port_interfaces_;

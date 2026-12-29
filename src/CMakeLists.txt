@@ -175,6 +175,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/names_above_ports.cpp
     elaborator/subroutine_names.cpp
     elaborator/restricted_function_calls.cpp
+    elaborator/state_changing_calls.cpp
     elaborator/checker_actual_rules.cpp
     elaborator/local_variable_flow_rules.cpp
     elaborator/block_import_binding.cpp

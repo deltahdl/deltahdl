@@ -58,6 +58,7 @@ static bool IsAssignmentOperator(TokenKind op) {
 }
 
 static bool ExprIsSideEffectingForm(const Expr* expr) {
+  if (expr->effect != nullptr && expr->effect->changes_state) return true;
   if (expr->kind == ExprKind::kUnary || expr->kind == ExprKind::kPostfixUnary) {
     return expr->op == TokenKind::kPlusPlus ||
            expr->op == TokenKind::kMinusMinus;
