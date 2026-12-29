@@ -584,4 +584,38 @@ TEST(NonblockingInEveryBody, ACodeBlockHasVariablesOfItsOwn) {
              "endmodule\n");
 }
 
+TEST(NonblockingInEveryBody, ABodyReachedTwiceIsReportedOnce) {
+  ExpectOnly({{.line = 5, .bar = kInAFunction},
+              {.line = 11, .bar = kInATask},
+              {.line = 19, .bar = kInATask}},
+             "class C #(type T = int);\n"
+             "  function void f();\n"
+             "    T x;\n"
+             "    static T s;\n"
+             "    x <= 1;\n"
+             "    s <= 1;\n"
+             "  endfunction\n"
+             "  task t();\n"
+             "    T y;\n"
+             "    static T s;\n"
+             "    y <= 1;\n"
+             "    s <= 1;\n"
+             "  endtask\n"
+             "endclass\n"
+             "module n #(type T = int);\n"
+             "  task automatic t();\n"
+             "    T a;\n"
+             "    static T s;\n"
+             "    a <= 1;\n"
+             "    s <= 1;\n"
+             "  endtask\n"
+             "endmodule\n"
+             "module m;\n"
+             "  C #(int) c;\n"
+             "  C #(byte) d;\n"
+             "  n #(int) u();\n"
+             "  n #(byte) w();\n"
+             "endmodule\n");
+}
+
 }  // namespace
