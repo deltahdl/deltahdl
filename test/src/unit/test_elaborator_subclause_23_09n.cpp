@@ -422,4 +422,27 @@ endmodule
                                {20, 25, 30, 33, 35});
 }
 
+TEST(UnnamedExpression, OneIsNoInstanceOfTheLastSequence) {
+  ExpectNonConstantBoundOnlyAt(R"(module top;
+  bit clk;
+  int z;
+  bit y;
+  sequence w(n = z); @(posedge clk) 1 ##[1:n] 1; endsequence
+  initial @(w(2)) y = 1;
+  initial $display("nothing");
+  initial y = clk && y;
+  initial y = 1;
+  initial @(w) y = 1;
+  if (1) begin : g
+    bit x;
+    sequence v(n = z); @(posedge clk) 1 ##[1:n] 1; endsequence
+    initial x = !x;
+    initial $display("nothing");
+    initial @(v) x = 1;
+  end
+endmodule
+)",
+                               {10, 16});
+}
+
 }  // namespace

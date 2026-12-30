@@ -152,6 +152,7 @@ void PropertyRegistry::ForgetNearer(std::size_t kept) {
 
 const ModuleItem* PropertyRegistry::FindVisible(const Expr* instance) const {
   const std::string kName = InstanceDeclName(instance);
+  if (kName.empty()) return nullptr;
   const auto kNearest = std::ranges::find_if(
       nearer_.rbegin(), nearer_.rend(), [&](const NearerName& nearer) {
         return nearer.name == kName &&

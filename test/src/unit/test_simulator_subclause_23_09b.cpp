@@ -885,4 +885,38 @@ TEST(HiddenSequenceName, ACoverReadsTheVariableThatHidesASequence) {
   EXPECT_TRUE(f.diag.Diagnostics().empty());
 }
 
+TEST(UnnamedExpression, ACoverOfOneRunsNoDeclaredProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module top;\n"
+          "  bit clk, other;\n"
+          "  bit a = 1, b = 1;\n"
+          "  int operators, literal, system_call, clocked, in_block, "
+          "clocked_in_block;\n"
+          "  property never; @(posedge other) 0; endproperty\n"
+          "  initial cover property (@(posedge clk) a && b) operators++;\n"
+          "  initial cover property (@(posedge clk) 1) literal++;\n"
+          "  initial cover property (@(posedge clk) $onehot(a)) "
+          "system_call++;\n"
+          "  always @(posedge clk) cover property (a && b) clocked++;\n"
+          "  if (1) begin : g\n"
+          "    sequence never_here; @(posedge other) 0; endsequence\n"
+          "    initial cover property (@(posedge clk) a && b) in_block++;\n"
+          "    always @(posedge clk) cover property (a && b) "
+          "clocked_in_block++;\n"
+          "  end\n"
+          "  initial begin\n"
+          "    #5 clk = 1;\n"
+          "    #5 $display(\"%0d %0d %0d\", operators, literal, system_call);\n"
+          "    $display(\"%0d %0d %0d\", clocked, in_block, "
+          "clocked_in_block);\n"
+          "    $finish(0);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 1\n1 1 1\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace
