@@ -13,6 +13,7 @@
 #include "common/types.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_gc_roots.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/file_monitor.h"
 #include "simulator/procedural_assertion.h"

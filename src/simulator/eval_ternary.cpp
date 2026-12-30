@@ -8,6 +8,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/value_kind.h"
 #include "parser/ast_expr.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"

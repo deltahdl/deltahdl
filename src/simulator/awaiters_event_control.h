@@ -13,6 +13,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_event_property.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
 #include "simulator/deferred_caller.h"

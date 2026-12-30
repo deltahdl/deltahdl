@@ -10,6 +10,7 @@
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/array_value_receiver.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/covergroup_instance.h"

@@ -6,6 +6,7 @@
 #include "helpers_class_object.h"
 #include "helpers_scheduler.h"
 #include "helpers_weak_reference_places.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 
 using namespace delta;

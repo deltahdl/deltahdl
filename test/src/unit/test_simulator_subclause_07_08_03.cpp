@@ -7,6 +7,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/sim_context_types.h"
 

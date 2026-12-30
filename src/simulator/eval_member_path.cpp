@@ -16,6 +16,7 @@
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/dyn_struct_member.h"

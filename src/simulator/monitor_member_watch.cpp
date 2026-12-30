@@ -9,6 +9,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/awaiters_event_control.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/sim_context.h"
 

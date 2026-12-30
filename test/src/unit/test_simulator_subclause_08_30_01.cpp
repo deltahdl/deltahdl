@@ -6,6 +6,7 @@
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
 #include "helpers_scheduler.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 
 using namespace delta;

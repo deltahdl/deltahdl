@@ -16,6 +16,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_gc_roots.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"

@@ -11,6 +11,7 @@
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/evaluation.h"
 
