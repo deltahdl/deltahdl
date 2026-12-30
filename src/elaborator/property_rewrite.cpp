@@ -1,13 +1,17 @@
 #include "elaborator/property_rewrite.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "common/source_loc.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -59,6 +63,11 @@ void ForEachBodyExpr(const SeqLinearBody& body, const Fn& fn) {
   for (const SeqLinearBody& inner : body.alternatives) {
     ForEachBodyExpr(inner, fn);
   }
+}
+
+bool StandsBelow(const SourceLoc& from, const SourceLoc& at) {
+  return from.file_id == at.file_id &&
+         std::tie(from.line, from.column) > std::tie(at.line, at.column);
 }
 
 template <typename Fn>
@@ -128,6 +137,27 @@ const ModuleItem* PropertyRegistry::Find(std::string_view name) const {
 const ModuleItem* PropertyRegistry::FindInstance(const Expr* instance) const {
   std::string name = InstanceDeclName(instance);
   return name.empty() ? nullptr : Find(name);
+}
+
+void PropertyRegistry::RecordNearer(const NearerName& nearer) {
+  if (nearer.decl != nullptr || by_name_.contains(nearer.name)) {
+    nearer_.push_back(nearer);
+  }
+}
+
+void PropertyRegistry::ForgetNearer(std::size_t kept) {
+  nearer_.erase(nearer_.begin() + static_cast<std::ptrdiff_t>(kept),
+                nearer_.end());
+}
+
+const ModuleItem* PropertyRegistry::FindVisible(const Expr* instance) const {
+  const std::string kName = InstanceDeclName(instance);
+  const auto kNearest = std::ranges::find_if(
+      nearer_.rbegin(), nearer_.rend(), [&](const NearerName& nearer) {
+        return nearer.name == kName &&
+               !StandsBelow(nearer.visible_from, instance->range.start);
+      });
+  return kNearest == nearer_.rend() ? Find(kName) : kNearest->decl;
 }
 
 int PropertyRegistry::FlattenedDisableIffCount(const ModuleItem* decl) const {

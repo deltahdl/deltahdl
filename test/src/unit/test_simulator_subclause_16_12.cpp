@@ -154,13 +154,16 @@ TEST(PropertyEvaluation, APackagePropertyIsInstantiatedByImportAndByScope) {
       "  bit [0:9] av = 10'b0100100000, bv = 10'b0010000000;\n"
       "  bit a, b; assign a = av[0]; assign b = bv[0];\n"
       "  always @(negedge clk) begin av <= av << 1; bv <= bv << 1; end\n"
-      "  int p = 0, f = 0, p2 = 0, f2 = 0, p3 = 0, f3 = 0;\n"
+      "  int p = 0, f = 0, by_import = 0, not_by_import = 0;\n"
+      "  int by_scope = 0, not_by_scope = 0;\n"
       "  property pl(x, y); x |=> y; endproperty\n"
       "  assert property (@(posedge clk) pl(a, b)) p++; else f++;\n"
-      "  assert property (@(posedge clk) p2(a, b)) p2++; else f2++;\n"
-      "  assert property (@(posedge clk) pk::p2(a, b)) p3++; else f3++;\n"
-      "  initial #98 $display(\"%0d %0d %0d %0d %0d %0d\", p, f, p2, f2, p3, "
-      "f3);\n"
+      "  assert property (@(posedge clk) p2(a, b)) by_import++;\n"
+      "  else not_by_import++;\n"
+      "  assert property (@(posedge clk) pk::p2(a, b)) by_scope++;\n"
+      "  else not_by_scope++;\n"
+      "  initial #98 $display(\"%0d %0d %0d %0d %0d %0d\", p, f, by_import,\n"
+      "                       not_by_import, by_scope, not_by_scope);\n"
       "endmodule\n",
       f);
   EXPECT_EQ(out, "9 1 9 1 9 1\n");
@@ -175,9 +178,9 @@ TEST(PropertyEvaluation, ABareInstanceOfAnImportedPropertyIsTheAssertion) {
       "  logic clk = 0; initial repeat (20) #5 clk = ~clk;\n"
       "  bit [0:9] av = 10'b0100100000; bit a; assign a = av[0];\n"
       "  always @(negedge clk) av <= av << 1;\n"
-      "  int p = 0, f = 0;\n"
-      "  a1: assert property (p(clk, a)) p++; else f++;\n"
-      "  initial #98 $display(\"p=%0d f=%0d\", p, f);\n"
+      "  int passes = 0, fails = 0;\n"
+      "  a1: assert property (p(clk, a)) passes++; else fails++;\n"
+      "  initial #98 $display(\"p=%0d f=%0d\", passes, fails);\n"
       "endmodule\n",
       f);
   EXPECT_EQ(out, "p=2 f=8\n");

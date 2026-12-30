@@ -205,29 +205,21 @@ void SubstituteInstance(Stmt* stmt, const PropertyRegistry& registry,
     return;
   }
   Expr* instance = QualifiedInstance(stmt->assert_expr, registry, arena);
-  const ModuleItem* seq =
-      InstantiatedDecl(instance, ModuleItemKind::kSequenceDecl, registry);
+  const ModuleItem* decl = registry.FindVisible(instance);
   InferredAtInstance here = inferred;
   if (!stmt->assert_clock.empty()) here.clock = stmt->assert_clock;
-  FillInferredDefaults(
-      instance,
-      seq != nullptr
-          ? seq
-          : InstantiatedDecl(instance, ModuleItemKind::kPropertyDecl, registry),
-      here, arena, &diag);
-  if (seq != nullptr) {
+  FillInferredDefaults(instance, decl, here, arena, &diag);
+  if (decl == nullptr) return;
+  if (decl->kind == ModuleItemKind::kSequenceDecl) {
     stmt->assert_property = arena.Create<PropertyExprNode>();
     stmt->assert_property->kind = PropertyExprNode::Kind::kSequence;
     stmt->assert_property->sequence = SequenceInstanceBody(instance, arena);
     if (stmt->assert_clock.empty()) {
       stmt->assert_clock =
-          SequenceInstanceClock(seq, instance, registry, arena);
+          SequenceInstanceClock(decl, instance, registry, arena);
     }
     return;
   }
-  const ModuleItem* decl =
-      InstantiatedDecl(instance, ModuleItemKind::kPropertyDecl, registry);
-  if (decl == nullptr) return;
   stmt->assert_instance = instance;
   if (!BodyIsRead(stmt, decl, diag)) return;
   SubstitutePropertyBody(stmt, decl, registry, arena);

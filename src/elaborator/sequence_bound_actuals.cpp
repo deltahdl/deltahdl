@@ -134,30 +134,39 @@ SiteNames NamesDeclaredBy(const ModuleItem* decl) {
   return names;
 }
 
+bool NamesAnInstance(const Expr* e, const SiteNames& hidden) {
+  if (e->kind == ExprKind::kCall && e->callee.empty() && e->lhs == nullptr) {
+    return false;
+  }
+  return !hidden.contains(InstanceDeclName(e));
+}
+
 const ModuleItem* InstancedBy(const Expr* e, const SiteNames& hidden,
                               const PropertyRegistry& registry) {
-  if (e->kind == ExprKind::kCall && e->callee.empty() && e->lhs == nullptr) {
-    return nullptr;
-  }
-  const std::string kName = InstanceDeclName(e);
-  return hidden.contains(kName) ? nullptr : registry.Find(kName);
+  return NamesAnInstance(e, hidden) ? registry.FindVisible(e) : nullptr;
 }
 
 class BoundReach {
  public:
-  explicit BoundReach(const PropertyRegistry& registry) : registry_(registry) {}
+  BoundReach(const PropertyRegistry& registry,
+             const std::vector<ModuleItem*>& items)
+      : registry_(registry), items_(items) {}
 
   bool Reaches(const ModuleItem* decl, std::string_view formal) {
     if (!seen_.emplace(decl, formal).second) return false;
     const SiteNames kOwn = NamesDeclaredBy(decl);
+    const bool kStandsHere = std::ranges::contains(items_, decl);
     bool reaches = false;
     const AssertionTextWalk kWalk(
         [&](const Expr* bound) {
           reaches = reaches || ReadsValueOf(bound, formal);
         },
         [&](const Expr* e) {
-          reaches = reaches ||
-                    PassesToABound(e, InstancedBy(e, kOwn, registry_), formal);
+          if (reaches || !NamesAnInstance(e, kOwn)) return;
+          reaches = PassesToABound(e,
+                                   kStandsHere ? registry_.FindVisible(e)
+                                               : registry_.FindInstance(e),
+                                   formal);
         });
     kWalk.Declaration(decl);
     return reaches;
@@ -175,6 +184,7 @@ class BoundReach {
   }
 
   const PropertyRegistry& registry_;
+  const std::vector<ModuleItem*>& items_;
   std::set<std::pair<const ModuleItem*, std::string_view>> seen_;
 };
 
@@ -283,6 +293,7 @@ struct AssertionText {
 };
 
 struct BoundActualCheck {
+  const std::vector<ModuleItem*>& items;
   const BoundActualScope& scope;
   const PropertyRegistry& registry;
   const VaryingDefaults& varying;
@@ -294,7 +305,7 @@ struct BoundActualCheck {
     ActualsByFormal written = BindActuals(callee->prop_formals, e);
     for (size_t i = 0; i < callee->prop_formals.size(); ++i) {
       std::string_view formal = callee->prop_formals[i];
-      if (!BoundReach(registry).Reaches(callee, formal)) continue;
+      if (!BoundReach(registry, items).Reaches(callee, formal)) continue;
       const Expr* actual = written[formal];
       const bool kWritten = actual != nullptr;
       if (!kWritten) actual = callee->prop_formal_defaults[i];
@@ -458,8 +469,11 @@ void ReportVaryingBoundActuals(const std::vector<ModuleItem*>& items,
                                const PropertyRegistry& registry,
                                const VaryingDefaults& varying,
                                DiagEngine& diag) {
-  const BoundActualCheck kCheck{
-      .scope = scope, .registry = registry, .varying = varying, .diag = diag};
+  const BoundActualCheck kCheck{.items = items,
+                                .scope = scope,
+                                .registry = registry,
+                                .varying = varying,
+                                .diag = diag};
   for (const ModuleItem* item : items) kCheck.Item(item);
 }
 

@@ -533,6 +533,10 @@ class Elaborator : public ElaboratorClassRules {
                          RtlirModule* mod);
   void ElaborateGenerateBlockBody(const std::vector<ModuleItem*>& items,
                                   RtlirModule* mod);
+  void RecordNearerAssertionNames(
+      const std::vector<ModuleItem*>& items,
+      const std::unordered_set<std::string_view>& others);
+  void RecordModulesAssertionNames(const ModuleDecl& decl);
 
   void AssignGenerateBlockNames(const ModuleDecl* decl);
 

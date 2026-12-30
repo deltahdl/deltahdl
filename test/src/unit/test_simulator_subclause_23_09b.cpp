@@ -825,4 +825,64 @@ TEST(ScopeRulesSim, AConstantFunctionsLocalHidesARealParameterOfTheModule) {
   EXPECT_TRUE(f.diag.Diagnostics().empty());
 }
 
+TEST(HiddenPropertyName, ACoverReadsTheVariableThatHidesAProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  property pe; 0; endproperty\n"
+                 "endpackage\n"
+                 "property up; 0; endproperty\n"
+                 "module top;\n"
+                 "  import pk::*;\n"
+                 "  bit clk;\n"
+                 "  bit pe = 1;\n"
+                 "  bit up = 1;\n"
+                 "  int imported, unit, procedural, instance_count;\n"
+                 "  cover property (@(posedge clk) pe) imported++;\n"
+                 "  cover property (@(posedge clk) up) unit++;\n"
+                 "  cover property (@(posedge clk) pk::pe) instance_count++;\n"
+                 "  initial cover property (@(posedge clk) pe) procedural++;\n"
+                 "  initial begin\n"
+                 "    #5 clk = 1;\n"
+                 "    #5 $display(\"%0d %0d %0d %0d\", imported, unit, "
+                 "procedural, instance_count);\n"
+                 "    $finish(0);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1 1 0\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(HiddenSequenceName, ACoverReadsTheVariableThatHidesASequence) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  sequence e; 0; endsequence\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  import pk::*;\n"
+                       "  bit clk;\n"
+                       "  bit e = 1;\n"
+                       "  int in_module, in_body, in_block, instance_count;\n"
+                       "  sequence w; 0; endsequence\n"
+                       "  property reads_e; @(posedge clk) e; endproperty\n"
+                       "  cover property (@(posedge clk) e) in_module++;\n"
+                       "  cover property (reads_e) in_body++;\n"
+                       "  cover property (@(posedge clk) w) instance_count++;\n"
+                       "  if (1) begin : g\n"
+                       "    bit w = 1;\n"
+                       "    cover property (@(posedge clk) w) in_block++;\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #5 clk = 1;\n"
+                       "    #5 $display(\"%0d %0d %0d %0d\", in_module, "
+                       "in_body, in_block, instance_count);\n"
+                       "    $finish(0);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 1 0\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace

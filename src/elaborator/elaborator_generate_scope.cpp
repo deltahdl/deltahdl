@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -15,6 +16,8 @@
 #include "elaborator/declared_constness.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_scope_rules_names.h"
+#include "elaborator/nearer_assertion_names.h"
 #include "elaborator/nearest_declaration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -54,6 +57,27 @@ static std::unordered_set<std::string_view> LoopIndexNames(
   return names;
 }
 
+void Elaborator::RecordNearerAssertionNames(
+    const std::vector<ModuleItem*>& items,
+    const std::unordered_set<std::string_view>& others) {
+  RecordNearerNames(
+      items, others,
+      [this](std::string_view package) -> const ProvidedNames& {
+        return NamesProvidedBy(unit_, pkg_provided_names_, package);
+      },
+      property_registry_);
+}
+
+void Elaborator::RecordModulesAssertionNames(const ModuleDecl& decl) {
+  std::unordered_set<std::string_view> others;
+  for (const auto& names : enclosing_scope_names_) {
+    others.insert(names.begin(), names.end());
+  }
+  for (const PortDecl& port : decl.ports) others.insert(port.name);
+  for (const auto& param : decl.params) others.insert(param.first);
+  RecordNearerAssertionNames(decl.items, others);
+}
+
 void Elaborator::ElaborateGenerateBlockBody(
     const std::vector<ModuleItem*>& items, RtlirModule* mod) {
   GenBlockConsts enclosing_loops = gen_loop_consts_;
@@ -67,7 +91,10 @@ void Elaborator::ElaborateGenerateBlockBody(
   mod->instantiated_gen_bodies.insert_or_assign(&items, gen_prefix_scopes_);
   gen_body_owners_.push_back(&items);
   EnterFoldedTypeRefOwner(&items);
+  const std::size_t kEnclosingNames = property_registry_.NearerCount();
+  RecordNearerAssertionNames(items, LoopIndexNames(gen_loop_consts_));
   ElaborateGenerateItems(items, mod);
+  property_registry_.ForgetNearer(kEnclosingNames);
   gen_body_owners_.pop_back();
   enum_member_names_ = std::move(enclosing_enum_member_names);
   gen_loop_consts_ = std::move(enclosing_loops);

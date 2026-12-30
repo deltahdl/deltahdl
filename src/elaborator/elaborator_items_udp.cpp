@@ -621,6 +621,7 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
   RegisterInterfaceInstanceProperties(
       decl, unit_, property_registry_, arena_,
       {mod->property_decls, mod->sequence_decls});
+  RecordModulesAssertionNames(*decl);
   PromoteSequenceInstancesInProperties(decl, property_registry_, arena_);
   mod->default_disable_iff = DeclaredDefaultDisableIff(decl->items);
   if (mod->default_disable_iff == nullptr) {

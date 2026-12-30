@@ -1,14 +1,22 @@
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
+#include "common/source_loc.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 
 namespace delta {
+
+struct NearerName {
+  std::string_view name;
+  const ModuleItem* decl;
+  SourceLoc visible_from;
+};
 
 class PropertyRegistry {
  public:
@@ -24,6 +32,16 @@ class PropertyRegistry {
 
   const ModuleItem* FindInstance(const Expr* instance) const;
 
+  void RecordNearer(const NearerName& nearer);
+
+  std::size_t NearerCount() const { return nearer_.size(); }
+
+  void ForgetNearer(std::size_t kept);
+
+  const ModuleItem* FindVisible(const Expr* instance) const;
+
+  bool IsEmpty() const { return by_name_.empty(); }
+
   int FlattenedDisableIffCount(const ModuleItem* decl) const;
 
   bool HasCyclicSequenceDependency(const ModuleItem* decl) const;
@@ -38,6 +56,7 @@ class PropertyRegistry {
   std::unordered_map<std::string_view, const ModuleItem*> by_name_;
   std::unordered_map<std::string_view, std::vector<std::string_view>>
       argument_refs_;
+  std::vector<NearerName> nearer_;
 
   void RecordArgumentRefs(const ModuleItem* decl);
 };

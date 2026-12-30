@@ -276,7 +276,7 @@ void SubstitutePropertyInstance(ModuleItem* item, Arena& arena,
                                 const InferredAtInstance& inferred,
                                 DiagEngine& diag) {
   if (item->prop_instance_name.empty() || item->body != nullptr) return;
-  const ModuleItem* decl = registry.Find(item->prop_instance_name);
+  const ModuleItem* decl = registry.FindVisible(item->assert_expr);
   std::string name(item->prop_instance_name);
   if (decl != nullptr) NameInstanceByKey(item, arena);
   FillInferredDefaults(item->assert_expr, decl, inferred, arena, &diag);
@@ -330,7 +330,7 @@ void PromotePropertyInstanceBoolean(ModuleItem* item, Arena& arena,
       instance->kind != ExprKind::kCall) {
     return;
   }
-  const ModuleItem* decl = registry.FindInstance(instance);
+  const ModuleItem* decl = registry.FindVisible(instance);
   if (decl != nullptr && decl->kind == ModuleItemKind::kSequenceDecl) {
     GiveSequenceProperty(stmt, instance, arena);
     return;
