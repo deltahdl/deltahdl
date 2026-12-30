@@ -263,7 +263,7 @@ struct CountsCall {
   const char* method;
 };
 
-const std::string kCountsDesign =
+const char* const kCountsDesign =
     "module sub;\n"
     "  bit v;\n"
     "  covergroup sg;\n"
