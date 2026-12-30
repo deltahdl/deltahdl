@@ -29,7 +29,8 @@ HOOKED = [(event, entry["matcher"] if "matcher" in entry else "", hook)
 COMMANDS = [(event, matcher, hook["command"])
             for event, matcher, hook in HOOKED if not hook.get("asyncRewake")]
 WATCHES = {hook["command"].split()[2]: (event, matcher, hook)
-           for event, matcher, hook in HOOKED if hook.get("asyncRewake")}
+           for event, matcher, hook in HOOKED if "watch_push.py" in hook["command"]}
+SUMMARY = next(hook["command"] for event, _, hook in HOOKED if event == "PostCompact")
 FAILED_RUN = {
     "databaseId": 7,
     "status": "completed",
@@ -298,3 +299,20 @@ def test_a_failed_job_ends_its_watch_with_the_status_that_wakes_claude(
         check=False,
     )
     assert (done.returncode, "  lint: failure" in done.stderr.splitlines()) == (2, True)
+
+
+@pytest.mark.parametrize(
+    ("summary", "status"), [("- To file: a slice crashes", 2), ("- #5 waits for its run", 0)]
+)
+def test_a_finding_left_in_a_summary_wakes_claude(
+    project: Path, summary: str, status: int
+) -> None:
+    done = subprocess.run(
+        ["bash", "-c", SUMMARY],
+        input=json.dumps({"hook_event_name": "PostCompact", "compact_summary": summary}),
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+    )
+    assert (done.returncode, summary in done.stderr) == (status, status == 2)

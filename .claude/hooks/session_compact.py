@@ -1,10 +1,10 @@
+import sys
 from pathlib import Path
 
 import autopilot
 import red_runs
 import rules
 
-PUSH_STATE = "push_state.md"
 EMPTIED = ("clear", "compact")
 FORGOTTEN = (
     "The rules for a change to deltahdl arrive again when its clauses are declared, and those for"
@@ -41,6 +41,8 @@ def main() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
+    if data.get("hook_event_name") == "PostCompact":
+        sys.exit(rules.unfiled("The summary of the compaction", data["compact_summary"]))
     scratch = rules.scratch_dir(data)
     state = autopilot.load(scratch)
     if data.get("source") in EMPTIED:
@@ -57,8 +59,8 @@ def main() -> None:
             f" python3 .claude/hooks/autopilot.py show --scratch {scratch}"
         )
     parts += reminder
-    if scratch is not None and (scratch / PUSH_STATE).is_file():
-        parts.append(push_state(scratch / PUSH_STATE, rules.room_beside(parts)))
+    if scratch is not None and (scratch / rules.PUSH_STATE).is_file():
+        parts.append(push_state(scratch / rules.PUSH_STATE, rules.room_beside(parts)))
     print(rules.fitted(parts), end="")
 
 

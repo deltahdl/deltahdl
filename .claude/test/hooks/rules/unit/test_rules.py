@@ -96,6 +96,43 @@ def test_a_block_as_long_as_the_room_left_beside_others_still_fits(more: int, cu
     assert rules.fitted(["one", "two", "x" * (room + more)]).endswith(rules.CUT) is cut
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- To file: a slice crashes",
+        "Still to file: h3",
+        "The h3 finding is to be filed.",
+        "Still to be checked with a small design",
+        "- **Still to add:** a case of #5",
+        "Still to check after the build: the designs",
+        "The case is to be added to #5",
+        "#5 (**to add to its body when its turn comes**)",
+        "- Noted, **not filed yet**: h3",
+        "Found on the way, not yet filed",
+        "Five gaps have no issue yet",
+    ],
+)
+def test_a_note_of_a_finding_without_an_issue_is_known_by_its_wording(line: str) -> None:
+    told = rules.unfiled("notes.md", f"In hand: #5\n  {line}\nNext: #6")
+    assert told == f"{rules.FILE_NOW.format(where='notes.md')}\n\n{line}"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "Filed on 2026-12-29: #5",
+        "A new job has to be added to the list by hand",
+        "Most headers had to be checked",
+        "All of them have to be filed as issues",
+        'Nothing goes into a note "to be added" or \'to file\'',
+        "The commit leaves nothing to filed work",
+    ],
+)
+def test_a_note_worded_otherwise_is_no_finding(text: str) -> None:
+    assert rules.unfiled("notes.md", text) is None
+
+
 def test_a_refusal_gives_its_reasons_and_rules(capsys: pytest.CaptureFixture[str]) -> None:
     rules.deny(["one", "two"], ["rule"])
     assert json.loads(capsys.readouterr().out)["hookSpecificOutput"] == {

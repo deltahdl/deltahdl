@@ -131,7 +131,7 @@ def test_a_compaction_says_that_autopilot_is_on(
 @pytest.fixture(name="with_state")
 def fixture_with_state(compact: Callable[..., str], scratch: Path) -> Callable[[str], str]:
     def run(text: str) -> str:
-        (scratch / session_compact.PUSH_STATE).write_text(text)
+        (scratch / rules.PUSH_STATE).write_text(text)
         return compact()
 
     return run
@@ -160,3 +160,40 @@ def test_a_new_session_with_autopilot_on_is_reminded(compact: Callable[..., str]
 
 def test_a_new_session_with_autopilot_off_is_told_nothing(compact: Callable[..., str]) -> None:
     assert compact("startup") == ""
+
+
+@pytest.fixture(name="summarized")
+def fixture_summarized(run_hook: Callable[..., str]) -> Callable[..., str]:
+    def run(summary: str, agent_id: str = "") -> str:
+        event = {"hook_event_name": "PostCompact", "compact_summary": summary}
+        try:
+            return run_hook("session_compact.py", {**event, "agent_id": agent_id})
+        except SystemExit as stop:
+            return str(stop.code or "")
+
+    return run
+
+
+def test_a_finding_the_summary_leaves_without_an_issue_is_shown_alone(
+    summarized: Callable[..., str]
+) -> None:
+    told = summarized("1. In hand: #5\n   - **Not filed yet**: a slice crashes\n2. Next: #6")
+    asked = rules.FILE_NOW.format(where="The summary of the compaction")
+    assert told == f"{asked}\n\n- **Not filed yet**: a slice crashes"
+
+
+@pytest.mark.usefixtures("repository", "deltahdl_runs")
+def test_a_finding_in_the_summary_is_shown_while_deltahdl_yml_runs(
+    summarized: Callable[..., str]
+) -> None:
+    assert summarized("To file: a slice crashes").endswith("\n\nTo file: a slice crashes")
+
+
+def test_a_summary_without_a_finding_left_over_says_nothing(
+    summarized: Callable[..., str]
+) -> None:
+    assert summarized("1. In hand: #5\n2. Next: #6") == ""
+
+
+def test_an_agents_summary_is_not_looked_through(summarized: Callable[..., str]) -> None:
+    assert summarized("To file: a slice crashes", agent_id="a1") == ""

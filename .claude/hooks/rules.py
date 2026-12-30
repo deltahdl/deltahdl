@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,20 @@ WAITING_HEADING = "## Failures that wait on it"
 GAP_AIM = 1000
 TEXT_LIMIT = 10000
 CUT = "\n[Cut here: Claude Code shows less than 10000 characters of what a hook says.]"
+PUSH_STATE = "push_state.md"
+UNFILED = re.compile(
+    r"(?<![\w\"'“‘])(?:(?<!\bha[sd] )(?<!\bhave )to (?:file|be (?:filed|added|checked))"
+    r"|still to (?:add|check)|to add to|filed yet|yet filed|no issue yet)\b",
+    re.IGNORECASE,
+)
+FILE_NOW = (
+    "{where} says that something is still to be filed, added or checked. A finding goes into an"
+    " issue as soon as it is made, so before any other work put each one below that has none into"
+    " an issue, with gh issue edit when an open one holds its problem and gh issue create"
+    " otherwise, and take the note out or write the issue's number in its place. While a run of"
+    " deltahdl.yml goes on this waits for its end. A line below that is about no finding needs no"
+    " issue, only other words."
+)
 MERGE = (
     "merge-tree",
     "--write-tree",
@@ -461,6 +476,11 @@ def clear_stamps(data: Event) -> None:
 def fitted(blocks: Iterable[str]) -> str:
     text = "\n\n".join(blocks)
     return text if len(text) < TEXT_LIMIT else text[: TEXT_LIMIT - len(CUT) - 1] + CUT
+
+
+def unfiled(where: str, text: str) -> str | None:
+    lines = [line.strip() for line in text.splitlines() if UNFILED.search(line)]
+    return fitted([FILE_NOW.format(where=where), *lines]) if lines else None
 
 
 def room_beside(blocks: Iterable[str]) -> int:

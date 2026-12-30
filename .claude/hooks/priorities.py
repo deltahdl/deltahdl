@@ -92,7 +92,9 @@ START = (
 OTHER = (
     "This names {named}, which is for task #{other} ({about}), and task #{number} ({subject}) is"
     " the one in progress. Nothing else is worked on, not even while a build or a run of it goes,"
-    " so leave this for its turn. While there is nothing else to do for #{number}, end the turn."
+    " so leave the work on it for its turn. A finding for its issue does not wait and is not kept"
+    " as a note: put it in there now, in one command that ends in gh issue edit, which goes"
+    " through. While there is nothing else to do for #{number}, end the turn."
     " When this belongs to #{number}, write it in there with TaskUpdate; when it has to come first,"
     " delete #{other}, create it again so that it blocks #{number}, set #{number} back to pending"
     " and start the new one."

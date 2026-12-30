@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 import guard_task
+import rules
 
 HOOK = Path(__file__).resolve().parents[4] / "hooks/guard_task.py"
 UNIT = "assert-coverage-unit-tests"
@@ -73,6 +74,49 @@ def test_the_turn_ends_while_ci_runs_whatever_is_listed(
 ) -> None:
     task("3", "completed")
     assert run_hook("guard_task.py", {"scratchpad_dir": str(scratch)}, "hook-stop") == ""
+
+
+@pytest.fixture(name="ended")
+def fixture_ended(
+    run_hook: Callable[..., str], scratch: Path, repository: Path
+) -> Callable[[str], str]:
+    def run(notes: str) -> str:
+        (scratch / rules.PUSH_STATE).write_text(notes)
+        event = {"scratchpad_dir": str(scratch), "cwd": str(repository)}
+        printed = run_hook("guard_task.py", event, "hook-stop")
+        return str(json.loads(printed)["reason"]) if printed else ""
+
+    return run
+
+
+def test_the_turn_is_held_open_while_a_note_holds_a_finding(
+    ended: Callable[[str], str], scratch: Path
+) -> None:
+    told = ended("In hand: #5\n- To file: a slice crashes\nNext: #6")
+    asked = rules.FILE_NOW.format(where=scratch / rules.PUSH_STATE)
+    assert told == f"{asked}\n\n- To file: a slice crashes"
+
+
+def test_a_note_and_a_finished_task_hold_the_turn_together(
+    task: Callable[..., str], ended: Callable[[str], str]
+) -> None:
+    task("3", "completed")
+    first, *_, last = ended("To file: a slice crashes").split("\n\n")
+    assert (first[:17], last) == ("Task #3 is marked", "To file: a slice crashes")
+
+
+def test_the_turn_ends_while_no_note_holds_a_finding(ended: Callable[[str], str]) -> None:
+    assert ended("In hand: #5\nNext: #6") == ""
+
+
+@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.parametrize("runs", [False, True])
+def test_a_note_holds_the_turn_until_deltahdl_yml_runs(
+    ended: Callable[[str], str], request: pytest.FixtureRequest, runs: bool
+) -> None:
+    if runs:
+        request.getfixturevalue("deltahdl_runs")
+    assert bool(ended("To file: a slice crashes")) is not runs
 
 
 def test_an_agents_task_is_not_recorded(task: Callable[..., str]) -> None:

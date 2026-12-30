@@ -372,13 +372,19 @@ def hook_stop() -> None:
     if folder is None:
         print(json.dumps({"systemMessage": NO_SCRATCHPAD}))
         return
-    ids = waiting(folder)
-    if ids and not red_runs.running(rules.project_dir(data)):
-        reason = (
+    reasons: list[str] = []
+    root, ids = rules.project_dir(data), waiting(folder)
+    if ids and not red_runs.running(root):
+        reasons.append(
             f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status"
             ' "deleted" on each, then finish.'
         )
-        print(json.dumps({"decision": "block", "reason": reason}))
+    notes = folder.with_name(rules.PUSH_STATE)
+    if notes.is_file() and not red_runs.deltahdl_runs(root):
+        left = rules.unfiled(str(notes), notes.read_text(errors="replace"))
+        reasons += [left] if left is not None else []
+    if reasons:
+        print(json.dumps({"decision": "block", "reason": "\n\n".join(reasons)}))
 
 
 def main() -> None:

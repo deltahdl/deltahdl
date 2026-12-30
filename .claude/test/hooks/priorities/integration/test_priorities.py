@@ -870,6 +870,14 @@ def test_a_call_that_names_another_task_is_refused(
 
 
 @pytest.mark.usefixtures("three_tasks")
+def test_a_refusal_says_that_a_finding_goes_into_the_other_issue_now(
+    ask: Callable[..., str]
+) -> None:
+    told = ask("Bash", "gh issue view 71 > /tmp/a.md")
+    assert "put it in there now, in one command that ends in gh issue edit" in told
+
+
+@pytest.mark.usefixtures("three_tasks")
 @pytest.mark.parametrize(("tool", "given"), [
     ("Bash", "cat /tmp/task3/a.sv"),
     ("Bash", "gh issue view 70"),
