@@ -82,6 +82,39 @@ def test_the_environment_chooses_the_compiler_and_the_sanitizers(
     assert {"-DCMAKE_CXX_COMPILER=my-clang++", "-DDELTAHDL_SANITIZERS=ON"} <= set(tools.calls()[0])
 
 
+@pytest.fixture(name="without_cmake")
+def fixture_without_cmake(
+    tmp_path: Path, program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "bare"
+    folder.mkdir()
+    docker = program(
+        "docker",
+        f"os.environ['PATH'] = {os.environ['PATH']!r}\n"
+        "if sys.argv[1] == 'run':\n"
+        "    script = sys.argv[sys.argv.index('python3') + 1:]\n"
+        f"    os.execv({sys.executable!r}, [{sys.executable!r}, *script])",
+    )
+    for path in (docker, docker.with_name("gh"), Path(str(shutil.which("git")))):
+        (folder / path.name).symlink_to(path)
+    monkeypatch.setenv("PATH", str(folder))
+
+
+@pytest.mark.usefixtures("without_cmake")
+@pytest.mark.parametrize(
+    ("code", "expected"), [(0, (0, "")), (1, (1, "1 of 2 test targets failed: b"))]
+)
+def test_without_cmake_the_tests_are_built_and_run_in_the_container(
+    local: Callable[..., SimpleNamespace],
+    tools: SimpleNamespace,
+    code: int,
+    expected: tuple[int, str],
+) -> None:
+    tools.serve(targets={"a": {}, "b": {"code": code}})
+    result = local("test", "a", "b")
+    assert (result.code, result.err) == expected
+
+
 def test_deltahdl_is_run_with_the_arguments_given(
     local: Callable[..., SimpleNamespace], tools: SimpleNamespace
 ) -> None:

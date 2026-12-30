@@ -39,6 +39,7 @@ SHORT_SHA = (
     re.compile(r"head_sha=([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
     re.compile(r"\bgh\s+run\s+list\b[^;&|\n]*?\s-c\s+[\"']?([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
 )
+IN_CONTAINER = ("docker", "run", "--rm", "--interactive", "deltahdl-tools")
 COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
 CALLS = {
     name: re.compile(
@@ -176,17 +177,23 @@ def size_problems(path: str, content: str) -> list[str]:
     ]
 
 
+def formatter() -> list[str]:
+    if shutil.which("clang-format"):
+        return ["clang-format"]
+    return [*IN_CONTAINER, "clang-format"] if shutil.which("docker") else []
+
+
 def format_problems(root: Path, path: str, content: str) -> list[str]:
     if not path.startswith(SIZED_SCOPE) or not path.endswith(SIZED_SUFFIXES):
         return []
-    binary = shutil.which("clang-format")
-    if binary is None:
+    program = formatter()
+    if not program:
         return [
-            f"{path} cannot be checked for format: clang-format is not on the PATH; install it,"
-            " then commit."
+            f"{path} cannot be checked for format: neither clang-format nor docker is on the PATH;"
+            " start Docker Desktop, then commit."
         ]
     result = subprocess.run(
-        [binary, "--style=google", f"--assume-filename={path}"],
+        [*program, "--style=google", f"--assume-filename={path}"],
         input=content, capture_output=True, text=True, errors="replace", cwd=root, check=False,
     )
     if result.returncode != 0:

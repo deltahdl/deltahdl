@@ -3,6 +3,7 @@ import html
 import json
 import math
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -270,11 +271,18 @@ def layout(xml: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def pdf_reader(pdf: Path, folder: str) -> list[str]:
+    if shutil.which("pdftohtml"):
+        return ["pdftohtml"]
+    return ["docker", "run", "--rm", "--volume", f"{pdf}:{pdf}:ro",
+            "--volume", f"{folder}:{folder}", "deltahdl-tools", "pdftohtml"]
+
+
 def extracted(pdf: Path) -> str:
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder) / "standard"
         subprocess.run(
-            ["pdftohtml", "-xml", "-i", "-enc", "UTF-8", str(pdf), str(base)],
+            [*pdf_reader(pdf, folder), "-xml", "-i", "-enc", "UTF-8", str(pdf), str(base)],
             check=True,
             stdout=subprocess.DEVNULL,
         )

@@ -1,4 +1,5 @@
 import html
+import json
 import os
 import subprocess
 from collections.abc import Callable
@@ -351,6 +352,30 @@ def test_the_text_is_taken_from_the_pdf_once(
     lrm("show", "1")
     program("pdftohtml", "sys.exit('it ran again')")
     assert lrm("search", "hinge").code == 0
+
+
+def test_a_pdf_is_read_in_the_container_where_its_reader_is_not_installed(
+    lrm: Callable[..., SimpleNamespace],
+    home: Path,
+    program: Callable[[str, str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = 'at = sys.argv.index("pdftohtml")\nsys.argv[:] = sys.argv[at:]\n'
+    options = home / "options"
+    docker = program(
+        "docker", f"open({str(options)!r}, 'w').write(json.dumps(sys.argv))\n{before}{PDFTOHTML}"
+    )
+    (home / "bare").mkdir()
+    (home / "bare/docker").symlink_to(docker)
+    monkeypatch.setenv("PATH", str(home / "bare"))
+    shown = lrm("show", "1").out[1]
+    pdf_path = home / "IEEE 1800-2023.pdf"
+    words = json.loads(options.read_text())
+    assert (shown, words[1:5], words[7:9]) == (
+        "1. Boxes",
+        ["run", "--rm", "--volume", f"{pdf_path}:{pdf_path}:ro"],
+        ["deltahdl-tools", "pdftohtml"],
+    )
 
 
 def test_a_pdf_newer_than_its_text_is_read_again(

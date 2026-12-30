@@ -55,7 +55,10 @@ if "--build" in words:
 elif "cmake" in words and "-B" in words:
     configure()
 """
-RELEASES = {"repos/google/googletest/releases/latest": "v1.17.0"}
+RELEASES = {
+    "repos/google/googletest/releases/latest": "v1.17.0",
+    "repos/llvm/llvm-project/releases/latest": "llvmorg-23.1.8",
+}
 
 
 @pytest.fixture()

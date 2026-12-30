@@ -1,3 +1,4 @@
+import json
 import shutil
 import sys
 from collections.abc import Callable
@@ -197,6 +198,38 @@ def test_a_later_build_keeps_what_was_built(
     assert tools.calls()[2] == ["cmake", "-S", str(synced), "-B", str(local_build.OUT)]
 
 
+def test_a_later_build_knows_the_compiler_by_its_place(
+    synced: Path,
+    local: Callable[..., list[str]],
+    tools: SimpleNamespace,
+    program: Callable[[str, str], Path],
+) -> None:
+    tools.serve(targets={"a": {}})
+    compiler = program("a-clang++", "")
+    for _ in range(2):
+        local("build", "a")
+    assert (f"-DCMAKE_CXX_COMPILER={compiler}" in tools.calls()[0], tools.calls()[2]) == (
+        True, ["cmake", "-S", str(synced), "-B", str(local_build.OUT)]
+    )
+
+
+@pytest.mark.usefixtures("synced")
+def test_a_build_started_afresh_keeps_the_folder_itself(
+    local: Callable[..., list[str]], tools: SimpleNamespace
+) -> None:
+    tools.serve(targets={"a": {}})
+    (local_build.OUT / "src").mkdir(parents=True)
+    (local_build.OUT / "src/old").write_text("")
+    (local_build.OUT / "link").symlink_to(local_build.TREE)
+    (local_build.OUT / "CMakeCache.txt").write_text("CMAKE_CXX_COMPILER:PATH=g++\n")
+    before = local_build.OUT.stat().st_ino
+    local("build", "a")
+    left = {path.name for path in local_build.OUT.iterdir()}
+    assert (local_build.OUT.stat().st_ino, left, (local_build.TREE / "src/a.h").exists()) == (
+        before, {"CMakeCache.txt", "test"}, True
+    )
+
+
 @pytest.mark.usefixtures("synced")
 @pytest.mark.parametrize(
     "old",
@@ -222,7 +255,7 @@ def test_make_is_used_where_there_is_no_ninja(
     local: Callable[..., list[str]], tools: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tools.serve(targets={"a": {}})
-    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(shutil, "which", {"cmake": "/usr/bin/cmake"}.get)
     local("build", "a")
     assert tools.calls()[0][5:7] == ["-G", "Unix Makefiles"]
 
@@ -344,6 +377,109 @@ def test_deltahdl_is_built_and_run_with_the_arguments_given(
 ) -> None:
     tools.serve(targets={"deltahdl": {"at": ["src"]}})
     assert local("run", *given.split())[-1] == f"+ {local_build.OUT / 'src/deltahdl'}{given}"
+
+
+@pytest.fixture(name="docker")
+def fixture_docker(
+    monkeypatch: pytest.MonkeyPatch, program: Callable[[str, str], Path], tmp_path: Path
+) -> Callable[..., list[list[str]]]:
+    log = tmp_path / "docker.log"
+    log.touch()
+
+    def serve(**codes: int) -> list[list[str]]:
+        program(
+            "docker",
+            f"with open({str(log)!r}, 'a') as log:\n"
+            "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            f"sys.exit({codes!r}.get(sys.argv[1], 0))",
+        )
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    serve()
+    monkeypatch.setattr(local_build, "built_here", lambda: False)
+    return serve
+
+
+@pytest.mark.usefixtures("synced")
+@pytest.mark.parametrize(
+    "arguments",
+    [["build", "a", "b"], ["test", "a", "--filter", "A.*"], ["run", "a.sv", "--top", "m"]],
+)
+def test_without_cmake_the_command_is_handed_to_the_container(
+    refused: Callable[..., str],
+    docker: Callable[..., list[list[str]]],
+    repository: Path,
+    arguments: list[str],
+) -> None:
+    refused(*arguments)
+    assert docker() == [
+        [
+            "build",
+            "--build-arg",
+            "LLVM_MAJOR=23",
+            "--tag",
+            "deltahdl-tools",
+            str(local_build.CONTAINER),
+        ],
+        [
+            "run",
+            "--rm",
+            "--init",
+            "--volume",
+            f"{repository}:{repository}",
+            "--volume",
+            f"deltahdl-build:{local_build.OUT}",
+            "--workdir",
+            str(repository),
+            "--env",
+            "DELTAHDL_GOOGLETEST_URL",
+            "--env",
+            "DELTAHDL_LOCAL_CC",
+            "--env",
+            "DELTAHDL_LOCAL_CXX",
+            "--env",
+            "DELTAHDL_LOCAL_SANITIZERS",
+            "deltahdl-tools",
+            "python3",
+            str(Path(local_build.__file__).resolve()),
+            *arguments,
+        ],
+    ]
+
+
+@pytest.mark.usefixtures("synced")
+@pytest.mark.parametrize("code", [0, 3])
+def test_the_command_ends_as_its_work_in_the_container_did(
+    refused: Callable[..., str], docker: Callable[..., list[list[str]]], code: int
+) -> None:
+    docker(run=code)
+    assert refused("test", "a") == str(code)
+
+
+@pytest.mark.usefixtures("synced")
+def test_nothing_is_run_in_an_image_that_could_not_be_made(
+    refused: Callable[..., str], docker: Callable[..., list[list[str]]]
+) -> None:
+    docker(build=1)
+    said = refused("test", "a")
+    assert (said.startswith("command failed with exit code 1: docker build"), len(docker())) == (
+        True, 1
+    )
+
+
+@pytest.mark.usefixtures("synced")
+def test_no_container_is_started_for_a_name_that_may_stand_for_every_target(
+    refused: Callable[..., str], docker: Callable[..., list[list[str]]]
+) -> None:
+    said = refused("test", "a", "all")
+    assert (said.partition(";")[0], docker()) == ("all may stand for every target", [])
+
+
+def test_no_container_is_started_before_a_sync(
+    refused: Callable[..., str], docker: Callable[..., list[list[str]]]
+) -> None:
+    said = refused("build", "a")
+    assert (said, docker()) == ("build-local/tree does not exist yet: run sync first", [])
 
 
 def test_an_option_another_command_does_not_have_is_refused(

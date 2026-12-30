@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -135,6 +136,24 @@ def test_the_latest_release_is_asked_of_github(answer: Callable[..., list[list[s
         (local_build.latest_release("a/b"), asked)
         == ("v1.17.0", [["gh", "api", "repos/a/b/releases/latest", "--jq", ".tag_name"]])
     )
+
+
+@pytest.mark.parametrize("release", ["main", "llvmorg-", "llvmorg-next.1"])
+def test_an_llvm_release_without_a_number_makes_no_image(
+    answer: Callable[..., list[list[str]]], refusal: Callable[..., str], release: str
+) -> None:
+    answer(f"{release}\n")
+    assert refusal(local_build.make_image) == (
+        f"the latest release of llvm/llvm-project, {release}, names no major version"
+    )
+
+
+@pytest.mark.parametrize(("place", "expected"), [("/usr/bin/cmake", True), (None, False)])
+def test_the_work_is_done_here_only_where_cmake_is_installed(
+    monkeypatch: pytest.MonkeyPatch, place: str | None, expected: bool
+) -> None:
+    monkeypatch.setattr(shutil, "which", {"cmake": place}.get)
+    assert local_build.built_here() is expected
 
 
 @pytest.mark.parametrize(

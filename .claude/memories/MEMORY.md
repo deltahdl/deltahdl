@@ -58,6 +58,7 @@ session and the files are recalled by relevance.
 ## Verification
 
 - [Verifying a change: its own tests here, the verdict from CI](verifying-through-ci.md) — build and run the test targets a change touches before its commit, as many as it needs, and say which were run; the rest of the suite, clang-tidy and the assert-cpp-* and assert-*-tests-are-*-tests checks are CI's, and so are the hooks' and scripts' own pytest, mypy and pylint, which no hook refuses.
+- [Tools run in Docker](tools-run-in-docker.md) — compilers, build tools, formatters, linters and the scripts' Python run in a container under Docker Desktop; none is installed on the Mac again without the user's word.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, and meanwhile only work of the task in progress goes on, or the turn ends; only a quick one whose output the next call needs stays in the foreground.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 

@@ -7,6 +7,7 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import NoReturn
 
 USAGE = """Build and run deltahdl locally from a clean checkout of a commit, with stage copies \
 laid over it.
@@ -20,13 +21,12 @@ sync    points the worktree build-local/tree at REV (HEAD by default), discards 
         change in it, then copies each FILE over REPO_PATH. --stage DIR copies every file
         of DIR over the tracked path that has the same base name, and fails when DIR holds
         anything but files or a base name matches no tracked file or more than one.
-build   configures build-local/out (Debug, as CI's unit builds, with the clang++ of
-        Homebrew's plain llvm formula, the newest LLVM release, which CI's
-        install-llvm also installs, and with Ninja, so that every target named
-        builds in one parallel build; later runs regenerate it so a synced
-        CMakeLists.txt takes effect, and configure it afresh when the compiler
-        changes or when it was made with another generator) and builds the named
-        CMake targets, such as deltahdl or test_simulator_subclause_07_04_04d.
+build   configures build-local/out (Debug, as CI's unit builds, with clang++ and with
+        Ninja, so that every target named builds in one parallel build; later
+        runs regenerate it so a synced CMakeLists.txt takes effect, and
+        configure it afresh when the compiler changes or when it was made with
+        another generator) and builds the named CMake targets, such as deltahdl
+        or test_simulator_subclause_07_04_04d.
         googletest comes from its latest release, resolved with gh as CI's
         resolve-googletest does, unless DELTAHDL_GOOGLETEST_URL is set.
 test    builds every unit or integration test target named in one parallel
@@ -40,6 +40,13 @@ test    builds every unit or integration test target named in one parallel
         suite is CI's.
 run     builds the deltahdl binary and runs it with the arguments given.
 
+Where CMake is not installed, build, test and run do their work in a container under Docker
+Desktop. Its image is made from .claude/scripts/container/Dockerfile with the newest major
+release of LLVM, and is made again when that release or the Dockerfile changes. The container
+sees this repository and nothing else of the machine, so run takes only files inside it, named
+from its top folder. The Docker volume deltahdl-build holds build-local/out, so that a later
+build goes on from it.
+
 The main working tree is never built: it may hold changes that are not HEAD.
 Set DELTAHDL_LOCAL_CXX and DELTAHDL_LOCAL_CC to use another compiler, and
 DELTAHDL_LOCAL_SANITIZERS=ON to build with ASan and UBSan as CI's test shards do.
@@ -50,11 +57,20 @@ ROOT = REPO / "build-local"
 TREE = ROOT / "tree"
 OUT = ROOT / "out"
 LOGS = ROOT / "logs"
-CXX = os.environ.get("DELTAHDL_LOCAL_CXX", "/opt/homebrew/opt/llvm/bin/clang++")
-CC = os.environ.get("DELTAHDL_LOCAL_CC", "/opt/homebrew/opt/llvm/bin/clang")
+CONTAINER = Path(__file__).resolve().parent / "container"
+IMAGE = "deltahdl-tools"
+VOLUME = "deltahdl-build"
+CXX = os.environ.get("DELTAHDL_LOCAL_CXX", "clang++")
+CC = os.environ.get("DELTAHDL_LOCAL_CC", "clang")
 SANITIZERS = os.environ.get("DELTAHDL_LOCAL_SANITIZERS", "OFF")
 JOBS = str(os.cpu_count() or 4)
 FAILED_LINES = 40
+PASSED_ON = (
+    "DELTAHDL_GOOGLETEST_URL",
+    "DELTAHDL_LOCAL_CC",
+    "DELTAHDL_LOCAL_CXX",
+    "DELTAHDL_LOCAL_SANITIZERS",
+)
 GROUP_OF_TARGETS = re.compile(
     r"all|install|test|(?:Continuous|Experimental|Nightly)\w*|.*\W.*", re.S
 )
@@ -167,23 +183,52 @@ def resolve_googletest() -> None:
     print(f"googletest from {os.environ['DELTAHDL_GOOGLETEST_URL']}", flush=True)
 
 
+def make_image() -> None:
+    release = latest_release("llvm/llvm-project")
+    major = release.removeprefix("llvmorg-").partition(".")[0]
+    if not major.isdigit():
+        sys.exit(f"the latest release of llvm/llvm-project, {release}, names no major version")
+    run(["docker", "build", "--build-arg", f"LLVM_MAJOR={major}", "--tag", IMAGE, CONTAINER])
+
+
+def in_container(arguments: Iterable[str]) -> NoReturn:
+    require_tree()
+    resolve_googletest()
+    make_image()
+    passed_on = [word for name in PASSED_ON for word in ("--env", name)]
+    command = ["docker", "run", "--rm", "--init", "--volume", f"{REPO}:{REPO}",
+               "--volume", f"{VOLUME}:{OUT}", "--workdir", str(REPO), *passed_on,
+               IMAGE, "python3", str(Path(__file__).resolve()), *arguments]
+    print("+ " + " ".join(command), flush=True)
+    sys.exit(subprocess.run(command, check=False).returncode)
+
+
+def empty(folder: Path) -> None:
+    for path in folder.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+
 def configure() -> None:
     require_tree()
     resolve_googletest()
+    chosen = shutil.which(CXX) or CXX
     generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
     if (OUT / "CMakeCache.txt").exists():
         compiler, made_with = cached("CMAKE_CXX_COMPILER"), cached("CMAKE_GENERATOR")
-        if compiler == CXX and made_with == generator:
+        if compiler == chosen and made_with == generator:
             run(["cmake", "-S", TREE, "-B", OUT])
             return
         print(
             f"build-local/out was configured with {compiler} and {made_with}; configuring it afresh"
-            f" with {CXX} and {generator}",
+            f" with {chosen} and {generator}",
             flush=True,
         )
-        shutil.rmtree(OUT)
+        empty(OUT)
     run(["cmake", "-S", TREE, "-B", OUT, "-G", generator,
-         f"-DCMAKE_CXX_COMPILER={CXX}", f"-DCMAKE_C_COMPILER={CC}",
+         f"-DCMAKE_CXX_COMPILER={chosen}", f"-DCMAKE_C_COMPILER={CC}",
          "-DCMAKE_BUILD_TYPE=Debug",
          "-DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only",
          "-DCMAKE_C_FLAGS_DEBUG=-gline-tables-only",
@@ -281,8 +326,14 @@ def deltahdl(arguments: Iterable[str]) -> None:
     run([binary("deltahdl", binaries()), *arguments])
 
 
+def built_here() -> bool:
+    return shutil.which("cmake") is not None
+
+
 def main() -> None:
     if sys.argv[1:2] == ["run"]:
+        if not built_here():
+            in_container(sys.argv[1:])
         deltahdl(sys.argv[2:])
         return
     parser = argparse.ArgumentParser(
@@ -302,7 +353,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "sync":
         sync(args)
-    elif args.command == "build":
+        return
+    single_targets(args.targets)
+    if not built_here():
+        in_container(sys.argv[1:])
+    if args.command == "build":
         build(single_targets(args.targets))
     else:
         test(args)

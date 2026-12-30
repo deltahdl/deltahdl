@@ -656,13 +656,42 @@ def test_a_formatter_that_fails_refuses_the_commit(
     )
 
 
-def test_a_formatter_that_is_missing_refuses_the_commit(
+@pytest.fixture(name="unformatted")
+def fixture_unformatted(
     commit: Callable[..., str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Callable[..., str]:
+    folder = tmp_path / "only"
+    folder.mkdir()
+
+    def said(*programs: Path) -> str:
+        for path in (Path(str(shutil.which("git"))), *programs):
+            (folder / path.name).symlink_to(path)
+        monkeypatch.setenv("PATH", str(folder))
+        return commit({MAIN: "int main() { return 1; }\n"})
+
+    return said
+
+
+def test_a_formatter_that_is_missing_refuses_the_commit(unformatted: Callable[..., str]) -> None:
+    assert "neither clang-format nor docker is on the PATH" in unformatted()
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ("sys.stdout.write('int  other;')", f"{MAIN} is not formatted"),
+        ("sys.stderr.write('no daemon')\nsys.exit(125)", "exited with status 125: no daemon"),
+    ],
+)
+def test_a_formatter_that_is_not_installed_is_run_in_the_container(
+    unformatted: Callable[..., str],
+    program: Callable[[str, str], Path],
+    script: str,
+    expected: str,
 ) -> None:
-    (tmp_path / "only").mkdir()
-    (tmp_path / "only/git").symlink_to(str(shutil.which("git")))
-    monkeypatch.setenv("PATH", str(tmp_path / "only"))
-    assert "clang-format is not on the PATH" in commit({MAIN: "int main() { return 1; }\n"})
+    words = ["run", "--rm", "--interactive", "deltahdl-tools", "clang-format", "--style=google"]
+    asked = f"if sys.argv[1:7] != {words!r}:\n    sys.exit(f'asked {{sys.argv}}')\n"
+    assert expected in unformatted(program("docker", asked + script))
 
 
 @pytest.mark.parametrize("name", ["scripts/tool.py", "scripts/na\u00efve.py", 'scripts/a"b.py'])
