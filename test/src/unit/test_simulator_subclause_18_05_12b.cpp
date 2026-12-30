@@ -287,4 +287,29 @@ TEST(ConstraintGuardsRun, AVariableOfAnInterfaceInstanceDecidesTheGuard) {
       "1 3\n1 4\n");
 }
 
+TEST(ConstraintGuardsRun, AStructureOfTheModuleInAGuardIsNoHandle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  typedef struct { int v; } s_t;\n"
+                 "  s_t s;\n"
+                 "  class C;\n"
+                 "    rand bit [3:0] a;\n"
+                 "    constraint c { if (s.v == 0) a == 3; else a == 4; }\n"
+                 "  endclass\n"
+                 "  C o = new;\n"
+                 "  int ok;\n"
+                 "  initial begin\n"
+                 "    s.v = 0;\n"
+                 "    ok = o.randomize();\n"
+                 "    $display(\"%0d %0d\", ok, o.a);\n"
+                 "    s.v = 1;\n"
+                 "    ok = o.randomize();\n"
+                 "    $display(\"%0d %0d\", ok, o.a);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 3\n1 4\n");
+}
+
 }  // namespace
