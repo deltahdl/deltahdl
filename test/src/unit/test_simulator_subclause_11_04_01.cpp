@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -723,6 +724,67 @@ TEST(CompoundAssignProperty,
                        "endmodule\n",
                        f),
             "4294967297 3.5 3.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+std::string EachOperatorOn(std::string_view target, bool as_expression) {
+  std::string text;
+  for (const std::string_view kOp : {"+=", "-=", "*=", "/="}) {
+    text.append(as_expression ? "    s = (" : "    ")
+        .append(target)
+        .append(" ")
+        .append(kOp)
+        .append(as_expression ? " x + y); $write(\"%0.1f \", s"
+                              : " x + y; $write(\"%0.1f \", ")
+        .append(as_expression ? "" : target)
+        .append(");\n");
+  }
+  return text;
+}
+
+std::string OnRealTargets(std::initializer_list<std::string_view> in_method,
+                          bool as_expression, SimFixture& f) {
+  std::string src =
+      "class C;\n"
+      "  bit [15:0] x = 16'hFFFF, y = 2;\n"
+      "  real p = 2.0, o = 2.0;\n"
+      "  function void show();\n"
+      "    real s;\n";
+  for (const std::string_view kTarget : in_method)
+    src += EachOperatorOn(kTarget, as_expression);
+  src +=
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef struct { real m; int i; } rec_t;\n"
+      "  bit [15:0] x = 16'hFFFF, y = 2;\n"
+      "  real v = 2.0, s;\n"
+      "  real a [2] = '{0.0, 2.0};\n"
+      "  rec_t rec = '{m: 2.0, i: 0};\n"
+      "  C h = new;\n"
+      "  initial begin\n";
+  for (const std::string_view kTarget : {"v", "a[1]", "rec.m", "h.o"})
+    src += EachOperatorOn(kTarget, as_expression);
+  src +=
+      "    h.show();\n"
+      "  end\n"
+      "endmodule\n";
+  return RunCapture(src, f);
+}
+
+TEST(CompoundAssignReal, AStatementsOperandKeepsItsOwnWidth) {
+  SimFixture f;
+  EXPECT_EQ(OnRealTargets({"p", "this.p"}, false, f),
+            "3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 "
+            "3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(CompoundAssignReal, AnExpressionsOperandKeepsItsOwnWidth) {
+  SimFixture f;
+  EXPECT_EQ(OnRealTargets({"p"}, true, f),
+            "3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 "
+            "3.0 2.0 2.0 2.0 3.0 2.0 2.0 2.0 ");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

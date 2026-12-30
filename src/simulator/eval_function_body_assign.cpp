@@ -117,9 +117,8 @@ static bool TryFuncCompoundOnClassTarget(const Stmt* stmt, SimContext& ctx,
   }
   Logic4Vec current = EvalExpr(lhs, ctx, arena);
   const TokenKind kOp = CompoundAssignBaseOp(stmt->rhs->op);
-  const uint32_t kWidth =
-      current.is_real ? 0 : CompoundOperandWidth(kOp, lhs, ctx, arena);
-  Logic4Vec operand = EvalExpr(stmt->rhs->rhs, ctx, arena, kWidth);
+  Logic4Vec operand = EvalExpr(stmt->rhs->rhs, ctx, arena,
+                               CompoundOperandWidth(kOp, lhs, ctx, arena));
   Logic4Vec val =
       OwnRhsWords(EvalBinaryOp(kOp, current, operand, arena), arena);
   if (!TryFuncClassTargetWrite(lhs, val, ctx, arena))

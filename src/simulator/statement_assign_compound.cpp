@@ -48,7 +48,8 @@ static void CompoundAssignToMember(const Stmt* stmt, TokenKind base_op,
 
 uint32_t CompoundOperandWidth(TokenKind base_op, const Expr* lhs,
                               SimContext& ctx, Arena& arena) {
-  return IsMaxWidthBinaryOp(base_op) ? LhsContextWidth(lhs, ctx, arena) : 0;
+  if (!IsMaxWidthBinaryOp(base_op) || SimSelfReal(lhs, ctx)) return 0;
+  return LhsContextWidth(lhs, ctx, arena);
 }
 
 void ApplyCompoundAssignOp(const Stmt* stmt, SimContext& ctx, Arena& arena) {

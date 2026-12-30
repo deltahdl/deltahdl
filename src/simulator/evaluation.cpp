@@ -441,6 +441,11 @@ static Logic4Vec EvalContextDeterminedBinary(const Expr* expr, SimContext& ctx,
                                              Arena& arena,
                                              uint32_t context_width,
                                              bool unsigned_context) {
+  if (SimSelfReal(expr->lhs, ctx) || SimSelfReal(expr->rhs, ctx)) {
+    const Logic4Vec kLhs = EvalExpr(expr->lhs, ctx, arena);
+    const Logic4Vec kRhs = EvalExpr(expr->rhs, ctx, arena);
+    return EvalBinaryOp(expr->op, kLhs, kRhs, arena, 0);
+  }
   if (IsMaxWidthBinaryOp(expr->op)) {
     uint32_t w = std::max({context_width, SimSelfWidth(expr->lhs, ctx),
                            SimSelfWidth(expr->rhs, ctx)});
@@ -458,7 +463,7 @@ static Logic4Vec EvalContextDeterminedBinary(const Expr* expr, SimContext& ctx,
     uint32_t w = std::max(context_width, SimSelfWidth(expr->lhs, ctx));
     Logic4Vec lhs =
         EvalExprInContext(expr->lhs, ctx, arena, w, unsigned_context);
-    if (unsigned_context && !lhs.is_real) lhs.is_signed = false;
+    if (unsigned_context) lhs.is_signed = false;
     if (!lhs.is_real && lhs.width < w) lhs = ResizeToWidth(lhs, w, arena);
     return EvalBinaryOp(expr->op, lhs, EvalExpr(expr->rhs, ctx, arena), arena,
                         context_width);
@@ -607,7 +612,7 @@ static Logic4Vec EvalUnaryExpr(const Expr* expr, SimContext& ctx, Arena& arena,
   uint32_t width = std::max(context_width, SimSelfWidth(expr->lhs, ctx));
   Logic4Vec operand =
       EvalExprInContext(expr->lhs, ctx, arena, width, unsigned_context);
-  if (unsigned_context && !operand.is_real) operand.is_signed = false;
+  if (unsigned_context) operand.is_signed = false;
   if (!operand.is_real && operand.width < width)
     operand = ExtendVec(operand, width, operand.is_signed, arena);
   return EvalUnaryOp(expr->op, operand, arena);

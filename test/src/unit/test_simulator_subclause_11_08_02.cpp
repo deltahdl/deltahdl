@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -754,6 +755,140 @@ TEST(ExpressionTypePropagationSim,
           "endmodule\n",
           f),
       "511 -1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+std::string ShownAsReals(std::string_view declarations,
+                         std::initializer_list<std::string_view> expressions,
+                         SimFixture& f) {
+  std::string src(declarations);
+  src.append("  real s;\n  initial begin\n");
+  for (const std::string_view kExpression : expressions) {
+    src.append("    s = ")
+        .append(kExpression)
+        .append("; $write(\"%0.1f \", s);\n");
+  }
+  src.append("  end\nendmodule\n");
+  return RunCapture(src, f);
+}
+
+constexpr std::string_view kSumThatOverflows =
+    "module t;\n"
+    "  bit [15:0] x = 16'hFFFF, y = 2;\n"
+    "  bit on = 1;\n"
+    "  real r = 2.0;\n";
+
+TEST(RealOperatorOperands, AnIntegralSumDropsItsCarryOnEitherSide) {
+  SimFixture f;
+  EXPECT_EQ(ShownAsReals(kSumThatOverflows,
+                         {"r + (x + y)", "r - (x + y)", "r * (x + y)",
+                          "r / (x + y)", "(x + y) + r", "(x + y) - r",
+                          "(x + y) * r", "(x + y) / r", "(x + y) ** r"},
+                         f),
+            "3.0 1.0 2.0 2.0 3.0 -1.0 2.0 0.5 1.0 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RealOperatorOperands, ARealDeeperInTheExpressionReachesTheSum) {
+  SimFixture f;
+  EXPECT_EQ(ShownAsReals(kSumThatOverflows,
+                         {"(r * 2) + (x + y)", "(x + y) + r * 2",
+                          "-(r + (x + y))", "r + (x + y) * y",
+                          "r + (x + y) + (x + y)", "(on ? r : x) + (x + y)"},
+                         f),
+            "5.0 5.0 -3.0 4.0 4.0 3.0 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RealOperatorOperands, EachFormOfRealOperandLeavesTheSumItsOwnWidth) {
+  constexpr std::string_view kForms =
+      "class C;\n"
+      "  bit [15:0] x = 16'hFFFF, y = 2;\n"
+      "  real p = 0.5;\n"
+      "  function real m(); return p; endfunction\n"
+      "  function real bare(); return p + (x + y); endfunction\n"
+      "  function real by_this(); return this.p + (x + y); endfunction\n"
+      "  function real by_call(); return m() + (x + y); endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef struct { real m; shortreal n; } rec_t;\n"
+      "  parameter real P = 0.5;\n"
+      "  localparam Q = 0.5;\n"
+      "  bit [15:0] x = 16'hFFFF, y = 2;\n"
+      "  real v = 0.5;\n"
+      "  real a [2] = '{0.0, 0.5};\n"
+      "  real q [$] = '{0.5};\n"
+      "  real k [string] = '{\"k\": 0.5};\n"
+      "  rec_t rec = '{m: 0.5, n: 0.5};\n"
+      "  shortreal sr = 0.5;\n"
+      "  realtime rt = 0.5;\n"
+      "  C c = new;\n"
+      "  function real f(); return 0.5; endfunction\n";
+  SimFixture f;
+  EXPECT_EQ(ShownAsReals(
+                kForms,
+                {"0.5 + (x + y)", "v + (x + y)", "P + (x + y)", "Q + (x + y)",
+                 "a[1] + (x + y)", "q[0] + (x + y)", "k[\"k\"] + (x + y)",
+                 "rec.m + (x + y)", "rec.n + (x + y)", "c.p + (x + y)",
+                 "c.m() + (x + y)", "f() + (x + y)", "real'(sr) + (x + y)",
+                 "shortreal'(v) + (x + y)", "sr + (x + y)", "rt + (x + y)",
+                 "c.bare()", "c.by_this()", "c.by_call()"},
+                f),
+            LineTimes("1.5 ", 19));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RealOperatorOperands, TheSumBesideARealInAComparisonKeepsItsWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  bit [15:0] x = 16'hFFFF, y = 2;\n"
+                 "  real one = 1.0, more = 1.5;\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", one == x + y,\n"
+                 "             one != x + y, more > x + y, more < x + y,\n"
+                 "             more >= x + y, one <= x + y);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", x + y == one,\n"
+                 "             x + y != one, x + y > more, x + y < more,\n"
+                 "             x + y >= one, x + y <= more);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 0 1 0 1 1\n1 0 0 1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RealOperatorOperands, ASignedOperandKeepsItsSignBesideAnUnsignedOne) {
+  SimFixture f;
+  EXPECT_EQ(ShownAsReals("module t;\n"
+                         "  bit signed [3:0] n = -1, m = 1;\n"
+                         "  bit [15:0] u = 2;\n"
+                         "  real r = 0.5;\n",
+                         {"u + (r + n)", "u * (r + n)", "u + (r + (n + n))",
+                          "(r + -m) * u"},
+                         f),
+            "1.5 -1.0 0.5 -1.0 ");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RealOperatorOperands, AClassParameterBesideASignedOperandKeepsBothValues) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(real CR = 0.5, shortreal CS = 1.5);\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  bit signed [3:0] n = -1;\n"
+                 "  bit [15:0] u = 2;\n"
+                 "  real s;\n"
+                 "  initial begin\n"
+                 "    s = u + (C#()::CR + n); $display(\"%0.2f\", s);\n"
+                 "    s = u + (n + C#()::CR); $display(\"%0.2f\", s);\n"
+                 "    s = C#()::CS ** 2; $display(\"%0.2f\", s);\n"
+                 "    $display(\"%0d %0d\", n < C#()::CR, C#()::CR < n);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1.50\n1.50\n2.25\n1 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

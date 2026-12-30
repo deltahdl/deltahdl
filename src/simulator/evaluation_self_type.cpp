@@ -244,7 +244,14 @@ bool SimSelfSigned(const Expr* expr, SimContext& ctx) {
 }
 
 bool SimSelfReal(const Expr* expr, SimContext& ctx) {
-  return SimSelfKind(expr, ctx) == ValueKind::kReal;
+  const auto kKindOfLeaf = [&ctx](const Expr& leaf) {
+    const Variable* var = leaf.kind == ExprKind::kIdentifier
+                              ? VariableNamed(&leaf, ctx)
+                              : nullptr;
+    return var != nullptr && !var->is_real ? ValueKind::kIntegral
+                                           : SimSelfKind(&leaf, ctx);
+  };
+  return KindOfOperands(expr, kKindOfLeaf) == ValueKind::kReal;
 }
 
 static bool NamedIs4State(const Expr* name, SimContext& ctx) {

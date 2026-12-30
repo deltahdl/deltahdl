@@ -135,8 +135,8 @@ Logic4Vec EvalCompoundAssign(const Expr* expr, SimContext& ctx, Arena& arena) {
   uint32_t yield_width = target_width;
   auto lhs_val = EvalExpr(expr->lhs, ctx, arena);
   auto base_op = CompoundAssignBaseOp(expr->op);
-  auto rhs_val = EvalExpr(expr->rhs, ctx, arena,
-                          IsMaxWidthBinaryOp(base_op) ? target_width : 0);
+  const bool kWidens = IsMaxWidthBinaryOp(base_op) && !lhs_val.is_real;
+  auto rhs_val = EvalExpr(expr->rhs, ctx, arena, kWidens ? target_width : 0);
   auto result = EvalBinaryOp(base_op, lhs_val, rhs_val, arena, target_width);
   if (auto* whole = WholeVariableOfMember(expr->lhs, ctx)) {
     result = ConvertRealOnAssign(result, *whole, arena);
