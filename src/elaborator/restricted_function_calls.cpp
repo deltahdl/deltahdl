@@ -58,6 +58,11 @@ std::string_view BarringDirection(const NamedCallee& named, const Expr& call) {
   return {};
 }
 
+bool GivesEveryFormal(const Expr& call, const StdMethodPrototype& method) {
+  return call.args.size() == method.formals.size() &&
+         !std::ranges::contains(call.args, nullptr);
+}
+
 std::string SpecializationKey(const WrittenSpecialization& found) {
   std::string key = std::format("{}", static_cast<const void*>(found.cls));
   for (const DataType& arg : found.args) {
@@ -169,6 +174,7 @@ class RestrictedCalls {
     if (s->kind == StmtKind::kAssign || s->kind == StmtKind::kForce) {
       Check(s->rhs, names, kInProceduralContinuousAssignment);
     }
+    ForEachChildExpr(s, [&](const Expr* e) { CheckGiven(e, names); });
     ForEachChildStmt(s, [&](const Stmt* sub) { WalkStmt(sub, names); });
   }
 
@@ -189,6 +195,24 @@ class RestrictedCalls {
                                   "called in {}",
                                   Spelling(*sub->lhs), kDirection, context),
                       Subclause("13.4"));
+    };
+    ForEachExprUnder(e, report);
+    CheckGiven(e, names);
+  }
+
+  void CheckGiven(const Expr* e, const SubroutineNames& names) const {
+    auto report = [&](const Expr* sub) {
+      if (sub->kind != ExprKind::kCall || sub->args.empty()) return;
+      const StdMethodPrototype* method = names.Callee(*sub).prototype;
+      if (method == nullptr || !method->all_or_none ||
+          GivesEveryFormal(*sub, *method)) {
+        return;
+      }
+      diag_.ErrorOnce(sub->range.start,
+                      std::format("method '{}' takes either no argument or "
+                                  "both of its counts",
+                                  method->name),
+                      Subclause("19.8"));
     };
     ForEachExprUnder(e, report);
   }

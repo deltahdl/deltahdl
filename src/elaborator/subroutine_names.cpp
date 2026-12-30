@@ -43,16 +43,19 @@ bool IsTask(const NamedCallee& callee) {
 }
 
 const StdMethodPrototype* CoverageMethodNamed(std::string_view name) {
+  static const std::vector<StdFormal> kCounts{
+      {.name = "covered", .by_reference = true},
+      {.name = "total", .by_reference = true}};
   static const std::vector<StdMethodPrototype> kMethods{
       {"sample", StdMethodKind::kFunction, "void", {}},
-      {"get_coverage",
-       StdMethodKind::kFunction,
-       "real",
-       {{"covered", true, true}, {"total", true, true}}},
-      {"get_inst_coverage",
-       StdMethodKind::kFunction,
-       "real",
-       {{"covered", true, true}, {"total", true, true}}},
+      {.name = "get_coverage",
+       .return_type = "real",
+       .formals = kCounts,
+       .all_or_none = true},
+      {.name = "get_inst_coverage",
+       .return_type = "real",
+       .formals = kCounts,
+       .all_or_none = true},
       {"set_inst_name", StdMethodKind::kFunction, "void", {{"name"}}},
       {"start", StdMethodKind::kFunction, "void", {}},
       {"stop", StdMethodKind::kFunction, "void", {}},
