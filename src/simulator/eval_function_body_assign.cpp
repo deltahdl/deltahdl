@@ -3,12 +3,10 @@
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
-#include "parser/ast_type.h"
 #include "parser/parser_token_skips.h"
 #include "simulator/class_object.h"
 #include "simulator/declared_class_key.h"
@@ -210,7 +208,6 @@ void ShapeStringReturnVariable(const ModuleItem* func, Variable* ret_var,
 
 void ShapeClassReturnVariable(const ModuleItem* func, Variable* ret_var,
                               SimContext& ctx, Arena& arena) {
-  if (func->return_type.kind != DataTypeKind::kNamed) return;
   std::string_view class_key = DeclaredClassKeyInScope(
       func->return_type, ctx.CurrentMethodClass(), ctx, arena);
   if (class_key.empty() &&

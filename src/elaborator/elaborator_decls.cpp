@@ -681,7 +681,8 @@ void Elaborator::SetVariableTypeInfo(const ModuleItem* item, RtlirVariable& var,
   if (!nested.empty()) {
     var.class_type_name = nested;
     var.class_data_type = class_type;
-  } else if (item->data_type.kind == DataTypeKind::kNamed &&
+  } else if (var.dtype == nullptr &&
+             item->data_type.kind == DataTypeKind::kNamed &&
              class_names_.count(item->data_type.type_name)) {
     std::string_view type_name = item->data_type.type_name;
     bool std_sync = item->data_type.scope_name == "std" &&

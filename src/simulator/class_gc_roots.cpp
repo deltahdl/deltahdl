@@ -1,5 +1,6 @@
 #include "simulator/class_gc_roots.h"
 
+#include <bit>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -8,7 +9,7 @@
 #include <vector>
 
 #include "common/types.h"
-#include "parser/ast_type.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -23,14 +24,38 @@ namespace delta {
 namespace {
 
 uint64_t WindowAt(const Logic4Vec& value, uint32_t at) {
-  const uint32_t kWord = at / 64;
+  const Logic4Word* word = value.words + at / 64;
   const uint32_t kShift = at % 64;
-  if (kWord >= value.nwords) return 0;
-  uint64_t window = value.words[kWord].aval >> kShift;
-  if (kShift != 0 && kWord + 1 < value.nwords) {
-    window |= value.words[kWord + 1].aval << (64 - kShift);
+  if (kShift == 0) return word->aval;
+  return word->aval >> kShift | word[1].aval << (64 - kShift);
+}
+
+static_assert(kClassHandleMark >> 63U == 0);
+
+uint64_t MarksStartingIn(const Logic4Vec& value, uint32_t word) {
+  const uint64_t kHere = value.words[word].aval;
+  const uint64_t kNext =
+      word + 1 < value.nwords ? value.words[word + 1].aval : ~uint64_t{0};
+  uint64_t found = ~uint64_t{0};
+  for (uint32_t bit = 0; found != 0 && kClassHandleMarkAt + bit < 64; ++bit) {
+    const uint64_t kBits = kHere >> bit | kNext << 1U << (63 - bit);
+    const uint64_t kMark = kClassHandleMark >> (kClassHandleMarkAt + bit);
+    found &= (kMark & 1U) != 0 ? kBits : ~kBits;
   }
-  return window;
+  return found;
+}
+
+template <typename Visit>
+void ForEachClassHandle(const Logic4Vec& value, Visit visit) {
+  for (uint32_t word = 0; word < value.nwords; ++word) {
+    for (uint64_t found = MarksStartingIn(value, word); found != 0;
+         found &= found - 1) {
+      const uint32_t kAt =
+          word * 64 + static_cast<uint32_t>(std::countr_zero(found));
+      if (kAt >= kClassHandleMarkAt)
+        visit(WindowAt(value, kAt - kClassHandleMarkAt));
+    }
+  }
 }
 
 }  // namespace
@@ -51,26 +76,14 @@ void ClassGcMarker::Handle(uint64_t handle) {
   if (live_.insert(handle).second) pending_.push_back(handle);
 }
 
-void ClassGcMarker::Words(const Logic4Vec& value) {
-  for (uint32_t i = 0; i < value.nwords; ++i) Handle(value.words[i].aval);
-}
-
-void ClassGcMarker::Fields(const Logic4Vec& value, const StructTypeInfo& layout,
-                           uint32_t base) {
-  for (const StructFieldInfo& field : layout.fields) {
-    const uint32_t kAt = base + field.bit_offset;
-    if (field.nested != nullptr) {
-      Fields(value, *field.nested, kAt);
-    } else if (field.type_kind == DataTypeKind::kNamed) {
-      Handle(WindowAt(value, kAt));
-    }
-  }
+void ClassGcMarker::Value(const Logic4Vec& value) {
+  ForEachClassHandle(value, [this](uint64_t handle) { Handle(handle); });
 }
 
 void ClassGcMarker::Var(const Variable* var) {
   if (var == nullptr) return;
-  Words(var->value);
-  if (var->has_pending_nba) Words(var->pending_nba);
+  Value(var->value);
+  if (var->has_pending_nba) Value(var->pending_nba);
   for (const Variable::HeldPart& part : var->held_parts) {
     Caller(part.scope.get());
   }
@@ -79,7 +92,7 @@ void ClassGcMarker::Var(const Variable* var) {
 
 void ClassGcMarker::Queue(const QueueObject* queue) {
   if (queue == nullptr) return;
-  for (const Logic4Vec& element : queue->elements) Words(element);
+  for (const Logic4Vec& element : queue->elements) Value(element);
   for (const auto& [kKey, kNested] : queue->element_queues) Queue(kNested);
 }
 
@@ -87,10 +100,10 @@ void ClassGcMarker::Assoc(const AssocArrayObject* assoc) {
   if (assoc == nullptr) return;
   for (const auto& [kKey, kElement] : assoc->int_data) {
     Handle(static_cast<uint64_t>(kKey.Low()));
-    Words(kElement);
+    Value(kElement);
   }
-  for (const auto& [kKey, kElement] : assoc->str_data) Words(kElement);
-  Words(assoc->default_value);
+  for (const auto& [kKey, kElement] : assoc->str_data) Value(kElement);
+  Value(assoc->default_value);
   for (const auto& [kKey, kNested] : assoc->int_element_queues) Queue(kNested);
   for (const auto& [kKey, kNested] : assoc->str_element_queues) Queue(kNested);
   Queue(assoc->default_element_queue);
@@ -101,7 +114,7 @@ void ClassGcMarker::Assoc(const AssocArrayObject* assoc) {
 
 void ClassGcMarker::Mailbox(const MailboxObject* mailbox) {
   if (mailbox == nullptr) return;
-  for (const Logic4Snapshot& message : mailbox->messages) Words(message.Get());
+  for (const Logic4Snapshot& message : mailbox->messages) Value(message.Get());
 }
 
 void ClassGcMarker::InScope(const Scope& scope) {
@@ -128,7 +141,7 @@ void ClassGcMarker::Caller(const Process* caller) {
 }
 
 void ClassGcMarker::Statics(const ClassTypeInfo& type) {
-  for (const auto& [kName, kValue] : type.static_properties) Words(kValue);
+  for (const auto& [kName, kValue] : type.static_properties) Value(kValue);
   for (const auto& [kName, kQueue] : type.static_queue_properties)
     Queue(kQueue);
   for (const auto& [kName, kAssoc] : type.static_assoc_properties)
@@ -139,7 +152,7 @@ void ClassGcMarker::Statics(const ClassTypeInfo& type) {
 }
 
 void ClassGcMarker::Object(const ClassObject& obj) {
-  for (const auto& [kName, kValue] : obj.properties) Words(kValue);
+  for (const auto& [kName, kValue] : obj.properties) Value(kValue);
   for (const auto& [kName, kQueue] : obj.queue_properties) Queue(kQueue);
   for (const auto& [kName, kAssoc] : obj.assoc_properties) Assoc(kAssoc);
   for (const auto& [kName, kMailbox] : obj.mailbox_properties)
@@ -159,11 +172,9 @@ namespace {
 
 void AddObjectHandles(SimContext& ctx, const Logic4Vec& value,
                       std::vector<uint64_t>& handles) {
-  for (uint32_t i = 0; i < value.nwords; ++i) {
-    if (ctx.GetClassObject(value.words[i].aval) != nullptr) {
-      handles.push_back(value.words[i].aval);
-    }
-  }
+  ForEachClassHandle(value, [&ctx, &handles](uint64_t handle) {
+    if (ctx.GetClassObject(handle) != nullptr) handles.push_back(handle);
+  });
 }
 
 std::shared_ptr<void> PinHandles(Scheduler& scheduler,

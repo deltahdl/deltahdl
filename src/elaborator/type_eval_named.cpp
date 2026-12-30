@@ -75,17 +75,23 @@ std::string ThroughTypedefPrefixes(std::string key,
   return key;
 }
 
+static const DataType* UnlessIncomplete(const DataType& declared) {
+  const bool kIsForward = declared.kind == DataTypeKind::kImplicit &&
+                          declared.type_ref_expr == nullptr;
+  return kIsForward ? nullptr : &declared;
+}
+
 const DataType* FindNamedType(const DataType& dtype,
                               const TypedefMap& typedefs) {
   if (dtype.kind != DataTypeKind::kNamed || dtype.names_class) return nullptr;
   if (!dtype.scope_name.empty()) {
     auto qit =
         typedefs.find(ThroughTypedefPrefixes(TypeChainKey(dtype), typedefs));
-    if (qit != typedefs.end()) return &qit->second;
+    if (qit != typedefs.end()) return UnlessIncomplete(qit->second);
     return StdClassEnumType(dtype);
   }
   auto it = typedefs.find(dtype.type_name);
-  return (it != typedefs.end()) ? &it->second : nullptr;
+  return (it != typedefs.end()) ? UnlessIncomplete(it->second) : nullptr;
 }
 
 static bool IsBareTypeName(const DataType& type) {

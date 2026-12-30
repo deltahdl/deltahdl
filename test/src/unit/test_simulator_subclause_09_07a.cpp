@@ -3,6 +3,7 @@
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
+#include "simulator/class_handle.h"
 #include "simulator/lowerer.h"
 #include "simulator/process.h"
 
@@ -255,7 +256,7 @@ TEST(FineGrainProcessControlSimulation, SrandomMethodOnProcessHandle) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  auto* proc = f.ctx.FindProcessByHandle(1);
+  auto* proc = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
   ASSERT_NE(proc, nullptr);
   EXPECT_EQ(proc->rng_seed, 99u);
 }
@@ -276,7 +277,7 @@ TEST(FineGrainProcessControlSimulation, RandStateMethodsOnProcessHandle) {
       f);
   LowerRunAndCheck(f, design, {{"len_ok", 1u}});
 
-  auto* proc = f.ctx.FindProcessByHandle(1);
+  auto* proc = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
   ASSERT_NE(proc, nullptr);
   EXPECT_TRUE(proc->rng_initialized);
 }

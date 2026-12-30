@@ -5,6 +5,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/covergroup_instance.h"
@@ -18,7 +19,8 @@
 namespace delta {
 
 static void MarkSyncVariableHeld(Variable* v, const void* obj, Arena& arena) {
-  v->value = MakeLogic4VecVal(arena, v->value.width, SyncObjectIdentity(obj));
+  v->value =
+      MakeLogic4VecVal(arena, kClassMemberHandleWidth, SyncObjectIdentity(obj));
 }
 
 static bool InitIsNew(const RtlirVariable& var) {

@@ -18,7 +18,6 @@ struct MailboxObject;
 struct Process;
 struct QueueObject;
 struct Scope;
-struct StructTypeInfo;
 class SimContext;
 struct Variable;
 
@@ -29,9 +28,7 @@ class ClassGcMarker {
 
   void Watch(uint64_t referent);
   void Handle(uint64_t handle);
-  void Words(const Logic4Vec& value);
-  void Fields(const Logic4Vec& value, const StructTypeInfo& layout,
-              uint32_t base = 0);
+  void Value(const Logic4Vec& value);
   void Var(const Variable* var);
   void Queue(const QueueObject* queue);
   void Assoc(const AssocArrayObject* assoc);

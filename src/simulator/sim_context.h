@@ -25,6 +25,7 @@
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/assert_control_log.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
 #include "simulator/component_names.h"
@@ -610,7 +611,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<std::string_view, std::string_view> var_class_types_;
   uint64_t class_watch_hold_ = kNullClassHandle;
   std::unordered_map<uint64_t, ClassObject*> class_objects_;
-  uint64_t next_handle_id_ = 1;
+  uint64_t next_handle_id_ = kClassHandleMark | 1U;
   std::unordered_set<WeakReference*> weak_references_;
   std::unordered_map<uint64_t, WeakReference*> weak_ref_by_handle_;
   std::unordered_map<uint64_t, Process*> process_handles_;

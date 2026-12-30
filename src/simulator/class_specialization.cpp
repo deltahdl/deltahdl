@@ -545,8 +545,9 @@ const ClassMember* DeclaredProperty(const ClassDecl* decl,
 }
 
 void UnsizeTypeParamProperty(ClassTypeInfo::PropertyInfo& prop,
-                             const ClassMember& member) {
-  prop.width = 32;
+                             const ClassMember& member, const DataType& actual,
+                             SimContext& ctx) {
+  prop.width = WidthWhenUnsized(actual, ctx);
   prop.width_is_declared = false;
   prop.is_4state = Is4stateType(member.data_type, {});
   prop.is_signed = IsSignedType(member.data_type, {});
@@ -587,7 +588,7 @@ bool TypeParamPropertyAs(ClassTypeInfo::PropertyInfo& prop,
                          const ScopeMap& scope, SimContext& ctx) {
   prop.is_string = DeclaredTypeIsString(type, ctx);
   if (SizeFromTypeParamType(prop, type, scope, ctx)) return true;
-  UnsizeTypeParamProperty(prop, *DeclaredProperty(decl, prop.name));
+  UnsizeTypeParamProperty(prop, *DeclaredProperty(decl, prop.name), type, ctx);
   return false;
 }
 
@@ -716,7 +717,8 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
   const TypedefMap kNamedTypes = ClassNamedTypes(spec->decl, type_params, ctx);
   for (auto& prop : spec->properties) {
     const ClassMember* member = DeclaredProperty(spec->decl, prop.name);
-    if (member == nullptr) continue;
+    if (member == nullptr || NamesNestedClass(member->data_type, *spec))
+      continue;
     const DataType& type = *TypeOfThisNamed(&member->data_type, spec, ctx);
     if (SizeInPlaceProperty(prop, *member, spec, scope, ctx) ||
         SizeClassTypedefProperty(prop, type, spec, scope, ctx))

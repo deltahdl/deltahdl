@@ -276,7 +276,7 @@ VpiObject* VpiMakeClassObject(ClassObject& obj, const VpiClassObjDefn& of,
   VpiObject* made = build.alloc();
   made->type = vpiClassObj;
   made->alloc_scheme = VpiAllocSchemeFor(VpiAllocKind::kDynamic);
-  made->obj_id = static_cast<int64_t>(obj.handle);
+  made->obj_id = WeakReference::GetId(obj.handle);
   made->children.push_back(
       ClassObjTypespec(*obj.type, of.defn_of(*obj.type), made, build));
   const ClassTypespecInfo kTypespec = VpiClassTypespecOf(obj.type);
@@ -311,7 +311,7 @@ VpiObject* VpiMakeSyncClassObject(uint64_t handle, std::string_view cls,
   VpiObject* made = build.alloc();
   made->type = vpiClassObj;
   made->alloc_scheme = VpiAllocSchemeFor(VpiAllocKind::kDynamic);
-  made->obj_id = static_cast<int64_t>(handle);
+  made->obj_id = WeakReference::GetId(handle);
   VpiObject* typespec = build.alloc();
   typespec->type = vpiClassTypespec;
   typespec->name = build.keep(std::string(cls));
@@ -323,7 +323,7 @@ VpiObject* VpiMakeSyncClassObject(uint64_t handle, std::string_view cls,
 void VpiRefreshSyncClassObject(
     VpiObject& obj, SimContext& ctx, const std::function<VpiObject*()>& alloc,
     const std::function<VpiObject*(Process*)>& thread_of) {
-  const auto kHandle = static_cast<uint64_t>(obj.obj_id);
+  const uint64_t kHandle = kClassHandleMark | static_cast<uint64_t>(obj.obj_id);
   const MailboxObject* mbx = ctx.ContainedMailbox(kHandle);
   const void* sync = mbx != nullptr ? static_cast<const void*>(mbx)
                                     : ctx.ContainedSemaphore(kHandle);

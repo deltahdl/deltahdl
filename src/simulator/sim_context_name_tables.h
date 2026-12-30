@@ -183,6 +183,10 @@ class DeclaredNameTables {
   const ModuleItem* FindTypedefItem(std::string_view name) const;
   void RecordTypedefScope(const ModuleItem* item, std::string_view scope);
   std::string_view TypedefScope(const ModuleItem* item) const;
+  void NoteClassName(std::string_view name) { class_names_.insert(name); }
+  bool IsClassName(std::string_view name) const {
+    return class_names_.contains(name);
+  }
   void RecordTypedefOfTop(const ModuleItem* item);
   bool IsTypedefOfTop(const ModuleItem* item) const;
   void CompleteTop() { top_is_complete_ = true; }
@@ -349,6 +353,7 @@ class DeclaredNameTables {
   std::unordered_map<std::string_view, std::string_view> imported_type_names_;
   std::unordered_map<const ModuleItem*, std::string_view> typedef_scopes_;
   std::unordered_set<const ModuleItem*> typedefs_of_top_;
+  std::unordered_set<std::string_view> class_names_;
   bool top_is_complete_ = false;
   std::unordered_map<const Variable*, SemaphoreObject*> semaphore_handles_;
   std::unordered_map<const Variable*, MailboxObject*> mailbox_handles_;

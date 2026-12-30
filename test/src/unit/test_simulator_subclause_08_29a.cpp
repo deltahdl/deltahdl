@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -7,6 +8,7 @@
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
 #include "helpers_scheduler.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/lowerer.h"
 
@@ -196,8 +198,9 @@ TEST(ClassSim, E2eReassignToNewObjectOldHandleLost) {
 
 namespace {
 int ResidentOthers(SimFixture& f, uint64_t keep) {
+  constexpr uint64_t kFirst = kClassHandleMark | 1U;
   int n = 0;
-  for (uint64_t h = 1; h <= keep + 8; ++h) {
+  for (uint64_t h = kFirst; h <= std::max(keep, kFirst) + 8; ++h) {
     if (h != keep && f.ctx.GetClassObject(h) != nullptr) ++n;
   }
   return n;

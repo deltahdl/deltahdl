@@ -369,7 +369,7 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
                     : sized ? ClassPropertyIs4State(type, scope.types, ctx)
                             : Is4stateType(type, {});
   return {.name = member->name,
-          .width = sized ? w : 32,
+          .width = sized ? w : WidthWhenUnsized(type, ctx),
           .is_static = member->is_static,
           .init_expr = member->init_expr,
           .is_4state = four_state,
@@ -382,6 +382,22 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
           .type_name = type_key,
           .is_virtual_interface = type.kind == DataTypeKind::kVirtualInterface,
           .ranged_by_its_value = TypeRangedByItsValue(*member)};
+}
+
+static ClassTypeInfo::PropertyInfo NestedClassHandle(
+    const ClassMember& member) {
+  return {.name = member.name,
+          .width = kClassMemberHandleWidth,
+          .is_static = member.is_static,
+          .init_expr = member.init_expr,
+          .is_4state = false,
+          .width_is_declared = false,
+          .is_real = false,
+          .is_string = false,
+          .is_signed = false,
+          .type_name = member.data_type.type_name,
+          .is_virtual_interface = false,
+          .ranged_by_its_value = nullptr};
 }
 
 struct PropertyKeyScope {
@@ -437,7 +453,10 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
   TypedefMap named_types = ClassNamedTypes(cls, type_params, ctx);
   AddEnclosingTypes(info, type_params, named_types, ctx);
   for (auto* member : cls->members) {
-    if (member->kind == ClassMemberKind::kProperty) {
+    if (member->kind == ClassMemberKind::kProperty &&
+        NamesNestedClass(member->data_type, *info)) {
+      info->properties.push_back(NestedClassHandle(*member));
+    } else if (member->kind == ClassMemberKind::kProperty) {
       const DataType* element =
           ArrayTypedefElement(member->data_type, info, ctx);
       const DataType& type = *TypeOfThisNamed(

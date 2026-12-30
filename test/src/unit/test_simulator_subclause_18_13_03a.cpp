@@ -2,6 +2,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
+#include "simulator/class_handle.h"
 #include "simulator/lowerer.h"
 #include "simulator/process.h"
 
@@ -24,7 +25,7 @@ TEST(SrandomSimulation, SeedsProcessRng) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  auto* proc = f.ctx.FindProcessByHandle(1);
+  auto* proc = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
   ASSERT_NE(proc, nullptr);
   EXPECT_EQ(proc->rng_seed, 42u);
 }
@@ -43,7 +44,7 @@ TEST(SrandomSimulation, SrandomWithExpressionSeed) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  auto* proc = f.ctx.FindProcessByHandle(1);
+  auto* proc = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
   ASSERT_NE(proc, nullptr);
   EXPECT_EQ(proc->rng_seed, 10u);
 }
@@ -74,8 +75,8 @@ TEST(SrandomSimulation, DistinctSeedsPerProcess) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  auto* proc1 = f.ctx.FindProcessByHandle(1);
-  auto* proc2 = f.ctx.FindProcessByHandle(2);
+  auto* proc1 = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
+  auto* proc2 = f.ctx.FindProcessByHandle(kClassHandleMark | 2U);
   ASSERT_NE(proc1, nullptr);
   ASSERT_NE(proc2, nullptr);
   EXPECT_EQ(proc1->rng_seed, 11u);
@@ -96,7 +97,7 @@ TEST(SrandomSimulation, NegativeSeed) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  auto* proc = f.ctx.FindProcessByHandle(1);
+  auto* proc = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
   ASSERT_NE(proc, nullptr);
   EXPECT_EQ(proc->rng_seed, 0xFFFFFFFFu);
 }
@@ -117,7 +118,7 @@ TEST(SrandomSimulation, RecordsMostRecentSeed) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  auto* proc = f.ctx.FindProcessByHandle(1);
+  auto* proc = f.ctx.FindProcessByHandle(kClassHandleMark | 1U);
   ASSERT_NE(proc, nullptr);
   EXPECT_EQ(proc->rng_seed, 3u);
 }

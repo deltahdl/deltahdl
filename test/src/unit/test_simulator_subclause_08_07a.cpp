@@ -735,12 +735,12 @@ TEST(ClassConstructorSim, DISABLED_NewAssignedToAPackageClassVariableIsHeld) {
 TEST(ClassConstructorSim, ExistingHandleAssignedToAPackageClassVariableIsHeld) {
   SimFixture f;
   auto* design = ElaborateSrc(
-      "class C; int x = 7; endclass\n"
       "package P;\n"
+      "  class C; int x = 7; endclass\n"
       "  C h;\n"
       "endpackage\n"
       "module m;\n"
-      "  C o, l;\n"
+      "  P::C o, l;\n"
       "  int r1;\n"
       "  initial begin\n"
       "    o = new;\n"

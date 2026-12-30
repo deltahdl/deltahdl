@@ -720,6 +720,21 @@ TEST(CastOperatorSim, AHandleInAQueueCastToItsOwnTypeNamesItsObject) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(CastOperatorSim, AnElementCastToANamedTypeThatIsNoQueueIsOneElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef byte b_t;\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    q = {1, b_t'(258)};\n"
+                       "    $display(\"%0d %0d %0d\", q.size(), q[0], q[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 1 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(CastOperatorSim, AGenerateBlocksTypedefHasTheWidthOfItsBlock) {
   SimFixture f;
   EXPECT_EQ(

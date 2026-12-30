@@ -155,6 +155,8 @@ TypedefMap ClassNamedTypes(const ClassDecl* decl, TypedefMap types,
 
 TypedefMap EnclosingClassTypes(const ClassTypeInfo* info,
                                const SimContext& ctx);
+bool NamesNestedClass(const DataType& type, const ClassTypeInfo& info);
+
 uint32_t ClassScopedTypeWidth(const DataType& type, const TypedefMap& types,
                               const ScopeMap& scope);
 bool ClassPropertyIs4State(const DataType& type, const TypedefMap& types,

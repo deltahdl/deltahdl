@@ -1,9 +1,11 @@
 #include "simulator/declared_class_key.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 #include "common/arena.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
@@ -40,6 +42,14 @@ std::string_view DeclaredHandleKey(const DataType& type, SimContext& ctx,
                                    Arena& arena) {
   std::string_view key = DeclaredClassKey(type, ctx, arena);
   return key.empty() && type.type_name == kWeakReference ? kWeakReference : key;
+}
+
+uint32_t WidthWhenUnsized(const DataType& type, SimContext& ctx) {
+  const bool kIsHandle =
+      ctx.IsClassName(type.type_name) ||
+      ctx.IsClassName(ctx.FindTypeTarget(TypeChainKey(type))) ||
+      !DeclaredHandleKey(type, ctx, ctx.GetArena()).empty();
+  return kIsHandle ? kClassMemberHandleWidth : 32;
 }
 
 static std::string_view NestedClassKeyInScope(std::string_view name,

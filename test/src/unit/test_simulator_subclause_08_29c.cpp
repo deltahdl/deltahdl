@@ -1,12 +1,30 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
+#include "simulator/class_handle.h"
+#include "simulator/class_object.h"
+#include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
+
+std::string ClearedByACollection(
+    SimFixture& f, std::initializer_list<std::string_view> references) {
+  f.ctx.CollectGarbage();
+  std::string cleared;
+  for (std::string_view name : references) {
+    const uint64_t kHandle = f.ctx.FindVariable(name)->value.ToUint64();
+    if (f.ctx.FindWeakReferenceByHandle(kHandle)->Get() == kNullClassHandle)
+      cleared += std::string(name) + " ";
+  }
+  return cleared;
+}
 
 TEST(ClassGcSim, UnreferencedCycleAndSelfReferenceAreReclaimed) {
   {
@@ -246,26 +264,122 @@ TEST(ClassGcSim, DroppedBuiltInClassObjectsAreReclaimed) {
   }
 }
 
-TEST(ClassGcSim, DISABLED_IntegerEqualToAnObjectsIdDoesNotKeepIt) {
+TEST(ClassGcSim, IntegerEqualToAnObjectsIdDoesNotKeepIt) {
   SimFixture f;
   std::string out = RunCapture(
-      "class C; int x = 7; endclass\n"
+      "class C;\n"
+      "endclass\n"
       "module t;\n"
-      "  C o, z;\n"
+      "  C o;\n"
       "  longint k;\n"
+      "  int n;\n"
       "  weak_reference #(C) w;\n"
       "  initial begin\n"
       "    o = new;\n"
       "    w = new(o);\n"
       "    k = weak_reference #(C)::get_id(o);\n"
+      "    n = k;\n"
       "    o = null;\n"
-      "    repeat (4) begin #1 repeat (50) z = new; end\n"
-      "    $display(\"%0d %0d\", w.get() == null, k != 0);\n"
+      "    $display(\"%0d\", k != 0);\n"
       "  end\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(out, "1 1\n");
+  EXPECT_EQ(out, "1\n");
+  EXPECT_EQ(ClearedByACollection(f, {"w"}), "w ");
+}
+
+TEST(ClassGcSim, IntegerEqualToAnObjectsIdKeepsNothingWhereverItIsStored) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "endclass\n"
+      "class K;\n"
+      "  longint id;\n"
+      "endclass\n"
+      "module t;\n"
+      "  C o;\n"
+      "  K p;\n"
+      "  longint q[$];\n"
+      "  longint a[int];\n"
+      "  int seen[longint];\n"
+      "  struct { C h; longint id; } s;\n"
+      "  weak_reference #(C) wl, wp, wq, wa, wi, ws, wh;\n"
+      "  initial begin\n"
+      "    automatic longint l;\n"
+      "    o = new;\n"
+      "    wl = new(o);\n"
+      "    l = weak_reference #(C)::get_id(o);\n"
+      "    o = new;\n"
+      "    wp = new(o);\n"
+      "    p = new;\n"
+      "    p.id = weak_reference #(C)::get_id(o);\n"
+      "    o = new;\n"
+      "    wq = new(o);\n"
+      "    q.push_back(weak_reference #(C)::get_id(o));\n"
+      "    o = new;\n"
+      "    wa = new(o);\n"
+      "    a[0] = weak_reference #(C)::get_id(o);\n"
+      "    o = new;\n"
+      "    wi = new(o);\n"
+      "    seen[weak_reference #(C)::get_id(o)] = 1;\n"
+      "    o = new;\n"
+      "    ws = new(o);\n"
+      "    s.h = new;\n"
+      "    wh = new(s.h);\n"
+      "    s.id = weak_reference #(C)::get_id(o);\n"
+      "    o = null;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", l != 0, p.id != 0, q[0] != "
+      "0,\n"
+      "             a[0] != 0, seen.num() == 1, s.id != 0);\n"
+      "    wait (0);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1 1 1 1 1 1\n");
+  EXPECT_EQ(ClearedByACollection(f, {"wl", "wp", "wq", "wa", "wi", "ws"}),
+            "wl wp wq wa wi ws ");
+  EXPECT_EQ(ClearedByACollection(f, {"wh"}), "");
+}
+
+TEST(ClassGcSim, ABuiltInObjectIsKeptByAStructuresHandleAndNotByAnInteger) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "endclass\n"
+      "module t;\n"
+      "  C z;\n"
+      "  mailbox #(int) mb = new;\n"
+      "  semaphore s = new;\n"
+      "  struct { mailbox #(int) mb; semaphore s; int i; } held;\n"
+      "  weak_reference #(mailbox #(int)) wm, wh;\n"
+      "  weak_reference #(semaphore) ws, wt;\n"
+      "  longint km, ks;\n"
+      "  initial begin\n"
+      "    wm = new(mb);\n"
+      "    ws = new(s);\n"
+      "    km = weak_reference #(mailbox #(int))::get_id(mb);\n"
+      "    ks = weak_reference #(semaphore)::get_id(s);\n"
+      "    mb = null;\n"
+      "    s = null;\n"
+      "    held.mb = new;\n"
+      "    held.s = new;\n"
+      "    wh = new(held.mb);\n"
+      "    wt = new(held.s);\n"
+      "    #10;\n"
+      "    $display(\"%0d %0d\", km != 0, ks != 0);\n"
+      "    $display(\"%0d %0d\", wh.get() == held.mb, wt.get() == held.s);\n"
+      "  end\n"
+      "  initial repeat (5) begin\n"
+      "    #1 repeat (50) z = new;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1 1\n1 1\n");
+  EXPECT_EQ(ClearedByACollection(f, {"wm", "ws"}), "wm ws ");
+  EXPECT_EQ(ClearedByACollection(f, {"wh", "wt"}), "");
 }
 
 TEST(ClassGcSim, PendingNonblockingAssignmentToAMemberKeepsItsObject) {

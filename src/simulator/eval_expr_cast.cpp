@@ -22,6 +22,7 @@
 #include "parser/expr_substitute.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
+#include "simulator/declared_class_key.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_queue.h"
@@ -324,30 +325,41 @@ struct UnboundedCastType {
   bool is_string = false;
 };
 
+static const ModuleItem* TypedefAtChainEnd(std::string_view key,
+                                           SimContext& ctx) {
+  const ModuleItem* item = ctx.FindTypedefItem(key);
+  if (item == nullptr) return nullptr;
+  ChainOfTypes(item->typedef_type,
+               [&item, &ctx](const DataType& named) -> const DataType* {
+                 const ModuleItem* next =
+                     item->unpacked_dims.empty()
+                         ? ctx.FindTypedefItem(TypeChainKey(named))
+                         : nullptr;
+                 if (next == nullptr) return nullptr;
+                 item = next;
+                 return &next->typedef_type;
+               });
+  return item;
+}
+
+static bool IsUnboundedArray(const ModuleItem& type) {
+  return type.unpacked_dims.size() == 1 &&
+         (type.unpacked_dims.front() == nullptr ||
+          IsQueueDim(type.unpacked_dims.front()));
+}
+
 static std::optional<UnboundedCastType> UnboundedTypeOfKey(std::string_view key,
                                                            SimContext& ctx) {
   if (key == "string") return UnboundedCastType{8, true};
-  const ModuleItem* item = ctx.FindTypedefItem(key);
+  const ModuleItem* item = TypedefAtChainEnd(key, ctx);
   if (item == nullptr) return std::nullopt;
-  const std::vector<const DataType*> kChain = ChainOfTypes(
-      item->typedef_type,
-      [&item, &ctx](const DataType& named) -> const DataType* {
-        const ModuleItem* next = item->unpacked_dims.empty()
-                                     ? ctx.FindTypedefItem(TypeChainKey(named))
-                                     : nullptr;
-        if (next == nullptr) return nullptr;
-        item = next;
-        return &next->typedef_type;
-      });
-  const DataType& type = *kChain.back();
+  const DataType& type = item->typedef_type;
   if (item->unpacked_dims.empty()) {
     return type.kind == DataTypeKind::kString
                ? std::optional<UnboundedCastType>({8, true})
                : std::nullopt;
   }
-  const Expr* dim = item->unpacked_dims.front();
-  if (item->unpacked_dims.size() != 1 || (dim != nullptr && !IsQueueDim(dim)))
-    return std::nullopt;
+  if (!IsUnboundedArray(*item)) return std::nullopt;
   uint32_t width = DeclaredTypeWidth(type, ctx);
   return width == 0 ? std::nullopt
                     : std::optional<UnboundedCastType>({width, false});
@@ -391,8 +403,19 @@ bool IsUnboundedArrayCast(const Expr* expr, SimContext& ctx) {
   return UnboundedArrayCastType(expr, ctx).has_value();
 }
 
+static bool CastsToQueueOfHandles(const Expr* expr, SimContext& ctx) {
+  if (expr->kind != ExprKind::kCast) return false;
+  const ModuleItem* item = TypedefAtChainEnd(CastTypeKey(expr, ctx), ctx);
+  return item != nullptr && IsUnboundedArray(*item) &&
+         !DeclaredClassKey(item->typedef_type, ctx, ctx.GetArena()).empty();
+}
+
 bool CollectUnboundedCastElements(const Expr* expr, SimContext& ctx,
                                   Arena& arena, std::vector<Logic4Vec>& out) {
+  if (CastsToQueueOfHandles(expr, ctx)) {
+    CollectArrayOperand(expr->lhs, ctx, arena, out);
+    return true;
+  }
   std::optional<UnboundedCastType> type = UnboundedArrayCastType(expr, ctx);
   if (!type) return false;
   Logic4Vec stream = EvalCast(expr, ctx, arena);

@@ -734,8 +734,32 @@ static void RecordTypedefPlaces(const RtlirDesign* design, SimContext& ctx) {
   }
 }
 
+static void NoteClassNames(const ClassDecl& cls, SimContext& ctx) {
+  ctx.NoteClassName(cls.name);
+  for (const ClassMember* member : cls.members) {
+    if (member->nested_class != nullptr)
+      NoteClassNames(*member->nested_class, ctx);
+  }
+}
+
+static void NoteDesignClassNames(const RtlirDesign* design, SimContext& ctx) {
+  for (const ClassDecl* cls : UnitClassesToLower(design))
+    NoteClassNames(*cls, ctx);
+  for (const PackageDecl* pkg : design->compilation_unit->packages) {
+    for (const ModuleItem* item : pkg->items) {
+      if (item->kind == ModuleItemKind::kClassDecl)
+        NoteClassNames(*item->class_decl, ctx);
+    }
+  }
+  for (const auto& entry : design->all_modules) {
+    for (const ClassDecl* cls : entry.second->class_decls)
+      NoteClassNames(*cls, ctx);
+  }
+}
+
 static void RegisterTypeDeclarations(const RtlirDesign* design,
                                      SimContext& ctx) {
+  NoteDesignClassNames(design, ctx);
   RegisterTypedefItems(design->argument_typedefs, {}, ctx);
   const CompilationUnit* unit = design->compilation_unit;
   RegisterTypedefItems(unit->cu_items, {}, ctx);

@@ -29,12 +29,12 @@ TEST(ClassGcSim, ObjectHeldInAProgramPackageOrUnitVariableSurvives) {
   {
     SimFixture f;
     std::string out = RunCapture(
-        "class C; int x = 7; endclass\n"
         "package P;\n"
+        "  class C; int x = 7; endclass\n"
         "  C h;\n"
         "endpackage\n"
         "module m;\n"
-        "  C o, l, z;\n"
+        "  P::C o, l, z;\n"
         "  initial begin\n"
         "    o = new;\n"
         "    P::h = o;\n"
@@ -317,71 +317,103 @@ TEST(ClassGcSim, ObjectHeldInAnElementOfAnArrayOfStructuresSurvives) {
   EXPECT_EQ(out, "5\n6\n7\n");
 }
 
-TEST(ClassGcSim,
-     DISABLED_ObjectHeldInAStructureMemberSurvivesWhereverTheStructureIs) {
-  {
-    SimFixture f;
-    std::string out = RunCapture(
-        "class C; int x = 7; endclass\n"
-        "typedef struct { int i; C h; } st;\n"
-        "module m;\n"
-        "  C z;\n"
-        "  st s;\n"
-        "  initial begin\n"
-        "    s.h = new;\n"
-        "    #10 $display(\"%0d\", s.h.x);\n"
-        "  end\n"
-        "  initial repeat (5) begin #1 repeat (50) z = new; end\n"
-        "endmodule\n",
-        f);
-    EXPECT_FALSE(f.diag.HasErrors());
-    EXPECT_EQ(out, "7\n");
-  }
-  {
-    SimFixture f;
-    std::string out = RunCapture(
-        "class C; int x = 7; endclass\n"
-        "typedef struct { int i; C h; } st;\n"
-        "class K; st p; static st sp; endclass\n"
-        "module m;\n"
-        "  C z;\n"
-        "  K k;\n"
-        "  st q[$];\n"
-        "  st d[];\n"
-        "  st a[int];\n"
-        "  st nb;\n"
-        "  st bl;\n"
-        "  st t;\n"
-        "  initial begin\n"
-        "    automatic st al;\n"
-        "    al.h = new;\n"
-        "    k = new;\n"
-        "    k.p.h = new;\n"
-        "    K::sp.h = new;\n"
-        "    t.h = new;\n"
-        "    q.push_back(t);\n"
-        "    t.h = new;\n"
-        "    d = new[1];\n"
-        "    d[0] = t;\n"
-        "    t.h = new;\n"
-        "    a[0] = t;\n"
-        "    t.h = new;\n"
-        "    nb <= #5 t;\n"
-        "    t.h = new;\n"
-        "    fork\n"
-        "      bl = #5 t;\n"
-        "    join_none\n"
-        "    #1 t.h = null;\n"
-        "    #9;\n"
-        "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", al.h.x, k.p.h.x, "
-        "K::sp.h.x, q[0].h.x, d[0].h.x, a[0].h.x, nb.h.x, bl.h.x);\n"
-        "  end\n"
-        "  initial repeat (5) begin #1 repeat (50) z = new; end\n"
-        "endmodule\n",
-        f);
-    EXPECT_FALSE(f.diag.HasErrors());
-    EXPECT_EQ(out, "7 7 7 7 7 7 7 7\n");
-  }
+TEST(ClassGcSim, ObjectHeldInAStructureMemberSurvivesWhereverTheStructureIs) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  int x;\n"
+      "  function new(int v);\n"
+      "    x = v;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "typedef struct { C h; int i; } st;\n"
+      "class K;\n"
+      "  st p;\n"
+      "  static st sp;\n"
+      "endclass\n"
+      "module m;\n"
+      "  C z;\n"
+      "  K k;\n"
+      "  st q[$];\n"
+      "  st d[];\n"
+      "  st a[int];\n"
+      "  st nb;\n"
+      "  st bl;\n"
+      "  st t, empty;\n"
+      "  C r [8];\n"
+      "  initial begin\n"
+      "    automatic st al;\n"
+      "    al.h = new(1);\n"
+      "    k = new;\n"
+      "    k.p.h = new(2);\n"
+      "    K::sp.h = new(3);\n"
+      "    t.h = new(4);\n"
+      "    q.push_back(t);\n"
+      "    t.h = new(5);\n"
+      "    d = new[1];\n"
+      "    d[0] = t;\n"
+      "    t.h = new(6);\n"
+      "    a[0] = t;\n"
+      "    t.h = new(7);\n"
+      "    nb <= #5 t;\n"
+      "    t.h = new(8);\n"
+      "    fork\n"
+      "      bl = #5 t;\n"
+      "    join_none\n"
+      "    #1 t = empty;\n"
+      "    #9;\n"
+      "    r[0] = al.h;\n"
+      "    r[1] = k.p.h;\n"
+      "    r[2] = K::sp.h;\n"
+      "    r[3] = q[0].h;\n"
+      "    r[4] = d[0].h;\n"
+      "    r[5] = a[0].h;\n"
+      "    r[6] = nb.h;\n"
+      "    r[7] = bl.h;\n"
+      "    foreach (r[i]) $display(\"%0d\", r[i].x);\n"
+      "  end\n"
+      "  initial repeat (5) begin\n"
+      "    #1 repeat (50) z = new(0);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1\n2\n3\n4\n5\n6\n7\n8\n");
+}
+
+TEST(ClassGcSim, ObjectHeldInAnArrayMemberOfAStructureSurvives) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  int x;\n"
+      "  function new(int v);\n"
+      "    x = v;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "typedef struct { C h; int i; } st;\n"
+      "module m;\n"
+      "  C z, r, s;\n"
+      "  struct { C h [3]; byte n; } u;\n"
+      "  struct { st s [3]; byte n; } v;\n"
+      "  initial begin\n"
+      "    for (int i = 0; i < 3; i++) begin\n"
+      "      u.h[i] = new(i + 1);\n"
+      "      v.s[i].h = new(i + 4);\n"
+      "    end\n"
+      "    #10;\n"
+      "    for (int i = 0; i < 3; i++) begin\n"
+      "      r = u.h[i];\n"
+      "      s = v.s[i].h;\n"
+      "      $display(\"%0d %0d\", r.x, s.x);\n"
+      "    end\n"
+      "  end\n"
+      "  initial repeat (5) begin\n"
+      "    #1 repeat (50) z = new(0);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(out, "1 4\n2 5\n3 6\n");
 }
 
 TEST(ClassGcSim, ObjectHeldInACheckerVariableSurvives) {
@@ -400,6 +432,24 @@ TEST(ClassGcSim, ObjectHeldInACheckerVariableSurvives) {
       f);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(out, "7\n");
+}
+
+TEST(ClassGcSim, AWaitingValueThatNamesNoUsersObjectIsAssignedAsItWas) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  longint v;\n"
+                       "  mailbox #(int) a, b;\n"
+                       "  initial begin\n"
+                       "    v = #1 64'h5AC3;\n"
+                       "    $display(\"%0h\", v);\n"
+                       "    a = new;\n"
+                       "    b = #1 a;\n"
+                       "    $display(\"%0d\", b == a);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5ac3\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

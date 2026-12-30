@@ -423,10 +423,10 @@ void ExecFunctionBody(const ModuleItem* func, const Expr* call,
                       Variable* ret_var, SimContext& ctx, Arena& arena) {
   VpiActiveFrameScope frame(call);
   FunctionBodyResultScope result_scope(ctx);
-  uint32_t ret_width =
-      DeclaredTypeWidth(func->return_type, ctx) == 0 ? 0 : ret_var->value.width;
   ShapeStringReturnVariable(func, ret_var, ctx, arena);
   ShapeClassReturnVariable(func, ret_var, ctx, arena);
+  uint32_t ret_width =
+      DeclaredTypeWidth(func->return_type, ctx) == 0 ? 0 : ret_var->value.width;
   StaticLocalFrameScope static_frame(func, ctx, arena);
   std::vector<std::string_view> named_scopes;
   FuncExecCtx exec{ret_var,

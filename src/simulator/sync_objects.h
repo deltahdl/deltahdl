@@ -8,11 +8,13 @@
 #include <vector>
 
 #include "common/types.h"
+#include "simulator/class_handle.h"
 
 namespace delta {
 
 inline uint64_t SyncObjectIdentity(const void* obj) {
-  return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(obj));
+  if (obj == nullptr) return kNullClassHandle;
+  return kClassHandleMark | reinterpret_cast<uintptr_t>(obj);
 }
 
 enum class SemGetStatus : uint8_t { kAcquired, kBlock, kError };

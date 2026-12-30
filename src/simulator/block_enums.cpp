@@ -375,6 +375,21 @@ struct BlockEnumWalk {
     return dims;
   }
 
+  bool ReshapeArguments(DataType& type, const BlockTypeNames& aliases) {
+    bool reshaped = false;
+    for (DataType& argument : type.type_params) {
+      if (ReshapeArguments(argument, aliases)) reshaped = true;
+      auto it = argument.scope_name.empty() ? aliases.find(argument.type_name)
+                                            : aliases.end();
+      if (it == aliases.end() || it->second.unpacked_dims != nullptr) continue;
+      const std::string_view kParameter = argument.param_arg_name;
+      argument = TypeThroughName(argument, it->second);
+      argument.param_arg_name = kParameter;
+      reshaped = true;
+    }
+    return reshaped;
+  }
+
   void RegisterPlainType(const ModuleItem* item, BlockTypeNames& aliases) {
     const DataType& type = item->typedef_type;
     const std::optional<BlockTypeName> kBase = NamedBase(type, aliases);
@@ -382,6 +397,8 @@ struct BlockEnumWalk {
     if (kBase.has_value()) {
       stands_for = arena.Create<DataType>(TypeThroughName(type, *kBase));
       RecordSignedElements(type, *kBase, *stands_for);
+    } else if (DataType own = type; ReshapeArguments(own, aliases)) {
+      stands_for = arena.Create<DataType>(std::move(own));
     }
     aliases[item->name] = {{}, stands_for, nullptr, {}};
   }
@@ -462,11 +479,19 @@ struct BlockEnumWalk {
       ctx.SignedElementDepths()[&shaped] = *depth;
   }
 
+  void ReshapeDeclArguments(const Stmt* s, const BlockTypeNames& aliases) {
+    DataType type = s->var_decl_type;
+    if (!ReshapeArguments(type, aliases)) return;
+    auto* shaped = arena.Create<Stmt>(*s);
+    shaped->var_decl_type = std::move(type);
+    ctx.ClassTypedefShapedDecls()[s] = shaped;
+  }
+
   void ReshapeDecl(const Stmt* s, const BlockTypeNames& aliases) {
     const DataType& type = s->var_decl_type;
     if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) return;
     auto it = aliases.find(type.type_name);
-    if (it == aliases.end()) return;
+    if (it == aliases.end()) return ReshapeDeclArguments(s, aliases);
     auto* shaped = arena.Create<Stmt>(*s);
     shaped->var_decl_type = TypeThroughName(type, it->second);
     RecordSignedElements(type, it->second, shaped->var_decl_type);

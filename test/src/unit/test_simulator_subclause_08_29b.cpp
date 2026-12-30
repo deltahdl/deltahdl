@@ -6,9 +6,9 @@
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "parser/ast_type.h"
 #include "simulator/assoc_index.h"
 #include "simulator/class_gc_roots.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -22,6 +22,11 @@ using namespace delta;
 
 namespace {
 
+constexpr uint64_t kOne = kClassHandleMark | 1U;
+constexpr uint64_t kTwo = kClassHandleMark | 2U;
+constexpr uint64_t kThree = kClassHandleMark | 3U;
+constexpr uint64_t kMissing = kClassHandleMark | 9U;
+
 class ClassGcMarking : public ::testing::Test {
  protected:
   Logic4Vec Holding(uint64_t handle, uint32_t width = 64) {
@@ -33,7 +38,7 @@ class ClassGcMarking : public ::testing::Test {
   Arena arena_;
   ClassObject one_, two_, three_;
   std::unordered_map<uint64_t, ClassObject*> objects_{
-      {1, &one_}, {2, &two_}, {3, &three_}};
+      {kOne, &one_}, {kTwo, &two_}, {kThree, &three_}};
   std::unordered_set<uint64_t> live_;
   ClassGcMarker mark_{objects_, live_};
 };
@@ -43,90 +48,94 @@ TEST_F(ClassGcMarking, NothingIsMarkedThroughAnEmptyStore) {
   mark_.Queue(nullptr);
   mark_.Assoc(nullptr);
   mark_.Mailbox(nullptr);
-  mark_.Words(Logic4Vec{});
+  mark_.Value(Logic4Vec{});
   mark_.Handle(kNullClassHandle);
-  mark_.Handle(9);
-  mark_.Words(Holding(9, 96));
+  mark_.Handle(kMissing);
+  mark_.Value(Holding(kMissing, 96));
   EXPECT_TRUE(live_.empty());
 }
 
 TEST_F(ClassGcMarking, AStructuresClassMembersAreMarkedWhereTheyStand) {
-  StructTypeInfo inner;
-  inner.fields.push_back({"n", 0, 64, DataTypeKind::kNamed});
-  StructTypeInfo layout;
-  layout.fields.push_back({"i", 0, 32, DataTypeKind::kInt});
-  layout.fields.push_back({"h", 32, 64, DataTypeKind::kNamed});
-  StructFieldInfo nested{"s", 96, 64, DataTypeKind::kStruct};
-  nested.nested = &inner;
-  layout.fields.push_back(nested);
-  layout.fields.push_back({"last", 192, 64, DataTypeKind::kNamed});
-  layout.fields.push_back({"tail", 200, 64, DataTypeKind::kNamed});
-  layout.fields.push_back({"far", 400, 64, DataTypeKind::kNamed});
-  Logic4Vec value = MakeLogic4Vec(arena_, 256);
-  value.words[0].aval = (uint64_t{2} << 32U) | 3U;
-  value.words[1].aval = uint64_t{1} << 32U;
-  value.words[3].aval = 3;
-  mark_.Fields(value, layout);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2, 3}));
+  Logic4Vec value = MakeLogic4Vec(arena_, 232);
+  value.words[0].aval = 3U | kOne << 32U;
+  value.words[1].aval = kOne >> 32U | kTwo << 40U;
+  value.words[2].aval = kTwo >> 24U;
+  value.words[3].aval = 9;
+  mark_.Value(value);
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo}));
+}
+
+TEST_F(ClassGcMarking, ANumberWithoutTheMarkOfAHandleMarksNothing) {
+  objects_[4] = &three_;
+  mark_.Value(Holding(4));
+  mark_.Value(Holding(4, 96));
+  EXPECT_TRUE(live_.empty());
+}
+
+TEST_F(ClassGcMarking, AMarkThatLeavesNoRoomForItsHandleMarksNothing) {
+  constexpr uint64_t kMark = kClassHandleMark >> kClassHandleMarkAt;
+  mark_.Value(Holding(kMark | kMark << 49U));
+  EXPECT_TRUE(live_.empty());
 }
 
 TEST_F(ClassGcMarking, AVariablesValueAndPendingValueAreMarked) {
   Variable var;
-  var.value = Holding(1);
-  var.pending_nba = Holding(2);
+  var.value = Holding(kOne);
+  var.pending_nba = Holding(kTwo);
   var.has_pending_nba = true;
   mark_.Var(&var);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo}));
 }
 
 TEST_F(ClassGcMarking, AQueuesElementsAndNestedQueuesAreMarked) {
   QueueObject inner;
-  inner.elements.push_back(Holding(2));
+  inner.elements.push_back(Holding(kTwo));
   QueueObject outer;
-  outer.elements.push_back(Holding(1));
+  outer.elements.push_back(Holding(kOne));
   outer.element_queues[0] = &inner;
   mark_.Queue(&outer);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo}));
 }
 
 TEST_F(ClassGcMarking, AnAssocArraysKeysValuesDefaultAndNestedAreMarked) {
   QueueObject queue;
-  queue.elements.push_back(Holding(3));
+  queue.elements.push_back(Holding(kThree));
   AssocArrayObject nested;
-  nested.str_data["k"] = Holding(3);
+  nested.str_data["k"] = Holding(kThree);
   AssocArrayObject assoc;
-  assoc.int_data[AssocIndex(1)] = Holding(kNullClassHandle);
-  assoc.str_data["s"] = Holding(2);
+  assoc.int_data[AssocIndex(static_cast<int64_t>(kOne))] =
+      Holding(kNullClassHandle);
+  assoc.str_data["s"] = Holding(kTwo);
   assoc.default_value = Holding(kNullClassHandle);
   assoc.int_element_queues[AssocIndex(0)] = &queue;
   assoc.str_element_queues["q"] = &queue;
   assoc.int_element_assocs[AssocIndex(0)] = &nested;
   assoc.str_element_assocs["a"] = &nested;
   mark_.Assoc(&assoc);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2, 3}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo, kThree}));
 }
 
 TEST_F(ClassGcMarking, AMailboxsMessagesAreMarked) {
   MailboxObject mailbox;
   Logic4Snapshot message;
-  message.Capture(Holding(3));
+  message.Capture(Holding(kThree));
   mailbox.messages.push_back(message);
   mark_.Mailbox(&mailbox);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{3}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kThree}));
 }
 
 TEST_F(ClassGcMarking, OnlyALiveProcesssStacksAreMarked) {
   Variable var;
-  var.value = Holding(1);
+  var.value = Holding(kOne);
   QueueObject queue;
-  queue.elements.push_back(Holding(2));
+  queue.elements.push_back(Holding(kTwo));
   AssocArrayObject assoc;
-  assoc.str_data["s"] = Holding(2);
+  assoc.str_data["s"] = Holding(kTwo);
   Scope scope;
   scope.vars["v"] = &var;
   scope.queues["q"] = &queue;
   scope.assoc_arrays["a"] = &assoc;
-  three_.handle = 3;
+  three_.handle = kThree;
 
   Process ended;
   ended.saved_scope_stack.push_back(scope);
@@ -141,48 +150,48 @@ TEST_F(ClassGcMarking, OnlyALiveProcesssStacksAreMarked) {
   assigning.saved_this_stack = {&three_};
   assigning.outlives_frames = true;
   mark_.Stacks(assigning);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{3}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kThree}));
 
   Process waiting;
   waiting.saved_scope_stack.push_back(scope);
   waiting.saved_this_stack = {nullptr, &three_};
   mark_.Stacks(waiting);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2, 3}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo, kThree}));
 }
 
 TEST_F(ClassGcMarking, AClasssStaticPropertiesAreMarked) {
   QueueObject queue;
-  queue.elements.push_back(Holding(2));
+  queue.elements.push_back(Holding(kTwo));
   AssocArrayObject assoc;
-  assoc.str_data["s"] = Holding(2);
+  assoc.str_data["s"] = Holding(kTwo);
   MailboxObject mailbox;
   Logic4Snapshot message;
-  message.Capture(Holding(3));
+  message.Capture(Holding(kThree));
   mailbox.messages.push_back(message);
   ClassTypeInfo type;
-  type.static_properties["p"] = Holding(1);
+  type.static_properties["p"] = Holding(kOne);
   type.static_queue_properties["q"] = &queue;
   type.static_assoc_properties["a"] = &assoc;
   type.static_mailbox_properties["m"] = &mailbox;
   mark_.Statics(type);
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2, 3}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo, kThree}));
 }
 
 TEST_F(ClassGcMarking, AnObjectsReferencesArePropagated) {
   QueueObject queue;
-  queue.elements.push_back(Holding(2));
+  queue.elements.push_back(Holding(kTwo));
   AssocArrayObject assoc;
   MailboxObject mailbox;
   Variable cell;
-  cell.value = Holding(3);
-  one_.properties["self"] = Holding(1);
+  cell.value = Holding(kThree);
+  one_.properties["self"] = Holding(kOne);
   one_.queue_properties["q"] = &queue;
   one_.assoc_properties["a"] = &assoc;
   one_.mailbox_properties["m"] = &mailbox;
   one_.ref_cells["r"].var = &cell;
-  mark_.Handle(1);
+  mark_.Handle(kOne);
   mark_.Propagate();
-  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2, 3}));
+  EXPECT_EQ(live_, (std::unordered_set<uint64_t>{kOne, kTwo, kThree}));
 }
 
 TEST(ClassGcPins, AHandlePinnedTwiceStaysPinnedUntilBothAreReleased) {

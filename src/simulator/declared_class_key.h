@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
 namespace delta {
@@ -14,6 +15,8 @@ std::string_view DeclaredClassKey(const DataType& type, SimContext& ctx,
 
 std::string_view DeclaredHandleKey(const DataType& type, SimContext& ctx,
                                    Arena& arena);
+
+uint32_t WidthWhenUnsized(const DataType& type, SimContext& ctx);
 
 std::string_view DeclaredClassKeyInScope(const DataType& type,
                                          const ClassTypeInfo* declaring,

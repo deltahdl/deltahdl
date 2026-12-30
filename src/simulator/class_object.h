@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "simulator/class_handle.h"
 
 namespace delta {
 
@@ -158,8 +159,6 @@ struct ClassTypeInfo {
   std::unordered_map<std::string, EnumLiteralShape> enum_literal_shapes;
 };
 
-inline constexpr uint64_t kNullClassHandle = 0;
-
 struct ClassObject {
   const ClassTypeInfo* type = nullptr;
   std::string instance;
@@ -298,8 +297,7 @@ struct WeakReference {
   void Clear() { referent_handle = kNullClassHandle; }
 
   static int64_t GetId(uint64_t obj_handle) {
-    return (obj_handle == kNullClassHandle) ? 0
-                                            : static_cast<int64_t>(obj_handle);
+    return static_cast<int64_t>(IdOfClassHandle(obj_handle));
   }
 };
 
