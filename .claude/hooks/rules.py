@@ -60,8 +60,8 @@ when it comes before them. A task is completed, and then deleted, only once ever
 names is closed: the task of a fix stays in the list after the push, until a run has shown the fix \
 and the issue is closed. \
 .claude/hooks/guard_task.py refuses it before that, and refuses to delete the only open task that \
-names an open issue. When that run shows a failure that comes first, the task goes back to pending \
-and the one of the failure is put in front of it."""
+names an open issue a commit already names. When that run shows a failure that comes first, the \
+task goes back to pending and the one of the failure is put in front of it."""
 
 COMMIT_RULES = """\
 For every commit and push:

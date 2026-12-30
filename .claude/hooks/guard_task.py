@@ -73,9 +73,9 @@ UNFINISHED = (
     " this task back to pending and put the other one in front of it."
 )
 LAST_NAMED = (
-    "Task #{task} is the only open task whose title names {issues}, which GitHub still has open, so"
-    " its title keeps the issue and the task stays in the list until the issue is closed. To move"
-    " the work, create its new task first."
+    "Task #{task} is the only open task whose title names {issues}, which GitHub still has open and"
+    " a commit already names, so its title keeps the issue and the task stays in the list until the"
+    " issue is closed. To move the work, create its new task first."
 )
 UNTOLD = "{error} Until it does, task #{task} stays as it is."
 UNCHECKED = "{error} The issues that the tasks left in the list name are not checked either."
@@ -274,6 +274,9 @@ def unsettled(data: rules.Event, given: dict[str, Any]) -> list[str]:
     kept = [] if ends else ISSUE.findall(given.get("subject") or held["subject"])
     kept += [] if status == COMPLETED else named_elsewhere(data, int(held["id"]))
     asked = [issue for issue in dict.fromkeys(ISSUE.findall(held["subject"])) if issue not in kept]
+    if asked and status != COMPLETED:
+        begun = started_issues.last_commits(rules.project_dir(data), "HEAD")
+        asked = [issue for issue in asked if issue in begun]
     if not asked:
         return []
     try:

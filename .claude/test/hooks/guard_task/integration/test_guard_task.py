@@ -474,7 +474,13 @@ def issue(
     }
 
 
-@pytest.mark.usefixtures("repository")
+@pytest.fixture()
+def begun(repository: Path, git: Callable[..., str]) -> None:
+    said = "Mend it\n\nRefs #5\nRefs #6"
+    git(repository, "commit", "--quiet", "--allow-empty", "--message", said)
+
+
+@pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("given", "answers", "expected"),
     [
@@ -500,6 +506,25 @@ def test_a_task_ends_only_once_its_issues_are_closed(
     asked = {"5": issue(answers[0]), "6": issue(answers[1])}
     told = settle(given, asked)
     assert told.partition("title names ")[2].partition(", which GitHub")[0] == expected
+
+
+@pytest.mark.usefixtures("repository")
+@pytest.mark.parametrize(
+    "given",
+    [{"taskId": "1", "status": "deleted"}, {"taskId": "1", "subject": "Task #1 · Mend #6"}],
+)
+def test_a_task_whose_issue_no_commit_names_may_leave_the_list(
+    settle: Callable[..., str], given: dict[str, str]
+) -> None:
+    assert settle(given, {"5": issue("OPEN")}) == ""
+
+
+@pytest.mark.usefixtures("repository")
+def test_a_task_whose_issue_no_commit_names_is_not_completed(settle: Callable[..., str]) -> None:
+    told = settle(
+        {"taskId": "1", "status": "completed"}, {"5": issue("OPEN"), "6": issue("CLOSED")}
+    )
+    assert told.startswith("Task #1 is not finished: its title names #5,")
 
 
 @pytest.mark.usefixtures("repository")
