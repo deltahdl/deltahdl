@@ -44,6 +44,7 @@ def fixture_local(
     for name, value in places.items():
         monkeypatch.setattr(local_build, name, value)
     monkeypatch.setattr(local_build.git, "__kwdefaults__", {"cwd": repository})
+    monkeypatch.setattr(local_build, "linker", lambda: ["-DA_LINKER"])
 
     def run(*arguments: str) -> list[str]:
         monkeypatch.setattr(sys, "argv", ["local_build.py", *arguments])
@@ -184,6 +185,7 @@ def test_a_first_build_is_configured_and_builds_every_target_at_once(
             "-DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only",
             "-DCMAKE_C_FLAGS_DEBUG=-gline-tables-only",
             "-DDELTAHDL_SANITIZERS=OFF",
+            "-DA_LINKER",
         ],
         ["cmake", "--build", out, "--parallel", "3", "--target", "a", "b"],
     ]
@@ -195,7 +197,9 @@ def test_a_later_build_keeps_what_was_built(
     tools.serve(targets={"a": {}})
     for _ in range(2):
         local("build", "a")
-    assert tools.calls()[2] == ["cmake", "-S", str(synced), "-B", str(local_build.OUT)]
+    assert tools.calls()[2] == [
+        "cmake", "-S", str(synced), "-B", str(local_build.OUT), "-DA_LINKER"
+    ]
 
 
 def test_a_later_build_knows_the_compiler_by_its_place(
@@ -209,7 +213,7 @@ def test_a_later_build_knows_the_compiler_by_its_place(
     for _ in range(2):
         local("build", "a")
     assert (f"-DCMAKE_CXX_COMPILER={compiler}" in tools.calls()[0], tools.calls()[2]) == (
-        True, ["cmake", "-S", str(synced), "-B", str(local_build.OUT)]
+        True, ["cmake", "-S", str(synced), "-B", str(local_build.OUT), "-DA_LINKER"]
     )
 
 

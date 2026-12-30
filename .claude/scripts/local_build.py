@@ -27,7 +27,9 @@ build   configures build-local/out (Debug, as CI's unit builds, with clang++ and
         configure it afresh when the compiler changes, when it was made with
         another generator or when it holds more than 50 GB, which empties it)
         and builds the named CMake targets, such as deltahdl or
-        test_simulator_subclause_07_04_04d.
+        test_simulator_subclause_07_04_04d. It links with lld where that is
+        installed: GNU ld runs out of memory when it links several test
+        programs at once.
         googletest comes from its latest release, resolved with gh as CI's
         resolve-googletest does, unless DELTAHDL_GOOGLETEST_URL is set.
 test    builds every unit or integration test target named in one parallel
@@ -216,6 +218,10 @@ def held(folder: Path) -> int:
     return sum(path.lstat().st_size for path in folder.rglob("*"))
 
 
+def linker() -> list[str]:
+    return ["-DCMAKE_LINKER_TYPE=LLD"] if shutil.which("ld.lld") else []
+
+
 def configure() -> None:
     require_tree()
     resolve_googletest()
@@ -232,7 +238,7 @@ def configure() -> None:
     if (OUT / "CMakeCache.txt").exists():
         compiler, made_with = cached("CMAKE_CXX_COMPILER"), cached("CMAKE_GENERATOR")
         if compiler == chosen and made_with == generator:
-            run(["cmake", "-S", TREE, "-B", OUT])
+            run(["cmake", "-S", TREE, "-B", OUT, *linker()])
             return
         print(
             f"build-local/out was configured with {compiler} and {made_with}; configuring it afresh"
@@ -245,7 +251,7 @@ def configure() -> None:
          "-DCMAKE_BUILD_TYPE=Debug",
          "-DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only",
          "-DCMAKE_C_FLAGS_DEBUG=-gline-tables-only",
-         f"-DDELTAHDL_SANITIZERS={SANITIZERS}"])
+         f"-DDELTAHDL_SANITIZERS={SANITIZERS}", *linker()])
 
 
 def single_targets(names: Iterable[str]) -> list[str]:

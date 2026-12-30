@@ -157,6 +157,16 @@ def test_the_work_is_done_here_only_where_cmake_is_installed(
 
 
 @pytest.mark.parametrize(
+    ("place", "options"), [("/usr/bin/ld.lld", ["-DCMAKE_LINKER_TYPE=LLD"]), (None, [])]
+)
+def test_lld_links_where_it_is_installed(
+    monkeypatch: pytest.MonkeyPatch, place: str | None, options: list[str]
+) -> None:
+    monkeypatch.setattr(shutil, "which", {"ld.lld": place}.get)
+    assert local_build.linker() == options
+
+
+@pytest.mark.parametrize(
     ("given", "expected"),
     [
         (None, "https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz"),
