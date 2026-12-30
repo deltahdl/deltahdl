@@ -906,4 +906,23 @@ TEST(SpecializationAssignments, SpecializationAsATypeArgumentIsJudged) {
   EXPECT_FALSE(accepted.has_errors);
 }
 
+TEST(ParameterizedClassElaboration, AStringParameterWithNoValueIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  class C #(int N, string S);\n"
+      "    localparam int M = N;\n"
+      "  endclass\n"
+      "  localparam int Q = C#(3)::M;\n"
+      "  localparam int R = C#(3, \"ab\")::M;\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "specialization of parameterized class 'C' gives no value "
+                    "to parameter 'S', which has no default value",
+                    5, "8.25"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

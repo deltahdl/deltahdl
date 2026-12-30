@@ -652,4 +652,22 @@ TEST(PackedBoundFolding, AMembersInnerDimensionOfThatKindAddsNoWidth) {
   EXPECT_EQ(EvalStructMemberWidth(member), 6U);
 }
 
+TEST(PackedBoundFolding, AnInfiniteRealIsNoBound) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  function automatic real top();\n"
+      "    return -$ln(0.0);\n"
+      "  endfunction\n"
+      "  logic [top():0] v;\n"
+      "  logic [1:0] w;\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "packed dimension range shall be a constant integer expression", 5,
+      "7.4.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

@@ -740,4 +740,20 @@ TEST(ReplicationElaboration, AReplicationInsideAnOutputConcatenationErrors) {
       "11.4.12.1"));
 }
 
+TEST(ReplicationElaboration, AZeroReplicationAloneUnderASigningCastErrors) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  localparam int P = signed'({4'b1001, {0{1'b1}}});\n"
+      "  localparam int Q = signed'({0{1'b1}});\n"
+      "  initial $display(\"%0d\", P);\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "a zero replication needs a positive-size operand "
+                            "beside it in the same concatenation",
+                            3, "11.4.12.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

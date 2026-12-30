@@ -755,4 +755,74 @@ TEST(ScopeRulesSim, AStructureInAQueuePropertyIsNotTheModulesOfTheName) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ScopeRulesSim, AClassParameterHidesARealParameterOfTheModule) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  localparam real R = 1.5;\n"
+                 "  class C #(int R = 3);\n"
+                 "    localparam real H = R / 4.0;\n"
+                 "  endclass\n"
+                 "  class D #(int R = 2);\n"
+                 "    localparam real H = R / 4.0;\n"
+                 "  endclass\n"
+                 "  initial $display(\"%0.3f %0.3f\", C#()::H, D#()::H);\n"
+                 "endmodule\n",
+                 f),
+      "0.750 0.500\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(ScopeRulesSim, AnEnumerationConstantHidesARealParameterOfTheModule) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  localparam real R = 1.5;\n"
+                 "  if (1) begin : b\n"
+                 "    enum int {R = 3} e;\n"
+                 "    localparam real H = R / 4.0;\n"
+                 "  end\n"
+                 "  if (1) begin : c\n"
+                 "    enum int {R = 2} e;\n"
+                 "    localparam real H = R / 4.0;\n"
+                 "  end\n"
+                 "  if (1) begin : d\n"
+                 "    typedef enum int {Q, R} e_t;\n"
+                 "    localparam real H = R / 4.0;\n"
+                 "  end\n"
+                 "  initial $display(\"%0.3f %0.3f %0.3f\", b.H, c.H, d.H);\n"
+                 "endmodule\n",
+                 f),
+      "0.750 0.500 0.250\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(ScopeRulesSim, AConstantFunctionsLocalHidesARealParameterOfTheModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  localparam real R = 1.5;\n"
+                       "  function automatic real held();\n"
+                       "    int R;\n"
+                       "    R = 3;\n"
+                       "    return R / 4.0;\n"
+                       "  endfunction\n"
+                       "  function automatic real looped();\n"
+                       "    real sum;\n"
+                       "    sum = 0.0;\n"
+                       "    for (int R = 1; R < 4; R++) sum = sum + R / 4.0;\n"
+                       "    return sum;\n"
+                       "  endfunction\n"
+                       "  function automatic real given(int R);\n"
+                       "    return R / 4.0;\n"
+                       "  endfunction\n"
+                       "  localparam real A = held();\n"
+                       "  localparam real B = looped();\n"
+                       "  localparam real C = given(2);\n"
+                       "  initial $display(\"%0.3f %0.3f %0.3f\", A, B, C);\n"
+                       "endmodule\n",
+                       f),
+            "0.750 1.500 0.500\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace

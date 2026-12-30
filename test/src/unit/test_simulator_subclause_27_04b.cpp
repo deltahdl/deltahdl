@@ -637,4 +637,38 @@ TEST(LoopIndexSim, ACovergroupReadsTheNameWhereItIsDeclared) {
   EXPECT_EQ(CoverageOfOneThenTwo(kCoversTheIndex, ""), "50.00 50.00\n");
 }
 
+TEST(LoopIndexSim, AGenvarHidesARealParameterInTheLoopsCondition) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  localparam real k = 1.5;\n"
+                       "  if (1) begin : b\n"
+                       "    genvar k;\n"
+                       "    for (k = 1; $rtoi(k * 2.0) < 4; k++) begin : g\n"
+                       "      initial $display(\"%0d\", k);\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(LoopIndexSim, TheIndexHidesARealParameterInTheBlock) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  localparam real k = 1.5;\n"
+                 "  if (1) begin : b\n"
+                 "    genvar k;\n"
+                 "    for (k = 2; k < 4; k++) begin : g\n"
+                 "      localparam real H = k / 4.0;\n"
+                 "    end\n"
+                 "  end\n"
+                 "  initial $display(\"%0.3f %0.3f\", b.g[2].H, b.g[3].H);\n"
+                 "endmodule\n",
+                 f),
+      "0.500 0.750\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace

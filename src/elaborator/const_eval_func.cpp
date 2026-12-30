@@ -492,16 +492,13 @@ static void ExecConstFuncSystemTask(const Expr* call, const ScopeMap& locals) {
 
 static ConstFuncFlow ExecConstFuncExprStmt(const Stmt* s, ScopeMap& locals) {
   const Expr* e = s->expr;
-  if (!e) return ConstFuncFlow::kNormal;
   if (e->kind == ExprKind::kSystemCall) {
     ExecConstFuncSystemTask(e, locals);
     return ConstFuncFlow::kNormal;
   }
-  bool is_unary =
-      e->kind == ExprKind::kPostfixUnary || e->kind == ExprKind::kUnary;
   bool is_step =
       e->op == TokenKind::kPlusPlus || e->op == TokenKind::kMinusMinus;
-  if (is_unary && is_step && e->lhs && e->lhs->kind == ExprKind::kIdentifier) {
+  if (is_step && e->lhs->kind == ExprKind::kIdentifier) {
     if (auto real = ConstFuncRealLocal(e->lhs->text)) {
       double next = e->op == TokenKind::kPlusPlus ? *real + 1.0 : *real - 1.0;
       SetConstFuncRealLocal(e->lhs->text, next);
@@ -610,9 +607,8 @@ static std::string ConstCallKey(const Expr* expr) {
   if (!expr->callee.empty()) return std::string(expr->callee);
   const Expr* scoped = expr->lhs;
   if (scoped == nullptr || scoped->kind != ExprKind::kMemberAccess ||
-      !scoped->is_scope_resolution || scoped->lhs == nullptr ||
-      scoped->lhs->kind != ExprKind::kIdentifier || scoped->rhs == nullptr ||
-      scoped->rhs->kind != ExprKind::kIdentifier) {
+      !scoped->is_scope_resolution ||
+      scoped->lhs->kind != ExprKind::kIdentifier) {
     return {};
   }
   return std::string(scoped->lhs->text) + "::" + std::string(scoped->rhs->text);
@@ -625,9 +621,6 @@ const ModuleItem* RegisteredConstFunc(const Expr* call) {
   if (g_const_func_registry == nullptr) return UnitConstFunc(key);
   auto it = g_const_func_registry->find(key);
   if (it == g_const_func_registry->end()) return UnitConstFunc(key);
-  if (it->second == nullptr ||
-      it->second->kind != ModuleItemKind::kFunctionDecl)
-    return nullptr;
   return it->second;
 }
 
@@ -704,10 +697,9 @@ const Expr* SelectMinTypMaxMember(const Expr* expr) {
       return expr->lhs;
     case DelayMode::kMax:
       return expr->rhs;
-    case DelayMode::kTyp:
-      break;
+    default:
+      return expr->condition;
   }
-  return expr->condition;
 }
 
 static std::optional<ConstVal> ConstEvalNode(const Expr* expr,

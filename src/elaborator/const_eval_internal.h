@@ -171,7 +171,7 @@ bool UnknownDigitsReadAsZero();
 std::optional<int64_t> FindTwoStateReading(const ScopeMap& scope,
                                            std::string_view name);
 
-bool ConstValBit(const ConstVal& v, int64_t offset);
+bool ConstValBit(const ConstVal& v, uint64_t offset);
 
 TokenKind AppliedOperator(TokenKind op);
 

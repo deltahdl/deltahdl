@@ -727,4 +727,20 @@ TEST(RealDataType, AShortrealArrayDoesNotAssignToARealArray) {
              "  initial a = b;\nendmodule\n"));
 }
 
+TEST(RealDataType, ARealResultOfAConstantFunctionIsNoIndex) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  function automatic real low();\n"
+      "    return $ln(0.0);\n"
+      "  endfunction\n"
+      "  localparam logic [3:0] P = 4'b1010;\n"
+      "  localparam bit B = P[low()];\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "real type used as index is illegal", 6, "6.12"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

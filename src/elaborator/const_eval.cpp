@@ -495,7 +495,8 @@ static std::optional<ConstVal> SelectElements(const ConstVal& value,
   const auto kWidth = static_cast<uint32_t>(kHi - kLo + 1);
   std::vector<uint64_t> words((kWidth + 63) / 64, 0);
   for (uint32_t i = 0; i < kWidth; ++i) {
-    if (ConstValBit(value, kLo + i)) words[i / 64] |= uint64_t{1} << (i % 64);
+    if (ConstValBit(value, static_cast<uint64_t>(kLo) + i))
+      words[i / 64] |= uint64_t{1} << (i % 64);
   }
   return ConstValOfWords(words, kWidth, is_signed);
 }

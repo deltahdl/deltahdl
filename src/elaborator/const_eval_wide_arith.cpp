@@ -168,8 +168,7 @@ std::optional<std::vector<uint64_t>> WidePower(const ConstVal& lhs,
   bool is_signed = lhs.is_signed;
   std::vector<uint64_t> base = ExtendedWords(lhs, width, is_signed);
   std::vector<uint64_t> exponent = ExtendedWords(rhs, rhs.width, false);
-  bool exp_neg =
-      rhs.is_signed && ConstValBit(rhs, static_cast<int64_t>(rhs.width) - 1);
+  bool exp_neg = rhs.is_signed && ConstValBit(rhs, rhs.width - 1);
   TakeMagnitude(exponent, rhs.width, exp_neg);
   if (WordsAreZero(exponent)) return OneInWords(base.size());
   if (exp_neg) return NegativePower(base, exponent, width, is_signed);

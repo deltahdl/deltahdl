@@ -343,4 +343,25 @@ TEST(StdObjectsOfConditionalBlocks, AClassNamesTheBlockItsInstanceBuilds) {
       "g.w = new;", kWeakReferenceGivenNothing, "G.7");
 }
 
+TEST(ConditionalGenerateScheme,
+     APartSelectWithAVaryingBoundInAConditionIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int n = 0;\n"
+      "  localparam logic [3:0] P = 4'b1010;\n"
+      "  if (P[3:n]) begin : g\n"
+      "    initial $display(\"varying\");\n"
+      "  end\n"
+      "  if (P[3:2]) begin : h\n"
+      "    initial $display(\"constant\");\n"
+      "  end\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "generate-if condition is not constant", 4,
+                            "27.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

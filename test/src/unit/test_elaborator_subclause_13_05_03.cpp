@@ -393,4 +393,21 @@ TEST(DefaultArgumentElaboration, TheEmptyEscapedNameIsLookedUpAsAnyOther) {
                             2, "13.5.3"));
 }
 
+TEST(DefaultArgumentElaboration, AnOmittedArgumentInTheSizeOfACastIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  function automatic int twice(int a);\n"
+      "    return 2 * a;\n"
+      "  endfunction\n"
+      "  logic [7:0] v, w;\n"
+      "  initial v = (twice())'(w);\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "missing argument 'a' in call to 'twice'", 6,
+                            "13.5.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

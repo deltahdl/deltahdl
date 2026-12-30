@@ -357,10 +357,8 @@ std::optional<uint64_t> BasedLiteralLowWord(std::string_view text) {
   return WordsOfDigits(digits, base, true)[0];
 }
 
-bool ConstValBit(const ConstVal& v, int64_t offset) {
-  if (offset < 0) return false;
-  auto bit = static_cast<uint64_t>(offset);
-  return ((WordAt(v, bit / 64) >> (bit % 64)) & 1U) != 0;
+bool ConstValBit(const ConstVal& v, uint64_t offset) {
+  return ((WordAt(v, offset / 64) >> (offset % 64)) & 1U) != 0;
 }
 
 bool ConstValIsNonZero(const ConstVal& v) {

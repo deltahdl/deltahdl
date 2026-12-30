@@ -755,4 +755,17 @@ TEST(ArithmeticOperatorSim, EveryModulusAndPowerExampleGivesItsResult) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArithmeticOperatorSim, AnUnsignedConstantDividedByZeroIsX) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  localparam logic [3:0] M = 4'd5 % 4'd0;\n"
+                       "  localparam logic [3:0] D = 4'd5 / 4'd0;\n"
+                       "  localparam logic [3:0] N = 4'd13 % 4'd8;\n"
+                       "  initial $display(\"%b %b %b\", M, D, N);\n"
+                       "endmodule\n",
+                       f),
+            "xxxx xxxx 0101\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace

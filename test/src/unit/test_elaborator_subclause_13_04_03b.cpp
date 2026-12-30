@@ -714,4 +714,27 @@ TEST(ConstantFunctionElaboration, ACallIntoAnElementOfAnInstanceArrayError) {
                             8, "13.4.3"));
 }
 
+TEST(ConstantFunctionElaboration, AStepOfAHierarchicalReferenceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module u;\n"
+      "  int n;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  u i();\n"
+      "  function automatic int f();\n"
+      "    i.n++;\n"
+      "    return 1;\n"
+      "  endfunction\n"
+      "  localparam int P = f();\n"
+      "endmodule\n",
+      f, "t");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "constant function 'f' uses a hierarchical reference, "
+                    "which constant functions are barred from",
+                    10, "13.4.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace
