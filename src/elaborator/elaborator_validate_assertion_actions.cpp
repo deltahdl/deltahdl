@@ -17,6 +17,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/sequence_bound_actuals.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -151,6 +152,16 @@ static void MarkSequenceClockEvents(
   }
 }
 
+void Elaborator::ReportVaryingBounds(const std::vector<ModuleItem*>& items,
+                                     const RtlirModule& mod,
+                                     const ScopeMap& constants) {
+  const BoundActualScope kScope{
+      .mod = mod, .blocks = gen_prefix_scopes_, .constants = constants};
+  RecordVaryingDefaults(items, kScope, varying_defaults_);
+  ReportVaryingBoundActuals(items, kScope, property_registry_,
+                            varying_defaults_, diag_);
+}
+
 void Elaborator::ValidateSequenceEventArgs(const ModuleDecl* decl,
                                            RtlirModule* mod) {
   ValidateAssertionRules(decl, property_registry_, diag_);
@@ -162,6 +173,8 @@ void Elaborator::ValidateSequenceEventArgs(const ModuleDecl* decl,
     if (param.is_unbounded) unbounded.insert(param.name);
   }
   ValidateAssertionBoundRules(decl, kParams, unbounded, diag_);
+  RecordUnitVaryingDefaults(*unit_, cu_param_scope_, varying_defaults_);
+  ReportVaryingBounds(decl->items, *mod, kParams);
   ValidateAssertionContextRules(decl, mod, property_registry_, diag_);
   ValidateLocalVariableFlow(decl, diag_);
   ValidateCheckerFormalDefaults(decl, diag_);

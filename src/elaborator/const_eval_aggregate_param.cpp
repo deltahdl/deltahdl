@@ -793,6 +793,8 @@ bool NamesScalarUnitParam(const Expr* expr) {
   return ScalarUnitRoot(expr) != nullptr;
 }
 
+bool NamesUnitParam(const Expr* expr) { return UnitRoot(expr) != nullptr; }
+
 std::optional<ConstVal> ConstEvalUnitConstant(const Expr* name, int64_t value) {
   LocateDepth depth;
   const UnitParamValue* param = UnitRoot(name);

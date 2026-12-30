@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <string_view>
 
 #include "common/source_loc.h"
@@ -16,8 +15,6 @@ struct AssertionRead {
 
 struct AssertionInstanceArg {
   std::string_view callee;
-  size_t index = 0;
-  std::string_view name;
   SourceLoc loc;
 };
 

@@ -319,8 +319,7 @@ TEST(FlattenedSequence, AVariableAsADelayOrRepetitionBoundIsIllegal) {
   ExpectIllegal(VariablesAsABound(), Binding::kPositional);
 }
 
-TEST(FlattenedSequence,
-     DISABLED_AVariableBoundByNameDefaultOrInstanceIsIllegal) {
+TEST(FlattenedSequence, AVariableBoundByNameDefaultOrInstanceIsIllegal) {
   for (Binding binding :
        {Binding::kNamed, Binding::kDefault, Binding::kThroughAnInstance})
     ExpectIllegal(VariablesAsABound(), binding);

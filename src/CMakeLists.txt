@@ -230,6 +230,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/nexttime_index.cpp
     elaborator/always_range.cpp
     elaborator/multiclock_sequence.cpp
+    elaborator/sequence_bound_actuals.cpp
     elaborator/sequence_degeneracy.cpp
     elaborator/sequence_match_class.cpp
     elaborator/multiclock_sequence_rules.cpp

@@ -399,8 +399,8 @@ static std::vector<std::string_view> InstanceTypeNames(
 
 void Elaborator::TakePendingCheckerActuals(const ModuleDecl* decl,
                                            RtlirModule* mod) {
-  mod->constant_formals = CheckerConstantFormals(
-      decl, std::exchange(pending_checker_actuals_, {}), BuildParamScope(mod));
+  SetCheckerConstantFormals(decl, std::exchange(pending_checker_actuals_, {}),
+                            BuildParamScope(mod), mod);
   SetCheckerFreeVariables(decl, mod);
   checker_tree_actuals_[mod] = std::exchange(pending_checker_tree_actuals_, {});
 }

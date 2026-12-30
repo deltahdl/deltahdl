@@ -850,6 +850,9 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateSequenceEventArgs(const ModuleDecl* decl, RtlirModule* mod);
 
+  void ReportVaryingBounds(const std::vector<ModuleItem*>& items,
+                           const RtlirModule& mod, const ScopeMap& constants);
+
   void ValidateClockingBlock(ModuleItem* item, RtlirModule* mod);
 
   void ValidateNoFormalShadowedByBodyLocal(ModuleItem* item);

@@ -19,7 +19,6 @@ namespace {
 struct OpenInstance {
   std::string_view callee;
   int depth = 0;
-  size_t index = 0;
   size_t tokens = 0;
   Token first;
 };
@@ -29,8 +28,6 @@ struct AssertionTextScan {
   Token prev;
   Token prev2;
   int parens = 0;
-  int brackets = 0;
-  int const_bracket = 0;
   std::vector<OpenInstance> open;
   int braces = 0;
   std::vector<int> patterns;
@@ -47,17 +44,9 @@ struct AssertionTextScan {
   void FinishArg() {
     OpenInstance& inst = open.back();
     if (inst.tokens == 1 && inst.first.Is(TokenKind::kIdentifier)) {
-      item->assertion_instance_args.push_back(
-          {inst.callee, inst.index, inst.first.text, inst.first.loc});
+      item->assertion_instance_args.push_back({inst.callee, inst.first.loc});
     }
-    ++inst.index;
     inst.tokens = 0;
-  }
-
-  bool OpensConstBracket(const Token& next) const {
-    return prev.Is(TokenKind::kHashHash) || next.Is(TokenKind::kStar) ||
-           next.Is(TokenKind::kEq) || next.Is(TokenKind::kArrow) ||
-           next.Is(TokenKind::kPlus);
   }
 
   bool IsPatternKey(const Token& next) const {
@@ -87,7 +76,6 @@ struct AssertionTextScan {
       return;
     }
     if (prev.Is(TokenKind::kHashHash)) {
-      item->assertion_const_names.push_back(t.text);
       item->assertion_reads.push_back({t.text, t.loc});
       return;
     }
@@ -99,9 +87,6 @@ struct AssertionTextScan {
     if (next.Is(TokenKind::kIdentifier) || next.Is(TokenKind::kColonColon) ||
         next.Is(TokenKind::kLParen) || next.Is(TokenKind::kApostrophe)) {
       return;
-    }
-    if (const_bracket > 0) {
-      item->assertion_const_names.push_back(t.text);
     }
     item->assertion_reads.push_back(
         {t.text, t.loc, next.Is(TokenKind::kDot), OpensATypeOperand()});
@@ -116,13 +101,13 @@ struct AssertionTextScan {
       type_operand = parens;
     if (prev.Is(TokenKind::kIdentifier) && !prev2.Is(TokenKind::kDot) &&
         !prev2.Is(TokenKind::kColonColon)) {
-      open.push_back({prev.text, parens, 0, 0, {}});
+      open.push_back({prev.text, parens, 0, {}});
     }
   }
 
   void CloseParen(const Token& t) {
     if (AtArgListDepth()) {
-      if (open.back().index > 0 || open.back().tokens > 0) FinishArg();
+      FinishArg();
       open.pop_back();
     } else {
       CountArgToken(t);
@@ -138,15 +123,7 @@ struct AssertionTextScan {
 
   void OtherToken(const Token& t, const Token& next) {
     CountArgToken(t);
-    if (t.Is(TokenKind::kLBracket)) {
-      ++brackets;
-      if (const_bracket == 0 && OpensConstBracket(next)) {
-        const_bracket = brackets;
-      }
-    } else if (t.Is(TokenKind::kRBracket)) {
-      if (const_bracket == brackets) const_bracket = 0;
-      --brackets;
-    } else if (t.Is(TokenKind::kIdentifier)) {
+    if (t.Is(TokenKind::kIdentifier)) {
       Identifier(t, next);
     } else if (t.Is(TokenKind::kApostropheLBrace) || t.Is(TokenKind::kLBrace) ||
                t.Is(TokenKind::kRBrace)) {

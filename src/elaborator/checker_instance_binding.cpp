@@ -2,9 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <format>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -16,6 +14,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/sequence_bound_actuals.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -41,6 +40,13 @@ ModuleDecl* PackageChecker(const CompilationUnit* unit, std::string_view pkg,
   return nullptr;
 }
 
+BoundCheckerFormal BoundTo(std::string_view name, const Expr* actual,
+                           const BoundActualScope& scope) {
+  return {.name = name,
+          .value = ConstEvalInt(actual, scope.constants),
+          .is_settled = IsConstantAtSite(actual, scope)};
+}
+
 }  // namespace
 
 ModuleDecl* PackageCheckerNamedBy(const ModuleItem* item,
@@ -61,12 +67,12 @@ ModuleDecl* PackageCheckerNamedBy(const ModuleItem* item,
 
 BoundCheckerFormals BindCheckerActuals(const ModuleItem* item,
                                        const ModuleDecl* decl,
-                                       const ScopeMap& scope) {
+                                       const BoundActualScope& scope) {
   BoundCheckerFormals bound;
   for (size_t i = 0; i < item->inst_ports.size(); ++i) {
     auto [name, actual] = item->inst_ports[i];
     if (name.empty() && i < decl->ports.size()) name = decl->ports[i].name;
-    bound.emplace_back(name, ConstEvalInt(actual, scope));
+    bound.push_back(BoundTo(name, actual, scope));
   }
   return bound;
 }
@@ -100,20 +106,22 @@ void ReportActualsOnlyACheckerTakes(const RtlirModuleInst& inst,
   }
 }
 
-ConstantCheckerFormals CheckerConstantFormals(const ModuleDecl* decl,
-                                              const BoundCheckerFormals& bound,
-                                              const ScopeMap& scope) {
-  ConstantCheckerFormals formals;
+void SetCheckerConstantFormals(const ModuleDecl* decl,
+                               const BoundCheckerFormals& bound,
+                               const ScopeMap& scope, RtlirModule* mod) {
+  const GenBlockPrefixes kNoBlocks;
+  const BoundActualScope kDeclared{
+      .mod = *mod, .blocks = kNoBlocks, .constants = scope};
   for (const PortDecl& port : decl->ports) {
-    auto it = std::find_if(bound.begin(), bound.end(), [&](const auto& entry) {
-      return entry.first == port.name;
-    });
-    std::optional<int64_t> value =
-        it != bound.end() ? it->second
-                          : ConstEvalInt(port.default_value, scope);
-    if (value) formals.emplace_back(port.name, *value);
+    auto it = std::ranges::find(bound, port.name, &BoundCheckerFormal::name);
+    const BoundCheckerFormal kFormal =
+        it != bound.end() ? *it
+                          : BoundTo(port.name, port.default_value, kDeclared);
+    if (kFormal.value) {
+      mod->constant_formals.emplace_back(port.name, *kFormal.value);
+    }
+    if (kFormal.is_settled) mod->settled_formals.push_back(port.name);
   }
-  return formals;
 }
 
 namespace {

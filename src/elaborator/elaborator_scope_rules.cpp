@@ -678,9 +678,6 @@ void Elaborator::ValidateUnresolvedReferences(const ModuleDecl* decl,
       .CheckConstructs(decl->items);
   ReportGenvarConstantMisuse(decl, diag_);
   ReportAssertionUnresolved(decl, declared, diag_);
-  ReportNonConstantBoundActuals(
-      decl, [this](std::string_view n) { return var_types_.count(n) != 0; },
-      diag_);
   ReportSubroutineUnresolved(decl->items, declared, unit_, pkg_provided_names_,
                              diag_);
   if (!unit_hier_head_names_) {

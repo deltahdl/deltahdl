@@ -33,6 +33,7 @@
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/rtlir_typedef_facts.h"
 #include "elaborator/sensitivity.h"
+#include "elaborator/sequence_bound_actuals.h"
 #include "elaborator/state_changing_calls.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
@@ -264,6 +265,7 @@ class ElaboratorData {
   std::unordered_set<std::string_view> let_names_;
   std::unordered_set<std::string_view> sequence_names_;
   PropertyRegistry property_registry_;
+  VaryingDefaults varying_defaults_;
 
   std::unordered_map<std::string_view, const ModuleItem*> func_decls_;
   InferenceFuncs inference_funcs_;

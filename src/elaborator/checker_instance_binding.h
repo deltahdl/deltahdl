@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -22,15 +21,19 @@ ModuleDecl* PackageCheckerNamedBy(const ModuleItem* item,
 void CheckCheckerInstForm(const ModuleItem* item, const ModuleDecl* child,
                           DiagEngine& diag);
 
-using BoundCheckerFormals =
-    std::vector<std::pair<std::string_view, std::optional<int64_t>>>;
+struct BoundActualScope;
 
-using ConstantCheckerFormals =
-    std::vector<std::pair<std::string_view, int64_t>>;
+struct BoundCheckerFormal {
+  std::string_view name;
+  std::optional<int64_t> value;
+  bool is_settled = false;
+};
+
+using BoundCheckerFormals = std::vector<BoundCheckerFormal>;
 
 BoundCheckerFormals BindCheckerActuals(const ModuleItem* item,
                                        const ModuleDecl* decl,
-                                       const ScopeMap& scope);
+                                       const BoundActualScope& scope);
 
 ActualsByFormal CheckerTreeActuals(const ModuleItem* item,
                                    const ModuleDecl* decl);
@@ -38,9 +41,9 @@ ActualsByFormal CheckerTreeActuals(const ModuleItem* item,
 void ReportActualsOnlyACheckerTakes(const RtlirModuleInst& inst,
                                     const ModuleItem* item, DiagEngine& diag);
 
-ConstantCheckerFormals CheckerConstantFormals(const ModuleDecl* decl,
-                                              const BoundCheckerFormals& bound,
-                                              const ScopeMap& scope);
+void SetCheckerConstantFormals(const ModuleDecl* decl,
+                               const BoundCheckerFormals& bound,
+                               const ScopeMap& scope, RtlirModule* mod);
 
 void SetCheckerFreeVariables(const ModuleDecl* decl, RtlirModule* mod);
 

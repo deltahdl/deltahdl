@@ -30,6 +30,7 @@
 #include "elaborator/property_instance.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/sequence_bound_actuals.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/uwire_drivers.h"
@@ -679,7 +680,10 @@ void Elaborator::ElaborateChildInstance(RtlirModuleInst& inst,
   }
   if (child_decl->decl_kind == ModuleDeclKind::kChecker) {
     pending_checker_actuals_ =
-        BindCheckerActuals(item, child_decl, parent_scope);
+        BindCheckerActuals(item, child_decl,
+                           BoundActualScope{.mod = *mod,
+                                            .blocks = gen_prefix_scopes_,
+                                            .constants = parent_scope});
     pending_checker_tree_actuals_ = CheckerTreeActuals(item, child_decl);
   }
   pending_type_param_types_ = std::move(applied_type_params.written);

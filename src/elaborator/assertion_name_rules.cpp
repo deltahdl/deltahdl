@@ -107,21 +107,6 @@ void ReportRead(const ModuleItem* item, const AssertionRead& read,
              Subclause("23.9"));
 }
 
-const ModuleItem* CalleeTakingAVariableAsAConstant(
-    const ModuleItem* item, const AssertionInstanceArg& arg,
-    const DeclsByName& decls,
-    const std::function<bool(std::string_view)>& is_variable) {
-  auto it = decls.find(arg.callee);
-  if (it == decls.end()) return nullptr;
-  const ModuleItem* callee = it->second;
-  if (arg.index >= callee->prop_formals.size()) return nullptr;
-  if (!Holds(callee->assertion_const_names, callee->prop_formals[arg.index]) ||
-      Holds(item->prop_formals, arg.name) || !is_variable(arg.name)) {
-    return nullptr;
-  }
-  return callee;
-}
-
 }  // namespace
 
 void ReportAssertionUnresolved(
@@ -143,33 +128,6 @@ void ReportAssertionUnresolved(
         continue;
       }
       ReportRead(item, read, decls, diag);
-    }
-  }
-}
-
-void ReportNonConstantBoundActuals(
-    const ModuleDecl* decl,
-    const std::function<bool(std::string_view)>& is_variable,
-    DiagEngine& diag) {
-  DeclsByName decls = SequenceAndPropertyDecls(decl);
-  for (const ModuleItem* item : decl->items) {
-    if (!IsAssertionTextItem(item->kind)) continue;
-    for (const AssertionInstanceArg& arg : item->assertion_instance_args) {
-      const ModuleItem* callee =
-          CalleeTakingAVariableAsAConstant(item, arg, decls, is_variable);
-      if (callee == nullptr) continue;
-      std::string_view formal = callee->prop_formals[arg.index];
-      diag.Error(arg.loc,
-                 std::format(
-                     "the actual argument '{}' bound to the formal '{}' of "
-                     "{} '{}' is not an elaboration-time constant, and the "
-                     "formal is written in a cycle delay or a repetition "
-                     "bound",
-                     arg.name, formal,
-                     callee->kind == ModuleItemKind::kSequenceDecl ? "sequence"
-                                                                   : "property",
-                     callee->name),
-                 Subclause("16.8"));
     }
   }
 }

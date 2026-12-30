@@ -397,7 +397,6 @@ struct ModuleItem {
 
   std::vector<AssertionRead> assertion_reads;
   std::vector<std::string_view> assertion_local_names;
-  std::vector<std::string_view> assertion_const_names;
   std::vector<AssertionInstanceArg> assertion_instance_args;
   std::vector<SourceLoc> unsized_concat_items;
 

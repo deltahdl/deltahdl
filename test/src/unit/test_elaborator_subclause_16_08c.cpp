@@ -448,7 +448,7 @@ const InstanceForm kConstantActuals[] = {
      "  sequence s(k = P); a ##1 r(k); endsequence",
      "s()"}};
 
-TEST(SequenceConstantBound, DISABLED_EveryNonConstantActualIsReported) {
+TEST(SequenceConstantBound, EveryNonConstantActualIsReported) {
   for (const auto& form : kNonConstantActuals) {
     SCOPED_TRACE(std::string(form.decls) + " " + form.call);
     ExpectReported(FormSource(form), FormUse(form.call), kNonConstant);
@@ -479,7 +479,7 @@ TEST(SequenceConstantBound, AVariableActualIsReportedAtMostSites) {
   }
 }
 
-TEST(SequenceConstantBound, DISABLED_AVariableActualIsReportedAtEverySite) {
+TEST(SequenceConstantBound, AVariableActualIsReportedAtEverySite) {
   for (const auto& use : InstanceSites("s7(z)")) {
     if (!AProceduralOrGenerateSite(use)) continue;
     ExpectReported(Source(BoundTakers(), use), use, kNonConstant);
@@ -506,7 +506,7 @@ TEST(SequenceConstantBound, AVariableActualIsReportedInAnInterfaceOrProgram) {
   }
 }
 
-TEST(SequenceConstantBound, DISABLED_AVariableActualIsReportedInEveryScope) {
+TEST(SequenceConstantBound, AVariableActualIsReportedInEveryScope) {
   for (const auto& placed : ScopePlaces(kBoundDecl, "s7(a, a)")) {
     if (AnInterfaceOrProgram(placed.place)) continue;
     SCOPED_TRACE(placed.place);

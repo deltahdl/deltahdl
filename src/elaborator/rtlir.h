@@ -375,6 +375,7 @@ struct RtlirModule {
   Expr* default_disable_iff = nullptr;
   std::vector<EventExpr> inherited_default_clock;
   std::vector<std::pair<std::string_view, int64_t>> constant_formals;
+  std::vector<std::string_view> settled_formals;
   std::vector<std::string_view> free_variables;
   std::vector<std::string_view> random_initial_variables;
   std::vector<ModuleItem*> function_decls;
