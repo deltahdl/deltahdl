@@ -427,8 +427,6 @@ def test_without_cmake_the_command_is_handed_to_the_container(
             "--init",
             "--volume",
             f"{repository}:{repository}",
-            "--volume",
-            f"deltahdl-build:{local_build.OUT}",
             "--workdir",
             str(repository),
             "--env",
