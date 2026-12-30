@@ -119,9 +119,9 @@ static void CheckEnumBaseType(const DataType& dtype, SourceLoc loc,
       dtype.enum_base_kind != DataTypeKind::kNamed) {
     return;
   }
-  auto it = typedefs.find(dtype.enum_base_name);
-  if (it == typedefs.end()) return;
-  auto k = it->second.kind;
+  const auto kBase = typedefs.find(dtype.enum_base_name);
+  const DataTypeKind k =
+      kBase == typedefs.end() ? DataTypeKind::kNamed : kBase->second.kind;
   bool integer_atom = k == DataTypeKind::kByte ||
                       k == DataTypeKind::kShortint || k == DataTypeKind::kInt ||
                       k == DataTypeKind::kLongint ||

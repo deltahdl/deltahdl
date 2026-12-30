@@ -59,7 +59,19 @@ const std::vector<DataType>* GivenToScope(const DataType& type,
                                                  : &kGiven->type_params;
 }
 
+bool IsDeclaredIn(const NameScope& scope, std::string_view name,
+                  const TypeDefinition& definition) {
+  if (definition.scope == &scope) return true;
+  const auto kFound = scope.names.find(name);
+  return kFound != scope.names.end() && kFound->second.where == &scope;
+}
+
 }  // namespace
+
+bool IsForwardTypedef(const ModuleItem& item) {
+  return item.typedef_type.kind == DataTypeKind::kImplicit &&
+         item.typedef_type.type_ref_expr == nullptr;
+}
 
 bool IsInterfaceBased(const TypeDefinition& definition) {
   return definition.item != nullptr &&
@@ -100,6 +112,14 @@ void TypeDefinitions::ConformForwardsTo(
     if (forward->forward_type_kind != DataTypeKind::kImplicit)
       forward->forward_type_kind = definition.type->kind;
   }
+}
+
+void TypeDefinitions::Rename(const TypeDefinition& definition,
+                             std::string_view name) const {
+  definition.item->name = name;
+  const auto kFound = forwards_.find({definition.scope, definition.name});
+  if (kFound == forwards_.end()) return;
+  for (ModuleItem* forward : kFound->second.items) forward->name = name;
 }
 
 void TypeDefinitions::AddClass(std::string_view name, const NameScope& scope) {
@@ -324,7 +344,16 @@ NamedType TypeNameWalk::NamedIn(const DataType& type,
           .scope = kNamed.found_in,
           .is_class = kNamed.cls.scope != nullptr,
           .is_object = kNamed.value != nullptr,
-          .seen_in = kNamed.seen_in};
+          .seen_in = kNamed.seen_in,
+          .later = kNamed.later};
+}
+
+bool TypeNameWalk::NamesClass(const TypeDefinition& definition) {
+  visits_.assign(1, Visit{});
+  const Place kEnd =
+      ClassAtEnd(*definition.type, {definition.scope, nullptr, &definition});
+  cycle_ = {};
+  return kEnd.scope != nullptr;
 }
 
 const NameScope* TypeNameWalk::DeclaredFor(std::string_view name,
@@ -466,10 +495,10 @@ bool TypeNameWalk::Reaches(const Place& from, std::string_view name,
   const TypeDefinition* writer = from.written_in;
   if (writer == nullptr) return true;
   const TypeDefinition* target = definitions_.Of(type);
-  if (target == nullptr || target->scope != &found_in)
+  if (target == nullptr || !IsDeclaredIn(found_in, name, *target))
     return writer->scope != &found_in || writer->name != name;
   if (WrittenBefore(*target, *writer)) return true;
-  const TypeDefinition* forward = definitions_.ForwardOf(name, &found_in);
+  const TypeDefinition* forward = definitions_.ForwardOf(name, target->scope);
   return forward != nullptr && WrittenBefore(*forward, *writer);
 }
 

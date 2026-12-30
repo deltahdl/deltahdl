@@ -472,12 +472,6 @@ static void RegisterScopedClassNames(
   }
 }
 
-struct HandleSizingTables {
-  const TypedefMap& typedefs;
-  HandleTypeNames names;
-  Arena& arena;
-};
-
 static void SizeDataItemHandleMembers(const std::vector<ModuleItem*>& items,
                                       std::string_view scope,
                                       const HandleSizingTables& tables) {
@@ -488,8 +482,10 @@ static void SizeDataItemHandleMembers(const std::vector<ModuleItem*>& items,
   }
 }
 
-static void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
-                                      const HandleSizingTables& tables) {
+}  // namespace
+
+void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
+                               const HandleSizingTables& tables) {
   for (ClassMember* member : cls.members) {
     if (member->kind == ClassMemberKind::kProperty) {
       SizeNestedClassHandleMembers(member->data_type, tables.typedefs,
@@ -504,6 +500,8 @@ static void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
   }
 }
 
+namespace {
+
 static void SizeUnitHandleMembers(CompilationUnit& unit,
                                   const HandleSizingTables& tables) {
   SizeDataItemHandleMembers(unit.cu_items, {}, tables);
@@ -512,8 +510,10 @@ static void SizeUnitHandleMembers(CompilationUnit& unit,
   for (PackageDecl* pkg : unit.packages) {
     SizeDataItemHandleMembers(pkg->items, pkg->name, tables);
     for (ModuleItem* item : pkg->items) {
-      if (item->kind == ModuleItemKind::kClassDecl)
-        SizePropertyHandleMembers(*item->class_decl, pkg->name, tables);
+      if (item->kind != ModuleItemKind::kClassDecl) continue;
+      const std::string kKey =
+          std::format("{}::{}", pkg->name, item->class_decl->name);
+      SizePropertyHandleMembers(*item->class_decl, kKey, tables);
     }
   }
 }

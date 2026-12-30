@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -151,24 +152,47 @@ ClassTypeInfo* ClassNamed(std::string_view name, SimContext& ctx,
   return named;
 }
 
+static ClassTypeInfo* ClassSeenFrom(const ClassTypeInfo& holder,
+                                    std::string_view package,
+                                    std::string_view name, SimContext& ctx,
+                                    Arena& arena) {
+  const std::string kOutermost =
+      package.empty() ? std::string() : std::string(package) + "::";
+  for (const ClassTypeInfo* scope = &holder; scope != nullptr;
+       scope = scope->enclosing) {
+    const std::string kKey =
+        std::format("{}{}::{}", kOutermost, scope->name, name);
+    if (ClassTypeInfo* nested = ClassNamed(kKey, ctx, arena)) return nested;
+  }
+  return ClassNamed(kOutermost + std::string(name), ctx, arena);
+}
+
+static ClassTypeInfo* ClassInScope(const DataType& written,
+                                   std::string_view package, SimContext& ctx,
+                                   Arena& arena) {
+  const std::string kScoped =
+      std::format("{}::{}", written.scope_name, written.type_name);
+  ClassTypeInfo* own =
+      package.empty()
+          ? nullptr
+          : ClassNamed(std::format("{}::{}", package, kScoped), ctx, arena);
+  if (own == nullptr) own = ClassNamed(kScoped, ctx, arena);
+  return own != nullptr ? own : ClassNamed(written.type_name, ctx, arena);
+}
+
 static ClassTypeInfo* ClassWrittenIn(const ClassTypeInfo& holder,
                                      std::string_view package,
                                      const DataType& written, SimContext& ctx,
                                      Arena& arena) {
-  const std::string kName(written.type_name);
-  const bool kBare = written.scope_name.empty();
-  const std::string kScoped =
-      std::string(kBare ? holder.name : written.scope_name) + "::" + kName;
-  if (!package.empty()) {
-    const std::string kPackage = std::string(package) + "::";
-    if (ClassTypeInfo* own = ClassNamed(kPackage + kScoped, ctx, arena))
-      return own;
-    ClassTypeInfo* beside =
-        kBare ? ClassNamed(kPackage + kName, ctx, arena) : nullptr;
-    if (beside != nullptr) return beside;
-  }
-  ClassTypeInfo* scoped = ClassNamed(kScoped, ctx, arena);
-  return scoped != nullptr ? scoped : ClassNamed(kName, ctx, arena);
+  if (!written.scope_name.empty())
+    return ClassInScope(written, package, ctx, arena);
+  ClassTypeInfo* seen =
+      package.empty()
+          ? nullptr
+          : ClassSeenFrom(holder, package, written.type_name, ctx, arena);
+  return seen != nullptr
+             ? seen
+             : ClassSeenFrom(holder, {}, written.type_name, ctx, arena);
 }
 
 static ClassTypeInfo* ClassNamedByTypedef(const ModuleItem* written,
@@ -217,6 +241,17 @@ void RegisterClassScopeTypedefAliases(ClassTypeInfo* info, SimContext& ctx,
     RegisterClassTypedefAlias(*member, info, {}, ctx, arena);
     if (!info->package.empty())
       RegisterClassTypedefAlias(*member, info, info->package, ctx, arena);
+  }
+}
+
+void RegisterNestedClassAliases(const ClassTypeInfo& outer, SimContext& ctx,
+                                Arena& arena) {
+  for (const ClassMember* member : outer.decl->members) {
+    if (member->kind != ClassMemberKind::kClassDecl) continue;
+    ClassTypeInfo* nested =
+        ctx.NestedClassType(&outer, member->nested_class->name);
+    RegisterClassScopeTypedefAliases(nested, ctx, arena);
+    RegisterNestedClassAliases(*nested, ctx, arena);
   }
 }
 

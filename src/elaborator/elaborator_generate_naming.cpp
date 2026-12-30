@@ -13,6 +13,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -41,7 +42,7 @@ static void NameGenerateBlocksInScope(const std::vector<ModuleItem*>& items,
                                       std::unordered_set<std::string_view> used,
                                       Arena& arena) {
   for (auto* it : items) {
-    if (!it->name.empty()) used.insert(it->name);
+    if (!it->name.empty()) used.insert(DeclaredNameOf(it->name));
   }
 
   int64_t n = 0;
@@ -172,7 +173,7 @@ static void CollectNonGenerateDeclNames(
     std::unordered_set<std::string_view>& decl_names) {
   for (const auto* item : items) {
     if (IsGenerateConstruct(item->kind)) continue;
-    if (!item->name.empty()) decl_names.insert(item->name);
+    if (!item->name.empty()) decl_names.insert(DeclaredNameOf(item->name));
     if (!item->inst_name.empty()) decl_names.insert(item->inst_name);
     if (!item->gate_inst_name.empty()) decl_names.insert(item->gate_inst_name);
   }

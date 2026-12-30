@@ -63,9 +63,15 @@ void AddEnumMemberNames(const DataType& type, std::string_view origin,
   }
 }
 
+void AddItemName(std::string_view name, std::string_view origin,
+                 ProvidedNames& names) {
+  names.emplace(name, origin);
+  names.emplace(DeclaredNameOf(name), origin);
+}
+
 void AddPackageItemNames(const PackageDecl* pkg, const ModuleItem* pi,
                          ProvidedNames& names) {
-  if (!pi->name.empty()) names.emplace(pi->name, pkg->name);
+  if (!pi->name.empty()) AddItemName(pi->name, pkg->name, names);
   if (pi->kind == ModuleItemKind::kClassDecl && pi->class_decl &&
       !pi->class_decl->name.empty()) {
     names.emplace(pi->class_decl->name, pkg->name);
@@ -117,8 +123,9 @@ void AddImportedNamesFrom(const CompilationUnit* unit, const PackageDecl* pkg,
     const ImportItem& imp = item->import_item;
     if (imp.package_name != src_name) continue;
     if (!imp.is_wildcard) {
-      names.emplace(imp.item_name,
-                    DeclaringPackageOf(unit, src_name, imp.item_name, visited));
+      AddItemName(imp.item_name,
+                  DeclaringPackageOf(unit, src_name, imp.item_name, visited),
+                  names);
     } else if (const PackageDecl* src = FindPackageDecl(unit, src_name)) {
       ProvidedNames candidates;
       AddPackageProvidedNames(unit, src, candidates, visited);
@@ -142,8 +149,10 @@ void AddExportedNames(const CompilationUnit* unit, const PackageDecl* pkg,
     } else if (ex.is_wildcard) {
       AddImportedNamesFrom(unit, pkg, ex.package_name, names, visited);
     } else {
-      names.emplace(ex.item_name, DeclaringPackageOf(unit, ex.package_name,
-                                                     ex.item_name, visited));
+      AddItemName(
+          ex.item_name,
+          DeclaringPackageOf(unit, ex.package_name, ex.item_name, visited),
+          names);
     }
   }
 }

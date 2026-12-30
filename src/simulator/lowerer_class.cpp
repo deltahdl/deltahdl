@@ -966,6 +966,7 @@ void Lowerer::RegisterClassDecl(const ClassDecl* cls,
   RegisterClassScopeTypedefAliases(info, ctx_, arena_);
   BindDeclarationBase(info, ctx_, arena_);
   LowerNestedClassesUnder(info, ctx_, arena_);
+  RegisterNestedClassAliases(*info, ctx_, arena_);
 }
 
 static bool DeclaredInGenerateBlock(const RtlirModule& mod,

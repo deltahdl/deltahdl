@@ -430,7 +430,7 @@ static void CollectOwnParamTypeNames(
   for (const auto* m : iface->members) {
     if (m->kind == ClassMemberKind::kTypedef ||
         m->kind == ClassMemberKind::kProperty)
-      own_names.insert(m->name);
+      own_names.insert(DeclaredNameOf(m->name));
   }
 }
 
@@ -520,7 +520,8 @@ static void CollectInterfaceTypedefNames(
     std::unordered_set<const ClassDecl*>& visited) {
   if (!visited.insert(iface).second) return;
   for (const auto* m : iface->members) {
-    if (m->kind == ClassMemberKind::kTypedef) out.insert(m->name);
+    if (m->kind == ClassMemberKind::kTypedef)
+      out.insert(DeclaredNameOf(m->name));
   }
   ForEachInterfaceParent(iface, look,
                          [&](const ClassDecl* parent, std::string_view,

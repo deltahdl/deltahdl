@@ -44,7 +44,7 @@ std::unordered_set<std::string_view> ItemTypeNames(
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kTypedef ||
         item->kind == ModuleItemKind::kClassDecl)
-      types.insert(item->name);
+      types.insert(DeclaredNameOf(item->name));
   }
   return types;
 }
@@ -138,6 +138,7 @@ struct NestedImportRuleScope {
 void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
                          SourceLoc loc) {
   if (name.empty()) return;
+  name = DeclaredNameOf(name);
   auto wit = ctx.wildcard_claimed.find(name);
   if (wit != ctx.wildcard_claimed.end()) {
     ctx.diag.Error(loc,
@@ -162,7 +163,7 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
 }
 
 bool ClaimWildcardCandidate(ImportRuleCtx& ctx, const Expr* e) {
-  auto name = e->text;
+  const std::string_view name = DeclaredNameOf(e->text);
   std::vector<std::string_view> providers;
   std::unordered_set<std::string_view> origins;
   for (auto pkg : ctx.wildcard_packages) {
@@ -223,29 +224,32 @@ std::string_view ImportedOrigin(ImportRuleCtx& ctx, std::string_view name) {
 }
 
 void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
-  std::string_view origin = ImportedOrigin(binder, e->text);
-  const bool kType = PackageDeclaresType(*binder.unit, origin, e->text);
+  const std::string_view kName = DeclaredNameOf(e->text);
+  std::string_view origin = ImportedOrigin(binder, kName);
+  const bool kType = PackageDeclaresType(*binder.unit, origin, kName);
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back(
+    scope->outer_bound[kName].push_back(
         {.ref = e, .origin = origin, .names_a_type = kType});
   }
 }
 
 void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   if (binder.is_frame || !e->scope_prefix.empty()) return;
+  const std::string_view kName = DeclaredNameOf(e->text);
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back(
+    scope->outer_bound[kName].push_back(
         {.ref = e,
          .origin = {},
          .enclosing_scope_depth = binder.generate_depth,
-         .names_a_type = binder.type_names.contains(e->text)});
+         .names_a_type = binder.type_names.contains(kName)});
   }
 }
 
 void NoteUnitBinding(ImportRuleCtx& from, Expr* e, std::string_view origin) {
-  const bool kType = PackageDeclaresType(*from.unit, origin, e->text);
+  const std::string_view kName = DeclaredNameOf(e->text);
+  const bool kType = PackageDeclaresType(*from.unit, origin, kName);
   for (ImportRuleCtx* scope = &from; scope != nullptr; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back(
+    scope->outer_bound[kName].push_back(
         {.ref = e, .origin = origin, .names_a_type = kType});
   }
 }
@@ -254,7 +258,8 @@ void SettleReferenceBeforeImport(ImportRuleCtx& from, ImportRuleCtx& module,
                                  Expr* e) {
   const LateImportCheck& late = *module.late;
   std::string_view name = e->text;
-  std::string_view later = WildcardOriginAmong(module, late.wildcards, name);
+  std::string_view later =
+      WildcardOriginAmong(module, late.wildcards, DeclaredNameOf(name));
   const std::string_view kOffered = late.unit_offer(name);
   if (later.empty() || late.module_declares(name)) {
     if (e->scope_prefix.empty() && !kOffered.empty()) {
@@ -286,7 +291,7 @@ void SettleFoundReference(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e,
 }
 
 void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
-  auto name = e->text;
+  const std::string_view name = DeclaredNameOf(e->text);
   if (name.empty()) return;
   ImportRuleCtx* module = &ctx;
   for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
@@ -309,7 +314,7 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
 bool CheckAgainstEarlierExplicitImport(ImportRuleCtx& ctx,
                                        const ModuleItem* item,
                                        std::string_view pkg_name) {
-  auto name = item->import_item.item_name;
+  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
   auto eit = ctx.explicit_imports.find(name);
   if (eit == ctx.explicit_imports.end()) return false;
   std::string_view earlier = eit->second.first;
@@ -328,7 +333,7 @@ bool CheckAgainstEarlierExplicitImport(ImportRuleCtx& ctx,
 bool ReportExplicitImportAfterWildcardClaim(ImportRuleCtx& ctx,
                                             const ModuleItem* item,
                                             std::string_view pkg_name) {
-  auto name = item->import_item.item_name;
+  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
   if (WildcardClaimOrigin(ctx, name) ==
       ExplicitImportOrigin(ctx, pkg_name, name)) {
     return false;
@@ -344,7 +349,7 @@ bool ReportExplicitImportAfterWildcardClaim(ImportRuleCtx& ctx,
 
 bool ReportImportOfNoCandidate(ImportRuleCtx& ctx, const ModuleItem* item,
                                std::string_view pkg_name) {
-  auto name = item->import_item.item_name;
+  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
   bool candidate = pkg_name == "std"
                        ? StdPackageMemberNamed(name).has_value()
                        : PackageProvidesName(ctx.unit, ctx.pkg_provided_names,
@@ -360,7 +365,7 @@ bool ReportImportOfNoCandidate(ImportRuleCtx& ctx, const ModuleItem* item,
 
 void HandleExplicitImport(ImportRuleCtx& ctx, const ModuleItem* item,
                           std::string_view pkg_name) {
-  auto name = item->import_item.item_name;
+  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
   if (ReportImportOfNoCandidate(ctx, item, pkg_name)) return;
   if (CheckAgainstEarlierExplicitImport(ctx, item, pkg_name)) return;
   if (ctx.seen_decls.count(name)) {
@@ -582,7 +587,7 @@ void TrackEnumConstants(ImportRuleCtx& ctx, const DataType& type,
 void HandleDeclarationImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   TrackImportRuleDecl(ctx, item->name, item->loc);
   if (item->kind == ModuleItemKind::kTypedef || DeclaresTypeParam(*item))
-    ctx.type_names.insert(item->name);
+    ctx.type_names.insert(DeclaredNameOf(item->name));
   TrackEnumConstants(ctx, item->typedef_type, item->loc);
   TrackEnumConstants(ctx, item->data_type, item->loc);
   WrittenNames refs;

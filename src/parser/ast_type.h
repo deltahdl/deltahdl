@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/source_loc.h"
+#include "common/type_name_marks.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
@@ -154,10 +155,14 @@ struct DataType {
   bool names_class = false;
 };
 
-inline constexpr char kSecondNameMark = ' ';
-
 inline std::string_view FirstNameOf(std::string_view type_name) {
-  return type_name.substr(0, type_name.find(kSecondNameMark));
+  return type_name.substr(0, type_name.find_first_of(kTypeNameMarks));
+}
+
+inline std::string_view DeclaredNameOf(std::string_view name) {
+  return name.contains(kSecondNameMark)
+             ? name
+             : name.substr(0, name.find(kOwnNameMark));
 }
 
 struct FunctionArg {

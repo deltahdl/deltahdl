@@ -524,10 +524,14 @@ static bool DimNamesTypeParam(const Expr* dim, const ClassDecl* decl) {
 }
 
 size_t LeadingAssocDims(std::span<const Expr* const> dims,
-                        const ClassDecl* decl, SimContext& ctx) {
+                        const ClassTypeInfo* declaring, SimContext& ctx) {
+  const ClassDecl* decl = declaring == nullptr ? nullptr : declaring->decl;
+  ctx.PushMethodClass(declaring == nullptr ? ctx.CurrentMethodClass()
+                                           : declaring);
   const auto kOther = std::ranges::find_if_not(dims, [&](const Expr* dim) {
     return IsAssocIndexDim(dim, ctx) || DimNamesTypeParam(dim, decl);
   });
+  ctx.PopMethodClass();
   return static_cast<size_t>(kOther - dims.begin());
 }
 
@@ -536,7 +540,7 @@ namespace {
 bool DeclaresAssocProperty(const ClassMember* member,
                            const ClassTypeInfo* declaring, SimContext& ctx) {
   return LeadingAssocDims(PropertyUnpackedDims(member, declaring, ctx),
-                          declaring->decl, ctx) > 0;
+                          declaring, ctx) > 0;
 }
 
 const ClassMember* FindAssocPropertyDecl(const ClassTypeInfo* type,
@@ -561,28 +565,34 @@ DataType ResolveNamedType(const DataType& type) {
   return TypeNameToDataType(type.type_ref_expr->text);
 }
 
-DataType PropertyIndexType(const ClassMember* member,
-                           const ClassTypeInfo* declaring,
-                           const ClassObject* obj, SimContext& ctx) {
-  const ClassDecl* decl = declaring->decl;
-  const Expr* dim = PropertyUnpackedDims(member, declaring, ctx)[0];
-  if (!DimNamesTypeParam(dim, decl)) return AssocIndexType(dim, ctx);
-  const DataType* bound = TypeParamActual(obj, decl, dim->text);
-  DataType index_type = ResolveNamedType(*bound);
+DataType BoundIndexType(std::string_view parameter, const ClassDecl* decl,
+                        const ClassObject* obj) {
+  DataType index_type =
+      ResolveNamedType(*TypeParamActual(obj, decl, parameter));
   if (index_type.kind == DataTypeKind::kImplicit)
     index_type = TypeNameToDataType("int");
   return index_type;
 }
 
-AssocArraySpec PropertyIndexSpec(const ClassMember* member,
-                                 const ClassTypeInfo* declaring,
-                                 const ClassObject* obj, bool elem_4state,
-                                 SimContext& ctx) {
+void ShapePropertyIndex(AssocArrayObject* aa, const ClassMember* member,
+                        const ClassTypeInfo* declaring, const ClassObject* obj,
+                        SimContext& ctx) {
   const Expr* dim = PropertyUnpackedDims(member, declaring, ctx)[0];
-  if (!DimNamesTypeParam(dim, declaring->decl))
-    return AssocIndexSpec(dim, elem_4state, ctx);
-  return AssocIndexSpecOfType(PropertyIndexType(member, declaring, obj, ctx),
-                              elem_4state, ctx);
+  const bool kIsBound = DimNamesTypeParam(dim, declaring->decl);
+  ctx.PushMethodClass(kIsBound ? ctx.CurrentMethodClass() : declaring);
+  const DataType kType = kIsBound
+                             ? BoundIndexType(dim->text, declaring->decl, obj)
+                             : AssocIndexType(dim, ctx);
+  const AssocArraySpec kSpec =
+      kIsBound ? AssocIndexSpecOfType(kType, aa->is_4state, ctx)
+               : AssocIndexSpec(dim, aa->is_4state, ctx);
+  aa->is_string_key = IndexTypeIsString(kType, ctx);
+  aa->is_wildcard = kSpec.is_wildcard;
+  aa->index_width = kSpec.index_width;
+  aa->is_index_signed = kSpec.is_index_signed;
+  aa->index_class = kSpec.index_class;
+  aa->index_type_name = kSpec.index_type_name;
+  ctx.PopMethodClass();
 }
 
 void ApplyAssocShape(AssocArrayObject* aa, const AssocArrayObject& shape) {
@@ -625,20 +635,11 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
   }
   const auto& prop = *found;
   uint32_t elem_width = prop.width;
-  bool elem_4state = prop.is_4state;
-  AssocArraySpec spec =
-      PropertyIndexSpec(member, declaring, obj, elem_4state, ctx);
   auto* aa = ctx.GetArena().Create<AssocArrayObject>();
   aa->elem_width = elem_width;
-  aa->is_string_key =
-      IndexTypeIsString(PropertyIndexType(member, declaring, obj, ctx), ctx);
-  aa->is_wildcard = spec.is_wildcard;
-  aa->index_width = spec.index_width;
-  aa->is_4state = spec.is_4state;
+  aa->is_4state = prop.is_4state;
   aa->is_signed = prop.is_signed;
-  aa->is_index_signed = spec.is_index_signed;
-  aa->index_class = spec.index_class;
-  aa->index_type_name = spec.index_type_name;
+  ShapePropertyIndex(aa, member, declaring, obj, ctx);
   aa->static_owner = obj == nullptr ? declaring : nullptr;
   aa->elem_class = PropertyClassName(obj, declaring, member->name, ctx);
   if (prop.assoc_shape != nullptr) ApplyAssocShape(aa, *prop.assoc_shape);

@@ -53,7 +53,7 @@ static std::string_view BlockTypedefName(const Stmt* s) {
   if (item->kind != ModuleItemKind::kTypedef ||
       item->typedef_type.kind == DataTypeKind::kImplicit)
     return {};
-  return item->name;
+  return DeclaredNameOf(item->name);
 }
 
 void CheckBlockNameSpace(const std::vector<Stmt*>& stmts,

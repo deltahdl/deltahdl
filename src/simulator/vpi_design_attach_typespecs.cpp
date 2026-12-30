@@ -342,12 +342,12 @@ TypespecsByName MakeTypespecs(const std::vector<ModuleItem*>& items,
     VpiObject* typespec =
         item->is_second_name
             ? maker.Of(item->typedef_type, {}, std::string_view{}, nullptr)
-            : maker.Of(item->typedef_type, item->unpacked_dims, item->name,
-                       at.scope);
+            : maker.Of(item->typedef_type, item->unpacked_dims,
+                       FirstNameOf(item->name), at.scope);
     if (typespec == nullptr) continue;
     made[item->name] = typespec;
     if (item->is_second_name) continue;
-    typespec->full_name = VpiScopedFullName(at.scope, item->name);
+    typespec->full_name = VpiScopedFullName(at.scope, FirstNameOf(item->name));
     at.scope->children.push_back(typespec);
   }
   return made;

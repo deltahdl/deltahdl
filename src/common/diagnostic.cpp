@@ -1,6 +1,7 @@
 #include "common/diagnostic.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <iostream>
 #include <string>
@@ -9,8 +10,18 @@
 
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "common/type_name_marks.h"
 
 namespace delta {
+
+static std::string WithNamesAsWritten(std::string msg) {
+  std::size_t mark = msg.find_first_of(kTypeNameMarks);
+  while (mark != std::string::npos) {
+    msg.erase(mark, msg.find_first_not_of("0123456789", mark + 1) - mark);
+    mark = msg.find_first_of(kTypeNameMarks, mark);
+  }
+  return msg;
+}
 
 static const char* SeverityLabel(DiagSeverity sev) {
   return sev == DiagSeverity::kWarning ? "warning" : "error";
@@ -44,6 +55,7 @@ void DiagEngine::Error(SourceLoc loc, std::string msg, Subclause subclause) {
 
 void DiagEngine::ErrorOnce(SourceLoc loc, std::string msg,
                            Subclause subclause) {
+  msg = WithNamesAsWritten(std::move(msg));
   bool fresh = std::ranges::none_of(diags_, [&](const Diagnostic& d) {
     return std::tie(d.loc.line, d.message) == std::tie(loc.line, msg);
   });
@@ -60,7 +72,8 @@ void DiagEngine::Emit(DiagSeverity sev, SourceLoc loc, std::string msg,
     return;
   }
   if (sev == DiagSeverity::kError) ++error_count_;
-  diags_.push_back({sev, loc, std::move(msg), std::string(subclause.Text())});
+  diags_.push_back({sev, loc, WithNamesAsWritten(std::move(msg)),
+                    std::string(subclause.Text())});
   if (!quiet_) PrintDiagnostic(src_mgr_, diags_.back());
 }
 

@@ -1,5 +1,7 @@
 #include "elaborator/type_names_in_expr.h"
 
+#include <unordered_set>
+
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
@@ -53,7 +55,20 @@ void Visit(Node* e, const TypeNameVisitor<Node, Type>& visit) {
   ForEachExprChild(e, [&](Node* child) { Visit<Node, Type>(child, visit); });
 }
 
+bool RandomizesAnObject(const Expr& e) {
+  return e.kind == ExprKind::kCall && e.lhs != nullptr &&
+         e.lhs->kind == ExprKind::kMemberAccess &&
+         !e.lhs->is_scope_resolution && e.lhs->rhs->text == "randomize";
+}
+
 }  // namespace
+
+void KeepPartsNamedIn(const Expr& e, std::unordered_set<const Expr*>& parts) {
+  if (e.kind == ExprKind::kTagged || e.kind == ExprKind::kMemberAccess)
+    parts.insert(e.rhs);
+  if (e.with_expr != nullptr || RandomizesAnObject(e))
+    parts.insert(e.args.begin(), e.args.end());
+}
 
 DataType TypeNamedByExpr(const Expr& name) {
   return name.kind == ExprKind::kCast ? TypeNameToDataType(name.text)

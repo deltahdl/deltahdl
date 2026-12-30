@@ -10,6 +10,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -64,17 +65,19 @@ void CheckDeclRedeclaration(const ModuleItem* item,
 void Elaborator::DeclareInModuleNameSpace(std::string_view name,
                                           SourceLoc loc) {
   if (name.empty()) return;
-  if (gen_prefix_.empty() && (ansi_port_names_.contains(name) ||
-                              non_ansi_complete_ports_.contains(name) ||
-                              non_ansi_partial_ports_.contains(name))) {
-    diag_.Error(loc, std::format("redeclaration of port '{}'", name),
+  const std::string_view kWritten = DeclaredNameOf(name);
+  if (gen_prefix_.empty() && (ansi_port_names_.contains(kWritten) ||
+                              non_ansi_complete_ports_.contains(kWritten) ||
+                              non_ansi_partial_ports_.contains(kWritten))) {
+    diag_.Error(loc, std::format("redeclaration of port '{}'", kWritten),
                 Subclause("3.13"));
     return;
   }
-  if (!declared_names_.insert(ScopedName(name)).second) {
-    diag_.Error(loc, std::format("redeclaration of '{}'", name),
+  if (!declared_names_.insert(ScopedName(kWritten)).second) {
+    diag_.Error(loc, std::format("redeclaration of '{}'", kWritten),
                 Subclause("23.9"));
   }
+  declared_names_.insert(ScopedName(name));
 }
 
 bool Elaborator::ReconcilePartialPort(std::string_view name, bool decl_signed,

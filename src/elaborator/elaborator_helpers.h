@@ -227,6 +227,15 @@ void RegisterScopedClassTypedefKeys(const ClassDecl* cls,
 void RegisterClassTypedefKeys(const ClassDecl* cls, std::string_view scope,
                               const ClassTypedefTables& tables);
 
+struct HandleSizingTables {
+  const TypedefMap& typedefs;
+  HandleTypeNames names;
+  Arena& arena;
+};
+
+void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
+                               const HandleSizingTables& tables);
+
 void ReportUnresolvedClassScopedType(const DataType& dtype, SourceLoc loc,
                                      const TypedefMap& typedefs,
                                      const CompilationUnit* unit,

@@ -556,4 +556,90 @@ TEST(PackageExportSim, AnExportLeavesTheConstantThePackageDeclaresItself) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(TypedefNamedLikeAClassExportSim, AnExportHandsThePackagesTypedefOn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class T;
+endclass
+package p;
+  typedef int T;
+endpackage
+package named;
+  import p::T;
+  export p::T;
+endpackage
+package used;
+  import p::*;
+  export p::*;
+  T w = 3;
+endpackage
+package all;
+  import p::*;
+  export *::*;
+  T w = 4;
+endpackage
+module by_name;
+  import named::T;
+  T v = 300;
+  initial #1 $display("%0d", v);
+endmodule
+module by_star;
+  import used::*;
+  T v = 301;
+  initial #2 $display("%0d %0d", v, w);
+endmodule
+module by_scope;
+  all::T v = 302;
+  p::T u = 5;
+  initial #3 $display("%0d %0d %0d", v, all::w, u);
+endmodule
+module top;
+  by_name a ();
+  by_star b ();
+  by_scope c ();
+endmodule
+)",
+                       f),
+            "300\n301 3\n302 4 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(TypedefNamedLikeAClassExportSim, AConstantAPackageExportsKeepsItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package q;
+  localparam int w = 5;
+  function automatic int f();
+    return 3;
+  endfunction
+endpackage
+package t;
+  import q::w;
+  import q::f;
+  export q::w;
+  export q::f;
+endpackage
+module other;
+  typedef int w;
+  typedef int f;
+endmodule
+module top;
+  int early = t::w;
+  int called = t::f();
+  typedef int t;
+  t late = 7;
+  initial $display("%0d %0d %0d", early, late, called);
+endmodule
+package z;
+  class t;
+  endclass
+  class w;
+  endclass
+  class f;
+  endclass
+endpackage
+)",
+                       f),
+            "5 7 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

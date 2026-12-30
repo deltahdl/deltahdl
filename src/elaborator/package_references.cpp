@@ -12,6 +12,7 @@
 
 #include "common/source_loc.h"
 #include "elaborator/scoped_walk.h"
+#include "elaborator/type_names_in_expr.h"
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -130,30 +131,13 @@ class PackageReferenceWalk : public ScopedWalk {
   }
 
   void KeepParts(const Expr& e, const NameScope& scope) {
-    if (e.kind == ExprKind::kTagged) parts_.insert(e.rhs);
-    if (e.with_expr != nullptr || RandomizesAnObject(e)) {
-      parts_.insert(e.args.begin(), e.args.end());
-    }
-    if (e.kind != ExprKind::kMemberAccess) return;
-    parts_.insert(e.rhs);
-    if (!e.is_scope_resolution) return;
+    KeepPartsNamedIn(e, parts_);
+    if (e.kind != ExprKind::kMemberAccess || !e.is_scope_resolution) return;
     if (e.lhs->text == "local") {
-      ReferTo(e.rhs->text, e.range.start, *CallerOf(&scope));
+      ReferTo(e.rhs->text, e.range.start, CallerOf(scope));
     } else if (Scopes().DeclaresPackage(e.lhs->text)) {
       parts_.insert(e.lhs);
     }
-  }
-
-  static bool RandomizesAnObject(const Expr& e) {
-    return e.kind == ExprKind::kCall && e.lhs != nullptr &&
-           e.lhs->kind == ExprKind::kMemberAccess &&
-           !e.lhs->is_scope_resolution && e.lhs->rhs->text == "randomize";
-  }
-
-  static const NameScope* CallerOf(const NameScope* scope) {
-    const NameScope* at = scope;
-    while (at->outer != nullptr && at->members == nullptr) at = at->outer;
-    return at->outer == nullptr ? scope : at->outer;
   }
 
   template <typename Target>

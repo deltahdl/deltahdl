@@ -13,6 +13,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/declared_class_key.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -103,7 +104,7 @@ AssocArraySpec AssocIndexSpecOfType(const DataType& index_type,
     spec.is_index_signed = IsSignedType(index_type, {});
   } else if (ctx.FindClassType(index_type.type_name) != nullptr) {
     spec.index_width = 64;
-    spec.index_class = index_type.type_name;
+    spec.index_class = DeclaredClassKey(index_type, ctx, ctx.GetArena());
   } else {
     spec.index_type_name = index_type.type_name;
     if (uint32_t named = ctx.FindTypeWidth(index_type.type_name); named != 0) {

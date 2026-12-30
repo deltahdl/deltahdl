@@ -181,7 +181,7 @@ const ClassTypeInfo* ScopeResolvedClass(const Expr* base, SimContext& ctx,
     return PackageQualifiedClassOf(base, ctx, member);
   if (base->lhs->kind != ExprKind::kIdentifier) return nullptr;
   member = base->rhs->text;
-  return ctx.FindClassType(base->lhs->text);
+  return ClassOfScopePrefix(base->lhs, ctx, ctx.GetArena());
 }
 
 namespace {

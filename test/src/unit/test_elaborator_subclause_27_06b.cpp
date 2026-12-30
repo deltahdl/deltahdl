@@ -136,6 +136,22 @@ TEST(GenerateBlockLeadingZeros, EachKindOfDeclarationTakesLeadingZeros) {
                   .contains("genblk01_a"));
 }
 
+TEST(GenerateBlockLeadingZeros, ATypedefNamedLikeAClassTakesLeadingZeros) {
+  EXPECT_EQ(VariableNames("module top;\n"
+                          "  typedef int genblk1;\n"
+                          "  if (1) begin logic a; end\n"
+                          "  if (1) begin : named\n"
+                          "    typedef int genblk1;\n"
+                          "    if (1) begin logic b; end\n"
+                          "  end\n"
+                          "endmodule\n"
+                          "package p;\n"
+                          "  class genblk1;\n"
+                          "  endclass\n"
+                          "endpackage\n"),
+            (std::set<std::string>{"genblk01_a", "named_genblk01_b"}));
+}
+
 TEST(GenerateBlockLeadingZeros, DISABLED_AnInstanceNameTakesLeadingZeros) {
   for (const std::string& inst : {"  s genblk1();\n", "  i genblk1();\n"}) {
     std::string src =

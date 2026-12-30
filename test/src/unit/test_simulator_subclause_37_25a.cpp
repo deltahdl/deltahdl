@@ -217,6 +217,20 @@ class TypespecsOfARun : public VpiDesignRun {
   }
 };
 
+TEST_F(TypespecsOfARun, ATypedefNamedLikeAClassElsewhereHasItsWrittenName) {
+  Run("class Outer; class T; endclass endclass\n"
+      "module top; typedef logic [3:0] T; T v; endmodule\n");
+  vpiHandle top = By("top");
+  ASSERT_NE(top, nullptr);
+  EXPECT_EQ(NamesOf(vpiTypedef, top), std::vector<std::string>{"T"});
+  vpiHandle named = Named(vpiTypedef, top, "T");
+  ASSERT_NE(named, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiFullName, named), "top.T");
+  vpiHandle typespec = vpi_handle(vpiTypespec, By("top.v"));
+  ASSERT_NE(typespec, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiName, typespec), "T");
+}
+
 TEST_F(TypespecsOfARun, ATypedefOfATypedefReachesItThroughTypedefAlias) {
   Run("typedef int word_t;\n"
       "module top; typedef logic [3:0] nib_t; typedef nib_t half_t;\n"

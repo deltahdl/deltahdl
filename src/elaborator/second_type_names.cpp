@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/type_name_marks.h"
 #include "elaborator/type_name_paths.h"
 #include "elaborator/type_name_walk.h"
 #include "elaborator/value_scopes.h"

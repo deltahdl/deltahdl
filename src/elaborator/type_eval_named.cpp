@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -334,10 +335,39 @@ static const DataType* NestedAggregateSource(const StructMember& m,
   return aggregate ? named : nullptr;
 }
 
-static bool ScopeDeclares(const DataType& end, std::string_view scope,
-                          const std::unordered_set<std::string_view>& names) {
-  return !scope.empty() && end.scope_name.empty() &&
-         names.contains(std::string(scope) + "::" + std::string(end.type_name));
+static std::string_view ScopeOfKey(std::string_view key) {
+  const std::size_t kSeparator = key.rfind("::");
+  return kSeparator == std::string_view::npos ? std::string_view{}
+                                              : key.substr(0, kSeparator);
+}
+
+static std::string_view ScopeDeclaring(std::string_view name,
+                                       std::string_view scope,
+                                       const TypedefMap& typedefs,
+                                       const HandleTypeNames& names) {
+  for (; !scope.empty() && scope != "$unit"; scope = ScopeOfKey(scope)) {
+    const std::string kKey = std::format("{}::{}", scope, name);
+    if (auto it = typedefs.find(kKey); it != typedefs.end())
+      return ScopeOfKey(it->first);
+    if (auto it = names.classes.find(kKey); it != names.classes.end())
+      return ScopeOfKey(*it);
+    if (auto it = names.covergroups.find(kKey); it != names.covergroups.end())
+      return ScopeOfKey(*it);
+  }
+  return {};
+}
+
+static DataType LastTypeSeenFrom(DataType written, std::string_view scope,
+                                 const TypedefMap& typedefs,
+                                 const HandleTypeNames& names) {
+  if (IsBareTypeName(written))
+    written.scope_name =
+        ScopeDeclaring(written.type_name, scope, typedefs, names);
+  DataType end = LastTypeInChain(written, typedefs);
+  if (IsBareTypeName(end))
+    end.scope_name = ScopeDeclaring(
+        end.type_name, ScopeOfKey(TypeChainKey(written)), typedefs, names);
+  return end;
 }
 
 static bool IsOneOf(const DataType& end,
@@ -345,16 +375,15 @@ static bool IsOneOf(const DataType& end,
   return names.contains(end.type_name) || names.contains(TypeChainKey(end));
 }
 
-static bool IndexNamesClass(
-    const StructMember& m, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names,
-    std::string_view scope) {
+static bool IndexNamesClass(const StructMember& m, const TypedefMap& typedefs,
+                            const HandleTypeNames& names,
+                            std::string_view scope) {
   if (m.unpacked_dims.size() != 1 || m.unpacked_dims[0] == nullptr)
     return false;
   const DataType kSpelled = TypeSpelledBy(m.unpacked_dims[0]);
   if (kSpelled.kind != DataTypeKind::kNamed) return false;
-  const DataType& end = LastTypeInChain(kSpelled, typedefs);
-  return ScopeDeclares(end, scope, class_names) || IsOneOf(end, class_names);
+  return IsOneOf(LastTypeSeenFrom(kSpelled, scope, typedefs, names),
+                 names.classes);
 }
 
 static void RestoreWrittenName(StructMember& m) {
@@ -385,20 +414,16 @@ void SizeClassHandleMembers(DataType& dt, const TypedefMap& typedefs,
                             std::string_view scope) {
   for (StructMember& m : dt.struct_members) {
     RestoreWrittenName(m);
-    m.indexed_by_class = IndexNamesClass(m, typedefs, names.classes, scope);
+    m.indexed_by_class = IndexNamesClass(m, typedefs, names, scope);
     DataType written;
     written.kind = m.type_kind;
     written.type_name = m.type_name;
     written.scope_name = m.scope_name;
     written.outer_scope_names = m.outer_scope_names;
-    const DataType& end = LastTypeInChain(written, typedefs);
-    const bool kScoped = ScopeDeclares(end, scope, names.classes) ||
-                         ScopeDeclares(end, scope, names.covergroups);
-    if (!kScoped && !IsOneOf(end, names.classes) &&
-        !IsOneOf(end, names.covergroups))
+    const DataType kEnd = LastTypeSeenFrom(written, scope, typedefs, names);
+    if (!IsOneOf(kEnd, names.classes) && !IsOneOf(kEnd, names.covergroups))
       continue;
-    SizeAsHandle(m, end.type_name, kScoped ? scope : end.scope_name,
-                 end.outer_scope_names);
+    SizeAsHandle(m, kEnd.type_name, kEnd.scope_name, kEnd.outer_scope_names);
   }
 }
 
@@ -431,12 +456,8 @@ void SizeNestedClassHandleMembers(DataType& dt, const TypedefMap& typedefs,
 void SizeTypedefClassHandleMembers(TypedefMap& typedefs,
                                    const HandleTypeNames& names, Arena& arena) {
   for (auto& [kKey, type] : typedefs) {
-    const std::size_t kSep = kKey.rfind("::");
-    std::string_view scope = kSep == std::string_view::npos
-                                 ? std::string_view{}
-                                 : kKey.substr(0, kSep);
-    if (scope == "$unit") scope = {};
-    SizeNestedClassHandleMembers(type, typedefs, names, arena, scope);
+    SizeNestedClassHandleMembers(type, typedefs, names, arena,
+                                 ScopeOfKey(kKey));
   }
 }
 

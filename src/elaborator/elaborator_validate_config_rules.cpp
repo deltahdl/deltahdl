@@ -401,7 +401,7 @@ bool TypeDeclaresEnumLiteral(const DataType& type, std::string_view name) {
 }
 
 bool PackageItemDeclaresName(const ModuleItem* pi, std::string_view name) {
-  if (pi->name == name) return true;
+  if (DeclaredNameOf(pi->name) == name) return true;
   return TypeDeclaresEnumLiteral(pi->typedef_type, name) ||
          TypeDeclaresEnumLiteral(pi->data_type, name);
 }
@@ -419,7 +419,7 @@ bool PackageProvidesName(const PackageDecl* src_pkg, std::string_view name,
 bool ImportsName(const PackageDecl* pkg, const ImportItem& import,
                  std::string_view name) {
   return import.is_wildcard ? pkg->names_referred_to.contains(name)
-                            : import.item_name == name;
+                            : DeclaredNameOf(import.item_name) == name;
 }
 
 bool PackageActuallyImports(const PackageDecl* pkg, std::string_view src,
@@ -457,7 +457,7 @@ bool NamedExportProvidesName(
   if (ex.is_wildcard) {
     if (!PackageActuallyImports(exporting_pkg, ex.package_name, name))
       return false;
-  } else if (ex.item_name != name) {
+  } else if (DeclaredNameOf(ex.item_name) != name) {
     return false;
   }
   auto sub = visited;
@@ -508,8 +508,8 @@ const PackageDecl* ResolveExportSource(const ModuleItem* item,
     return nullptr;
   }
   std::unordered_set<const PackageDecl*> visited;
-  if (!PackageProvidesName(src_it->second, ex.item_name, pkg_by_name,
-                           visited)) {
+  if (!PackageProvidesName(src_it->second, DeclaredNameOf(ex.item_name),
+                           pkg_by_name, visited)) {
     diag.Error(
         item->loc,
         std::format("'{}' is not a candidate for import from package '{}'",
@@ -555,7 +555,7 @@ void RecordWildcardSourcedExport(
   auto key = std::string(ex.package_name) + "::" + std::string(ex.item_name);
   if (imports.wildcard_sources.count(ex.package_name) != 0 &&
       imports.direct_imports.count(key) == 0) {
-    wildcard_export_refs.insert(ex.item_name);
+    wildcard_export_refs.insert(DeclaredNameOf(ex.item_name));
   }
 }
 

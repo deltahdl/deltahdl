@@ -35,6 +35,8 @@ struct TypeDefinition {
   bool is_parameter = false;
 };
 
+bool IsForwardTypedef(const ModuleItem& item);
+
 bool IsInterfaceBased(const TypeDefinition& definition);
 
 bool WrittenBefore(const TypeDefinition& a, const TypeDefinition& b);
@@ -46,6 +48,8 @@ class TypeDefinitions {
   void AddForward(ModuleItem& item, const NameScope& scope);
 
   void ConformForwardsTo(const TypeDefinition& definition) const;
+
+  void Rename(const TypeDefinition& definition, std::string_view name) const;
 
   const std::deque<TypeDefinition>& All() const { return all_; }
 
@@ -87,6 +91,7 @@ struct NamedType {
   bool is_class = false;
   bool is_object = false;
   const NameScope* seen_in = nullptr;
+  const TypeDefinition* later = nullptr;
 };
 
 class TypeNameWalk {
@@ -97,6 +102,8 @@ class TypeNameWalk {
   TypedefCycle CycleFrom(const TypeDefinition& start);
 
   NamedType NamedIn(const DataType& type, const TypeDefinition& writer);
+
+  bool NamesClass(const TypeDefinition& definition);
 
   const NameScope* DeclaredFor(std::string_view name, const NameScope& reader);
 

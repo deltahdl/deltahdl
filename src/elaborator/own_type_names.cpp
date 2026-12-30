@@ -12,6 +12,7 @@
 
 #include "common/arena.h"
 #include "common/source_loc.h"
+#include "common/type_name_marks.h"
 #include "elaborator/class_specialization_walk.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/type_name_walk.h"
@@ -21,6 +22,7 @@
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "parser/constraint_exprs.h"
 #include "parser/member_type.h"
@@ -31,24 +33,49 @@ namespace {
 
 class OwnTypeUses : public ScopedWalk {
  public:
-  OwnTypeUses(const OwnTypeNames& names, ValueScopes& scopes,
-              TypeNameWalk& walk)
+  OwnTypeUses(OwnTypeNames& names, ValueScopes& scopes, TypeNameWalk& walk)
       : ScopedWalk(scopes), names_(names), walk_(walk) {}
 
  private:
   void VisitExpr(const Expr& e, const NameScope& scope) override {
     auto& name = const_cast<Expr&>(e);
-    if (e.kind == ExprKind::kMemberAccess) selected_.insert(e.rhs);
-    if (selected_.contains(&e)) return;
+    KeepPartsNamedIn(e, parts_);
+    if (parts_.contains(&e)) return;
     if (e.has_param_spec) NameArguments(name, scope);
-    if (NamesAType(e))
-      Rename(name, OwnNameOf(TypeNamedByExpr(e), e.range.start, scope));
-    NameIn(name.scope_prefix, e.range.start, scope);
+    if (NamesAType(e)) {
+      DataType named = TypeNamedByExpr(e);
+      const NameScope& from = TakeLocal(named) ? CallerOf(scope) : scope;
+      Rename(name, OwnNameOf(named, UsedAt(e), from));
+    }
+    NameIn(name.scope_prefix, UsedAt(e), scope);
   }
 
   void VisitType(const DataType& type, SourceLoc loc,
                  const NameScope& scope) override {
     NameIn(const_cast<DataType&>(type), loc, scope);
+    WalkExpr(type.enum_base_name_dim_left, scope);
+    WalkExpr(type.enum_base_name_dim_right, scope);
+    for (const EnumMember& member : type.enum_members)
+      WalkExpr(member.value, scope);
+  }
+
+  void VisitModule(const ModuleDecl& decl, const NameScope& scope) override {
+    for (const PortDecl& object : decl.port_expr_objects) {
+      WalkType(object.data_type, object.loc, scope);
+      for (const Expr* dim : object.unpacked_dims) WalkExpr(dim, scope);
+    }
+  }
+
+  void VisitItem(const ModuleItem& item, const NameScope& scope) override {
+    if (item.nettype_resolve_scope != nullptr)
+      VisitType(*item.nettype_resolve_scope, item.loc, scope);
+    const bool kNamesAnItem = item.kind == ModuleItemKind::kImportDecl ||
+                              item.kind == ModuleItemKind::kExportDecl;
+    if (!kNamesAnItem || item.import_item.is_wildcard) return;
+    ImportItem& named = const_cast<ModuleItem&>(item).import_item;
+    const ValueSymbol* found = Scopes().FindHere(
+        named.item_name, Scopes().PackageScope(named.package_name));
+    if (found != nullptr) Rename(named.item_name, names_.Of(*found));
   }
 
   void VisitClass(const ClassDecl& cls, const NameScope& scope) override {
@@ -71,6 +98,26 @@ class OwnTypeUses : public ScopedWalk {
   void VisitConstraints(const ClassMember& block,
                         const NameScope& scope) override {
     ForEachConstraintExpr(block, [&](const Expr* e) { WalkExpr(e, scope); });
+  }
+
+  static bool TakeLocal(DataType& named) {
+    std::vector<std::string_view>& outer = named.outer_scope_names;
+    std::string_view& first = outer.empty() ? named.scope_name : outer.front();
+    if (first != "local") return false;
+    if (outer.empty()) {
+      first = {};
+    } else {
+      outer.erase(outer.begin());
+    }
+    return true;
+  }
+
+  static void StepOut(DataType& named) {
+    std::vector<std::string_view>& outer = named.outer_scope_names;
+    named.type_name = named.scope_name;
+    named.type_params.clear();
+    named.scope_name = outer.empty() ? std::string_view{} : outer.back();
+    if (!outer.empty()) outer.pop_back();
   }
 
   static bool NamesAType(const Expr& e) {
@@ -109,10 +156,7 @@ class OwnTypeUses : public ScopedWalk {
       std::string_view& step = outer.size() == named.outer_scope_names.size()
                                    ? named.scope_name
                                    : named.outer_scope_names[outer.size()];
-      written.type_name = written.scope_name;
-      written.type_params.clear();
-      written.scope_name = outer.empty() ? std::string_view{} : outer.back();
-      if (!outer.empty()) outer.pop_back();
+      StepOut(written);
       Rename(step, OwnNameOf(written, loc, scope));
     }
   }
@@ -137,6 +181,9 @@ class OwnTypeUses : public ScopedWalk {
   }
 
   void NameIn(StructMember& member, SourceLoc loc, const NameScope& scope) {
+    WalkTypes(member.type_params, loc, scope);
+    for (const DataType& specialized : member.specialized_scopes)
+      WalkTypes(specialized.type_params, loc, scope);
     if (member.nested_type != nullptr) {
       VisitType(*member.nested_type, loc, scope);
     } else if (member.type_kind == DataTypeKind::kNamed) {
@@ -175,10 +222,29 @@ class OwnTypeUses : public ScopedWalk {
                                  .order = kPlacedByText,
                                  .item = nullptr,
                                  .is_parameter = false};
-    const NameScope* declared = walk_.NamedIn(type, kWriter).scope;
-    return declared == nullptr || declared->cls == nullptr
+    const NamedType kNamed = walk_.NamedIn(type, kWriter);
+    const TypeDefinition* definition =
+        kNamed.later != nullptr && type.scope_name.empty() &&
+                !Scopes().DeclaresPackage(type.type_name)
+            ? kNamed.later
+            : kNamed.definition;
+    if (definition != nullptr && definition->item != nullptr)
+      return names_.Of(definition->type);
+    if (kNamed.scope == nullptr)
+      return LeadsThroughType(type, kWriter) ? names_.OfAnyClass(type.type_name)
+                                             : std::string_view{};
+    return kNamed.scope->cls == nullptr
                ? std::string_view{}
-               : names_.Of(*declared->cls, type.type_name);
+               : names_.Of(*kNamed.scope->cls, type.type_name);
+  }
+
+  bool LeadsThroughType(DataType path, const TypeDefinition& writer) {
+    while (!path.scope_name.empty()) {
+      StepOut(path);
+      const NamedType kNamed = walk_.NamedIn(path, writer);
+      if (kNamed.definition != nullptr || kNamed.is_class) return true;
+    }
+    return false;
   }
 
   static bool IsInHeader(const NameScope& scope, SourceLoc loc) {
@@ -198,9 +264,9 @@ class OwnTypeUses : public ScopedWalk {
            PrecedesInText(cls.param_port_locs[kIndex], loc);
   }
 
-  const OwnTypeNames& names_;
+  OwnTypeNames& names_;
   TypeNameWalk& walk_;
-  std::unordered_set<const Expr*> selected_;
+  std::unordered_set<const Expr*> parts_;
 };
 
 void Replace(std::unordered_set<std::string_view>& names, std::string_view name,
@@ -218,11 +284,34 @@ void Replace(std::unordered_map<std::string_view, DataTypeKind>& restrictions,
 
 }  // namespace
 
-void OwnTypeNames::Give(const ClassDecl& cls, std::string_view name) {
-  own_.emplace(std::pair{&cls, name},
-               *arena_.Create<std::string>(std::format(
-                   "{}{}own{}", name, kSecondNameMark, own_.size())));
+std::string_view OwnTypeNames::Next(std::string_view name) {
   names_.insert(name);
+  return *arena_.Create<std::string>(
+      std::format("{}{}{}", name, kOwnNameMark, count_++));
+}
+
+void OwnTypeNames::Give(const ClassDecl& cls, std::string_view name) {
+  own_.emplace(std::pair{&cls, name}, Next(name));
+}
+
+void OwnTypeNames::Give(const TypeDefinition& definition) {
+  std::string_view& shared = shared_[definition.name];
+  if (shared.empty()) shared = Next(definition.name);
+  typedefs_.emplace(definition.type, shared);
+}
+
+void OwnTypeNames::KeepIn(const NameScope& members) {
+  for (const auto& [kName, kSymbol] : members.names) {
+    if (Of(kSymbol).empty()) kept_.insert(kName);
+  }
+}
+
+std::string_view OwnTypeNames::OfAnyClass(std::string_view name) {
+  const auto kShared = shared_.find(name);
+  if (kShared == shared_.end()) return {};
+  if (!kept_.contains(name)) return kShared->second;
+  named_in_any_class_.insert(name);
+  return {};
 }
 
 std::string_view OwnTypeNames::Of(const ClassDecl& cls,
@@ -231,9 +320,59 @@ std::string_view OwnTypeNames::Of(const ClassDecl& cls,
   return kFound == own_.end() ? std::string_view{} : kFound->second;
 }
 
+std::string_view OwnTypeNames::Of(const DataType* type) const {
+  const auto kFound = typedefs_.find(type);
+  return kFound == typedefs_.end() ? std::string_view{} : kFound->second;
+}
+
+std::string_view OwnTypeNames::Of(const ValueSymbol& symbol) const {
+  return symbol.kind == SymbolKind::kType ? Of(symbol.type)
+                                          : std::string_view{};
+}
+
 void OwnTypeNames::NameUses(const CompilationUnit& unit, ValueScopes& scopes,
-                            TypeNameWalk& walk) const {
+                            TypeNameWalk& walk) {
   OwnTypeUses(*this, scopes, walk).WalkUnit(unit);
+  for (PackageDecl* package : unit.packages) {
+    const NameScope& scope = scopes.PackageScope(package->name);
+    std::vector<std::string_view> own;
+    for (const std::string_view kName : package->names_referred_to) {
+      const ValueSymbol* found = scopes.FindHere(kName, scope);
+      if (found != nullptr) own.push_back(Of(*found));
+    }
+    package->names_referred_to.insert(own.begin(), own.end());
+  }
+}
+
+void OwnTypeNames::NameTypedefs(const TypeDefinitions& definitions) const {
+  for (const TypeDefinition& definition : definitions.All()) {
+    const std::string_view kOwn = Of(definition.type);
+    if (!kOwn.empty()) definitions.Rename(definition, kOwn);
+  }
+}
+
+void OwnTypeNames::NameMembers(ClassDecl& cls) const {
+  const std::vector<ClassMember*> kMembers = std::exchange(cls.members, {});
+  for (ClassMember* member : kMembers) {
+    cls.members.push_back(member);
+    const std::string_view kWritten = member->name;
+    if (member->typedef_item == nullptr) continue;
+    member->name = member->typedef_item->name;
+    if (member->name == kWritten || IsForwardTypedef(*member->typedef_item) ||
+        !named_in_any_class_.contains(kWritten))
+      continue;
+    auto* alias = arena_.Create<ModuleItem>();
+    alias->kind = ModuleItemKind::kTypedef;
+    alias->name = kWritten;
+    alias->loc = member->typedef_item->loc;
+    alias->is_second_name = true;
+    alias->is_localparam = member->typedef_item->is_localparam;
+    alias->typedef_type = TypeNamed({}, member->name);
+    auto* written = arena_.Create<ClassMember>(*member);
+    written->name = kWritten;
+    written->typedef_item = alias;
+    cls.members.push_back(written);
+  }
 }
 
 void OwnTypeNames::NameParameters(ClassDecl& cls) const {

@@ -387,6 +387,17 @@ TEST_F(ClassDefinitionsOfARun, AClassDefnIteratesItsTypedefs) {
   EXPECT_STREQ(vpi_get_str(vpiFullName, t), "top.C::T");
 }
 
+TEST_F(ClassDefinitionsOfARun, ATypedefNamedLikeAnotherClassHasItsWrittenName) {
+  Run("class T; endclass\n"
+      "module top; class C; typedef int T; endclass endmodule\n");
+  vpiHandle defn = DefnIn(By("top"), "C");
+  EXPECT_EQ(NamesOf(vpiTypedef, defn), std::vector<std::string>{"T"});
+  vpiHandle t = Named(vpiTypedef, defn, "T");
+  ASSERT_NE(t, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, t), vpiIntTypespec);
+  EXPECT_STREQ(vpi_get_str(vpiFullName, t), "top.C::T");
+}
+
 TEST_F(ClassDefinitionsOfARun, AClassDefnIteratesItsParameters) {
   Run("module top; class C #(int W = 4, type T = int, localparam int L = 2);\n"
       "  parameter int P = 1; localparam type U = T; int x; endclass\n"

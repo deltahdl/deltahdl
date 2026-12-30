@@ -212,7 +212,7 @@ TEST(PackageHandles, AVariableOfThePackageIsNotAModulesHandleOfItsName) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(PackageHandles, DISABLED_APropertyTakesTheClassItsPackagesTypedefNames) {
+TEST(PackageHandles, APropertyTakesTheClassItsPackagesTypedefNames) {
   struct Design {
     const char* source;
     const char* output;

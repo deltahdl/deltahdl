@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -229,39 +230,64 @@ TEST(StructureEnumerationElaboration, NameAMemberListsIsAccepted) {
   }
 }
 
-struct WrittenBase {
-  std::string_view source;
-  std::string_view name;
-  uint32_t line;
-};
+TEST(EnumerationBaseElaboration, DISABLED_AVariableIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef byte n;
+module top;
+  int n;
+  typedef enum n {A, B} E;
+  E v;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "enum base type 'n' is not an integer_atom_type or "
+                            "integer_vector_type",
+                            4, "6.19"));
+}
 
-constexpr WrittenBase kNamesOfAnotherThing[] = {
-    {"module top;\n"
-     "  typedef enum process {A, B} E;\n"
-     "  E v;\n"
-     "endmodule\n",
-     "process", 2},
-    {"typedef byte n;\n"
-     "module top;\n"
-     "  int n;\n"
-     "  typedef enum n {A, B} E;\n"
-     "  E v;\n"
-     "endmodule\n",
-     "n", 4},
-};
+TEST(EnumerationBaseElaboration, ABaseThatNamesAClassIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(class T;
+endclass
+module top;
+  typedef enum T { X, Y } U;
+  U v;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "enum base type 'T' is not an integer_atom_type or "
+                            "integer_vector_type",
+                            4, "6.19"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
 
-TEST(EnumerationBaseElaboration, DISABLED_ABuiltInClassOrAVariableIsReported) {
-  for (const WrittenBase& base : kNamesOfAnotherThing) {
-    const std::string kSrc(base.source);
-    SCOPED_TRACE(kSrc);
-    ElabFixture f;
-    ElaborateSrc(kSrc, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              "enum base type '" + std::string(base.name) +
+TEST(EnumerationBaseElaboration, ABaseThatIsNoTypedefIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  covergroup cg;
+    coverpoint 1;
+  endgroup
+  class D;
+  endclass
+  typedef enum process {A, B} p_t;
+  typedef enum cg {C, E} c_t;
+  typedef enum D {H, I} d_t;
+endmodule
+)",
+               f);
+  const DiagnosticView kDiags = f.diag.Diagnostics();
+  constexpr std::string_view kBases[] = {"process", "cg", "D"};
+  uint32_t line = 7;
+  for (std::string_view base : kBases) {
+    EXPECT_TRUE(ReportedError(kDiags,
+                              "enum base type '" + std::string(base) +
                                   "' is not an integer_atom_type or "
                                   "integer_vector_type",
-                              base.line, "6.19"));
+                              line++, "6.19"));
   }
+  EXPECT_EQ(f.diag.ErrorCount(), 3u) << ErrorsOf(kDiags);
 }
 
 }  // namespace

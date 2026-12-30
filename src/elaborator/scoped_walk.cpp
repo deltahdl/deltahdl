@@ -304,6 +304,10 @@ void ScopedWalk::WalkDeclaredType(const DataType& type, SourceLoc loc,
   WalkType(type, loc, scope);
 }
 
+SourceLoc ScopedWalk::UsedAt(const Expr& e) const {
+  return declared_at_ == nullptr ? e.range.start : *declared_at_;
+}
+
 void ScopedWalk::WalkDeclaredTypes(const std::vector<DataType>& types,
                                    SourceLoc loc, const NameScope& scope) {
   for (const DataType& type : types) WalkDeclaredType(type, loc, scope);
@@ -313,8 +317,10 @@ void ScopedWalk::WalkParamTypes(const std::vector<DataType>& types,
                                 const std::vector<SourceLoc>& locs,
                                 const NameScope& scope) {
   for (std::size_t i = 0; i < types.size(); ++i) {
+    declared_at_ = &locs[i];
     WalkDeclaredType(types[i], locs[i], scope);
   }
+  declared_at_ = nullptr;
 }
 
 void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
@@ -652,12 +658,20 @@ void ScopedWalk::WalkSpecify(const SpecifyItem& item, const NameScope& scope) {
            scope);
 }
 
+static bool DeclaresAType(const ModuleItem& item) {
+  return item.kind == ModuleItemKind::kTypedef ||
+         (item.kind == ModuleItemKind::kParamDecl &&
+          item.data_type.kind == DataTypeKind::kVoid);
+}
+
 void ScopedWalk::WalkItem(const ModuleItem& item, const NameScope& scope) {
   VisitItem(item, scope);
+  if (DeclaresAType(item)) declared_at_ = &item.loc;
   WalkAttributes(item.attrs, scope);
   WalkDeclaredType(item.data_type, item.loc, scope);
   WalkDeclaredType(item.typedef_type, item.loc, scope);
   WalkRanges(item.unpacked_dims, scope);
+  declared_at_ = nullptr;
   WalkEach({item.assign_lhs, item.assign_rhs, item.assign_delay,
             item.assign_delay_fall, item.assign_delay_decay, item.net_delay,
             item.net_delay_fall, item.net_delay_decay, item.gate_delay,
@@ -705,7 +719,9 @@ void ScopedWalk::WalkModule(const ModuleDecl& decl, const NameScope& scope) {
   for (const auto& [kName, kValue] : decl.params) WalkExpr(kValue, scope);
   for (const PortDecl& port : decl.ports) {
     WalkAttributes(port.attrs, scope);
-    WalkDeclaredType(port.data_type, port.loc, scope);
+    WalkDeclaredType(port.data_type,
+                     port.declared_at.IsValid() ? port.declared_at : port.loc,
+                     scope);
     WalkEach({port.default_value, port.port_expr}, scope);
     WalkRanges(port.unpacked_dims, scope);
   }

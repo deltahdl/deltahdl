@@ -518,7 +518,8 @@ void DeclareTypeName(const ModuleItem& item, bool is_param,
   if (is_param) JudgeRestriction(item, locals, walk);
   LocalTypeName declared{item.name, &item.typedef_type, is_param};
   if (item.is_second_name) {
-    if (const LocalTypeName* first = FindLocal(locals, FirstNameOf(item.name)))
+    if (const LocalTypeName* first =
+            FindLocal(locals, item.typedef_type.type_name))
       declared = {item.name, first->bound, first->is_param};
   }
   locals.push_back(declared);

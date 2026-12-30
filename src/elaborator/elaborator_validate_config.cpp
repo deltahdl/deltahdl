@@ -137,7 +137,7 @@ void ValidateNameSpacePackages(const CompilationUnit* unit, DiagEngine& diag) {
     std::unordered_set<std::string_view> item_names;
     for (const auto* item : pkg->items) {
       if (!DeclaresACuScopeName(item) || item->name.empty() ||
-          item_names.insert(item->name).second)
+          item_names.insert(DeclaredNameOf(item->name)).second)
         continue;
       diag.Error(item->loc,
                  std::format("redeclaration of '{}' in package '{}'",
@@ -163,7 +163,8 @@ void ValidateNameSpaceCompilationUnit(const CompilationUnit* unit,
     }
   };
   for (auto* item : unit->cu_items) {
-    if (DeclaresACuScopeName(item)) check_cu({}, item->name, item->loc);
+    if (DeclaresACuScopeName(item))
+      check_cu({}, DeclaredNameOf(item->name), item->loc);
   }
   for (auto* cls : unit->classes) check_cu({}, cls->name, cls->range.start);
   for (auto* chk : unit->checkers) {

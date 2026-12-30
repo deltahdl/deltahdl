@@ -78,7 +78,7 @@ AssocArrayObject* ClassAssocProperty(ClassObject* obj,
                                      std::string_view name, SimContext& ctx);
 
 size_t LeadingAssocDims(std::span<const Expr* const> dims,
-                        const ClassDecl* decl, SimContext& ctx);
+                        const ClassTypeInfo* declaring, SimContext& ctx);
 
 bool IsAssocPropertyDecl(const ClassMember* member,
                          const ClassTypeInfo* declaring, SimContext& ctx);

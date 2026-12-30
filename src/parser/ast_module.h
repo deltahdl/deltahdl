@@ -38,6 +38,7 @@ struct PortDecl {
   bool is_explicit_named = false;
   bool has_explicit_var = false;
   SourceLoc loc;
+  SourceLoc declared_at = {};
   std::vector<Attribute> attrs;
 };
 

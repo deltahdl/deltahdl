@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "elaborator/type_name_walk.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -31,11 +32,6 @@ std::string_view NamedInstance(const Expr* conn) {
                                                  : nullptr;
   }
   return conn != nullptr ? conn->text : std::string_view{};
-}
-
-bool IsForwardTypedef(const ModuleItem& item) {
-  return item.typedef_type.kind == DataTypeKind::kImplicit &&
-         item.typedef_type.type_ref_expr == nullptr;
 }
 
 }  // namespace
@@ -67,7 +63,8 @@ InterfacePortType InterfacePortTypedef(
   if (found.iface == nullptr) return found;
   for (const ModuleItem* declared : found.iface->items) {
     if (declared->kind != ModuleItemKind::kTypedef ||
-        declared->name != item.typedef_type.type_name)
+        DeclaredNameOf(declared->name) !=
+            DeclaredNameOf(item.typedef_type.type_name))
       continue;
     found.typedef_item = declared;
     if (!IsForwardTypedef(*declared)) break;

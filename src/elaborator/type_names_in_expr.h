@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <unordered_set>
 
 namespace delta {
 
@@ -15,6 +16,8 @@ struct TypeNameVisitor {
 };
 
 DataType TypeNamedByExpr(const Expr& name);
+
+void KeepPartsNamedIn(const Expr& e, std::unordered_set<const Expr*>& parts);
 
 void VisitTypeNamesIn(const Expr* e,
                       const TypeNameVisitor<const Expr, const DataType>& visit);

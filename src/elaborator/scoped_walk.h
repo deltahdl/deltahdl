@@ -90,8 +90,12 @@ class ScopedWalk {
 
   virtual void VisitConstraints(const ClassMember&, const NameScope&) {}
 
+  void WalkType(const DataType& type, SourceLoc loc, const NameScope& scope);
+
   void WalkTypes(const std::vector<DataType>& types, SourceLoc loc,
                  const NameScope& scope);
+
+  SourceLoc UsedAt(const Expr& e) const;
 
   const ValueScopes& Scopes() const { return scopes_; }
 
@@ -144,8 +148,6 @@ class ScopedWalk {
   void WalkSequence(const SeqLinearBody& body, const NameScope& scope);
 
   void WalkTree(const PropertyExprNode* tree, const NameScope& scope);
-
-  void WalkType(const DataType& type, SourceLoc loc, const NameScope& scope);
 
   void VisitTypeRanges(const DataType& type, const NameScope& scope);
 
@@ -246,6 +248,7 @@ class ScopedWalk {
   ValueScopes& scopes_;
   const RtlirModule* elaborated_ = nullptr;
   InstanceSites* instance_sites_ = nullptr;
+  const SourceLoc* declared_at_ = nullptr;
 };
 
 }  // namespace delta

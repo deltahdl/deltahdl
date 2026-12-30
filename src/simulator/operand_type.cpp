@@ -202,7 +202,7 @@ NamedOperand PropertyOperand(const ClassTypeInfo* cls, const ClassObject* self,
   const ClassMember* member = OwnPropertyDecl(owner, name);
   if (member == nullptr) return ParameterOperand(owner, name, ctx);
   const std::vector<Expr*> kDims = PropertyUnpackedDims(member, owner, ctx);
-  const size_t kAssocDims = LeadingAssocDims(kDims, owner->decl, ctx);
+  const size_t kAssocDims = LeadingAssocDims(kDims, owner, ctx);
   if (self == nullptr &&
       !TypeParamNamedBy(owner->decl, member->data_type.type_name).empty()) {
     NamedOperand unbound;

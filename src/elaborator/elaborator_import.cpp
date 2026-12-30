@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -18,7 +19,6 @@
 #include "elaborator/nettype_registration.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
-#include "elaborator/scope_value_type.h"
 #include "elaborator/sensitivity.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_scope_order.h"
@@ -255,13 +255,16 @@ void Elaborator::ApplyEntryImports(const ModuleDecl* decl, RtlirModule* mod) {
 
 static bool DeclaresTypeNamed(const CompilationUnit* unit,
                               std::string_view package, std::string_view name) {
-  const PackageDecl* pkg = PackageDeclaring(
-      unit, name,
-      [&](std::string_view candidate) { return candidate == package; });
-  if (pkg == nullptr) return false;
-  const ModuleItem& item = *ItemNamed(pkg->items, name);
-  return IsTypeDeclaration(item) || item.kind == ModuleItemKind::kClassDecl ||
-         item.kind == ModuleItemKind::kNettypeDecl;
+  const auto kNamesTheType = [name](const ModuleItem* item) {
+    return (item->name == name || DeclaredNameOf(item->name) == name) &&
+           (IsTypeDeclaration(*item) ||
+            item->kind == ModuleItemKind::kClassDecl ||
+            item->kind == ModuleItemKind::kNettypeDecl);
+  };
+  return std::ranges::any_of(unit->packages, [&](const PackageDecl* candidate) {
+    return candidate->name == package &&
+           std::ranges::any_of(candidate->items, kNamesTheType);
+  });
 }
 
 void Elaborator::RecordBlockImport(const ImportItem& import_item,

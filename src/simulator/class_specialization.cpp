@@ -826,6 +826,7 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   ctx.RegisterClassType(spec->name, spec);
   RegisterClassScopeTypedefAliases(spec, ctx, arena);
   LowerNestedClassesUnder(spec, ctx, arena);
+  RegisterNestedClassAliases(*spec, ctx, arena);
   InitSpecializationStaticProperties(spec, ctx, arena);
   return spec;
 }

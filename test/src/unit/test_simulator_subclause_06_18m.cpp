@@ -701,8 +701,7 @@ TEST(HiddenTypeReadSim,
   ExpectOutputs(kDesigns);
 }
 
-TEST(HiddenTypeReadSim,
-     DISABLED_ATypedefKeepsItsClassWhereAModuleHidesTheFirstOne) {
+TEST(HiddenTypeReadSim, ATypedefKeepsItsClassWhereAModuleHidesTheFirstOne) {
   const Design kDesigns[] = {
       {"class C;\n"
        "  int x = 5;\n"

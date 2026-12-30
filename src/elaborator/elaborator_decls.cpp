@@ -132,13 +132,25 @@ static bool IsUserDefinedType(
   return typedefs.count(name) > 0 || class_names.count(name) > 0;
 }
 
+static std::string_view ClassNamedAsIndex(
+    std::string_view name, const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& class_names) {
+  auto cls = class_names.find(name);
+  if (auto it = typedefs.find(name);
+      cls == class_names.end() && it != typedefs.end())
+    cls = class_names.find(TypeChainKey(LastTypeInChain(it->second, typedefs)));
+  return cls == class_names.end() ? std::string_view{} : *cls;
+}
+
 static void ApplyUserDefinedAssocDim(
     std::string_view name, RtlirVariable& var, const TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& class_names) {
   var.is_assoc = true;
-  if (class_names.count(name) > 0) {
+  if (const std::string_view kClass =
+          ClassNamedAsIndex(name, typedefs, class_names);
+      !kClass.empty()) {
     var.is_class_index = true;
-    var.assoc_index_class_name = name;
+    var.assoc_index_class_name = kClass;
     var.assoc_index_width = 64;
     return;
   }

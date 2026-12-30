@@ -7,6 +7,7 @@
 #include <memory>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -33,6 +34,7 @@ namespace delta {
 namespace {
 
 using ScopeCounts = std::unordered_map<std::string_view, std::size_t>;
+using NameSet = std::unordered_set<std::string_view>;
 
 class DeclaredTypes {
  public:
@@ -56,8 +58,26 @@ class DeclaredTypes {
     definitions_.CountScopes(declaring);
   }
 
-  void GiveOwnNames(const ScopeCounts& declaring, OwnTypeNames& names) const {
+  void AddClassNames(const ScopeCounts& declaring, NameSet& class_names) {
+    TypeNameWalk walk(scopes_, definitions_);
+    for (const ClassDecl* cls : classes_) class_names.insert(cls->name);
+    for (const TypeDefinition& definition : definitions_.All()) {
+      if (declaring.at(definition.name) > 1 && walk.NamesClass(definition))
+        class_names.insert(definition.name);
+    }
+  }
+
+  void GiveOwnNames(const ScopeCounts& declaring, const NameSet& class_names,
+                    OwnTypeNames& names) {
+    TypeNameWalk walk(scopes_, definitions_);
+    for (const TypeDefinition& definition : definitions_.All()) {
+      if (definition.item != nullptr && !definition.is_parameter &&
+          declaring.at(definition.name) > 1 &&
+          class_names.contains(definition.name) && !walk.NamesClass(definition))
+        names.Give(definition);
+    }
     for (const ClassDecl* cls : classes_) {
+      names.KeepIn(scopes_.ClassScope(*cls));
       for (const auto& [kName, kValue] : cls->params) {
         if (cls->type_param_names.contains(kName) && declaring.at(kName) > 1)
           names.Give(*cls, kName);
@@ -65,13 +85,17 @@ class DeclaredTypes {
     }
   }
 
-  void NameUsesOfOwn(const OwnTypeNames& names) {
+  void NameUsesOfOwn(OwnTypeNames& names) {
     TypeNameWalk walk(scopes_, definitions_);
     names.NameUses(unit_, scopes_, walk);
   }
 
   void NameOwn(const OwnTypeNames& names) const {
-    for (ClassDecl* cls : classes_) names.NameParameters(*cls);
+    names.NameTypedefs(definitions_);
+    for (ClassDecl* cls : classes_) {
+      names.NameParameters(*cls);
+      names.NameMembers(*cls);
+    }
   }
 
   bool NameHidden(Arena& arena) {
@@ -110,8 +134,7 @@ class DeclaredTypes {
     const bool kTypeParameter = item->kind == ModuleItemKind::kParamDecl &&
                                 item->data_type.kind == DataTypeKind::kVoid;
     if (item->kind != ModuleItemKind::kTypedef && !kTypeParameter) return;
-    if (!kTypeParameter && item->typedef_type.kind == DataTypeKind::kImplicit &&
-        item->typedef_type.type_ref_expr == nullptr) {
+    if (!kTypeParameter && IsForwardTypedef(*item)) {
       definitions_.AddForward(*item, scope);
     } else {
       definitions_.Add({.type = &item->typedef_type,
@@ -289,8 +312,12 @@ static DeclaredInUnits TypesDeclaredIn(
 static bool NameOwnTypesIn(const DeclaredInUnits& declared, Arena& arena) {
   ScopeCounts declaring;
   for (const auto& types : declared) types->CountScopes(declaring);
+  NameSet class_names;
+  for (const auto& types : declared)
+    types->AddClassNames(declaring, class_names);
   OwnTypeNames names(arena);
-  for (const auto& types : declared) types->GiveOwnNames(declaring, names);
+  for (const auto& types : declared)
+    types->GiveOwnNames(declaring, class_names, names);
   if (!names.AnyGiven()) return false;
   for (const auto& types : declared) types->NameUsesOfOwn(names);
   for (const auto& types : declared) types->NameOwn(names);

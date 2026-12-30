@@ -599,10 +599,15 @@ static DataType ElementTypeSeenFromCallee(const DataType& type,
                             : nullptr;
   if (own == nullptr) own = RunningClassScalarType(kBare, ctx);
   if (own != nullptr) return StackedOnNamedType(type, *own);
-  if (PackageTypedefItem(type, package, ctx) == nullptr) return type;
-  DataType scoped = type;
-  scoped.scope_name = package;
-  return scoped;
+  DataType seen = type;
+  if (PackageTypedefItem(type, package, ctx) != nullptr) {
+    seen.scope_name = package;
+  } else if (type.scope_name.empty()) {
+    const std::string_view kClass = DeclaredClassKeyInScope(
+        type, ctx.CurrentMethodClass(), ctx, ctx.GetArena());
+    if (!kClass.empty()) seen.type_name = kClass;
+  }
+  return seen;
 }
 
 static std::optional<FunctionArg> ShapeFormalInCallee(const QueueFormal& site,

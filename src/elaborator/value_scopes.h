@@ -489,6 +489,8 @@ class ValueScopes {
 
 const NameScope& BodyAround(const NameScope& scope);
 
+const NameScope& CallerOf(const NameScope& scope);
+
 bool IsAutomaticBody(const NameScope& body);
 
 void DeclareFormals(const std::vector<FunctionArg>& formals, NameScope& scope);

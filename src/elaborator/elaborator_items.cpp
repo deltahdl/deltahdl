@@ -410,6 +410,9 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
       },
       unit_, arena_);
   register_names();
+  SizePropertyHandleMembers(
+      *item->class_decl, item->class_decl->name,
+      {typedefs_, {class_names_, covergroup_names_}, arena_});
   ResolveClassAggregateTypes(item->class_decl, typedefs_, arena_);
   const TypeRefCompareFolder kFold = RecordingInto(
       mod, {},
