@@ -606,15 +606,10 @@ static bool TaggedTargetKey(const Expr* lhs, SimContext& ctx, Arena& arena,
   return TaggedUnionMemberKey(lhs, ctx, key);
 }
 
-static bool RhsCarriesTag(const Stmt* stmt) {
-  return stmt->rhs->kind == ExprKind::kCall ||
-         stmt->rhs->kind == ExprKind::kTagged;
-}
-
 static Logic4Vec EvalRhsForTaggedMember(const Stmt* stmt, SimContext& ctx,
                                         Arena& arena) {
   bool is_call = stmt->rhs->kind == ExprKind::kCall;
-  bool is_tagged = !is_call && RhsCarriesTag(stmt);
+  bool is_tagged = stmt->rhs->kind == ExprKind::kTagged;
   std::string key;
   if ((!is_call && !is_tagged) || !TaggedTargetKey(stmt->lhs, ctx, arena, key))
     return EvalRhsWithStructContext(stmt, ctx, arena);
