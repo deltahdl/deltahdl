@@ -477,12 +477,9 @@ bool TryEvalObjectSrandom(const Expr* expr, SimContext& ctx, Arena& arena,
   ClassObject* obj = ObjectMethodReceiver(expr, "srandom", ctx, arena);
   if (!obj) return false;
 
-  uint32_t seed = 0;
-  if (!expr->args.empty()) {
-    seed =
-        static_cast<uint32_t>(EvalExpr(expr->args[0], ctx, arena).ToUint64());
-  }
-  ctx.SeedObjectRng(obj, seed);
+  ctx.SeedObjectRng(
+      obj,
+      static_cast<uint32_t>(EvalExpr(expr->args.at(0), ctx, arena).ToUint64()));
   out = MakeLogic4VecVal(arena, 1, 0);
   return true;
 }
@@ -502,11 +499,8 @@ bool TryEvalObjectSetRandState(const Expr* expr, SimContext& ctx, Arena& arena,
   ClassObject* obj = ObjectMethodReceiver(expr, "set_randstate", ctx, arena);
   if (!obj) return false;
 
-  std::string state;
-  if (!expr->args.empty()) {
-    state = Logic4VecToString(EvalExpr(expr->args[0], ctx, arena));
-  }
-  ctx.SetRandState(obj, state);
+  ctx.SetRandState(obj,
+                   Logic4VecToString(EvalExpr(expr->args.at(0), ctx, arena)));
   out = MakeLogic4VecVal(arena, 1, 0);
   return true;
 }

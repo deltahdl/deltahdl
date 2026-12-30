@@ -256,7 +256,10 @@ class StdPrototypeWalk : public ScopedWalk {
       return;
     }
     const std::optional<StdReceiver> kReceiver = ReceiverOf(kHeld, made.Name());
-    if (!kReceiver) return;
+    if (!kReceiver) {
+      CheckRandomNumberMethod(made, kHeld);
+      return;
+    }
     const StdMethodPrototype* prototype =
         StdMethodNamed(kReceiver->member, made.Name());
     if (prototype != nullptr) {
@@ -330,12 +333,29 @@ class StdPrototypeWalk : public ScopedWalk {
                       receiver.ClassName(), made.Name()),
           Subclause(PrototypeSubclauseOfStdPackageMember(receiver.member)));
     } else if (!builtin->prototype.variadic) {
-      CheckActuals(made.call,
-                   {.prototype = builtin->prototype,
-                    .what = std::format("method '{}' of class '{}'",
-                                        made.Name(), receiver.ClassName()),
-                    .subclause = builtin->subclause});
+      CheckBuiltinActuals(made, *builtin, receiver.ClassName());
     }
+  }
+
+  void CheckBuiltinActuals(const StdCall& made,
+                           const ClassBuiltinMethod& builtin,
+                           std::string_view class_name) {
+    CheckActuals(made.call, {.prototype = builtin.prototype,
+                             .what = std::format("method '{}' of class '{}'",
+                                                 made.Name(), class_name),
+                             .subclause = builtin.subclause});
+  }
+
+  void CheckRandomNumberMethod(const StdCall& made, const ScopedValue& object) {
+    static constexpr std::array<std::string_view, 3> kMethods = {
+        "srandom", "get_randstate", "set_randstate"};
+    if (!std::ranges::contains(kMethods, made.Name()) || !made.IsAccess() ||
+        object.cls == nullptr || object.overridable ||
+        Scopes().FindHere(made.Name(), Scopes().MembersOf(object)) != nullptr) {
+      return;
+    }
+    CheckBuiltinActuals(made, *ClassBuiltinMethodNamed(made.Name()),
+                        object.cls->name);
   }
 
   void CheckConstruction(const ScopedValue& held, const Expr& init,
