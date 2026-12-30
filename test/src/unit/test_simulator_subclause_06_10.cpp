@@ -103,6 +103,104 @@ TEST(ImplicitNetSimulation, ImportedNamesAreNoImplicitNets) {
             "1 1 0 0\n");
 }
 
+TEST(ImplicitNetSimulation, AUnitsParameterIsAnInstancesActual) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(parameter logic [7:0] P = 8'h21;
+localparam logic [7:0] L = 8'h43;
+module sub #(parameter int I = 1) (input logic [7:0] n);
+  initial #I $display("%0d %h", I, n);
+endmodule
+interface ifc #(parameter int I = 1) (input logic [7:0] n);
+  initial #I $display("%0d %h", I, n);
+endinterface
+program prg #(parameter int I = 1) (input logic [7:0] n);
+  initial begin
+    #I $display("%0d %h", I, n);
+    wait (0);
+  end
+endprogram
+module m;
+  sub #(1) a(P);
+  sub #(2) b(.n(L));
+  if (1) begin : g
+    sub #(3) c(L);
+  end
+  ifc #(4) d(P);
+  ifc #(5) e(.n(L));
+  prg #(8) f(P);
+  prg #(9) h(.n(L));
+  initial begin
+    #6 $display("%h %0d", P, $bits(P));
+    #1 $display("%h %0d", L, $bits(L));
+  end
+endmodule
+)",
+                       f),
+            "1 21\n2 43\n3 43\n4 21\n5 43\n21 8\n43 8\n8 21\n9 43\n");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ImplicitNetSimulation, AUnitsParameterIsAPrimitivesTerminal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(parameter logic H = 1'b1;
+localparam logic Z = 1'b0;
+module m;
+  wire o, p, q;
+  and a(o, H, 1'b1);
+  or b(p, Z, 1'b0);
+  bufif1 c(q, H, H);
+  initial #1 $display("%b %b %b", o, p, q);
+  initial #2 $display("%b %b", H, Z);
+endmodule
+)",
+                       f),
+            "1 0 1\n1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ImplicitNetSimulation, AUnitsParameterIsACheckersActual) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(parameter logic [7:0] P = 8'h21;
+localparam logic [7:0] L = 8'h43;
+checker ck(n, v, event clk);
+  assert property (@clk n == v) $display("same"); else $display("other");
+endchecker
+checker outer(input bit clk);
+  ck i(L, 8'h43, posedge clk);
+  assert property (@(posedge clk) L == 8'h43) $display("same"); else $display("other");
+endchecker
+module m;
+  bit clk;
+  ck a(P, 8'h21, posedge clk);
+  outer o(clk);
+  initial #1 clk = 1;
+  initial #2 $display("%h %h", P, L);
+endmodule
+)",
+                       f),
+            "same\nsame\nsame\n21 43\n");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ImplicitNetSimulation, AParameterTheUnitDeclaresLaterLeavesTheNet) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module sub #(parameter int I = 1) (input logic n);
+  initial #I $display("%0d %b", I, n);
+endmodule
+module m;
+  sub #(1) a(U);
+  sub #(2) b(F);
+  assign U = 1'b1;
+  assign F = 1'b0;
+  initial #3 $display("%0d", $bits(U));
+endmodule
+parameter logic F = 1'b1;
+)",
+                       f),
+            "1 1\n2 0\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
 constexpr std::string_view kOne =
     "module one(ifc p); initial #1 $display(\"%0d\", p.a); endmodule\n";
 constexpr std::string_view kAny =

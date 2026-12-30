@@ -124,6 +124,7 @@ bool Elaborator::MaybeCreateImplicitNet(std::string_view name, SourceLoc loc,
   if (IsNameDeclared(name, mod)) return true;
   if (IsParamDeclared(name, mod, gen_prefix_scopes_)) return true;
   if (UnitDeclaresData(unit_, name, loc)) return true;
+  if (UnitDeclaresConstant(unit_, name, loc)) return true;
   if (ImportBringsInSignal(mod, unit_, name, true)) return true;
   if (mod->default_nettype == NetType::kNone) {
     diag_.Error(loc,

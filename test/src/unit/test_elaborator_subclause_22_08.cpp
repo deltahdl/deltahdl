@@ -2,6 +2,7 @@
 
 #include "common/types.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -118,6 +119,32 @@ TEST(DefaultNettypeElaboration, NoneReportsAnImplicitNetInEveryPlace) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, c.line, "22.8"))
         << c.where;
   }
+}
+
+TEST(DefaultNettypeElaboration, NoneAcceptsAUnitsParameterAndReportsALaterOne) {
+  ElabFixture f;
+  ElaborateWithPreprocessorAllowingParseErrors(R"(`default_nettype none
+parameter logic H = 1'b1;
+module sub(input wire logic n);
+endmodule
+module m;
+  wire o;
+  sub a(H);
+  sub b(.n(H));
+  and g(o, H, H);
+  sub c(U);
+  sub d(F);
+endmodule
+parameter logic F = 1'b1;
+)",
+                                               f, "", true);
+  EXPECT_EQ(ErrorsOf(f.diag.Diagnostics()),
+            "10: implicit net 'U' forbidden by `default_nettype none\n"
+            "11: implicit net 'F' forbidden by `default_nettype none\n");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "implicit net 'U' forbidden by", 10, "22.8"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "implicit net 'F' forbidden by", 11, "22.8"));
 }
 
 TEST(DefaultNettypeElaboration, DISABLED_NoneReportsAPortExpressionIdentifier) {
