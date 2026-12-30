@@ -1,36 +1,8 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <initializer_list>
-#include <string>
-#include <string_view>
-
-#include "common/diagnostic.h"
-#include "fixture_elaborator.h"
-#include "helpers_diagnostic_view.h"
-#include "helpers_reported_error.h"
-
-using namespace delta;
+#include "helpers_elab_reports.h"
 
 namespace {
-
-struct Report {
-  uint32_t line;
-  std::string_view message;
-  std::string_view subclause;
-};
-
-void ExpectReports(const std::string& source,
-                   std::initializer_list<Report> reports) {
-  SCOPED_TRACE(source);
-  ElabFixture f;
-  ElaborateSrc(source, f, "top");
-  const DiagnosticView kDiags = f.diag.Diagnostics();
-  for (const Report& report : reports)
-    EXPECT_TRUE(
-        ReportedError(kDiags, report.message, report.line, report.subclause));
-  EXPECT_EQ(f.diag.ErrorCount(), reports.size()) << ErrorsOf(kDiags);
-}
 
 TEST(TypedefNamedLikeAClassImport, AnImportThatCollidesIsReported) {
   ExpectReports(
