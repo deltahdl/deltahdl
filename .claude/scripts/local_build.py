@@ -24,9 +24,10 @@ sync    points the worktree build-local/tree at REV (HEAD by default), discards 
 build   configures build-local/out (Debug, as CI's unit builds, with clang++ and with
         Ninja, so that every target named builds in one parallel build; later
         runs regenerate it so a synced CMakeLists.txt takes effect, and
-        configure it afresh when the compiler changes or when it was made with
-        another generator) and builds the named CMake targets, such as deltahdl
-        or test_simulator_subclause_07_04_04d.
+        configure it afresh when the compiler changes, when it was made with
+        another generator or when it holds more than 50 GB, which empties it)
+        and builds the named CMake targets, such as deltahdl or
+        test_simulator_subclause_07_04_04d.
         googletest comes from its latest release, resolved with gh as CI's
         resolve-googletest does, unless DELTAHDL_GOOGLETEST_URL is set.
 test    builds every unit or integration test target named in one parallel
@@ -64,6 +65,7 @@ CC = os.environ.get("DELTAHDL_LOCAL_CC", "clang")
 SANITIZERS = os.environ.get("DELTAHDL_LOCAL_SANITIZERS", "OFF")
 JOBS = str(os.cpu_count() or 4)
 FAILED_LINES = 40
+LIMIT = 50 * 10**9
 PASSED_ON = (
     "DELTAHDL_GOOGLETEST_URL",
     "DELTAHDL_LOCAL_CC",
@@ -210,9 +212,21 @@ def empty(folder: Path) -> None:
             path.unlink()
 
 
+def held(folder: Path) -> int:
+    return sum(path.lstat().st_size for path in folder.rglob("*"))
+
+
 def configure() -> None:
     require_tree()
     resolve_googletest()
+    size = held(OUT)
+    if size > LIMIT:
+        print(
+            f"build-local/out holds {size / 10**9:.1f} GB, more than the {LIMIT / 10**9:.1f} it may"
+            " keep; emptying it and configuring it afresh",
+            flush=True,
+        )
+        empty(OUT)
     chosen = shutil.which(CXX) or CXX
     generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
     if (OUT / "CMakeCache.txt").exists():

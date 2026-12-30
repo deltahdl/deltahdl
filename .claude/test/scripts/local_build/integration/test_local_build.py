@@ -251,6 +251,25 @@ def test_a_build_made_with_other_tools_is_started_afresh(
 
 
 @pytest.mark.usefixtures("synced")
+@pytest.mark.parametrize(("room", "kept"), [(0, True), (-1, False)])
+def test_a_build_that_grew_past_its_limit_is_emptied(
+    local: Callable[..., list[str]],
+    tools: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    room: int,
+    kept: bool,
+) -> None:
+    tools.serve(targets={"a": {}})
+    local("build", "a")
+    (local_build.OUT / "test/old").write_bytes(b"x" * 1000)
+    monkeypatch.setattr(local_build, "LIMIT", local_build.held(local_build.OUT) + room)
+    said = any("emptying it" in line for line in local("build", "a"))
+    assert (said, (local_build.OUT / "test/old").exists(), "-G" in tools.calls()[2]) == (
+        not kept, kept, not kept
+    )
+
+
+@pytest.mark.usefixtures("synced")
 def test_make_is_used_where_there_is_no_ninja(
     local: Callable[..., list[str]], tools: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -353,6 +372,7 @@ def test_the_build_is_searched_once_for_every_binary(
             searched.append(pattern)
         return search(self, pattern)
 
+    monkeypatch.setattr(local_build, "held", lambda _: 0)
     monkeypatch.setattr(Path, "rglob", count)
     local("test", "a", "b", "c")
     assert searched == ["*"]
