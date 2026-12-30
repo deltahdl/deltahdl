@@ -1,10 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -324,7 +328,7 @@ TEST(SequenceActualOmission, AShortEventControlInAModuleIsReported) {
   ExpectOmissionReported(OmitSource(kUse), kUse);
 }
 
-TEST(SequenceActualOmission, DISABLED_EveryOtherOmissionIsReported) {
+TEST(SequenceActualOmission, EveryOtherOmissionIsReported) {
   for (const char* use : kShortInAnAssertion) {
     ExpectOmissionReported(OmitSource(use), use);
   }
@@ -376,7 +380,7 @@ TEST(SequenceActualOmission, AShortEventControlInAnInterfaceOrProgram) {
   }
 }
 
-TEST(SequenceActualOmission, DISABLED_EveryOtherPlaceReportsAnOmission) {
+TEST(SequenceActualOmission, EveryOtherPlaceReportsAnOmission) {
   for (const auto& placed : OmitPlaces()) {
     if (placed.place == "interface" || placed.place == "program") continue;
     SCOPED_TRACE(placed.place);
@@ -403,6 +407,176 @@ TEST(SequenceActualOmission, EveryFormalGivenOrDefaultedIsAccepted) {
         "initial wait (s(a, b).triggered);"}) {
     ExpectNoOmission(OmitSource(use), use);
   }
+}
+
+std::vector<uint32_t> OmissionLines(const DiagnosticView& diags) {
+  std::vector<uint32_t> lines;
+  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
+         return diag.severity == DiagSeverity::kError;
+       })) {
+    EXPECT_EQ(diags[kIndex].message, kOmitted);
+    EXPECT_EQ(diags[kIndex].subclause, "16.8");
+    lines.push_back(diags[kIndex].loc.line);
+  }
+  std::ranges::sort(lines);
+  return lines;
+}
+
+TEST(SequenceActualOmission, AnOmissionInsideALargerExpressionIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m;
+  bit clk, a, b;
+  sequence s(x, y); x ##1 y; endsequence
+  sequence takes(q); a ##1 q; endsequence
+  sequence clocked(x, y); @(posedge clk) x ##1 y; endsequence
+  property from_default(q = s(a)); q; endproperty
+  sequence own_name(s = s(a)); s ##1 1; endsequence
+  assert property (@(posedge clk) takes(.q(s(.y(b)))));
+  assert property (@(posedge clk) s(a, b) or s(.x(a)));
+  assert property (@(posedge clk) not s(a));
+  assert property (@(posedge clk) a throughout s(b));
+  assert property (@(posedge clk) first_match(s(a)));
+  assert property (@(posedge clk) s(a)[*2]);
+  assert property (@(posedge clk) if (a) s(b));
+  assert property (@(posedge clk) s(a, b) ##1 s(b, ));
+  initial expect (@(posedge clk) s(a));
+  initial wait (clocked.triggered);
+  initial begin
+    @(clocked(a, b)) $display("given");
+    @(clocked(, )) $display("empty");
+    @(clocked()) $display("no actual");
+  end
+  clocking cb @(posedge clk);
+    property in_a_clocking_block; s(a); endproperty
+  endclocking
+endmodule
+)",
+               f);
+  EXPECT_EQ(OmissionLines(f.diag.Diagnostics()),
+            (std::vector<uint32_t>{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+                                   20, 21, 24}));
+}
+
+TEST(SequenceActualOmission, ANameThatIsNoInstanceOmitsNothing) {
+  ElabFixture f;
+  ElaborateSrc(R"(sequence u(x, y); x ##1 y; endsequence
+sequence g(x, y); x ##1 y; endsequence
+sequence p(x, y); x ##1 y; endsequence
+module sub;
+  bit v;
+endmodule
+module m;
+  typedef struct { int s; int t; } record_t;
+  typedef union tagged { int A; void B; } choice_t;
+  bit clk, a, b;
+  int n, q[$], r[$];
+  record_t record;
+  choice_t choice;
+  sequence s(x, y); @(posedge clk) x ##1 y; endsequence
+  sequence all(x = a, y = b); @(posedge clk) x ##1 y; endsequence
+  sequence formal_of_a_sequence(s); @(posedge clk) s ##1 a; endsequence
+  property formal_of_a_property(s); @(posedge clk) s; endproperty
+  function automatic bit formal_of_a_function(bit s); return !s; endfunction
+  sub u();
+  if (1) begin : g
+    bit v;
+  end
+  if (1) begin : h
+    bit s, y;
+    always @(posedge clk) y = s;
+  end
+  assert property (@(posedge clk) record.s > 0);
+  assert property (formal_of_a_sequence(b));
+  assert property (formal_of_a_property(b));
+  assert property (@(posedge clk) formal_of_a_function(.s(b)));
+  assert property (all);
+  assert property (all());
+  assert property (all(.y(a)));
+  assert property (s(.y(b), .x(a)));
+  initial wait (all.triggered);
+  initial begin : p
+    static int v = 1;
+    n = p.v;
+    disable p;
+  end
+  initial begin
+    static bit s = 1;
+    if (s) n = 1;
+  end
+  initial begin
+    for (int s = 0; s < 2; s++) n = s;
+    foreach (q[s]) n = s;
+    r = q.find(s) with (s > 1);
+    n = q.sum(s) with (s * 2);
+    record = '{s: 1, t: 2};
+    choice = tagged A 3;
+    if (choice matches tagged A .s &&& s > 1) n = s;
+    n = u.v + g.v + p.v;
+  end
+  initial begin
+    static int w = 0;
+    begin : s
+      static int v = 1;
+      disable s;
+    end
+    w = s.v;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(OmissionLines(f.diag.Diagnostics()), std::vector<uint32_t>{});
+}
+
+TEST(SequenceActualOmission, AnIteratorOfAnArrayMethodOmitsNothing) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m;
+  bit clk, a, b;
+  bit held [2];
+  sequence s(x, y); @(posedge clk) x ##1 y; endsequence
+  assert property (@(posedge clk) held.or(s) with (s));
+  assert property (@(posedge clk) a |-> held.and(s) with (!s));
+  assert property (s(a));
+endmodule
+)",
+               f);
+  EXPECT_EQ(OmissionLines(f.diag.Diagnostics()), (std::vector<uint32_t>{7}));
+}
+
+TEST(SequenceActualOmission, AnOmissionInTheConditionOfAClockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m;
+  bit clk, a, b;
+  sequence s(x, y); @(posedge clk) x ##1 y; endsequence
+  assert property (@(posedge clk iff s(a).triggered) b);
+  assert property (@(posedge clk iff s(a, b).triggered) b);
+  initial @(posedge clk iff s(b).triggered) a = 1;
+  initial @(posedge clk iff s(b, a).triggered) b = 1;
+  sequence t(x); x ##1 x; endsequence
+  assert property (@(posedge clk iff s(a).triggered) t(b));
+  assert property (@(posedge clk iff s(a, b).triggered) t(b));
+endmodule
+)",
+               f);
+  EXPECT_EQ(OmissionLines(f.diag.Diagnostics()),
+            (std::vector<uint32_t>{4, 6, 9}));
+}
+
+TEST(SequenceActualOmission, AClockOfTheAssertedPropertyKeepsItsOwnNames) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m;
+  bit clk, a, b;
+  sequence s(x, y); @(posedge clk) x ##1 y; endsequence
+  property p; @(posedge clk iff s(a, b).triggered) b; endproperty
+  if (1) begin : g
+    sequence s(x, y, z); @(posedge clk) x ##1 y ##1 z; endsequence
+    assert property (p);
+    assert property (s(a, b, a));
+    assert property (s(a, b));
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(OmissionLines(f.diag.Diagnostics()), (std::vector<uint32_t>{9}));
 }
 
 }  // namespace

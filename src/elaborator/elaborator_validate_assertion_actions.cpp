@@ -35,18 +35,7 @@ static void CheckSequenceActualArgCount(Stmt* s, const Expr* call,
   for (const auto* a : call->args) {
     if (!a) return;
   }
-  size_t actuals = call->args.size();
-  size_t total = decl->prop_formals.size();
-  size_t required = 0;
-  for (size_t i = 0; i < total; ++i) {
-    if (!decl->prop_formal_has_default[i]) ++required;
-  }
-  if (actuals < required) {
-    diag.Error(s->range.start,
-               "sequence instance omits an actual argument for a formal that "
-               "has no default",
-               Subclause("16.8"));
-  } else if (actuals > total) {
+  if (call->args.size() > decl->prop_formals.size()) {
     diag.Error(s->range.start,
                "sequence instance provides more actual arguments than the "
                "sequence has formal arguments",
@@ -152,14 +141,14 @@ static void MarkSequenceClockEvents(
   }
 }
 
-void Elaborator::ReportVaryingBounds(const std::vector<ModuleItem*>& items,
-                                     const RtlirModule& mod,
-                                     const ScopeMap& constants) {
+void Elaborator::CheckSequenceActuals(const std::vector<ModuleItem*>& items,
+                                      const RtlirModule& mod,
+                                      const ScopeMap& constants) {
   const BoundActualScope kScope{
       .mod = mod, .blocks = gen_prefix_scopes_, .constants = constants};
   RecordVaryingDefaults(items, kScope, varying_defaults_);
-  ReportVaryingBoundActuals(items, kScope, property_registry_,
-                            varying_defaults_, diag_);
+  ReportSequenceActuals(items, kScope, property_registry_, varying_defaults_,
+                        diag_);
 }
 
 void Elaborator::ValidateSequenceEventArgs(const ModuleDecl* decl,
@@ -174,7 +163,7 @@ void Elaborator::ValidateSequenceEventArgs(const ModuleDecl* decl,
   }
   ValidateAssertionBoundRules(decl, kParams, unbounded, diag_);
   RecordUnitVaryingDefaults(*unit_, cu_param_scope_, varying_defaults_);
-  ReportVaryingBounds(decl->items, *mod, kParams);
+  CheckSequenceActuals(decl->items, *mod, kParams);
   ValidateAssertionContextRules(decl, mod, property_registry_, diag_);
   ValidateLocalVariableFlow(decl, diag_);
   ValidateCheckerFormalDefaults(decl, diag_);

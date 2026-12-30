@@ -43,23 +43,23 @@ using ConstantByName = std::function<std::optional<bool>(std::string_view)>;
 
 class AssertionTextWalk {
  public:
-  AssertionTextWalk(VisitExpr on_bound, VisitExpr on_expr)
-      : on_bound_(std::move(on_bound)), on_expr_(std::move(on_expr)) {}
+  AssertionTextWalk(VisitExpr on_bound, VisitExpr on_operand)
+      : on_bound_(std::move(on_bound)), on_operand_(std::move(on_operand)) {}
 
   void Declaration(const ModuleItem* decl) const {
     Body(decl->seq_linear);
     Events(decl->seq_clock);
-    Expression(decl->prop_body_expr);
-    Expression(decl->prop_disable_iff);
+    Operand(decl->prop_body_expr);
+    Value(decl->prop_disable_iff);
     Events(decl->prop_clock);
     Tree(decl->prop_body_tree);
   }
 
   void Tree(const PropertyExprNode* root) const {
     ForEachTreeNode(root, [this](const PropertyExprNode& node) {
-      Expression(node.boolean);
+      Operand(node.boolean);
       for (const auto& values : node.case_values) {
-        for (const Expr* value : values) Expression(value);
+        for (const Expr* value : values) Value(value);
       }
       Events(node.clock);
       if (node.sequence != nullptr) Declaration(node.sequence);
@@ -68,34 +68,31 @@ class AssertionTextWalk {
 
   void Events(const std::vector<EventExpr>& events) const {
     for (const EventExpr& ev : events) {
-      Expression(ev.signal);
-      Expression(ev.iff_condition);
+      Operand(ev.signal);
+      Value(ev.iff_condition);
     }
   }
 
-  void Expression(const Expr* e) const {
+  void Operand(const Expr* e) const {
     if (e == nullptr) return;
-    on_expr_(e);
+    on_operand_(e);
     Tree(e->property_actual);
-    Children(e);
+    if (e->kind == ExprKind::kCall && e->with_expr == nullptr) {
+      for (const Expr* actual : e->args) Operand(actual);
+    }
+    Value(e);
+  }
+
+  void Value(const Expr* e) const {
+    if (e == nullptr) return;
+    if (!SequenceMethodOf(e).empty()) {
+      Operand(e->lhs);
+      return;
+    }
+    ForEachExprChild(e, [this](const Expr* child) { Value(child); });
   }
 
  private:
-  void Children(const Expr* e) const {
-    if (e == nullptr) return;
-    if (e->kind == ExprKind::kMemberAccess) {
-      Expression(e->lhs);
-      return;
-    }
-    ForEachExprChild(e, [this, e](const Expr* child) {
-      if (e->kind == ExprKind::kCall && child == e->lhs) {
-        Children(child);
-      } else {
-        Expression(child);
-      }
-    });
-  }
-
   void Bounds(const SeqCycleDelay& bounds) const {
     on_bound_(bounds.min_expr);
     on_bound_(bounds.max_expr);
@@ -103,17 +100,18 @@ class AssertionTextWalk {
 
   void Body(const SeqLinearBody& body) const {
     ForEachBody(body, [this](const SeqLinearBody& part) {
+      for (const Expr* operand : part.operands) Operand(operand);
       for (const SeqCycleDelay& delay : part.delays) Bounds(delay);
       for (const SeqRepetition& repetition : part.repetitions) {
         Bounds(repetition);
       }
       for (const auto& clock : part.clocks) Events(clock);
     });
-    ForEachBodyExpr(body, [this](const Expr* e) { Expression(e); });
+    ForEachBodyExpr(body, [this](const Expr* e) { Value(e); });
   }
 
   VisitExpr on_bound_;
-  VisitExpr on_expr_;
+  VisitExpr on_operand_;
 };
 
 bool ReadsValueOf(const Expr* e, std::string_view name) {
@@ -299,10 +297,25 @@ struct BoundActualCheck {
   const VaryingDefaults& varying;
   DiagEngine& diag;
 
+  void Omission(const Expr* e, const ModuleItem* callee,
+                const ActualsByFormal& written) const {
+    if (callee->kind != ModuleItemKind::kSequenceDecl) return;
+    for (size_t i = 0; i < callee->prop_formals.size(); ++i) {
+      if (callee->prop_formal_has_default[i]) continue;
+      const auto kGiven = written.find(callee->prop_formals[i]);
+      if (kGiven != written.end() && kGiven->second != nullptr) continue;
+      diag.ErrorOnce(e->range.start,
+                     "sequence instance omits an actual argument for a formal "
+                     "that has no default",
+                     Subclause("16.8"));
+    }
+  }
+
   void Instance(const Expr* e, const SiteNames& own) const {
     const ModuleItem* callee = InstancedBy(e, own, registry);
     if (callee == nullptr) return;
     ActualsByFormal written = BindActuals(callee->prop_formals, e);
+    Omission(e, callee, written);
     for (size_t i = 0; i < callee->prop_formals.size(); ++i) {
       std::string_view formal = callee->prop_formals[i];
       if (!BoundReach(registry, items).Reaches(callee, formal)) continue;
@@ -336,20 +349,21 @@ struct BoundActualCheck {
   void Declaration(const ModuleItem* decl) const {
     const SiteNames kOwn = NamesDeclaredBy(decl);
     WalkAmong(kOwn).Declaration(decl);
+    for (const Expr* actual : decl->prop_formal_defaults) {
+      WalkAmong({}).Operand(actual);
+    }
   }
 
   void Assertion(const AssertionText& text, const SiteNames& own) const {
     const AssertionTextWalk kWalk = WalkAmong(own);
-    kWalk.Expression(text.property);
-    const auto kIfWrittenHere = [&](const Expr* e) {
-      if (StandsBetween(e, text.start, text.property->range.start)) {
-        kWalk.Expression(e);
-      }
+    kWalk.Operand(text.property);
+    const auto kWrittenHere = [&](const Expr* e) {
+      return StandsBetween(e, text.start, text.property->range.start);
     };
-    kIfWrittenHere(text.disable);
+    if (kWrittenHere(text.disable)) kWalk.Value(text.disable);
     for (const EventExpr& ev : text.clock) {
-      kIfWrittenHere(ev.signal);
-      kIfWrittenHere(ev.iff_condition);
+      if (kWrittenHere(ev.signal)) kWalk.Operand(ev.signal);
+      if (kWrittenHere(ev.iff_condition)) kWalk.Value(ev.iff_condition);
     }
   }
 
@@ -365,8 +379,10 @@ struct BoundActualCheck {
                  .disable = s->assert_disable_iff},
                 own);
     } else {
-      ForEachChildExpr(s, [&kWalk](const Expr* e) { kWalk.Expression(e); });
-      kWalk.Expression(s->assert_disable_iff);
+      ForEachChildExpr(s, [&kWalk](const Expr* e) { kWalk.Value(e); });
+      kWalk.Events(s->events);
+      kWalk.Operand(s->assert_expr);
+      kWalk.Value(s->assert_disable_iff);
       kWalk.Tree(s->assert_property);
       kWalk.Events(s->assert_clock);
       if (s->assert_sequence != nullptr) kWalk.Declaration(s->assert_sequence);
@@ -464,11 +480,10 @@ void RecordVaryingDefaults(const std::vector<ModuleItem*>& items,
       varying);
 }
 
-void ReportVaryingBoundActuals(const std::vector<ModuleItem*>& items,
-                               const BoundActualScope& scope,
-                               const PropertyRegistry& registry,
-                               const VaryingDefaults& varying,
-                               DiagEngine& diag) {
+void ReportSequenceActuals(const std::vector<ModuleItem*>& items,
+                           const BoundActualScope& scope,
+                           const PropertyRegistry& registry,
+                           const VaryingDefaults& varying, DiagEngine& diag) {
   const BoundActualCheck kCheck{.items = items,
                                 .scope = scope,
                                 .registry = registry,

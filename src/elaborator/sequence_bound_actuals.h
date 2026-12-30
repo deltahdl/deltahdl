@@ -33,10 +33,9 @@ void RecordVaryingDefaults(const std::vector<ModuleItem*>& items,
                            const BoundActualScope& scope,
                            VaryingDefaults& varying);
 
-void ReportVaryingBoundActuals(const std::vector<ModuleItem*>& items,
-                               const BoundActualScope& scope,
-                               const PropertyRegistry& registry,
-                               const VaryingDefaults& varying,
-                               DiagEngine& diag);
+void ReportSequenceActuals(const std::vector<ModuleItem*>& items,
+                           const BoundActualScope& scope,
+                           const PropertyRegistry& registry,
+                           const VaryingDefaults& varying, DiagEngine& diag);
 
 }  // namespace delta

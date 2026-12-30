@@ -362,7 +362,7 @@ void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
   AdoptProceduralTypedefDimsIn(items);
   LeaveGenerateBodyTypeRefs(items, mod);
   JudgeOpenBoundsIn(items, *mod);
-  ReportVaryingBounds(items, *mod, BuildConstantScope(mod));
+  CheckSequenceActuals(items, *mod, BuildConstantScope(mod));
 }
 
 void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
