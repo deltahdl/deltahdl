@@ -1,7 +1,7 @@
 import contextlib
-import fcntl
 import json
-from collections.abc import Callable, Iterator
+import time
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -66,31 +66,32 @@ def fixture_refused(wait: Hook) -> Callable[..., bool]:
 
 
 @pytest.fixture(name="run")
-def fixture_run(
-    repository: Path, git: Callable[..., str], push_nothing: Callable[[], str]
-) -> Iterator[SimpleNamespace]:
-    folder = repository / ".git" / red_runs.WATCHED
-    folder.mkdir()
-    with (repository / ".git" / red_runs.DELTAHDL_LOCK).open("w") as held:
-
-        def judged() -> None:
-            (folder / "judge").write_text(git(repository, "rev-parse", "HEAD").strip())
-            fcntl.flock(held, fcntl.LOCK_UN)
-
-        yield SimpleNamespace(
-            push=push_nothing, begins=lambda: fcntl.flock(held, fcntl.LOCK_EX), judged=judged
-        )
+def fixture_run(runs: Callable[..., None], push_nothing: Callable[[], str]) -> SimpleNamespace:
+    return SimpleNamespace(
+        push=push_nothing,
+        begins=lambda: runs(("deltahdl.yml", None)),
+        ended=lambda: runs(("deltahdl.yml", "FAILURE", ("lint",))),
+    )
 
 
-def test_a_call_goes_through_when_no_run_was_ever_watched(refused: Callable[..., bool]) -> None:
+@pytest.mark.usefixtures("repository")
+def test_a_call_goes_through_when_github_lists_no_run(refused: Callable[..., bool]) -> None:
     assert not refused()
 
 
-def test_a_call_goes_through_once_the_watch_has_ended(
-    refused: Callable[..., bool], repository: Path
+def test_a_call_goes_through_once_the_run_has_ended(
+    refused: Callable[..., bool], run: SimpleNamespace
 ) -> None:
-    (repository / ".git" / red_runs.DELTAHDL_LOCK).touch()
+    run.ended()
     assert not refused()
+
+
+def test_a_call_waits_while_github_does_not_say_whether_a_run_goes(
+    wait: Hook, runs: Callable[..., None]
+) -> None:
+    runs(down=True)
+    told = wait("hook-pre", tool_name="Read")["hookSpecificOutput"]
+    assert told["permissionDecisionReason"].startswith("GitHub did not say")
 
 
 @pytest.mark.usefixtures("deltahdl_runs")
@@ -104,6 +105,10 @@ def test_a_call_goes_through_once_the_watch_has_ended(
         {"tool_name": "Write", "tool_input": {"file_path": "notes.md"}},
         {"tool_name": "Bash", "tool_input": {"command": "git log --oneline -5"}},
         {"tool_name": "Bash", "tool_input": {"command": "gh issue view 5"}},
+        {"tool_name": "Bash", "tool_input": {"command": "gh run view 5 --log-failed"}},
+        {"tool_name": "Bash", "tool_input": {"command": "gh run watch 5; ls"}},
+        {"tool_name": "Bash", "tool_input": {"command": "gh run list > runs.txt"}},
+        {"tool_name": "Write", "tool_input": {"command": "gh run list"}},
         {"tool_name": "CronCreate", "tool_input": {"prompt": "Look at the run"}},
         {"tool_name": "ToolSearch", "tool_input": {"query": "select:CronList,TaskList"}},
         {"tool_name": "ToolSearch", "tool_input": {"query": "issue tracker"}},
@@ -134,7 +139,22 @@ def test_the_reminder_is_kept_up_while_deltahdl_yml_runs(
     assert not refused(**event)
 
 
-@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.usefixtures("deltahdl_runs")
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh run list --commit 0a1b --json databaseId,workflowName,status",
+        "gh run watch 5 --interval 15 --compact --exit-status",
+        "gh run list\n",
+    ],
+)
+def test_the_run_can_be_watched_while_it_goes_on(
+    refused: Callable[..., bool], command: str
+) -> None:
+    assert not refused(tool_name="Bash", tool_input={"command": command})
+
+
+@pytest.mark.usefixtures("tools_run")
 def test_the_run_of_another_workflow_holds_no_call(refused: Callable[..., bool]) -> None:
     assert not refused()
 
@@ -349,22 +369,20 @@ def test_what_the_user_asked_for_ends_with_the_turn_though_the_queue_cannot_be_r
 
 
 @pytest.mark.parametrize("ahead", [[], ["<task-notification> A watch has ended"]])
-def test_what_the_user_asks_for_is_done_though_the_watch_of_the_run_was_down_when_they_did(
+def test_what_the_user_asks_for_is_done_though_the_run_begins_after_they_did(
     wait: Hook, refused: Callable[..., bool], run: SimpleNamespace, ahead: list[str]
 ) -> None:
-    told = wait("hook-prompt", prompt="Show me the open issues")["hookSpecificOutput"]
+    told = wait("hook-prompt", prompt="Show me the open issues")
     for prompt in ahead:
         wait("hook-prompt", prompt=prompt)
     run.begins()
     during = refused()
     wait("hook-stop")
-    assert (told["additionalContext"], during, refused()) == (
-        rules.CI_UNWATCHED_RULES, False, True
-    )
+    assert (told, during, refused()) == ({}, False, True)
 
 
 @pytest.mark.parametrize("prompt", ["<task-notification> A watch has ended", rules.CONTINUE_START])
-def test_a_message_not_from_the_user_asks_for_nothing_while_the_watch_is_down(
+def test_a_message_not_from_the_user_asks_for_nothing_before_a_run_begins(
     wait: Hook, refused: Callable[..., bool], run: SimpleNamespace, prompt: str
 ) -> None:
     answered = wait("hook-prompt", prompt=prompt)
@@ -372,14 +390,13 @@ def test_a_message_not_from_the_user_asks_for_nothing_while_the_watch_is_down(
     assert (answered, refused()) == ({}, True)
 
 
-@pytest.mark.parametrize("before", [("judged",), ("begins",), ()])
+@pytest.mark.parametrize("before", [("ended",), ("begins",), ()])
 def test_a_run_that_a_push_of_the_users_own_turn_starts_ends_that_turn(
     wait: Hook, refused: Callable[..., bool], run: SimpleNamespace, before: tuple[str, ...]
 ) -> None:
     for step in before:
         getattr(run, step)()
     wait("hook-prompt", prompt="Mend it and push")
-    run.judged()
     run.push()
     run.begins()
     assert refused()
@@ -388,7 +405,6 @@ def test_a_run_that_a_push_of_the_users_own_turn_starts_ends_that_turn(
 def test_a_push_made_while_the_run_goes_on_leaves_what_the_user_asked_for_open(
     wait: Hook, refused: Callable[..., bool], run: SimpleNamespace
 ) -> None:
-    run.judged()
     run.push()
     run.begins()
     wait("hook-prompt", prompt="Change a hook and push it")
@@ -403,7 +419,7 @@ def test_a_message_sent_before_a_push_and_taken_up_after_it_is_done(
     take: Callable[[str], None],
     run: SimpleNamespace,
 ) -> None:
-    run.judged()
+    run.ended()
     wait("hook-prompt", prompt="Show me the open issues")
     queue("enqueue", content="Show me the open issues")
     run.push()
@@ -425,18 +441,65 @@ def test_a_record_that_names_no_push_opens_nothing(
 
 
 @pytest.mark.parametrize("prompt", ["Show me the open issues", rules.CONTINUE_START])
-def test_a_prompt_sent_with_every_push_judged_is_told_nothing(
+def test_a_prompt_sent_with_every_run_ended_is_told_nothing(
     wait: Hook, run: SimpleNamespace, prompt: str
 ) -> None:
-    run.judged()
+    run.ended()
     assert not wait("hook-prompt", prompt=prompt)
 
 
-@pytest.mark.usefixtures("ci_runs")
-def test_a_prompt_sent_while_a_push_is_watched_that_started_other_workflows_is_told_nothing(
-    wait: Hook,
-) -> None:
+@pytest.mark.usefixtures("tools_run")
+def test_a_prompt_sent_while_another_workflow_runs_is_told_nothing(wait: Hook) -> None:
     assert not wait("hook-prompt", prompt="Show me the open issues")
+
+
+def test_what_the_user_asks_for_is_done_though_github_does_not_answer(
+    wait: Hook, runs: Callable[..., None]
+) -> None:
+    runs(down=True)
+    told = wait("hook-prompt", prompt="Show me the open issues")["hookSpecificOutput"]
+    answered = wait("hook-pre", tool_name="Read")
+    assert (told["additionalContext"][:18], answered) == ("GitHub did not say", {})
+
+
+@pytest.mark.parametrize(
+    ("command", "seconds", "told"),
+    [
+        ("git push origin main", 0, True),
+        ("git commit -m a && git -C . push", 0, True),
+        ("git push origin main", red_runs.STARTING_SECONDS, False),
+        ("git status", 0, False),
+    ],
+)
+def test_a_push_that_went_out_is_followed_by_the_watch_of_its_runs(
+    wait: Hook, run: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+    command: str, seconds: int, told: bool,
+) -> None:
+    sha, now = run.push(), time.time()
+    monkeypatch.setattr(time, "time", lambda: now + seconds)
+    said = wait("hook-post", tool_name="Bash", tool_input={"command": command})
+    expected = {
+        "hookEventName": "PostToolUse", "additionalContext": rules.WATCH_RULES.format(sha=sha)
+    }
+    assert said == ({"hookSpecificOutput": expected} if told else {})
+
+
+@pytest.mark.parametrize(
+    ("command", "again"),
+    [
+        ("gh run rerun 5 --failed", True),
+        ("gh workflow run deltahdl.yml", True),
+        ("gh run list", True),
+        ("gh issue list", False),
+    ],
+)
+def test_github_is_asked_again_after_a_command_about_runs(
+    wait: Hook, run: SimpleNamespace, repository: Path, command: str, again: bool
+) -> None:
+    run.ended()
+    red_runs.seen(repository)
+    wait("hook-post", tool_name="Bash", tool_input={"command": command})
+    assert (repository / ".git" / red_runs.KEPT).is_file() is not again
 
 
 def test_the_reminder_autopilot_asks_for_is_the_one_that_is_dropped() -> None:

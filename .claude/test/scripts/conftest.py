@@ -3,7 +3,6 @@ import os
 import runpy
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,86 +12,6 @@ import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-
-WORKFLOW = """---
-jobs:
-  build:
-    runs-on: ubuntu-latest
-name: {name}
-on:
-  push:
-    branches:
-      - main
-    paths:
-      - {watched}
-  workflow_dispatch:
-"""
-BOX = """namespace delta {
-
-int Box::Size() const {
-  return size_;
-}
-
-int Box::Area() const {
-  return size_ * size_;
-}
-
-}
-"""
-
-GH = """
-from urllib.parse import parse_qs, urlsplit
-
-path = os.environ["GITHUB_WORLD"]
-with open(path) as source:
-    world = json.load(source)
-arguments = sys.argv[1:]
-
-
-def step(answers):
-    answer = answers.pop(0) if len(answers) > 1 else answers[0]
-    with open(path, "w") as target:
-        json.dump(world, target)
-    return answer
-
-
-def rest(address):
-    place = urlsplit(address)
-    if place.path.endswith("/annotations"):
-        said = world["notes"].get(place.path.split("/")[-2], [])
-        return json.dumps([{"message": note} for note in said])
-    if not place.path.endswith("/jobs"):
-        return world["api"][address]
-    query = {name: int(values[0]) for name, values in parse_qs(place.query).items()}
-    jobs = world["jobs"][place.path.split("/")[-2]]
-    return json.dumps(jobs[(query["page"] - 1) * query["per_page"]:query["page"] * \
-query["per_page"]])
-
-
-if arguments[0] == "api":
-    print(rest(arguments[1]))
-elif arguments[:2] == ["auth", "token"]:
-    print("a-secret")
-elif arguments == ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]:
-    print("owner/deltahdl")
-elif "--commit" in arguments:
-    print(json.dumps(step(world["runs"])))
-elif arguments[:2] == ["run", "list"]:
-    print(json.dumps(world["earlier"]))
-elif arguments[:2] == ["issue", "list"]:
-    print(json.dumps(world["issues"]))
-else:
-    sys.exit(f"unknown command {arguments}")
-"""
-
-CURL = """
-with open(os.environ["GITHUB_WORLD"]) as source:
-    world = json.load(source)
-job = sys.argv[-1].split("/")[-2]
-if sys.stdin.read() != "Authorization: Bearer a-secret\\n" or job not in world["logs"]:
-    sys.exit("curl: (22) The requested URL returned error: 404")
-print("\\n".join("2026-12-15T04:57:35.2832221Z " + line for line in world["logs"][job]))
-"""
 
 TOOL = """
 from pathlib import Path
@@ -149,22 +68,6 @@ def fixture_run_script(
             runpy.run_path(str(SCRIPTS / name), run_name="__main__")
         printed = capsys.readouterr()
         return SimpleNamespace(code=stop.value.code, out=printed.out.splitlines(), err=printed.err)
-
-    return run
-
-
-@pytest.fixture()
-def judge(
-    run_script: Callable[..., SimpleNamespace], monkeypatch: pytest.MonkeyPatch
-) -> Callable[..., SimpleNamespace]:
-    waits: list[float] = []
-    monkeypatch.setattr(time, "sleep", waits.append)
-
-    def run(*arguments: str) -> SimpleNamespace:
-        result = run_script("judge_run.py", *arguments)
-        result.waited = sum(waits)
-        result.verdict = [line for line in result.out if line.startswith("VERDICT")]
-        return result
 
     return run
 
@@ -242,37 +145,10 @@ def fixture_push(repository: Path, git: Callable[..., str]) -> Callable[[dict[st
     return send
 
 
-@pytest.fixture(name="github")
-def fixture_github(
-    tmp_path: Path, program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch
-) -> Callable[..., None]:
-    world = tmp_path / "github.json"
-    monkeypatch.setenv("GITHUB_WORLD", str(world))
-    program("gh", GH)
-    program("curl", CURL)
-
-    def serve(runs: Any = ((),), jobs: Any = None, logs: Any = None, **more: Any) -> None:
-        world.write_text(
-            json.dumps({
-                "runs": runs,
-                "jobs": jobs or {},
-                "logs": logs or {},
-                "earlier": (),
-                "api": {},
-                "notes": {},
-                "issues": (),
-                **more,
-            })
-        )
-
-    return serve
-
-
 @pytest.fixture()
 def tools(
     tmp_path: Path,
     program: Callable[[str, str], Path],
-    github: Callable[..., None],
     monkeypatch: pytest.MonkeyPatch,
 ) -> SimpleNamespace:
     world, log = tmp_path / "tools.json", tmp_path / "tools.log"
@@ -281,7 +157,7 @@ def tools(
     monkeypatch.setenv("TOOLS_LOG", str(log))
     monkeypatch.setenv("DELTAHDL_GOOGLETEST_URL", "")
     monkeypatch.delenv("DELTAHDL_GOOGLETEST_URL")
-    github(api=RELEASES)
+    program("gh", f"print({RELEASES!r}[sys.argv[2]])")
     for name in ("cmake", "ninja"):
         program(name, TOOL)
 
@@ -292,42 +168,3 @@ def tools(
     return SimpleNamespace(
         serve=serve, calls=lambda: [json.loads(line) for line in log.read_text().splitlines()]
     )
-
-
-@pytest.fixture()
-def pushed(push: Callable[[dict[str, str]], str]) -> str:
-    push({
-        "src/box.cpp": BOX.replace("size_ * size_", "0"),
-        "README.md": "A repository.\n",
-        ".github/workflows/deltahdl.yml": WORKFLOW.format(name="deltahdl", watched="src/**"),
-        ".github/workflows/markdownlint.yml": WORKFLOW.format(
-            name="markdownlint", watched="'**/*.md'"
-        ),
-    })
-    return push({"src/box.cpp": BOX})
-
-
-@pytest.fixture()
-def job() -> Callable[..., dict[str, Any]]:
-    def make(name: str, conclusion: str | None = "success", number: int = 1) -> dict[str, Any]:
-        status = "completed" if conclusion else "in_progress"
-        return {"id": number, "name": name, "status": status, "conclusion": conclusion}
-
-    return make
-
-
-@pytest.fixture()
-def ci_run() -> Callable[..., dict[str, Any]]:
-
-    def make(
-        number: int = 7, conclusion: str | None = "success", name: str = "deltahdl"
-    ) -> dict[str, Any]:
-        status = "completed" if conclusion else "in_progress"
-        return {
-            "databaseId": number,
-            "workflowName": name,
-            "status": status,
-            "conclusion": conclusion,
-        }
-
-    return make

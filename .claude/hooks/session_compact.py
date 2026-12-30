@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 import autopilot
+import github
 import red_runs
 import rules
 
@@ -14,18 +15,11 @@ FORGOTTEN = (
 )
 
 
-def last_run(root: Path, skipped: frozenset[str]) -> str | None:
-    if red_runs.deltahdl_runs(root):
-        return rules.CI_RULES
-    if red_runs.running(root):
-        return rules.WATCHED_RULES
+def last_run(root: Path) -> str | None:
     try:
-        return red_runs.sole_job(root, skipped)
-    except red_runs.Unreadable as error:
-        return (
-            f"{red_runs.record_path(root)}, where judge_run.py keeps what its last verdict listed,"
-            f" cannot be read ({error}), so whether CI passes is unknown: tell the user."
-        )
+        return rules.CI_RULES if red_runs.deltahdl_runs(root) else red_runs.sole_job(root)
+    except github.Unanswered as error:
+        return str(error)
 
 
 def push_state(path: Path, room: int) -> str:
@@ -51,7 +45,7 @@ def main() -> None:
     if data.get("source") != "compact":
         print(*reminder, end="")
         return
-    told = last_run(rules.project_dir(data), autopilot.skipped(state))
+    told = last_run(rules.project_dir(data))
     parts = [rules.PRIORITY_RULES, *([told] if told is not None else []), FORGOTTEN]
     if state is not None:
         parts.append(

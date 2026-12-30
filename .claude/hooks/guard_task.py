@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import github
 import red_runs
 import rules
 import started_issues
@@ -178,7 +179,7 @@ def closed_issues(root: Path, tasks: Tasks) -> list[str]:
         return []
     try:
         answers = started_issues.answers(root, asked)
-    except started_issues.Unanswered as error:
+    except github.Unanswered as error:
         return [UNCHECKED.format(error=error)]
     shut = {
         issue
@@ -251,7 +252,7 @@ def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
     root = rules.project_dir(data)
     try:
         batch = names_shared_code(root, about) and cover_gaps_alone(root, issues)
-    except started_issues.Unanswered as error:
+    except github.Unanswered as error:
         return [str(error)]
     return [] if batch else [TOO_BROAD.format(issues=describe(issues))]
 
@@ -281,7 +282,7 @@ def unsettled(data: rules.Event, given: dict[str, Any]) -> list[str]:
         return []
     try:
         answers = started_issues.answers(rules.project_dir(data), asked)
-    except started_issues.Unanswered as error:
+    except github.Unanswered as error:
         return [UNTOLD.format(error=error, task=number)]
     left = [
         issue
@@ -372,18 +373,21 @@ def hook_stop() -> None:
     if folder is None:
         print(json.dumps({"systemMessage": NO_SCRATCHPAD}))
         return
-    reasons: list[str] = []
     root, ids = rules.project_dir(data), waiting(folder)
-    if ids and not red_runs.running(root):
-        reasons.append(
-            f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status"
-            ' "deleted" on each, then finish.'
-        )
+    reasons = [
+        f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status"
+        ' "deleted" on each, then finish.'
+    ] if ids else []
     notes = folder.with_name(rules.PUSH_STATE)
-    if notes.is_file() and not red_runs.deltahdl_runs(root):
-        left = rules.unfiled(str(notes), notes.read_text(errors="replace"))
-        reasons += [left] if left is not None else []
-    if reasons:
+    text = notes.read_text(errors="replace") if notes.is_file() else ""
+    left = rules.unfiled(str(notes), text)
+    reasons += [left] if left is not None else []
+    try:
+        blocks = bool(reasons) and not red_runs.deltahdl_runs(root)
+    except github.Unanswered as error:
+        print(json.dumps({"systemMessage": str(error)}))
+        return
+    if blocks:
         print(json.dumps({"decision": "block", "reason": "\n\n".join(reasons)}))
 
 

@@ -13,7 +13,6 @@ Event = dict[str, Any]
 
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
-WAITING_HEADING = "## Failures that wait on it"
 GAP_AIM = 1000
 TEXT_LIMIT = 10000
 CUT = "\n[Cut here: Claude Code shows less than 10000 characters of what a hook says.]"
@@ -48,22 +47,22 @@ pushed, or a workflow other than deltahdl.yml fails, though a commit that change
 .github/ and mends no such failure holds nothing back and goes out with the push of other work. \
 Second come the open issues labelled hooks, whether or not they are begun, unless one is also \
 labelled 'needs decision' or another open issue blocks it, and only a change of deltahdl that is \
-not pushed yet is finished before them; third what fails in deltahdl.yml, the gaps of \
+not pushed yet is finished before them; third the jobs of deltahdl.yml that fail, \
 assert-coverage-unit-tests alone left out; fourth what is started, every open issue that a commit \
 names, until it is closed; fifth the open issues labelled assert-coverage-unit-tests; sixth the \
 open issues without a label; then the other tasks in the task list; and last autopilot. In the \
 fifth and sixth an issue that waits for a person's decision holds nothing up, and one that another \
-open issue blocks has that one worked in its place. A fix \
-that waits for its run finishes nothing, so once a push is out nothing new is begun until a run \
-shows every issue it names solved and each is closed. A change to deltahdl is declared with \
-python3 .claude/scripts/lrm.py work --for <name> <clause> ..., and its commit names the same: the \
-failure as the verdict writes it, an issue that is started, or once none of those is left one \
-that an open task names in its title. An agent's prompt about deltahdl names it too. Once every \
-open fix of a level is committed, nothing else of deltahdl is even read until it is pushed. A \
-finding about deltahdl is filed as an issue at once and waits behind what is started; one that a \
-started issue cannot be finished without is linked on GitHub as blocking it, and is then worked \
-first. A problem of a hook is filed only when it came up in real work and is likely to matter \
-again, or when the user asks for it, and gaps in the hooks are not looked for.
+open issue blocks has that one worked in its place. A fix that waits for its run finishes nothing, \
+so once a push is out nothing new is begun until a run shows every issue it names solved and each \
+is closed. A change to deltahdl is declared with python3 .claude/scripts/lrm.py work --for <name> \
+<clause> ..., and its commit names the same: the failed job by its name, an issue that is started, \
+or once none of those is left one that an open task names in its title. An agent's prompt about \
+deltahdl names it too. Once every open fix of a level is committed, nothing else of deltahdl is \
+even read until it is pushed. A finding about deltahdl is filed as an issue at once and waits \
+behind what is started; one that a started issue cannot be finished without is linked on GitHub as \
+blocking it, and is then worked first. A problem of a hook is filed only when it came up in real \
+work and is likely to matter again, or when the user asks for it, and gaps in the hooks are not \
+looked for.
 The task list shows that order, and .claude/hooks/guard_task.py and priorities.py keep it to one \
 task at a time: every open task but the first is blocked by the one before it, a new one takes its \
 place in the line as soon as it is created, and only the first can be in progress. priorities.py \
@@ -73,21 +72,19 @@ task is in progress, and a change to deltahdl only when that task names what it 
 So whatever is begun gets its task first, an issue already started included, ahead of the others \
 when it comes before them. A task is completed, and then deleted, only once every issue its title \
 names is closed: the task of a fix stays in the list after the push, until a run has shown the fix \
-and the issue is closed. \
-.claude/hooks/guard_task.py refuses it before that, and refuses to delete the only open task that \
-names an open issue a commit already names. When that run shows a failure that comes first, the \
-task goes back to pending and the one of the failure is put in front of it."""
+and the issue is closed. .claude/hooks/guard_task.py refuses it before that, and refuses to delete \
+the only open task that names an open issue a commit already names. When that run shows a failure \
+that comes first, the task goes back to pending and the one of the failure is put in front of it."""
 
 COMMIT_RULES = """\
 For every commit and push:
 - Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
 statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
-- Read it for these clang-tidy checks as well: performance-unnecessary-value-param \
-(take a std::function or other heavy object by const reference), \
-performance-inefficient-vector-operation (reserve before a push_back loop), \
-performance-inefficient-string-concatenation (build a string once, not with repeated + in a loop), \
-bugprone-unchecked-optional-access (test an optional before reading it) and misc-include-cleaner \
-(include what is used and nothing more).
+- Read it for these clang-tidy checks as well: performance-unnecessary-value-param (take a \
+std::function or other heavy object by const reference), performance-inefficient-vector-operation \
+(reserve before a push_back loop), performance-inefficient-string-concatenation (build a string \
+once, not with repeated + in a loop), bugprone-unchecked-optional-access (test an optional before \
+reading it) and misc-include-cleaner (include what is used and nothing more).
 - Every brace initializer names every field; when a struct gains a field, every initializer of it \
 gains it too (-Wmissing-field-initializers is an error).
 - Read each new test's SystemVerilog as a design IEEE 1800-2023 judges: it must be legal where the \
@@ -104,31 +101,28 @@ raise, a non-zero exit or a report that reaches whoever must act, after at most 
 with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
 command that depends on the same broken thing.
 - Each issue's work in commits of its own naming it with Refs #N, a finding's fix included, which \
-names the issue filed for it and says what deltahdl did, what the clause requires and what it \
-does now. One push finishes one task, which holds one issue, a batch of coverage gaps excepted: \
+names the issue filed for it and says what deltahdl did, what the clause requires and what it does \
+now. One push finishes one task, which holds one issue, a batch of coverage gaps excepted: \
 .claude/hooks/whole_task.py refuses a push that changes deltahdl while the issue of the task in \
 progress has no commit in it or an unticked case that names no test of the pushed tree, while an \
 open issue blocks that one, while work of the task is left out of it, and while it holds work of \
-another. .claude/hooks/push_runs.py refuses one that would start \
-deltahdl.yml while a run of deltahdl.yml is going; any other cancels the unfinished run of each \
-workflow it starts. A commit that fixes a failure of the last verdict names it as the verdict \
-writes it, and one that does a task names the task's issue.
-- Read the whole change before it goes, and trace each new test through the code it reaches to \
-the outcome the standard requires. Before a change to deltahdl is committed, build and run the \
-test targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> \
-for each file changed, lays it over HEAD, then local_build.py test <target> ... builds and runs \
-the targets it names, as many as the change needs, in the background. The commit says which were \
-run. Any other local build is refused, and so are clang-tidy, the assert-cpp-* programs and \
+another. .claude/hooks/push_runs.py refuses one that would start deltahdl.yml while a run of \
+deltahdl.yml is going; any other cancels the unfinished run of each workflow it starts. A commit \
+that fixes a job that failed names that job, and one that does a task names the task's issue.
+- Read the whole change before it goes, and trace each new test through the code it reaches to the \
+outcome the standard requires. Before a change to deltahdl is committed, build and run the test \
+targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> for \
+each file changed, lays it over HEAD, then local_build.py test <target> ... builds and runs the \
+targets it names, as many as the change needs, in the background. The commit says which were run. \
+Any other local build is refused, and so are clang-tidy, the assert-cpp-* programs and \
 assert_tests_are_in_their_tier: CI builds, tests and checks the rest, and its run of the push \
-gives the verdict.
-- After the push, .claude/hooks/watch_push.py watches it by itself, so start no watch by hand: one \
-watch for each workflow wakes you as soon as a job of its run fails, that of deltahdl.yml once its \
-run has ended, and one runs .claude/scripts/judge_run.py and wakes you with the verdict on all the \
-runs. When a later push cancels them, both go on to that push, whose runs hold these commits too.
+decides.
+- After the push, start gh run watch in the background for each run it started, as \
+.claude/hooks/ci_wait.py says once the push is out: its end wakes you and says which jobs failed.
 - While a run of deltahdl.yml goes on nothing is done at all, and .claude/hooks/ci_wait.py refuses \
 every call but those of a turn that a message of the user's starts. So before a push that starts \
 it, let every background command end and bring push_state.md and the task list up to date, and end \
-the turn as soon as the push is out."""
+the turn as soon as the push is out and its runs are watched."""
 
 CHANGE_RULES = """\
 For a change to deltahdl's source or its tests:
@@ -161,36 +155,32 @@ Where the standard leaves it open there is no test: a question for a person is f
 - No comments; a file holds at most 1000 lines, and a split family of test files takes letter \
 suffixes."""
 
-ISSUE_RULES = f"""\
+ISSUE_RULES = """\
 For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
 corrects, and lists the cases known to need it. Keep it small enough to finish in one push. Split \
 an issue found holding two problems before its work starts, or as soon as it shows: this one keeps \
 the first and a new issue takes the other. Merge one that repeats another open issue.
 - Every problem of deltahdl met that no open issue lists is filed as an issue at once, whenever \
-and however it is found, a failure the verdict lists included. A lint error alone is never filed, \
-whichever linter reports it: it is fixed in a commit that names the job that failed, with no Refs \
-line. \
+and however it is found, in a failed job included. A lint error alone is never filed, whichever \
+linter reports it: it is fixed in a commit that names the job that failed, with no Refs line. \
 Search the open issues first: a new case of a problem one of them holds is added to that issue \
 instead, unless work on it has started, when the case gets an issue of its own. Its fix, with its \
 tests, waits until what is started is finished, unless a started issue cannot be finished without \
 it: then link it on GitHub as blocking that issue, put the unfinished work aside, and give it a \
-task in front and a push of its own. \
-One with the hooks label waits only for a change of deltahdl not pushed yet, and gets its task \
-ahead of the others. One that needs a person's decision is labelled 'needs decision' with every \
-other label it needs, and gets no fix until decided. Filing waits for no verdict, whatever the \
-last one lists, and only for a run of deltahdl.yml to end, since nothing is done while one goes \
-on.
+task in front and a push of its own. One with the hooks label waits only for a change of deltahdl \
+not pushed yet, and gets its task ahead of the others. One that needs a person's decision is \
+labelled 'needs decision' with every other label it needs, and gets no fix until decided. Filing \
+waits only for a run of deltahdl.yml to end, since nothing is done while one goes on.
 - A problem of a hook or script of .claude/ is filed only when it is worth fixing: it got in the \
 way or missed something during real work, which the body shows, and that is likely to matter \
 again, or the user asked for it. Do not look for gaps in the hooks, and do not try out ways past \
 them. Tell the user of any other problem of a hook in a sentence, and go on with the work.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
-issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
-memories label and one about .claude/hooks/ or .claude/scripts/ the hooks label, and either \
-carries 'needs decision' as well when its fix would loosen a gate or a hook or reverse a decision \
-of the user's.
+issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the memories \
+label and one about .claude/hooks/ or .claude/scripts/ the hooks label, and either carries 'needs \
+decision' as well when its fix would loosen a gate or a hook or reverse a decision of the user's.
 - Before working on an issue, check that its title, body and labels are up to date, and correct \
 them.
 - Label an issue 'needs decision' only after checking it against the rules and its links, and \
@@ -200,11 +190,6 @@ and the gh issue create or edit that puts the label on carries that body, or is 
 met with the label already on is researched the same way unless its body has that section. When \
 the research settles the question, write the answer in, take the label off and work the issue; \
 when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
-- A failure a verdict lists that only a person's decision can mend is listed in that issue's body, \
-in a section '{WAITING_HEADING}', as a list item that begins with its name in backticks, written \
-as the verdict writes it. A function's name covers every gap under it, so it goes there only once \
-every other gap of the function is closed. An autopilot run that skips a label of the issue is \
-then not held by it.
 - Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's \
 comments count."""
 
@@ -287,77 +272,65 @@ reminder until autopilot starts again."""
 
 CLOSE_RULES = """\
 Before closing this issue:
-- .claude/scripts/judge_run.py has judged the runs of the push that finished it, or of a later \
-one that cancelled them: every job but assert-coverage-unit-tests and \
-assert-coverage-integration-tests passed, and neither of those two reports a gap the issue \
-lists or one on a line the issue's own commits added.
+- The runs of the push that finished it, or of a later one that cancelled them, have ended, and \
+every job but assert-coverage-unit-tests and assert-coverage-integration-tests passed.
+- For an issue that lists coverage gaps, the log of the job that reported them, fetched with curl, \
+holds none of them any more. The hooks do not read that log.
 - Every test the issue lists is in the tree at the pushed commit under its plain name, with no \
 DISABLED_ prefix.
 - Rewrite the body, ticking each case and saying what the fix did.
 - Close it with gh issue close N --reason completed --comment naming each commit that fixed it and \
 the run that showed it, then read the state back with gh issue view N --json state."""
 
-RED_RULES = f"""\
-The last run is not green: a job other than assert-coverage-unit-tests and \
-assert-coverage-integration-tests fails. The failures of those jobs come first, and no batch of \
-the gaps those two gates report begins until a run passes every other job. Until the fix of each \
-is pushed, a commit that changes deltahdl and names none of these failures is refused, and so is \
-a push that holds one. A finding met on the way is filed as an issue the moment it is found, \
-unless it is a lint error, which gets no issue. \
-A gap of assert-coverage-e2e-tests is one of these failures. \
-One kind alone holds nothing: a failure an open issue lists under '{WAITING_HEADING}', while \
-autopilot runs with --skip-label for a label that issue carries. Trace each failure to the code \
-that causes it and fix it there, with the clauses, tests and issue its fix needs, never by \
-weakening a test or a gate. Fix every one the push can take, name each in the commit that fixes \
-it, and push with no batch of gaps beside them. When a hook refuses what the user asks for \
-directly, tell them so."""
+RED_RULES = """\
+A job other than assert-coverage-unit-tests and assert-coverage-integration-tests fails. The \
+failures of those jobs come first, and no batch of the gaps those two gates report begins until a \
+run passes every other job. Until the fix of each is pushed, a commit that changes deltahdl and \
+names none of these jobs is refused, and so is a push that holds one. A finding met on the way is \
+filed as an issue the moment it is found, unless it is a lint error, which gets no issue. Read \
+what failed with gh run view <run> --log-failed, trace each failure to the code that causes it and \
+fix it there, with the clauses, tests and issue its fix needs, never by weakening a test or a \
+gate. Fix every one the push can take, name each job in the commit that fixes it, and push with no \
+batch of gaps beside them. When a job was run again on GitHub and passes now, gh run list makes \
+the hooks ask anew. When a hook refuses what the user asks for directly, tell them so."""
 
 GAP_RULES = f"""\
-The last run is green: every job passes but assert-coverage-unit-tests and \
-assert-coverage-integration-tests. The gaps of the second come before the tasks in the task list, \
-and those come before the gaps of the first, which autopilot works batch by batch. A finding is \
-filed as an issue the moment it is found. What is started is finished first, so a \
-batch takes the gaps of issues that commits already name before any other. The list holds every \
-gap, whichever push left it. One kind alone holds nothing: a gap an open issue lists under \
-'{WAITING_HEADING}', while autopilot runs with --skip-label for a label that issue carries. Trace \
-each gap to its cause and close it there, with the clauses, tests and issue its fix needs, never \
-by weakening a test or a gate, and name its function in the commit that closes it. Work towards \
-{GAP_AIM} or more at a time, or all of them when fewer are listed. Any of them will do, wherever \
-they stand in the list, so pick ones that go together, trace them together and send their fixes \
-out in one push. The issues of a batch share source files, and a batch \
-that is smaller for it has its reason. A push with fewer goes out when there is a reason for it, \
-and the user is told it. What the user asks for directly comes first."""
+The last run passes every job but the coverage gates named below. The gaps of \
+assert-coverage-integration-tests come before the tasks in the task list, and those come before \
+the gaps of assert-coverage-unit-tests, which autopilot works batch by batch. A finding is filed \
+as an issue the moment it is found. What is started is finished first, so a batch takes the gaps \
+of issues that commits already name before any other. The log of the gate's job lists every gap, \
+whichever push left it. Trace each gap to its cause and close it there, with the clauses, tests \
+and issue its fix needs, never by weakening a test or a gate, and name its function in the commit \
+that closes it. Work towards {GAP_AIM} or more at a time, or all of them when fewer are listed. \
+Any of them will do, wherever they stand in the list, so pick ones that go together, trace them \
+together and send their fixes out in one push. The issues of a batch share source files, and a \
+batch that is smaller for it has its reason. A push with fewer goes out when there is a reason for \
+it, and the user is told it. What the user asks for directly comes first."""
 
 CI_RULES = """\
 A run of deltahdl.yml is going, and nothing at all is done until it has ended. End the turn now, \
 with no further call: no reading, tracing, drafting, building, editing, filing, committing or \
-pushing, no task or memory kept up, and no look at the run. The verdict of judge_run.py starts the \
-work again. Only what a message of the user's asks for is done, in the turn that message starts, \
-and that turn too ends with a push of its own that starts a run."""
+pushing, and no task or memory kept up. Two commands alone go through, gh run list and gh run \
+watch, to start the watch of the run in the background when none is going: its end starts the work \
+again. Only what a message of the user's asks for is done, in the turn that message starts, and \
+that turn too ends with a push of its own that starts a run."""
 
 CI_ASKED_RULES = """\
 A run of deltahdl.yml is going, when nothing is done but what the user's own message asks for. Do \
-exactly that and end the turn; the rest of the work waits until the run has ended. A push that \
+exactly that and end the turn; the rest of the work waits until the run has ended. When no gh run \
+watch is going for it in the background, as after a push the user made, start one. A push that \
 would start deltahdl.yml again is refused before then, even one the user asks for: say so, and \
 make it once the run has ended."""
 
-CI_UNWATCHED_RULES = """\
-The last push has no verdict yet and judge_run.py is not watching it now, as after a restart of \
-the computer, so a run of deltahdl.yml may be going without the hooks knowing. The next Bash \
-command starts the watch again. What the user's message asks for is done either way. Before \
-anything beyond it, look with gh run list --workflow deltahdl.yml --limit 3, and when a run is \
-going, end the turn once the user's request is done."""
-
-WATCHED_RULES = """\
-judge_run.py is watching the last push, and no run of deltahdl.yml is going. So nothing waits but \
-the closing of issues: tracing and writing fixes, edits, scripts, commits, issues and the next \
-push all go on, each under its own rules. A push made now makes GitHub cancel the unfinished run \
-of each workflow it starts, and the new run, which holds the older commits too, is the one that \
-verifies them. An issue is closed only once a run that holds its commits is judged. The \
-notification of judge_run.py brings that, so never sleep or poll for it. A job other than \
-assert-coverage-unit-tests and assert-coverage-integration-tests that fails is worked as soon as \
-its watch tells of it, before the verdict: until its fix is pushed, a push with a commit that \
-changes deltahdl and does not name it is refused."""
+WATCH_RULES = """\
+The push of {sha} is out. See the runs it started with gh run list --commit {sha} --json \
+databaseId,workflowName,status (GitHub may take a few seconds to list them), and start for each, \
+in the background and in a call of its own: gh run watch <id> --interval 15 --compact \
+--exit-status. Its end wakes you, with the jobs that failed. When one of them is a run of \
+deltahdl.yml, end the turn once they are watched: nothing else is done until it has ended. \
+Otherwise the task in progress goes on, and an issue is closed only once the runs that hold its \
+commits have ended."""
 
 
 class GitFailed(RuntimeError):

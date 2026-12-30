@@ -53,21 +53,6 @@ def test_an_edit_that_names_a_source_file_in_other_letter_case_is_refused(
     )
 
 
-def test_an_edit_waits_for_the_verdict_on_the_last_push(
-    edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]], unjudged: str
-) -> None:
-    declare("6.18")
-    assert f"judge_run.py {unjudged} first" in edit(MAIN)["permissionDecisionReason"]
-
-
-@pytest.mark.usefixtures("unjudged", "ci_runs")
-def test_an_edit_goes_through_while_a_run_is_watched(
-    edit: Callable[..., dict[str, Any]], declare: Callable[..., dict[str, Any]]
-) -> None:
-    declare("6.18")
-    assert "permissionDecision" not in edit(MAIN)
-
-
 @pytest.mark.parametrize("name", ["README.md", "scripts/tool.py", "../elsewhere.cpp"])
 def test_an_edit_of_any_other_file_gets_no_answer(
     edit: Callable[..., dict[str, Any]], name: str

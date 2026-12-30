@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 import lrm
-import watch_push
+import rules
 
 CLAUDE = Path(__file__).resolve().parents[3]
 SETTINGS = json.loads((CLAUDE / "settings.json").read_text())["hooks"]
@@ -28,17 +28,7 @@ HOOKED = [(event, entry["matcher"] if "matcher" in entry else "", hook)
           for event, entries in SETTINGS.items() for entry in entries for hook in entry["hooks"]]
 COMMANDS = [(event, matcher, hook["command"])
             for event, matcher, hook in HOOKED if not hook.get("asyncRewake")]
-WATCHES = {hook["command"].split()[2]: (event, matcher, hook)
-           for event, matcher, hook in HOOKED if "watch_push.py" in hook["command"]}
 SUMMARY = next(hook["command"] for event, _, hook in HOOKED if event == "PostCompact")
-FAILED_RUN = {
-    "databaseId": 7,
-    "status": "completed",
-    "conclusion": "failure",
-    "jobs": [{"name": "lint", "conclusion": "failure"}],
-}
-
-
 @pytest.fixture(name="project")
 def fixture_project(
     repository: Path, git: Callable[..., str], on_github: Callable[..., None]
@@ -47,9 +37,6 @@ def fixture_project(
     shutil.copytree(
         CLAUDE / "hooks", repository / ".claude/hooks", ignore=shutil.ignore_patterns("__pycache__")
     )
-    triggers = repository / ".claude/scripts/workflow_triggers.py"
-    triggers.parent.mkdir()
-    shutil.copy(CLAUDE / "scripts/workflow_triggers.py", triggers)
     (repository / ".gitignore").write_text("__pycache__/\n")
     git(repository, "add", "--all")
     git(repository, "commit", "--quiet", "--message", "Add the hooks")
@@ -232,14 +219,14 @@ def test_every_call_waits_while_deltahdl_yml_runs_unless_the_user_asks_for_it(
     assert (before, asked, ask()) == ([False] * 3, [True] * 3, [False] * 3)
 
 
-@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.usefixtures("tools_run")
 def test_no_call_waits_while_another_workflow_runs(
     allowed: Callable[..., bool], project: Path, git: Callable[..., str],
     listed: Callable[..., None],
 ) -> None:
     listed(1, "Look around")
     workflow = project / ".github/workflows/notes.yml"
-    workflow.parent.mkdir(parents=True)
+    workflow.parent.mkdir(parents=True, exist_ok=True)
     workflow.write_text("name: notes\non:\n  push:\n")
     git(project, "add", str(workflow))
     git(project, "commit", "--quiet", "--message", "Check every push")
@@ -273,32 +260,15 @@ def test_a_skill_is_short_enough_to_outlive_a_compaction_whole(name: str) -> Non
     assert len((CLAUDE / "skills" / name / "SKILL.md").read_text()) < KEPT_OF_A_SKILL
 
 
-def test_every_workflow_has_a_watch_of_its_own_beside_the_judge() -> None:
-    workflows = [path.name for path in (CLAUDE.parent / ".github/workflows").glob("*.y*ml")]
-    assert sorted(WATCHES) == sorted([*workflows, watch_push.JUDGE])
-
-
-@pytest.mark.parametrize("name", sorted(WATCHES))
-def test_a_watch_starts_after_a_command_and_ends_before_claude_code_stops_it(name: str) -> None:
-    event, matcher, hook = WATCHES[name]
-    ends = watch_push.LIMIT + watch_push.START_SECONDS
-    assert (event, matcher, hook["timeout"] > ends) == ("PostToolUse", "Bash", True)
-
-
-def test_a_failed_job_ends_its_watch_with_the_status_that_wakes_claude(
-    project: Path, program: Callable[[str, str], Path]
+def test_after_a_push_claude_is_told_to_watch_its_runs(
+    claude_code: Callable[..., list[str]], push_nothing: Callable[[], str]
 ) -> None:
-    program(
-        "gh", f"run = {FAILED_RUN!r}\nprint(json.dumps([run] if 'list' in sys.argv else run))"
+    sha = push_nothing()
+    said = claude_code(
+        "PostToolUse", "Bash", tool_name="Bash", tool_input={"command": "git push origin main"}
     )
-    done = subprocess.run(
-        ["bash", "-c", WATCHES["jsonlint.yml"][2]["command"]],
-        input=json.dumps({"cwd": str(project)}),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert (done.returncode, "  lint: failure" in done.stderr.splitlines()) == (2, True)
+    told = [json.loads(each)["hookSpecificOutput"]["additionalContext"] for each in said if each]
+    assert told == [rules.WATCH_RULES.format(sha=sha)]
 
 
 @pytest.mark.parametrize(

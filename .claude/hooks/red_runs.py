@@ -1,136 +1,162 @@
-import fcntl
 import functools
 import json
+import os
 import re
 import shlex
-from collections import Counter
+import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import NamedTuple
 
+import github
 import rules
 
-RECORD = "judge_run.json"
-LOCK = "judge_run.lock"
+KEPT = "last_runs.json"
+WORKFLOWS = ".github/workflows/"
 DELTAHDL = "deltahdl.yml"
-DELTAHDL_LOCK = "deltahdl_run.lock"
-WATCHED = "watched"
-NOTE = ".red"
 EXCEPTED = ("assert-coverage-unit-tests", "assert-coverage-integration-tests")
-GAPS = tuple(f"{gate}: " for gate in EXCEPTED)
 MAIN = "main"
+TRACKING = f"refs/remotes/origin/{MAIN}"
+PUSHED = "update by push"
+STARTING_SECONDS = 120
+ENDED = "COMPLETED"
+FAILED = ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED")
+PASSED = "SUCCESS"
+LISTED = (
+    f'ref(qualifiedName: "refs/heads/{MAIN}") {{ target {{ ... on Commit {{ history(first: 30)'
+    " { nodes { oid checkSuites(first: 20) { nodes { status conclusion"
+    " workflowRun { databaseId file { path } }"
+    f" checkRuns(first: 100, filterBy: {{checkType: LATEST, conclusions: [{', '.join(FAILED)}]}})"
+    " { nodes { name } } } } } } } } }"
+)
 REDIRECTED = re.compile(r"\s\d*[<>].*")
 EVERY_BRANCH = {"--all", "--branches", "--mirror"}
 VALUED = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 HELD = ("src/", "test/src/", "lib/cpp/")
 SHOWN_NAMES = 12
-PUSH = re.compile(r"[0-9a-f]{40}")
 NAMES = ("--name-only", "--no-renames")
-NONE: frozenset[str] = frozenset()
-Failure = dict[str, str]
-Waits = dict[str, frozenset[str]]
 
 
-class Unreadable(ValueError):
-    pass
+class Run(NamedTuple):
+    number: int
+    workflow: str
+    sha: str
+    ended: bool
+    conclusion: str | None
+    failed: tuple[str, ...]
 
 
-def record_path(root: Path) -> Path:
+class Failure(NamedTuple):
+    workflow: str
+    sha: str
+    name: str
+
+    def ours(self) -> bool:
+        return self.workflow == DELTAHDL
+
+
+class Seen(NamedTuple):
+    going: tuple[Run, ...]
+    failures: tuple[Failure, ...]
+
+
+def git_folder(root: Path) -> Path:
     folder = rules.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return Path(folder.strip()) / RECORD
+    return Path(folder.strip())
 
 
-def held_elsewhere(path: Path) -> bool:
-    try:
-        held = path.open()
-    except FileNotFoundError:
-        return False
-    with held:
-        try:
-            fcntl.flock(held, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True
-    return False
+def pushes(root: Path) -> list[str]:
+    entries = rules.git(root, "reflog", "show", "--format=%H %gs", TRACKING).splitlines()
+    return [
+        sha
+        for sha, _, action in (entry.partition(" ") for entry in entries)
+        if action == PUSHED
+    ]
 
 
-def running(root: Path) -> bool:
-    return held_elsewhere(record_path(root).with_name(LOCK))
+def listed(root: Path) -> list[Run]:
+    history = github.told_of(root, LISTED)["ref"]["target"]["history"]["nodes"]
+    found = [
+        Run(
+            suite["workflowRun"]["databaseId"],
+            suite["workflowRun"]["file"]["path"].removeprefix(WORKFLOWS),
+            commit["oid"],
+            suite["status"] == ENDED,
+            suite["conclusion"],
+            tuple(job["name"] for job in suite["checkRuns"]["nodes"]),
+        )
+        for commit in history
+        for suite in commit["checkSuites"]["nodes"]
+        if suite["workflowRun"] and suite["workflowRun"]["file"]
+    ]
+    return sorted(found, reverse=True)
+
+
+def going(runs: Iterable[Run]) -> tuple[Run, ...]:
+    return tuple(run for run in runs if run.workflow == DELTAHDL and not run.ended)
+
+
+def failing(root: Path, runs: Iterable[Run]) -> Iterator[Failure]:
+    settled: set[str] = set()
+    for run in runs:
+        counts = not run.ended or run.conclusion in (*FAILED, PASSED)
+        if run.workflow in settled or not counts or not (root / WORKFLOWS / run.workflow).is_file():
+            continue
+        whole = (run.workflow,) if run.conclusion in FAILED else ()
+        for name in run.failed or whole:
+            yield Failure(run.workflow, run.sha, name)
+        if run.ended:
+            settled.add(run.workflow)
+
+
+def pushed_long_ago(root: Path) -> bool:
+    asked = ("reflog", "show", "-1", "--date=unix", "--format=%gd", TRACKING)
+    made = rules.git(root, *asked).strip().rpartition("@{")[2].removesuffix("}")
+    return not made or time.time() - int(made) >= STARTING_SECONDS
+
+
+def begun(root: Path, runs: Iterable[Run]) -> bool:
+    head = rules.git(root, "rev-parse", TRACKING).strip()
+    return any(run.sha == head for run in runs) or pushed_long_ago(root)
+
+
+def seen(root: Path) -> Seen:
+    place, head = git_folder(root) / KEPT, rules.git(root, "rev-parse", TRACKING).strip()
+    held = json.loads(place.read_text()) if place.is_file() else {}
+    if held.get("sha") == head:
+        return Seen((), tuple(Failure(*told) for told in held["failures"]))
+    runs = listed(root)
+    found = Seen(going(runs), tuple(failing(root, runs)))
+    if begun(root, runs) and all(run.ended for run in runs):
+        partial = place.with_name(f"{KEPT}.{os.getpid()}")
+        partial.write_text(json.dumps({"sha": head, "failures": found.failures}))
+        partial.replace(place)
+    return found
+
+
+def forget(root: Path) -> None:
+    (git_folder(root) / KEPT).unlink(missing_ok=True)
 
 
 def deltahdl_runs(root: Path) -> bool:
-    return held_elsewhere(record_path(root).with_name(DELTAHDL_LOCK))
+    return bool(seen(root).going)
 
 
-def entries(path: Path) -> list[tuple[Failure, Waits]]:
-    try:
-        held = json.loads(path.read_text())
-        return [
-            (
-                {key: " ".join(entry[key].split()) for key in ("name", "said", "charged")},
-                {number: frozenset(labels) for number, labels in entry.get("waits", {}).items()},
-            )
-            for entry in held["stops"]
-        ]
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise Unreadable(f"{type(error).__name__}: {error}") from error
+def without_a_fix(root: Path, excused: Iterable[str] = EXCEPTED) -> list[Failure]:
+    left = [told for told in seen(root).failures if told.name not in excused]
+    sent = {
+        sha: rules.git(root, "log", "--format=%B", f"{sha}..origin/{MAIN}")
+        for sha in {told.sha for told in left}
+    }
+    return [told for told in left if not named(sent[told.sha], told.name)]
 
 
-def failures(path: Path, skipped: frozenset[str] = NONE) -> list[Failure]:
-    return [
-        failure
-        for failure, waits in entries(path)
-        if not any(labels & skipped for labels in waits.values())
-    ]
-
-
-def outside_the_gates(held: Iterable[Failure]) -> list[Failure]:
-    return [
-        told
-        for told in held
-        if told["name"] not in EXCEPTED and not told["said"].startswith(GAPS)
-    ]
-
-
-def noted(path: Path) -> Iterator[tuple[str, str, str]]:
-    for note in sorted(path.with_name(WATCHED).glob(f"*{NOTE}")):
-        held = json.loads(note.read_text())
-        for name in held["names"]:
-            yield note.name.partition(".")[0], held["sha"], name
-
-
-def left_out(path: Path, skipped: frozenset[str]) -> str:
-    found: dict[str, set[str]] = {}
-    for failure, waits in entries(path):
-        for number, labels in waits.items():
-            if labels & skipped:
-                found.setdefault(failure["name"], set()).add(number)
-    if not found:
-        return ""
-    names = ", ".join(f"{name} ({', '.join(sorted(by))})" for name, by in found.items())
-    return (
-        " These failures hold no push, since this autopilot run skips a label of the open issue"
-        f" each waits on: {names}."
-    )
-
-
-def sole_job(root: Path, skipped: frozenset[str] = NONE) -> str | None:
-    path = record_path(root)
-    held = failures(path, skipped)
-    if not held:
-        return None
-    first = outside_the_gates(held)
-    names = list(dict.fromkeys(failure["name"] for failure in first or held))
-    more = len(names) - SHOWN_NAMES
-    left = f" and {more} more, every one under stops in {path}" if more > 0 else ""
-    opening = (
-        [f"{rules.RED_RULES} The failures"]
-        if first
-        else [*batch_problems(root, skipped), f"{rules.GAP_RULES} The functions with gaps"]
-    )
-    return (
-        f"{' '.join(opening)}: {', '.join(names[:SHOWN_NAMES])}{left}.{left_out(path, skipped)}"
-    )
+def sole_job(root: Path) -> str | None:
+    held = list(dict.fromkeys(told.name for told in without_a_fix(root, ())))
+    first = [name for name in held if name not in EXCEPTED]
+    if first:
+        return f"{rules.RED_RULES} The failures: {told_short(first)}."
+    return f"{rules.GAP_RULES} The jobs: {told_short(held)}." if held else None
 
 
 def positional(words: Iterable[str]) -> list[str]:
@@ -185,12 +211,6 @@ def named(text: str, name: str) -> bool:
     return name in line and re.search(edges, line) is not None
 
 
-def cut(lines: list[str], path: Path) -> list[str]:
-    more = len(lines) - SHOWN_NAMES
-    left = [f"  and {more} more, every one under stops in {path}"] if more > 0 else []
-    return lines[:SHOWN_NAMES] + left
-
-
 def merged_files(root: Path, commit: str, parents: list[str]) -> set[str]:
     bases = parents
     clashing: list[str] = []
@@ -222,75 +242,26 @@ def changes_to_deltahdl(root: Path, sent: Iterable[str]) -> dict[str, str]:
     }
 
 
-def unread(path: Path, error: Unreadable) -> list[str]:
-    return [
-        f"{path}, where judge_run.py keeps what its last verdict listed, cannot be read"
-        f" ({error}), so whether main is red is unknown: mend it by hand, then try again."
-    ]
-
-
-def shown_by(told: Failure, judged: str) -> str:
-    return told["charged"] if PUSH.fullmatch(told["charged"]) else judged
-
-
-def without_a_fix(root: Path, skipped: frozenset[str]) -> list[Failure]:
-    path = record_path(root)
-    first = outside_the_gates(failures(path, skipped))
-    judged = json.loads(path.read_text())["sha"] if first else ""
-    listed = [(shown_by(told, judged), told) for told in first]
-    if running(root):
-        listed += [
-            (sha, {"name": name, "said": f"it failed in the run of {workflow}", "charged": sha})
-            for workflow, sha, name in noted(path)
-        ]
-    sent = {
-        sha: rules.git(root, "log", "--format=%B", f"{sha}..origin/{MAIN}") for sha, _ in listed
-    }
-    return [told for sha, told in listed if not named(sent[sha], told["name"])]
-
-
-def unnamed(
-    root: Path, text: str, held: list[Failure], skipped: frozenset[str]
-) -> list[str]:
-    if not held or any(named(text, name) for name in {failure["name"] for failure in held}):
+def unnamed(text: str, held: list[Failure]) -> list[str]:
+    if not held or any(named(text, told.name) for told in held):
         return []
-    path = record_path(root)
-    listed = [f"  {told['name']}: {told['said']} (charged to {told['charged']})" for told in held]
+    lines = [f"  {told.name}: it failed in {told.workflow} at {told.sha}" for told in held]
+    more = len(lines) - SHOWN_NAMES
     return [
         "\n".join([
             "No fix of these failures is pushed, and this push names none of them:",
-            *cut(listed, path),
+            *lines[:SHOWN_NAMES],
+            *([f"  and {more} more, which gh run view shows"] if more > 0 else []),
             "Until the fix of each is pushed, no push that changes deltahdl goes out without the"
-            " fix of one. Name each one fixed in the message of the commit that fixes it, written"
-            " as it stands here; nothing else a commit says lets the push through."
-            f"{left_out(path, skipped)}",
+            " fix of one. Name each job fixed in the message of the commit that fixes it, written"
+            " as it stands here; nothing else a commit says lets the push through. When a job"
+            " was run again on GitHub and passes now, gh run list makes the hooks ask anew.",
         ])
     ]
 
 
-def batch_problems(root: Path, skipped: frozenset[str] = NONE) -> list[str]:
-    if running(root):
-        return []
-    path = record_path(root)
-    try:
-        held = failures(path, skipped)
-    except Unreadable as error:
-        return unread(path, error)
-    if not held or outside_the_gates(held):
-        return []
-    judged = json.loads(path.read_text()).get("sha")
-    latest = rules.git(root, "rev-parse", f"origin/{MAIN}").strip()
-    if judged == latest:
-        return []
-    return [
-        f"The last verdict of judge_run.py is of {judged}, and origin/{MAIN} is at {latest}, so"
-        " whether its run is green is unknown, and the next batch of coverage gaps waits for"
-        f" it: judge it with python3 .claude/scripts/judge_run.py {latest} first."
-    ]
-
-
 def stray_commits(changes: dict[str, str], held: list[Failure]) -> list[str]:
-    names = {failure["name"] for failure in held}
+    names = {told.name for told in held}
     stray = [
         commit
         for commit, message in changes.items()
@@ -331,33 +302,12 @@ def pushed(root: Path, sent: list[str], message: str) -> tuple[dict[str, str], s
     return changes_to_deltahdl(root, sent), "\n".join([*texts, message])
 
 
-def short_of_the_aim(
-    root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
-) -> list[str]:
-    changes, text = pushed(root, every_tip(root, pushes), message)
-    held = failures(record_path(root), skipped) if changes else []
-    if outside_the_gates(held):
-        return []
-    gaps = Counter(told["name"] for told in held if told["said"].startswith(GAPS))
-    closed = sum(count for name, count in gaps.items() if named(text, name))
-    aim = min(rules.GAP_AIM, gaps.total())
-    if closed >= aim:
-        return []
-    return [
-        f"This push names {closed} of the {gaps.total()} coverage gaps the last verdict of"
-        f" judge_run.py lists, short of the {aim} a batch works towards. It is not refused: tell"
-        " the user why it goes out with fewer."
-    ]
-
-
-def problems(
-    root: Path, pushes: Iterable[str], message: str, skipped: frozenset[str] = NONE
-) -> list[str]:
-    changes, text = pushed(root, every_tip(root, pushes), message)
+def problems(root: Path, sent: Iterable[str], message: str) -> list[str]:
+    changes, text = pushed(root, every_tip(root, sent), message)
     if not changes:
         return []
     try:
-        held = without_a_fix(root, skipped)
-    except Unreadable as error:
-        return unread(record_path(root), error)
-    return unnamed(root, text, held, skipped) or stray_commits(changes, held)
+        held = without_a_fix(root)
+    except github.Unanswered as error:
+        return [str(error)]
+    return unnamed(text, held) or stray_commits(changes, held)

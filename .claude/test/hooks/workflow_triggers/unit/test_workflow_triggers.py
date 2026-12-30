@@ -46,14 +46,14 @@ def test_the_patterns_of_a_list_are_read_without_their_quotes() -> None:
     [
         (("[main]", []), r"its push paths are written inline \(\[main\]\)"),
         (("", ["  a: b"]), "its push paths hold 'a: b', which is not a list item"),
-        (("", ["  - a?"]), r"its push paths hold a\?, a form judge_run.py does not read"),
+        (("", ["  - a?"]), r"its push paths hold a\?, a form the hook does not read"),
         (("", ["  - a+"]), r"a\+, a form"),
         (("", ["  - '[ab]'"]), r"\[ab\], a form"),
         (("", ["  - '!a'", "  - b", "  - c]"]), r"hold !a, c\], a form"),
         (("", ["  - a # why"]), "a # why, a form"),
     ],
 )
-def test_a_list_the_judge_cannot_read_raises(entry: tuple[str, list[str]], message: str) -> None:
+def test_a_list_the_hook_cannot_read_raises(entry: tuple[str, list[str]], message: str) -> None:
     with pytest.raises(RuntimeError, match=message):
         workflow_triggers.patterns(entry, "paths")
 
@@ -89,7 +89,7 @@ def test_what_starts_a_workflow_on_a_push_is_read(
         ("on:\n  push:\n    paths: [a]\n", "its push paths are written inline"),
     ],
 )
-def test_a_trigger_the_judge_cannot_read_raises(text: str, message: str) -> None:
+def test_a_trigger_the_hook_cannot_read_raises(text: str, message: str) -> None:
     with pytest.raises(RuntimeError, match=message):
         workflow_triggers.push_filter(text, "a/path.yml")
 

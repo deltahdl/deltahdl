@@ -238,24 +238,26 @@ def test_a_push_without_a_task_in_progress_waits(
 
 
 @pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("job", "alone"), [("lint", True), ("assert-coverage-unit-tests", False)]
+)
 def test_the_fix_of_a_failing_run_goes_out_alone(
-    mend: Callable[..., None], send: Callable[..., str], repository: Path, git: Callable[..., str]
+    mend: Callable[..., None], send: Callable[..., str], repository: Path,
+    runs: Callable[..., None], job: str, alone: bool,
 ) -> None:
-    sha = git(repository, "rev-parse", "HEAD").strip()
-    stop = {"name": "Suite.Case", "said": "it failed", "charged": sha}
-    (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [stop]}))
-    mend("Mend Suite.Case")
+    runs(("deltahdl.yml", "FAILURE", (job,)))
+    mend(f"Mend {job}")
     (repository / "src/spare.cpp").write_text("int half;\n")
-    assert send() == ""
+    assert (send() == "") is alone
 
 
 @pytest.mark.usefixtures("begun")
-def test_a_verdict_that_cannot_be_read_holds_the_push(
-    mend: Callable[..., None], send: Callable[..., str], repository: Path
+def test_a_push_waits_while_github_does_not_say_what_failed(
+    mend: Callable[..., None], send: Callable[..., str], runs: Callable[..., None]
 ) -> None:
-    (repository / ".git/judge_run.json").write_text("{")
+    runs(down=True)
     mend("Mend it\n\nRefs #70")
-    assert "cannot be read" in send()
+    assert send().startswith("GitHub did not say")
 
 
 @pytest.mark.usefixtures("begun")
@@ -266,7 +268,7 @@ def test_a_push_waits_while_github_does_not_answer(
     monkeypatch.setattr(time, "sleep", lambda _: None)
     program("gh", "sys.exit('no network')")
     mend("Mend it\n\nRefs #70")
-    assert send().startswith("GitHub did not say which of the issues")
+    assert send().startswith("GitHub did not say")
 
 
 @pytest.mark.parametrize(("command", "more"), [("git status", {}), (PUSH, {"agent_id": "a1"})])

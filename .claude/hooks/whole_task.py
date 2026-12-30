@@ -6,6 +6,7 @@ from typing import NamedTuple
 import autopilot
 import commit_files
 import design_tests
+import github
 import guard_bash
 import guard_task
 import red_runs
@@ -118,15 +119,15 @@ def lacking(
     return [f"  {title} {red_runs.told_short(names)}." for title, names in found.items() if names]
 
 
-def mends_a_run(root: Path, messages: Iterable[str], skipped: frozenset[str]) -> bool:
-    broken = {told["name"] for told in red_runs.without_a_fix(root, skipped)}
+def mends_a_run(root: Path, messages: Iterable[str]) -> bool:
+    broken = {told.name for told in red_runs.without_a_fix(root)}
     return all(any(red_runs.named(message, name) for name in broken) for message in messages)
 
 
 def problems(data: rules.Event, root: Path, pushes: Iterable[str]) -> list[str]:
     tips, skipped = red_runs.every_tip(root, pushes), autopilot.skipped_in(data)
     changes = red_runs.changes_to_deltahdl(root, tips)
-    if not changes or mends_a_run(root, changes.values(), skipped):
+    if not changes or mends_a_run(root, changes.values()):
         return []
     tasks = guard_task.open_tasks(data)
     wrong = guard_task.held_back(tasks)
@@ -183,10 +184,8 @@ def main() -> None:
     root = rules.project_dir(data).resolve()
     try:
         told = problems(data, root, pushes)
-    except started_issues.Unanswered as error:
+    except github.Unanswered as error:
         told = [str(error)]
-    except red_runs.Unreadable as error:
-        told = red_runs.unread(red_runs.record_path(root), error)
     if told:
         rules.deny(told, [])
         return

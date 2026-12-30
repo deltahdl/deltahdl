@@ -6,7 +6,6 @@ import subprocess
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-import autopilot
 import citations
 import comments
 import commit_files
@@ -302,10 +301,8 @@ def push_findings(
     for short, message in messages:
         problems += message_problems(f"Commit {short}", message)
     found, notes = tree_findings(root, entries)
-    sent = (root, pushes, said, autopilot.skipped_in(data))
-    held = red_runs.problems(*sent)
-    held = push_runs.problems(root, red_runs.every_tip(root, pushes)) + held
-    notes += [] if held else red_runs.short_of_the_aim(*sent)
+    held = push_runs.problems(root, red_runs.every_tip(root, pushes))
+    held += red_runs.problems(root, pushes, said)
     return problems + found + held, notes
 
 
@@ -474,8 +471,7 @@ def write_problems(data: rules.Event, command: str) -> list[str]:
             f"This command writes {shown}, which may be one of deltahdl's source files."
             f" {WRITE_IT_OUT}"
         ]
-    held = [] if unsure else red_runs.batch_problems(root, autopilot.skipped_in(data))
-    return citations.change_problems(data, f"This command, which writes {shown},") + held
+    return citations.change_problems(data, f"This command, which writes {shown},")
 
 
 def main() -> None:

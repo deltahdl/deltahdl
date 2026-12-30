@@ -15,7 +15,7 @@ def test_every_workflow_of_the_repository_is_read(path: Path) -> None:
 @pytest.mark.parametrize(
     ("name", "file", "starts"),
     [
-        ("claude_scripts", ".claude/scripts/judge_run.py", True),
+        ("claude_scripts", ".claude/scripts/lrm.py", True),
         ("claude_scripts", ".claude/hooks/rules.py", False),
         ("claude_hooks", ".claude/hooks/rules.py", True),
         ("claude_hooks", "src/main.cpp", False),

@@ -1,25 +1,12 @@
-import importlib
-import json
-import subprocess
-import sys
-import time
 from collections.abc import Iterable
 from pathlib import Path
 
+import github
 import red_runs
 import rules
+import workflow_triggers
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "scripts"))
-TRIGGERS = importlib.import_module("workflow_triggers")
 FOLDER = ".github/workflows"
-ENDED = "completed"
-LISTED = "20"
-ASKING_SECONDS = 10
-DELAYS = (1, 2)
-
-
-class Unanswered(RuntimeError):
-    pass
 
 
 def starts(root: Path, tip: str) -> bool:
@@ -29,47 +16,29 @@ def starts(root: Path, tip: str) -> bool:
     names = rules.git_names(
         root, "diff", *red_runs.NAMES, f"origin/{red_runs.MAIN}", tip, "--"
     )
-    _, push = TRIGGERS.push_filter(rules.git(root, "show", f"{tip}:{path}"), path)
-    return bool(TRIGGERS.watched(push, red_runs.MAIN, names))
-
-
-def ask(root: Path) -> list[str]:
-    done = subprocess.run(
-        ["gh", "run", "list", "--workflow", red_runs.DELTAHDL, "--branch", red_runs.MAIN,
-         "--limit", LISTED, "--json", "databaseId,status"],
-        cwd=root, capture_output=True, text=True, check=False, timeout=ASKING_SECONDS,
-    )
-    if done.returncode != 0:
-        raise ValueError(f"exit status {done.returncode}: {done.stderr.strip()[:300]}")
-    return [str(run["databaseId"]) for run in json.loads(done.stdout) if run["status"] != ENDED]
-
-
-def unended(root: Path) -> list[str]:
-    said = ""
-    for delay in (*DELAYS, None):
-        try:
-            return ask(root)
-        except (OSError, subprocess.TimeoutExpired, ValueError) as error:
-            said = f"{type(error).__name__}: {error}"
-        if delay is not None:
-            time.sleep(delay)
-    raise Unanswered(f"gh run list failed {len(DELAYS) + 1} times, the last with {said}")
+    _, push = workflow_triggers.push_filter(rules.git(root, "show", f"{tip}:{path}"), path)
+    return bool(workflow_triggers.watched(push, red_runs.MAIN, names))
 
 
 def problems(root: Path, tips: Iterable[str]) -> list[str]:
     if not any(starts(root, tip) for tip in tips):
         return []
     try:
-        going = unended(root)
-    except Unanswered as error:
+        runs = red_runs.listed(root)
+    except github.Unanswered as error:
         return [
             f"This push would start {red_runs.DELTAHDL}, and whether a run of it is going is"
-            f" unknown ({error}), so it waits: push again once GitHub answers."
+            f" unknown: {error}"
         ]
-    if not going and not red_runs.deltahdl_runs(root):
+    going = ", ".join(str(run.number) for run in red_runs.going(runs))
+    if not going and red_runs.begun(root, runs):
         return []
-    shown = f"run {', '.join(going)} of it" if going else "the run of the last push"
+    said = (
+        f"run {going} of it has not ended"
+        if going
+        else "GitHub lists no run of the last push yet"
+    )
     return [
-        f"This push would start {red_runs.DELTAHDL}, and {shown} has not ended. No push that"
-        " starts it goes out before then: push again once it has ended."
+        f"This push would start {red_runs.DELTAHDL}, and {said}. No push that starts it goes out"
+        " before the run of the last one has ended: push again then."
     ]

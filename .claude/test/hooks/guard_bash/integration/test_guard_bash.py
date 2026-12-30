@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 from collections.abc import Callable
@@ -754,23 +753,17 @@ def test_a_commit_and_push_names_each_problem_once(
     assert told.count("scripts/tool.py: the change adds comments") == 1
 
 
-@pytest.fixture(name="verdict")
-def fixture_verdict(
-    repository: Path, committed: Callable[[str, str, str], None], git: Callable[..., str]
+@pytest.fixture(name="failed")
+def fixture_failed(
+    repository: Path,
+    runs: Callable[..., None],
+    committed: Callable[[str, str, str], None],
+    git: Callable[..., str],
 ) -> Callable[..., str]:
-    def leave(
-        *names: str,
-        message: str = "Change it",
-        path: str = "src/spare.cpp",
-        said: str = "it failed",
-    ) -> str:
-        sha = git(repository, "rev-parse", "origin/main").strip()
-        failures = [{"name": name, "said": said, "charged": sha} for name in names]
-        (repository / ".git/judge_run.json").write_text(
-            json.dumps({"sha": sha, "failures": [], "gaps": [], "stops": failures})
-        )
+    def leave(*names: str, message: str = "Change it", path: str = "src/spare.cpp") -> str:
+        runs(("deltahdl.yml", "FAILURE" if names else "SUCCESS", names))
         committed(path, "static int Spare() { return 2; }\n", message)
-        return sha
+        return git(repository, "rev-parse", "origin/main").strip()
 
     return leave
 
@@ -778,94 +771,40 @@ def fixture_verdict(
 @pytest.mark.parametrize(
     ("message", "left"),
     [
-        ("Change it", ["Suite.Case", "delta::Box::Area"]),
-        ("Mend Suite.Case", []),
-        ("Test delta::Box::Area", []),
-        ("The user asked for this change", ["Suite.Case", "delta::Box::Area"]),
+        ("Change it", ["build", "lint"]),
+        ("Mend build", []),
+        ("Mend lint", []),
+        ("The user asked for this change", ["build", "lint"]),
     ],
 )
-def test_after_a_red_verdict_a_push_names_a_failure_it_listed(
-    verdict: Callable[..., str], reasons: Callable[..., str], message: str, left: list[str]
+def test_after_a_failed_run_a_push_names_a_job_that_failed(
+    failed: Callable[..., str], reasons: Callable[..., str], message: str, left: list[str]
 ) -> None:
-    charged = verdict("Suite.Case", "delta::Box::Area", message=message)
+    sha = failed("build", "lint", message=message)
     assert [line for line in reasons("git push").splitlines() if line.startswith("  ")] == [
-        f"  {name}: it failed (charged to {charged})" for name in left
+        f"  {name}: it failed in deltahdl.yml at {sha}" for name in left
     ]
 
 
-@pytest.mark.parametrize("said", ["it failed", "assert-coverage-unit-tests: line 3"])
-def test_a_commit_to_deltahdl_names_no_failure_whatever_the_verdict_lists(
-    verdict: Callable[..., None],
+def test_a_commit_to_deltahdl_names_no_failure_whatever_fails(
+    failed: Callable[..., str],
     declare: Callable[..., dict[str, Any]],
     commit: Callable[..., str],
-    said: str,
 ) -> None:
-    verdict("Suite.Case", said=said)
+    failed("lint")
     declare("6.18")
     assert commit({MAIN: "int main() { return 1; }\n"}, "Change it as §6.18 has it") == ""
 
 
-@pytest.fixture(name="skipping")
-def fixture_skipping(
-    repository: Path,
-    scratch: Path,
-    committed: Callable[[str, str, str], None],
-    git: Callable[..., str],
-) -> Callable[[str], None]:
-    def leave(label: str) -> None:
-        stop = {"name": "Area", "said": "a", "charged": "b", "waits": {"#5": ["needs decision"]}}
-        sha = git(repository, "rev-parse", "origin/main").strip()
-        (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [stop]}))
-        (scratch / "autopilot.json").write_text(json.dumps({"skip_labels": [label]}))
-        committed("src/spare.cpp", "static int Spare() { return 2; }\n", "Change it")
-
-    return leave
-
-
-@pytest.mark.parametrize("label", ["needs decision", "later"])
-def test_a_failure_waiting_on_an_issue_autopilot_skips_holds_no_push(
-    skipping: Callable[[str], None], reasons: Callable[..., str], label: str
-) -> None:
-    skipping(label)
-    assert ("names none of" in reasons("git push")) is (label == "later")
-
-
-@pytest.mark.parametrize(
-    ("said", "expected"),
-    [("assert-coverage-unit-tests: line 3", (False, True)), ("it failed", (False, False))],
-)
-def test_a_push_with_few_gaps_goes_through_and_says_how_many(
-    verdict: Callable[..., None], bash: Callable[..., dict[str, Any]], said: str,
-    expected: tuple[bool, bool],
-) -> None:
-    verdict("Area", "Edge", message="Test Area", said=said)
-    answer = bash("git push")
-    told = "names 1 of the 2 coverage gaps" in answer.get("additionalContext", "")
-    assert ("permissionDecision" in answer, told) == expected
-
-
-def test_a_batch_is_not_written_by_a_command_before_the_last_push_is_judged(
-    unjudged: str, declare: Callable[..., dict[str, Any]], reasons: Callable[..., str]
-) -> None:
-    declare("6.18")
-    assert f"judge_run.py {unjudged} first" in reasons(f"rm {MAIN}")
-
-
-def test_a_push_that_is_not_judged_holds_no_commit(
-    unjudged: str, commit: Callable[..., str]
-) -> None:
-    told = commit({MAIN: "int main() { return 1; }\n"}, "Test Area")
-    assert f"judge_run.py {unjudged} first" not in told
-
-
-@pytest.mark.usefixtures("ci_runs")
-def test_nothing_is_refused_for_a_run_that_is_watched(
-    verdict: Callable[..., None],
+def test_nothing_is_refused_for_the_run_of_another_workflow(
+    failed: Callable[..., str],
+    runs: Callable[..., None],
     declare: Callable[..., dict[str, Any]],
     commit: Callable[..., str],
     reasons: Callable[..., str],
 ) -> None:
-    verdict("Suite.Case", message="Mend Suite.Case")
+    failed("lint", message="Mend lint")
+    runs(("claude_hooks.yml", None), ("deltahdl.yml", "FAILURE", ("lint",)))
     declare("6.18")
     asked = (f"rm {MAIN}", "sed -n 1p README.md", "bash x.sh", "git push")
     told = [reasons(command) for command in asked]
@@ -874,51 +813,49 @@ def test_nothing_is_refused_for_a_run_that_is_watched(
 
 
 def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
-    verdict: Callable[..., None], commit: Callable[..., str]
+    failed: Callable[..., str], commit: Callable[..., str]
 ) -> None:
-    verdict("Suite.Case", message="Mend Suite.Case")
+    failed("lint", message="Mend lint")
     command = "git commit -F - <<'EOF' && git push origin main\n{}\nEOF"
-    assert commit({"README.md": "Mended.\n"}, "Mend Suite.Case", command) == ""
+    assert commit({"README.md": "Mended.\n"}, "Mend lint", command) == ""
 
 
-def test_after_a_red_verdict_a_push_that_leaves_deltahdl_alone_goes_through(
-    verdict: Callable[..., None], reasons: Callable[..., str]
+def test_after_a_failed_run_a_push_that_leaves_deltahdl_alone_goes_through(
+    failed: Callable[..., str], reasons: Callable[..., str]
 ) -> None:
-    verdict("Suite.Case", path="README.md")
+    failed("lint", path="README.md")
     assert reasons("git push") == ""
 
 
-def test_after_a_clean_verdict_a_push_goes_through(
-    verdict: Callable[..., None], reasons: Callable[..., str]
+def test_after_a_run_that_passed_a_push_goes_through(
+    failed: Callable[..., str], reasons: Callable[..., str]
 ) -> None:
-    verdict()
+    failed()
     assert reasons("git push") == ""
 
 
-def test_a_red_verdict_holds_in_the_next_session(
-    verdict: Callable[..., None], reasons: Callable[..., str], tmp_path: Path
+def test_a_failed_run_holds_in_the_next_session(
+    failed: Callable[..., str], reasons: Callable[..., str], tmp_path: Path
 ) -> None:
-    verdict("Suite.Case")
+    failed("lint")
     reasons("git push")
-    assert "  Suite.Case: it failed" in reasons(
+    assert "  lint: it failed" in reasons(
         "git push", session_id="another", scratchpad_dir=str(tmp_path / "another")
     )
 
 
-def test_a_verdict_that_cannot_be_read_refuses_the_push_and_says_why(
-    verdict: Callable[..., None], reasons: Callable[..., str], repository: Path
+def test_a_push_waits_while_github_does_not_say_what_failed(
+    failed: Callable[..., str], reasons: Callable[..., str], runs: Callable[..., None]
 ) -> None:
-    verdict("Suite.Case")
-    (repository / ".git/judge_run.json").write_text('{"sha"')
-    assert "judge_run.json, where judge_run.py keeps what its last verdict listed, cannot be" in (
-        reasons("git push")
-    )
+    failed("lint")
+    runs(down=True)
+    assert reasons("git push").startswith("GitHub did not say what comes first")
 
 
-def test_a_push_to_another_branch_goes_through_after_a_red_verdict(
-    verdict: Callable[..., None], reasons: Callable[..., str]
+def test_a_push_to_another_branch_goes_through_after_a_failed_run(
+    failed: Callable[..., str], reasons: Callable[..., str]
 ) -> None:
-    verdict("Suite.Case")
+    failed("lint")
     assert reasons("git push origin HEAD:other") == ""
 
 

@@ -12,7 +12,7 @@ Look in whatever way suits the question: pipes, loops, variables, `sed`, `awk`, 
 
 - the repository's files, and what git holds of it: the index, branches, tags, stashes and settings. To look at another commit's files, `git clone` the repository into the scratchpad folder and check it out there;
 - pushes, and everything that writes to GitHub;
-- building and testing deltahdl, clang-tidy, pytest, mypy and pylint, and the scripts that keep the session's own records (`autopilot.py`, `judge_run.py`, `local_build.py`).
+- building and testing deltahdl, clang-tidy, pytest, mypy and pylint, and the scripts that keep the session's own records (`autopilot.py`, `local_build.py`).
 
 You are not shown the clauses and rules a change is held against, which is why no change is yours. A hook refuses a command that plainly makes one, but it does not read the scripts you run, so keep to this in them as well.
 

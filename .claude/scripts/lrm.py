@@ -43,7 +43,7 @@ the next change to src/, test/src/ or lib/cpp/, once each has been shown whole.
 work --none declares instead that the next change rests on no clause: its commit
 carries the line "No clause: <reason>", and the hooks refuse that commit unless
 every difference in it is mechanical (.claude/hooks/mechanical.py lists the kinds).
-work --for names what the next change is for: a failure of CI as the verdict writes it,
+work --for names what the next change is for: a job that failed in CI by its name,
 or an issue or a task of the task list. While work of a higher priority is open, the
 hooks refuse a declaration that names none of it (.claude/hooks/priorities.py).
 """

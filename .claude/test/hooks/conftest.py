@@ -1,4 +1,3 @@
-import fcntl
 import importlib
 import io
 import json
@@ -6,7 +5,8 @@ import os
 import runpy
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Iterator
+import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,22 @@ sys.path[:0] = [str(HOOKS), str(CLAUDE / "scripts")]
 
 MAIN_TEXT = "int main() { return 0; }\n"
 SESSION = "a-session"
+RUNS = "runs.json"
+NO_RUNS = json.dumps({
+    "data": {"repository": {"ref": {"target": {"history": {"nodes": []}}}}}
+})
+OTHER_SUITE = {
+    "status": "COMPLETED",
+    "conclusion": None,
+    "workflowRun": None,
+    "checkRuns": {"nodes": []},
+}
+ABOUT_RUNS = """
+if "checkSuites" in sys.argv[-1]:
+    with open({path!r}) as held:
+        print(held.read() or sys.exit("no network"))
+    sys.exit()
+"""
 
 
 @pytest.fixture(name="scratch")
@@ -103,8 +119,13 @@ def fixture_git(monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
 
 @pytest.fixture(name="repository")
 def fixture_repository(
-    tmp_path: Path, git: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    git: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    program: Callable[[str, str], Path],
 ) -> Path:
+    if not (tmp_path / "programs/gh").exists():
+        program("gh", "sys.exit('no network')")
     origin, root = tmp_path / "origin.git", tmp_path / "repository"
     git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(origin))
     git(tmp_path, "init", "--quiet", "--initial-branch=main", str(root))
@@ -186,29 +207,74 @@ def reasons(bash: Callable[..., dict[str, Any]]) -> Callable[..., str]:
     return run
 
 
-@pytest.fixture()
-def ci_runs(repository: Path) -> Iterator[None]:
-    with (repository / ".git/judge_run.lock").open("w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        yield
+@pytest.fixture(name="runs")
+def fixture_runs(
+    repository: Path, tmp_path: Path, git: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., None]:
+    def serve(*told: tuple[Any, ...], down: bool = False) -> None:
+        monkeypatch.setattr(time, "sleep", lambda _: None)
+        (repository / ".git/last_runs.json").unlink(missing_ok=True)
+        found: dict[str, list[dict[str, Any]]] = {}
+        for number, (workflow, conclusion, failed, place) in enumerate(
+            ((*each, *("", None, (), "origin/main")[len(each):]) for each in reversed(told)), 7
+        ):
+            leave_workflow(repository, workflow)
+            found.setdefault(git(repository, "rev-parse", place).strip(), []).append({
+                "status": "COMPLETED" if conclusion else "IN_PROGRESS",
+                "conclusion": conclusion,
+                "workflowRun": {
+                    "databaseId": number, "file": {"path": f".github/workflows/{workflow}"}
+                },
+                "checkRuns": {"nodes": [{"name": name} for name in failed]},
+            })
+        suites = [
+            {"oid": sha, "checkSuites": {"nodes": [OTHER_SUITE, *nodes]}}
+            for sha, nodes in found.items()
+        ]
+        listed = {"ref": {"target": {"history": {"nodes": suites}}}}
+        answer = "" if down else json.dumps({"data": {"repository": listed}})
+        (tmp_path / RUNS).write_text(answer)
+
+    return serve
+
+
+def leave_workflow(repository: Path, name: str) -> None:
+    path = repository / ".github/workflows" / name
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("on:\n  workflow_dispatch:\n")
+        with (repository / ".git/info/exclude").open("a") as excluded:
+            excluded.write(f"/.github/workflows/{name}\n")
 
 
 @pytest.fixture()
-def deltahdl_runs(repository: Path) -> Iterator[None]:
-    with (repository / ".git/deltahdl_run.lock").open("w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        yield
+def tools_run(runs: Callable[..., None]) -> None:
+    runs(("claude_hooks.yml", None))
+
+
+@pytest.fixture()
+def deltahdl_runs(runs: Callable[..., None]) -> None:
+    runs(("deltahdl.yml", None))
+
+
+@pytest.fixture()
+def github_is_down(runs: Callable[..., None]) -> None:
+    runs(down=True)
 
 
 @pytest.fixture(name="program")
 def fixture_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], Path]:
     folder = tmp_path / "programs"
     folder.mkdir()
+    (tmp_path / RUNS).write_text(NO_RUNS)
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
 
     def write(name: str, script: str) -> Path:
         path = folder / name
-        path.write_text(f"#!{sys.executable}\nimport json\nimport os\nimport sys\n{script}\n")
+        opening = ABOUT_RUNS.format(path=str(tmp_path / RUNS)) if name == "gh" else ""
+        path.write_text(
+            f"#!{sys.executable}\nimport json\nimport os\nimport sys\n{opening}{script}\n"
+        )
         path.chmod(0o755)
         return path
 
@@ -253,19 +319,9 @@ def fixture_owing(
         git(repository, "push", "--quiet", "origin", "main")
         sha = git(repository, "rev-parse", "HEAD").strip()
         on_github(state=state)
-        gap = {"name": "Area", "said": "assert-coverage-unit-tests: line 3", "charged": sha}
-        (repository / ".git/judge_run.json").write_text(json.dumps({"sha": sha, "stops": [gap]}))
         return sha
 
     return leave
-
-
-@pytest.fixture()
-def unjudged(owing: Callable[[str], str], repository: Path, git: Callable[..., str]) -> str:
-    owing("OPEN")
-    git(repository, "commit", "--quiet", "--allow-empty", "--message", "Change nothing")
-    git(repository, "push", "--quiet", "origin", "main")
-    return git(repository, "rev-parse", "HEAD").strip()
 
 
 @pytest.fixture(name="clauses")

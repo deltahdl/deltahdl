@@ -1,12 +1,11 @@
 import json
 import os
 import re
-import subprocess
-import time
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
+import github
 import red_runs
 import rules
 
@@ -17,18 +16,12 @@ OPEN = "OPEN"
 HOOKS_LABEL = "hooks"
 LABELS = "labels(first: 20) { nodes { name } }"
 FIELDS = f"state {LABELS} blockedBy(first: 20) {{ nodes {{ number state {LABELS} }} }}"
-ASKING_SECONDS = 6
-DELAYS = (1, 2)
-Answer = dict[str, Any]
+Answer = github.Answer
 
 
 class Started(NamedTuple):
     left: dict[str, str | None]
     names: tuple[str, ...]
-
-
-class Unanswered(RuntimeError):
-    pass
 
 
 def commits(root: Path, tip: str) -> str:
@@ -47,80 +40,28 @@ def last_commits(root: Path, tip: str) -> dict[str, str]:
     return found
 
 
-def gh(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["gh", *arguments],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=ASKING_SECONDS,
-    )
-
-
-def failed(done: subprocess.CompletedProcess[str]) -> ValueError:
-    return ValueError(f"gh exited with status {done.returncode}: {done.stderr.strip()[:300]}")
-
-
-def ask(root: Path, asked: str) -> Answer:
-    query = (
-        "query($owner: String!, $name: String!)"
-        f" {{ repository(owner: $owner, name: $name) {{ {asked} }} }}"
-    )
-    done = gh(
-        root, "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", f"query={query}"
-    )
-    told = json.loads(done.stdout) if done.stdout.strip() else {}
-    found: Answer | None = (told.get("data") or {}).get("repository")
-    unknown = all(error.get("type") == "NOT_FOUND" for error in told.get("errors", []))
-    if found is None or not unknown:
-        raise failed(done)
-    return found
-
-
 def without_label(root: Path) -> list[str]:
-    done = gh(
+    done = github.gh(
         root, "issue", "list", "--state", "open", "--search", "no:label", "--limit", "1000",
         "--json", "number",
     )
     if done.returncode:
-        raise failed(done)
+        raise github.failed(done)
     return [str(issue["number"]) for issue in json.loads(done.stdout)]
-
-
-def until_told[Told](question: Callable[[], Told]) -> Told:
-    delays = iter(DELAYS)
-    while True:
-        try:
-            return question()
-        except (OSError, subprocess.TimeoutExpired, ValueError) as error:
-            delay = next(delays, None)
-            if delay is None:
-                raise Unanswered(
-                    "GitHub did not say which of the issues that come first are still open"
-                    f" ({len(DELAYS) + 1} tries, the last ending in {type(error).__name__}:"
-                    f" {error}), so whether other work has to wait for them is unknown. Try again"
-                    " once gh answers."
-                ) from error
-        time.sleep(delay)
-
-
-def told_of(root: Path, asked: str) -> Answer:
-    return until_told(lambda: ask(root, asked))
 
 
 def answers(
     root: Path, numbers: Iterable[str], fields: str = FIELDS
 ) -> dict[str, Answer | None]:
     keys = {number: f"i{number}" for number in numbers}
-    found = told_of(root, " ".join(
+    found = github.told_of(root, " ".join(
         f"{key}: issue(number: {number}) {{ {fields} }}" for number, key in keys.items()
     ))
     return {number: found[key] for number, key in keys.items()}
 
 
 def still_open(root: Path, last: dict[str, str]) -> dict[str, Answer]:
-    place = red_runs.record_path(root).with_name(CLOSED)
+    place = red_runs.git_folder(root) / CLOSED
     closed = json.loads(place.read_text()) if place.is_file() else {}
     asked = [number for number, commit in last.items() if closed.get(number) != commit]
     found, ended = dict[str, Answer](), dict[str, str]()
@@ -160,7 +101,7 @@ def with_label(root: Path, label: str) -> list[Answer]:
     while True:
         listed = f'issues(labels: ["{label}"], states: {OPEN}, first: 100{after})'
         wanted = f"pageInfo {{ hasNextPage endCursor }} nodes {{ number {FIELDS} }}"
-        told = told_of(root, f"{listed} {{ {wanted} }}")["issues"]
+        told = github.told_of(root, f"{listed} {{ {wanted} }}")["issues"]
         found += told["nodes"]
         if not told["pageInfo"]["hasNextPage"]:
             return found
@@ -181,7 +122,7 @@ def labelled(root: Path, label: str, skipped: frozenset[str]) -> list[str]:
 
 
 def unlabelled(root: Path, skipped: frozenset[str]) -> list[str]:
-    asked = until_told(lambda: without_label(root))
+    asked = github.until_told(lambda: without_label(root))
     found = [
         to_work(number, answer, skipped)
         for number, answer in (answers(root, asked) if asked else {}).items()

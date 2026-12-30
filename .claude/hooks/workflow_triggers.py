@@ -26,7 +26,7 @@ def mapping(lines: Iterable[str]) -> dict[str, Entry]:
         name, colon, value = line.strip().partition(":")
         if not colon:
             raise RuntimeError(
-                f"the line {line.strip()!r} is not a key, which judge_run.py does not read"
+                f"the line {line.strip()!r} is not a key, which the hook does not read"
             )
         key = name.strip().strip("'\"")
         found[key] = (value.strip(), [])
@@ -37,7 +37,7 @@ def patterns(entry: Entry, what: str) -> list[str]:
     value, nested = entry
     if value:
         raise RuntimeError(
-            f"its push {what} are written inline ({value}), which judge_run.py does not read"
+            f"its push {what} are written inline ({value}), which the hook does not read"
         )
     found = []
     for line in nested:
@@ -48,7 +48,7 @@ def patterns(entry: Entry, what: str) -> list[str]:
     unread = [pattern for pattern in found if UNREAD_GLOB.search(pattern)]
     if unread:
         raise RuntimeError(
-            f"its push {what} hold {', '.join(unread)}, a form judge_run.py does not read"
+            f"its push {what} hold {', '.join(unread)}, a form the hook does not read"
         )
     return found
 
@@ -56,21 +56,21 @@ def patterns(entry: Entry, what: str) -> list[str]:
 def push_filter(text: str, path: str) -> tuple[str, Filters | None]:
     top = mapping(text.splitlines())
     if "on" not in top or top["on"][0]:
-        raise RuntimeError("it has no on: block of events, the only form judge_run.py reads")
+        raise RuntimeError("it has no on: block of events, the only form the hook reads")
     title = top["name"][0].strip("'\"") if "name" in top else path
     events = mapping(top["on"][1])
     if "push" not in events:
         return title, None
     if events["push"][0]:
         raise RuntimeError(
-            f"its push trigger is written inline ({events['push'][0]}), which judge_run.py does not"
+            f"its push trigger is written inline ({events['push'][0]}), which the hook does not"
             " read"
         )
     filters = mapping(events["push"][1])
     unread = sorted(set(filters) - {"branches", "paths"})
     if unread:
         raise RuntimeError(
-            f"its push trigger has {', '.join(unread)}, which judge_run.py does not read"
+            f"its push trigger has {', '.join(unread)}, which the hook does not read"
         )
     branches = patterns(filters["branches"], "branches") if "branches" in filters else ["**"]
     paths = patterns(filters["paths"], "paths") if "paths" in filters else ["**"]

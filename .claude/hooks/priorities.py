@@ -1,5 +1,4 @@
 import dataclasses
-import json
 import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -8,13 +7,13 @@ import autopilot
 import ci_wait
 import citations
 import commit_files
+import github
 import guard_bash
 import guard_task
 import red_runs
 import rules
 import started_issues
 
-DELTAHDL = "deltahdl"
 UNIT = red_runs.EXCEPTED[0]
 UNSENT = f"origin/{red_runs.MAIN}..HEAD"
 WORKFLOWS = ".github/"
@@ -132,33 +131,12 @@ class Level:
         return [f"#{number}" for number in named if number not in self.names]
 
 
-def found(root: Path, skipped: frozenset[str]) -> Iterator[tuple[str, str, str]]:
-    path = red_runs.record_path(root)
-    stops = [
-        told
-        for told in red_runs.failures(path, skipped)
-        if told["name"] != UNIT and not told["said"].startswith(f"{UNIT}: ")
-    ]
-    if stops:
-        record = json.loads(path.read_text())
-        of = {failure["name"]: failure["workflow"] for failure in record["failures"]}
-        for told in stops:
-            workflow = of.get(told["name"], DELTAHDL)
-            yield workflow, red_runs.shown_by(told, record["sha"]), told["name"]
-    if red_runs.running(root):
-        yield from red_runs.noted(path)
-
-
-def unmended(root: Path, skipped: frozenset[str]) -> tuple[list[str], list[str]]:
-    sent: dict[str, str] = {}
-    outside: list[str] = []
-    inside: list[str] = []
-    for workflow, sha, name in found(root, skipped):
-        if sha not in sent:
-            sent[sha] = rules.git(root, "log", "--format=%B", f"{sha}..origin/{red_runs.MAIN}")
-        left = inside if workflow == DELTAHDL else outside
-        if name not in left and not red_runs.named(sent[sha], name):
-            left.append(name)
+def unmended(root: Path) -> tuple[list[str], list[str]]:
+    left = red_runs.without_a_fix(root, (UNIT,))
+    outside, inside = (
+        list(dict.fromkeys(told.name for told in left if told.ours() is ours))
+        for ours in (False, True)
+    )
     return outside, inside
 
 
@@ -251,7 +229,7 @@ def later_level(data: rules.Event, root: Path) -> Level | None:
 
 def top(data: rules.Event, root: Path, asked: Iterable[Call]) -> Level | None:
     skipped, settled = autopilot.skipped_in(data), all(call.settled() for call in asked)
-    outside, inside = unmended(root, skipped)
+    outside, inside = unmended(root)
     waiting = rules.git(root, "log", "--format=%B", UNSENT)
     level = outside_level(root, outside, waiting)
     if level is None and not settled:
@@ -419,7 +397,7 @@ def coming_first(
 ) -> Iterator[tuple[str, Iterable[str], str]]:
     skipped = autopilot.skipped_in(data)
     issues = " ".join(f"#{number}" for number in guard_task.ISSUE.findall(task.subject))
-    outside, inside = unmended(root, skipped)
+    outside, inside = unmended(root)
     if outside:
         yield OUTSIDE.format(shown=red_runs.told_short(outside)), outside, task.text
     waits = open_hooks(root, skipped)
@@ -462,7 +440,7 @@ def main() -> None:
             return
         asked = calls(data, root)
         level = top(data, root, asked) if asked else None
-    except (commit_files.Unread, started_issues.Unanswered) as error:
+    except (commit_files.Unread, github.Unanswered) as error:
         rules.deny([str(error)], [])
         return
     refused = [refusal(root, level, call) for call in asked] if level else []

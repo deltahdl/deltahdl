@@ -152,7 +152,7 @@ def test_an_agent_leaves_the_checkers_to_ci(start: str, checker: str) -> None:
     assert guard_agent.bash_problems(f"{start}{checker} x", ROOT, ROOT) == [f"a run of {checker}"]
 
 
-@pytest.mark.parametrize("script", ["autopilot.py", "judge_run.py", "local_build.py"])
+@pytest.mark.parametrize("script", ["autopilot.py", "local_build.py"])
 @pytest.mark.parametrize("start", ["", "python3 ", "python3 -I "])
 def test_an_agent_leaves_the_scripts_of_the_session_alone(start: str, script: str) -> None:
     assert guard_agent.bash_problems(f"{start}.claude/x/{script} sync", ROOT, ROOT) == [

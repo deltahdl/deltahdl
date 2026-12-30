@@ -26,7 +26,6 @@ BARE = "The open issues without a label come before any other task, and these ar
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
 STARTED = "What is started is finished before anything new"
 PUSH = "All of that is committed, so push it now"
-UNIT = "assert-coverage-unit-tests: line 3"
 COMMIT = "git commit --allow-empty -m 'Change nothing'"
 
 
@@ -57,15 +56,9 @@ def fixture_ask(
 
 
 @pytest.fixture(name="red")
-def fixture_red(repository: Path, git: Callable[..., str]) -> Callable[..., None]:
-    def leave(
-        *names: str, workflow: str = "deltahdl", said: str = "it failed", shown: str = "origin/main"
-    ) -> None:
-        sha, charged = git(repository, "rev-parse", "origin/main", shown).split()
-        held = [{"name": name, "said": said, "charged": charged} for name in names]
-        failures = [{**failure, "workflow": workflow} for failure in held]
-        record = {"sha": sha, "failures": [] if said == UNIT else failures, "stops": held}
-        (repository / ".git/judge_run.json").write_text(json.dumps(record))
+def fixture_red(runs: Callable[..., None]) -> Callable[..., None]:
+    def leave(*names: str, workflow: str = "deltahdl.yml", shown: str = "origin/main") -> None:
+        runs((workflow, "FAILURE" if names else "SUCCESS", names, shown))
 
     return leave
 
@@ -112,7 +105,7 @@ def fixture_leave_open(
     red: Callable[..., None], listed: Callable[..., None], repository: Path
 ) -> Callable[[str], None]:
     def leave(kinds: str) -> None:
-        red(*(["Suite.Case"] if "failure" in kinds else []))
+        red(*(["lint-src"] if "failure" in kinds else []))
         listed(3, "Mend #70 and #71", "in_progress" if "task" in kinds else "completed")
         if "file" in kinds:
             (repository / "README.md").write_text("Changed.\n")
@@ -124,7 +117,7 @@ def fixture_leave_open(
     ("kinds", "expected"),
     [
         ("file, failure, task", f"{OUTSIDE}README.md."),
-        ("failure, task", f"{FAILS}Suite.Case."),
+        ("failure, task", f"{FAILS}lint-src."),
         ("task", f"{TASKS}task 3 #70 #71."),
         ("", "The task list is empty."),
     ],
@@ -175,12 +168,12 @@ def test_an_issue_about_the_hooks_holds_back_no_reading_and_no_work_on_the_hooks
 
 
 @pytest.mark.usefixtures("changed")
-@pytest.mark.parametrize("name", ["Suite.Case", "Suite.Other"])
+@pytest.mark.parametrize("name", ["lint-src", "lint-tests"])
 def test_work_on_deltahdl_names_the_failure_it_is_for(
     ask: Callable[..., str], red: Callable[..., None], listed: Callable[..., None], name: str
 ) -> None:
-    red("Suite.Case")
-    listed(1, "Mend what fails", about="Suite.Case")
+    red("lint-src")
+    listed(1, "Mend what fails", about="lint-src")
     asked = [
         ("Bash", f"{WORK} --for {name} 6.18"),
         ("Edit", f"{{root}}/{MAIN}"),
@@ -190,7 +183,7 @@ def test_work_on_deltahdl_names_the_failure_it_is_for(
     ]
     told = [ask(*each) for each in asked]
     waits = ["names none of them, so it waits" in said for said in told]
-    assert (waits, any(told)) == ([name == "Suite.Other"] * len(asked), name == "Suite.Other")
+    assert (waits, any(told)) == ([name == "lint-tests"] * len(asked), name == "lint-tests")
 
 
 def test_an_edit_that_names_a_source_file_in_other_letter_case_is_work_on_deltahdl(
@@ -199,8 +192,8 @@ def test_an_edit_that_names_a_source_file_in_other_letter_case_is_work_on_deltah
     listed: Callable[..., None],
     other_source: str,
 ) -> None:
-    red("Suite.Case")
-    listed(1, "Mend what fails", about="Suite.Case")
+    red("lint-src")
+    listed(1, "Mend what fails", about="lint-src")
     assert "names none of them, so it waits" in ask("Edit", f"{{root}}/{other_source}")
 
 
@@ -266,7 +259,7 @@ def test_a_commit_names_started_work_and_nothing_else(
         ("-m 'Mend it' src", "This commit names none of them"),
         ("-m 'Mend it' .", "This commit names none of them"),
         ("-m 'Mend it' $F", "The hook cannot tell which files ${F} names in git commit"),
-        ("-am 'Mend Suite.Case'", ""),
+        ("-am 'Mend lint-src'", ""),
         ("-m 'Mend it' README.md", ""),
         ("-m 'Mend it'", ""),
     ],
@@ -275,9 +268,9 @@ def test_a_commit_is_held_by_the_files_it_takes_in_as_it_runs(
     ask: Callable[..., str], red: Callable[..., None], repository: Path, arguments: str,
     expected: str,
 ) -> None:
-    red("Suite.Case")
+    red("lint-src")
     (repository / MAIN).write_text("int main() { return 1; }\n")
-    said = ask("Bash", f"git commit {arguments}").removeprefix(f"{FAILS}Suite.Case. ")
+    said = ask("Bash", f"git commit {arguments}").removeprefix(f"{FAILS}lint-src. ")
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
 
@@ -295,8 +288,8 @@ def test_a_commit_is_held_by_the_files_it_takes_in_as_it_runs(
 def test_a_commit_is_held_by_the_files_its_own_command_writes(
     ask: Callable[..., str], red: Callable[..., None], command: str, expected: str
 ) -> None:
-    red("Suite.Case")
-    said = ask("Bash", command).removeprefix(f"{FAILS}Suite.Case. ")
+    red("lint-src")
+    said = ask("Bash", command).removeprefix(f"{FAILS}lint-src. ")
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
 
@@ -306,7 +299,7 @@ def test_a_commit_that_takes_a_source_file_away_is_held(
     ask: Callable[..., str], red: Callable[..., None], repository: Path, git: Callable[..., str],
     command: str,
 ) -> None:
-    red("Suite.Case")
+    red("lint-src")
     git(repository, *command.split())
     assert "This commit " in ask("Bash", "git commit -m 'Drop it'")
 
@@ -333,8 +326,8 @@ def test_a_commit_after_a_command_that_may_stage_something_is_refused(
 def test_a_commit_is_held_by_the_message_it_will_have(
     ask: Callable[..., str], red: Callable[..., None], tmp_path: Path, command: str, held: bool
 ) -> None:
-    red("Suite.Case")
-    (tmp_path / "message.txt").write_text("Mend Suite.Case\n")
+    red("lint-src")
+    (tmp_path / "message.txt").write_text("Mend lint-src\n")
     assert bool(ask("Bash", command.replace("{}", str(tmp_path)))) is held
 
 
@@ -343,7 +336,7 @@ def fixture_amend(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
 ) -> Callable[[str, str, str], str]:
     def run(name: str, message: str, arguments: str) -> str:
-        red("Suite.Case")
+        red("lint-src")
         commit(name, message)
         return ask("Bash", f"git commit --amend {arguments}")
 
@@ -355,9 +348,9 @@ def fixture_amend(
     ("name", "message", "arguments", "held"),
     [
         (MAIN, "Mend it", "--no-edit", True),
-        (MAIN, "Mend it", "-m 'Mend Suite.Case'", False),
-        (MAIN, "Mend Suite.Case", "", False),
-        (MAIN, "Mend Suite.Case", "-m 'Mend it'", True),
+        (MAIN, "Mend it", "-m 'Mend lint-src'", False),
+        (MAIN, "Mend lint-src", "", False),
+        (MAIN, "Mend lint-src", "-m 'Mend it'", True),
         ("README.md", "Mend it", "", False),
     ],
 )
@@ -381,7 +374,7 @@ def test_an_amended_commit_is_held_as_the_one_it_replaces(
 def test_a_commit_is_held_wherever_it_stands_in_a_command(
     ask: Callable[..., str], red: Callable[..., None], command: str, expected: bool
 ) -> None:
-    red("Suite.Case")
+    red("lint-src")
     assert ("This commit names none of them" in ask("Bash", command)) is expected
 
 
@@ -423,9 +416,9 @@ def test_work_waits_when_github_does_not_say_what_is_finished(
 def test_no_work_on_deltahdl_is_done_beside_work_outside_it(
     ask: Callable[..., str], red: Callable[..., None], repository: Path
 ) -> None:
-    red("Suite.Case")
+    red("lint-src")
     (repository / "README.md").write_text("Changed.\n")
-    assert ask("Bash", f"{WORK} --for Suite.Case 6.18").endswith(
+    assert ask("Bash", f"{WORK} --for lint-src 6.18").endswith(
         "This declaration is work on deltahdl, so it waits until that is finished, committed and"
         " pushed."
     )
@@ -433,17 +426,21 @@ def test_no_work_on_deltahdl_is_done_beside_work_outside_it(
 
 @pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
-    ("workflow", "said", "expected"),
+    ("workflow", "name", "expected"),
     [
-        ("deltahdl", "assert-coverage-integration-tests: line 3", f"{FAILS}Area."),
-        ("claude_hooks", "it failed", f"{OUTSIDE}Area."),
-        ("deltahdl", UNIT, ""),
+        (
+            "deltahdl.yml",
+            "assert-coverage-integration-tests",
+            f"{FAILS}assert-coverage-integration-tests.",
+        ),
+        ("claude_hooks.yml", "test-rules", f"{OUTSIDE}test-rules."),
+        ("deltahdl.yml", "assert-coverage-unit-tests", ""),
     ],
 )
 def test_each_failure_belongs_to_a_level(
-    ask: Callable[..., str], red: Callable[..., None], workflow: str, said: str, expected: str
+    ask: Callable[..., str], red: Callable[..., None], workflow: str, name: str, expected: str
 ) -> None:
-    red("Area", workflow=workflow, said=said)
+    red(name, workflow=workflow)
     told = ask("Bash", MINE)
     assert (told.startswith(expected), bool(told)) == (True, bool(expected))
 
@@ -452,21 +449,21 @@ def test_each_failure_belongs_to_a_level(
 def test_a_failure_whose_fix_is_pushed_holds_nothing_back(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
 ) -> None:
-    red("Suite.Case", "Suite.Other")
-    commit(MAIN, "Mend Suite.Case and Suite.Other", push=True)
+    red("lint-src", "lint-tests")
+    commit(MAIN, "Mend lint-src and lint-tests", push=True)
     assert ask("Bash", MINE) == ""
 
 
 @pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
-    ("message", "expected"), [("Mend Suite.Case", ""), ("Change it", f"{FAILS}Suite.Case.")]
+    ("message", "expected"), [("Mend lint-src", ""), ("Change it", f"{FAILS}lint-src.")]
 )
 def test_a_fix_the_push_judged_last_already_had_holds_nothing_back(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None],
     message: str, expected: str,
 ) -> None:
     commit(MAIN, message, push=True)
-    red("Suite.Case", shown="origin/main~1")
+    red("lint-src", shown="origin/main~1")
     said = ask("Bash", MINE)
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
 
@@ -487,37 +484,32 @@ def test_a_written_fix_is_pushed_before_anything_else_is_read(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None],
     asked: tuple[str, str], refused: bool,
 ) -> None:
-    red("Suite.Case")
-    commit(MAIN, "Mend Suite.Case")
+    red("lint-src")
+    commit(MAIN, "Mend lint-src")
     said = ask(*asked)
     assert (PUSH in said and not said.startswith("told: ")) is refused
 
 
-@pytest.mark.usefixtures("ci_runs")
-def test_a_written_fix_is_pushed_while_a_run_is_watched_as_well(
-    ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None]
+def test_a_written_fix_is_pushed_while_another_run_goes_on_as_well(
+    ask: Callable[..., str], runs: Callable[..., None], commit: Callable[..., None]
 ) -> None:
-    red("Suite.Case")
-    commit(MAIN, "Mend Suite.Case")
+    runs(("claude_hooks.yml", None), ("deltahdl.yml", "FAILURE", ("lint-src",)))
+    commit(MAIN, "Mend lint-src")
     assert PUSH in ask("Read", f"{{root}}/{SPARE}")
 
 
-@pytest.mark.usefixtures("ci_runs")
 @pytest.mark.parametrize(
     ("workflow", "expected"),
-    [("deltahdl", f"{FAILS}lint."), ("claude_hooks", f"{OUTSIDE}lint.")],
+    [("deltahdl.yml", f"{FAILS}lint."), ("claude_hooks.yml", f"{OUTSIDE}lint.")],
 )
-def test_a_job_that_failed_counts_before_the_verdict(
-    ask: Callable[..., str], repository: Path, git: Callable[..., str], workflow: str, expected: str
+def test_a_job_that_failed_counts_before_its_run_has_ended(
+    ask: Callable[..., str], runs: Callable[..., None], workflow: str, expected: str
 ) -> None:
-    note = repository / f".git/watched/{workflow}.yml.red"
-    note.parent.mkdir()
-    sha = git(repository, "rev-parse", "HEAD").strip()
-    note.write_text(json.dumps({"sha": sha, "names": ["lint", "lint"]}))
+    runs((workflow, None, ("lint", "lint")))
     assert ask("Bash", f"{WORK} 6.18").startswith(expected)
 
 
-@pytest.mark.usefixtures("ci_runs")
+@pytest.mark.usefixtures("tools_run")
 @pytest.mark.parametrize(
     ("name", "refused"),
     [
@@ -550,7 +542,7 @@ def test_a_workflow_commit_that_mends_a_failed_run_goes_out_first(
     ask: Callable[..., str], red: Callable[..., None], commit: Callable[..., None],
     message: str, expected: str,
 ) -> None:
-    red("lint", workflow="claude_hooks")
+    red("lint", workflow="claude_hooks.yml")
     commit(".github/workflows/notes.yml", message)
     assert expected in ask("Read", f"{{root}}/{MAIN}")
 
@@ -568,13 +560,13 @@ def test_a_read_is_told_what_comes_first_once_for_each_list_of_failures(
     ask: Callable[..., str], red: Callable[..., None]
 ) -> None:
     told = []
-    for name in ("Suite.Case", "Suite.Case", "Suite.Other"):
+    for name in ("lint-src", "lint-src", "lint-tests"):
         red(name)
         told.append(ask("Read", f"{{root}}/{MAIN}"))
     assert told == [
-        f"told: {FAILS}Suite.Case. Read deltahdl now for that alone.",
+        f"told: {FAILS}lint-src. Read deltahdl now for that alone.",
         "",
-        f"told: {FAILS}Suite.Other. Read deltahdl now for that alone.",
+        f"told: {FAILS}lint-tests. Read deltahdl now for that alone.",
     ]
 
 
@@ -592,14 +584,14 @@ def test_a_read_is_told_what_comes_first_once_for_each_list_of_failures(
 def test_what_is_no_work_on_deltahdl_is_never_held(
     ask: Callable[..., str], red: Callable[..., None], tool: str, given: str
 ) -> None:
-    red("Suite.Case")
+    red("lint-src")
     assert ask(tool, given) == ""
 
 
 def test_an_agent_is_held_by_its_own_rules_alone(
     ask: Callable[..., str], red: Callable[..., None]
 ) -> None:
-    red("Suite.Case")
+    red("lint-src")
     assert ask("Bash", f"cat {MAIN}", agent_id="a1") == ""
 
 
@@ -688,21 +680,19 @@ def fixture_start(
 
 @pytest.fixture(name="waiting")
 def fixture_waiting(
-    red: Callable[..., None], owing: Callable[[str], str], on_github: Callable[..., None],
-    repository: Path,
+    red: Callable[..., None], owing: Callable[[str], str], on_github: Callable[..., None]
 ) -> Callable[[str], None]:
     def leave(kinds: str) -> None:
         state = "OPEN" if "started" in kinds else "CLOSED"
         owing(state)
-        (repository / ".git/judge_run.json").unlink()
         on_github(
             *([7, 9] if "hooks" in kinds else []), state=state,
             gaps=[20, 21] if "gaps" in kinds else [], bare=[30, 31] if "bare" in kinds else [],
         )
         if "outside" in kinds:
-            red("test-rules", workflow="claude_hooks")
+            red("test-rules", workflow="claude_hooks.yml")
         elif "inside" in kinds:
-            red("Suite.Case")
+            red("lint-src")
 
     return leave
 
@@ -710,7 +700,7 @@ def fixture_waiting(
 LEVELS = {
     "outside, hooks, started": (f"{OUTSIDE}test-rules.", "Mend test-rules"),
     "hooks, inside, started": (HOOKS, "Mend #9"),
-    "inside, started, gaps": (f"{FAILS}Suite.Case.", "Mend Suite.Case"),
+    "inside, started, gaps": (f"{FAILS}lint-src.", "Mend lint-src"),
     "started, gaps, bare": (STARTED, "Mend #5"),
     "gaps, bare": (GAPS, "Cover #21"),
     "bare": (BARE, "Mend #30"),
@@ -729,7 +719,7 @@ def test_a_task_starts_only_when_it_is_for_what_comes_first(
 
 
 @pytest.mark.parametrize(("kinds", "about", "held"), [
-    ("inside", "It mends Suite.Case.", False),
+    ("inside", "It mends lint-src.", False),
     ("hooks", "It comes after #9.", True),
     ("started", "It comes after #5.", True),
     ("gaps", "It comes after #20.", True),
@@ -828,7 +818,7 @@ def test_a_failure_whose_fix_is_pushed_holds_back_no_start(
     start: Callable[..., str], waiting: Callable[[str], None], commit: Callable[..., None]
 ) -> None:
     waiting("inside")
-    commit(MAIN, "Mend Suite.Case", push=True)
+    commit(MAIN, "Mend lint-src", push=True)
     assert start("Look around") == ""
 
 

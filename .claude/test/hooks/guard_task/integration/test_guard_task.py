@@ -68,8 +68,8 @@ def test_the_turn_is_held_open_while_a_finished_task_is_listed(
     assert (held in printed) if held else (printed == "")
 
 
-@pytest.mark.usefixtures("ci_runs")
-def test_the_turn_ends_while_ci_runs_whatever_is_listed(
+@pytest.mark.usefixtures("deltahdl_runs")
+def test_the_turn_ends_while_deltahdl_yml_runs_whatever_is_listed(
     task: Callable[..., str], run_hook: Callable[..., str], scratch: Path
 ) -> None:
     task("3", "completed")
@@ -109,14 +109,24 @@ def test_the_turn_ends_while_no_note_holds_a_finding(ended: Callable[[str], str]
     assert ended("In hand: #5\nNext: #6") == ""
 
 
-@pytest.mark.usefixtures("ci_runs")
-@pytest.mark.parametrize("runs", [False, True])
+@pytest.mark.parametrize(
+    ("workflow", "holds"), [("claude_hooks.yml", True), ("deltahdl.yml", False)]
+)
 def test_a_note_holds_the_turn_until_deltahdl_yml_runs(
-    ended: Callable[[str], str], request: pytest.FixtureRequest, runs: bool
+    ended: Callable[[str], str], runs: Callable[..., None], workflow: str, holds: bool
 ) -> None:
-    if runs:
-        request.getfixturevalue("deltahdl_runs")
-    assert bool(ended("To file: a slice crashes")) is not runs
+    runs((workflow, None))
+    assert bool(ended("To file: a slice crashes")) is holds
+
+
+@pytest.mark.usefixtures("github_is_down")
+@pytest.mark.parametrize(("status", "told"), [("completed", True), ("in_progress", False)])
+def test_a_turn_ends_with_a_report_when_github_does_not_say_whether_a_run_goes(
+    task: Callable[..., str], run_hook: Callable[..., str], scratch: Path, status: str, told: bool
+) -> None:
+    task("3", status)
+    printed = run_hook("guard_task.py", {"scratchpad_dir": str(scratch)}, "hook-stop")
+    assert printed.startswith('{"systemMessage": "GitHub did not say') is told
 
 
 def test_an_agents_task_is_not_recorded(task: Callable[..., str]) -> None:
@@ -456,7 +466,7 @@ def test_a_batch_waits_while_github_does_not_name_its_labels(
     program("gh", "sys.exit('no network')")
     task = {"subject": "Mend #5 and #6", "description": "Shared code: main.cpp."}
     said = answer("guard_task.py", {"tool_input": task}, "hook-pre")
-    assert said["permissionDecisionReason"].startswith("GitHub did not say which of the issues")
+    assert said["permissionDecisionReason"].startswith("GitHub did not say")
 
 
 @pytest.mark.usefixtures("repository", "gaps")

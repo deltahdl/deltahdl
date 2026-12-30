@@ -1,11 +1,11 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import citations
-import red_runs
 import rules
 import session_compact
 
@@ -35,51 +35,23 @@ def test_a_compaction_brings_back_the_order_of_work_and_says_what_is_forgotten(
 
 
 @pytest.mark.parametrize(
-    ("record", "opening"),
+    ("run", "opening"),
     [
-        (
-            '{"stops": [{"name": "Suite.Case", "said": "it failed", "charged": "a"}]}',
-            f"{rules.RED_RULES} The failures: Suite.Case.\n\n",
-        ),
-        ("{", "{path}, where judge_run.py keeps what its last verdict listed, cannot be read"),
+        (("deltahdl.yml", "FAILURE", ("lint",)), f"{rules.RED_RULES} The failures: lint."),
+        (("deltahdl.yml", None, ("lint",)), rules.CI_RULES),
+        (("claude_hooks.yml", None), session_compact.FORGOTTEN),
     ],
 )
-def test_a_compaction_opens_with_a_failed_run(
-    compact: Callable[..., str], repository: Path, record: str, opening: str
+def test_a_compaction_opens_with_what_runs_or_fails(
+    compact: Callable[..., str], runs: Callable[..., None], run: tuple[Any, ...], opening: str
 ) -> None:
-    (repository / ".git/judge_run.json").write_text(record)
-    path = str(red_runs.record_path(repository))
-    assert compact().startswith(f"{rules.PRIORITY_RULES}\n\n{opening.replace('{path}', path)}")
+    runs(run)
+    assert compact().startswith(f"{rules.PRIORITY_RULES}\n\n{opening}")
 
 
-@pytest.mark.usefixtures("ci_runs")
-def test_a_compaction_while_a_run_is_watched_says_what_goes_on(
-    compact: Callable[..., str], repository: Path
-) -> None:
-    stop = {"name": "Suite.Case", "said": "it failed", "charged": "a"}
-    (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
-    told = compact().removeprefix(f"{rules.PRIORITY_RULES}\n\n")
-    assert told == f"{rules.WATCHED_RULES}\n\n{session_compact.FORGOTTEN}"
-
-
-@pytest.mark.usefixtures("ci_runs", "deltahdl_runs")
-def test_a_compaction_while_deltahdl_yml_runs_says_that_nothing_is_done(
-    compact: Callable[..., str]
-) -> None:
-    told = compact().removeprefix(f"{rules.PRIORITY_RULES}\n\n")
-    assert told == f"{rules.CI_RULES}\n\n{session_compact.FORGOTTEN}"
-
-
-@pytest.mark.parametrize(("label", "opens"), [("needs decision", False), ("later", True)])
-def test_a_compaction_leaves_out_a_failure_that_waits_on_a_skipped_issue(
-    compact: Callable[..., str], scratch: Path, repository: Path, label: str, opens: bool
-) -> None:
-    stop = {"name": "Area", "said": "a", "charged": "b", "waits": {"#5": ["needs decision"]}}
-    (repository / ".git/judge_run.json").write_text(json.dumps({"stops": [stop]}))
-    (scratch / "autopilot.json").write_text(
-        json.dumps({"form": "bylabel", "loop": "Work the list.", "skip_labels": [label]})
-    )
-    assert (rules.RED_RULES in compact()) is opens
+@pytest.mark.usefixtures("github_is_down")
+def test_a_compaction_says_so_when_github_does_not_answer(compact: Callable[..., str]) -> None:
+    assert compact().startswith(f"{rules.PRIORITY_RULES}\n\nGitHub did not say")
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+import github
 import started_issues
 
 GH = """
@@ -254,7 +255,7 @@ def test_no_list_of_the_issues_without_a_label_is_an_error(
     tracker: SimpleNamespace, printed: str, code: int
 ) -> None:
     tracker.answer(printed, code=code)
-    with pytest.raises(started_issues.Unanswered, match="GitHub did not say"):
+    with pytest.raises(github.Unanswered, match="GitHub did not say"):
         tracker.unlabelled()
 
 
@@ -292,7 +293,7 @@ def test_no_answer_from_github_is_an_error(
 ) -> None:
     tracker.name(5)
     tracker.answer(printed, code)
-    with pytest.raises(started_issues.Unanswered, match="3 tries, the last ending in"):
+    with pytest.raises(github.Unanswered, match="3 tries, the last ending in"):
         tracker.started()
 
 

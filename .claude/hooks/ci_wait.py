@@ -1,25 +1,29 @@
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
+import github
 import red_runs
 import rules
-import watch_push
 
 ASKED = "deltahdl_run.asked"
 QUEUE_ROW = "queue-operation"
 COMMAND_START = "<command-"
 NOTICES = ("<task-notification>", "<agent-message", "<cross-session")
 SCHEDULE_TOOLS = {"CronCreate", "CronDelete", "CronList"}
+WATCHING = re.compile(r"gh run (?:list|watch)(?: [\w.,:/=-]+)*")
+ABOUT_RUNS = re.compile(r"\bgh +(?:run|workflow)\b")
+PUSHING = re.compile(r"\bgit\b[^\n;&|]*\bpush\b")
 
 
 def asked_path(root: Path) -> Path:
-    return red_runs.record_path(root).with_name(ASKED)
+    return red_runs.git_folder(root) / ASKED
 
 
 def record(root: Path, session: str) -> None:
-    newest = "".join(watch_push.pushes(root)[:1])
+    newest = "".join(red_runs.pushes(root)[:1])
     asked_path(root).write_text(f"{session}\n{newest}")
 
 
@@ -29,13 +33,9 @@ def recorded(root: Path, session: str) -> str | None:
     return newest if owner == session else None
 
 
-def asked(root: Path, session: str) -> bool:
-    newest = recorded(root, session)
-    if newest is None:
-        return False
-    made = watch_push.pushes(root)
-    later = made[:made.index(newest)] if newest in made else made
-    return (watch_push.next_judged(root) or "".join(made[:1])) not in later
+def pushed_since(root: Path, newest: str) -> list[str]:
+    made = red_runs.pushes(root)
+    return made[:made.index(newest)] if newest in made else made
 
 
 def from_user(prompt: str | None) -> bool:
@@ -83,10 +83,24 @@ def keeps_reminder(data: rules.Event) -> bool:
     return tool in SCHEDULE_TOOLS
 
 
+def watches(data: rules.Event) -> bool:
+    command = str((data.get("tool_input") or {}).get("command"))
+    return data.get("tool_name") == "Bash" and WATCHING.fullmatch(command.strip()) is not None
+
+
 def hook_pre(root: Path, data: rules.Event) -> None:
-    if keeps_reminder(data):
+    if keeps_reminder(data) or watches(data):
         return
-    if red_runs.deltahdl_runs(root) and not asked(root, str(data.get("session_id"))):
+    newest = recorded(root, str(data.get("session_id")))
+    later = pushed_since(root, newest) if newest is not None else []
+    if newest is not None and not later:
+        return
+    try:
+        going = red_runs.seen(root).going
+    except github.Unanswered as error:
+        rules.deny([str(error)], [])
+        return
+    if any(newest is None or run.sha in later for run in going):
         rules.deny([rules.CI_RULES], [])
 
 
@@ -94,17 +108,29 @@ def hook_prompt(root: Path, data: rules.Event) -> None:
     prompt = str(data.get("prompt")).lstrip()
     if prompt.startswith(NOTICES):
         return
-    runs = red_runs.deltahdl_runs(root)
-    if prompt.startswith(rules.CONTINUE_START):
+    reminds = prompt.startswith(rules.CONTINUE_START)
+    if reminds:
         asked_path(root).unlink(missing_ok=True)
-        if runs:
-            print(json.dumps({"decision": "block", "reason": rules.CI_RULES}))
+    else:
+        record(root, str(data.get("session_id")))
+    try:
+        runs = red_runs.deltahdl_runs(root)
+    except github.Unanswered as error:
+        rules.emit_context("UserPromptSubmit", [str(error)])
         return
-    record(root, str(data.get("session_id")))
-    if runs:
+    if runs and reminds:
+        print(json.dumps({"decision": "block", "reason": rules.CI_RULES}))
+    elif runs:
         rules.emit_context("UserPromptSubmit", [rules.CI_ASKED_RULES])
-    elif not red_runs.running(root) and watch_push.next_judged(root) is not None:
-        rules.emit_context("UserPromptSubmit", [rules.CI_UNWATCHED_RULES])
+
+
+def hook_post(root: Path, data: rules.Event) -> None:
+    command = str((data.get("tool_input") or {}).get("command"))
+    if ABOUT_RUNS.search(command):
+        red_runs.forget(root)
+    if PUSHING.search(command) and not red_runs.pushed_long_ago(root):
+        newest = red_runs.pushes(root)[0]
+        rules.emit_context("PostToolUse", [rules.WATCH_RULES.format(sha=newest)])
 
 
 def hook_stop(root: Path, data: rules.Event) -> None:
@@ -121,7 +147,12 @@ def hook_stop(root: Path, data: rules.Event) -> None:
             asked_path(root).unlink()
 
 
-HOOKS = {"hook-pre": hook_pre, "hook-prompt": hook_prompt, "hook-stop": hook_stop}
+HOOKS = {
+    "hook-pre": hook_pre,
+    "hook-post": hook_post,
+    "hook-prompt": hook_prompt,
+    "hook-stop": hook_stop,
+}
 
 
 def main() -> None:

@@ -21,7 +21,7 @@ from source_reach import Reach
 
 AGENT_TOOLS = {"Bash", "Glob", "Grep", "Read", "ToolSearch", "WebFetch", "WebSearch"}
 CHECKERS = {"mypy", "py.test", "pylint", "pytest"}
-SESSION_SCRIPTS = {"autopilot.py", "judge_run.py", "local_build.py"}
+SESSION_SCRIPTS = {"autopilot.py", "local_build.py"}
 GIT_CHANGES = {
     "add",
     "am",
