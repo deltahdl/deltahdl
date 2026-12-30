@@ -705,7 +705,6 @@ bool TryDispatchSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,
 
 void ApplyGenericBlockingAssign(const Stmt* stmt, Logic4Vec rhs_val,
                                 SimContext& ctx, Arena& arena) {
-  LhsIndexPin pin(stmt->lhs, ctx, arena);
   if (TryUnpackConcatLhs(stmt->lhs, rhs_val, ctx, arena)) return;
   if (stmt->lhs->kind == ExprKind::kStreamingConcat) {
     UnpackStreamingConcatLhs(stmt->lhs, rhs_val, ctx, arena);
@@ -724,9 +723,9 @@ void ApplyGenericBlockingAssign(const Stmt* stmt, Logic4Vec rhs_val,
 StmtResult ExecBlockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena) {
   CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
+  LhsIndexPin pin(stmt->lhs, ctx, arena);
   if (TryDispatchSpecialBlockingAssign(stmt, ctx, arena))
     return StmtResult::kDone;
-  LhsIndexPin pin(TaggedElementTarget(stmt), ctx, arena);
   auto rhs_val = EvalRhsCarryingReturnedTag(stmt, ctx, arena);
   rhs_val = OwnRhsWords(rhs_val, arena);
   ApplyGenericBlockingAssign(stmt, rhs_val, ctx, arena);

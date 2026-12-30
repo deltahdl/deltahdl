@@ -611,12 +611,6 @@ static bool RhsCarriesTag(const Stmt* stmt) {
          stmt->rhs->kind == ExprKind::kTagged;
 }
 
-const Expr* TaggedElementTarget(const Stmt* stmt) {
-  if (stmt->lhs->kind != ExprKind::kSelect || !RhsCarriesTag(stmt))
-    return nullptr;
-  return stmt->lhs;
-}
-
 static Logic4Vec EvalRhsForTaggedMember(const Stmt* stmt, SimContext& ctx,
                                         Arena& arena) {
   bool is_call = stmt->rhs->kind == ExprKind::kCall;

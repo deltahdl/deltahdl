@@ -179,6 +179,7 @@ static bool NamesFuncClassTarget(const Expr* lhs, SimContext& ctx) {
 
 void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
+  LhsIndexPin pin(stmt->lhs, ctx, arena);
   if (TryCallResultArrayAssign(stmt, ctx, arena)) return;
   if (TryFuncSpecialBlockingAssign(stmt, ctx, arena)) return;
   if (stmt->lhs->kind == ExprKind::kIdentifier &&
@@ -186,7 +187,6 @@ void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     RecordReturnedTag(stmt->rhs);
   }
   if (TryDispatchSpecialBlockingAssign(stmt, ctx, arena)) return;
-  LhsIndexPin pin(TaggedElementTarget(stmt), ctx, arena);
   Logic4Vec val =
       OwnRhsWords(EvalRhsCarryingReturnedTag(stmt, ctx, arena), arena);
   if (NamesFuncClassTarget(stmt->lhs, ctx))

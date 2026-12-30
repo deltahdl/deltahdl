@@ -586,4 +586,347 @@ TEST(BlockingAssignSim, AMethodsConcatenationTargetWritesThePropertiesItNames) {
   }
 }
 
+TEST(BlockingAssignSim, AMemberOfAnElementIsWrittenWhereOneEvaluationNames) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; int m; } st_t;\n"
+      "  st_t u [16];\n"
+      "  st_t q [$];\n"
+      "  st_t d [];\n"
+      "  st_t a [int];\n"
+      "  int i, calls;\n"
+      "  function automatic int pick();\n"
+      "    calls++;\n"
+      "    return 3 * calls;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    d = new [16];\n"
+      "    for (int k = 0; k < 16; k++) begin\n"
+      "      u[k] = '{0, 0};\n"
+      "      q.push_back('{0, 0});\n"
+      "      d[k] = '{0, 0};\n"
+      "      a[k] = '{0, 0};\n"
+      "    end\n"
+      "    i = 0; u[i++].n = 7; $display(\"%0d %0d\", i, u[0].n);\n"
+      "    i = 0; q[i++].n = 7; $display(\"%0d %0d\", i, q[0].n);\n"
+      "    i = 0; d[i++].n = 7; $display(\"%0d %0d\", i, d[0].n);\n"
+      "    i = 0; a[i++].n = 7; $display(\"%0d %0d\", i, a[0].n);\n"
+      "    calls = 0; u[pick()].n = 8; $display(\"%0d %0d\", calls, u[3].n);\n"
+      "    calls = 0; q[pick()].n = 8; $display(\"%0d %0d\", calls, q[3].n);\n"
+      "    calls = 0; d[pick()].n = 8; $display(\"%0d %0d\", calls, d[3].n);\n"
+      "    calls = 0; a[pick()].n = 8; $display(\"%0d %0d\", calls, a[3].n);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 7\n"
+            "1 7\n"
+            "1 7\n"
+            "1 7\n"
+            "1 8\n"
+            "1 8\n"
+            "1 8\n"
+            "1 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BlockingAssignSim,
+     APropertyThroughAnElementIsWrittenWhereOneEvaluationNames) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; int m; } st_t;\n"
+      "  class H;\n"
+      "    int v;\n"
+      "    string t;\n"
+      "    H h;\n"
+      "    st_t s;\n"
+      "    int fx [4];\n"
+      "    int ua [int];\n"
+      "  endclass\n"
+      "  H k [16];\n"
+      "  H kq [$];\n"
+      "  H ka [int];\n"
+      "  H other;\n"
+      "  int i, calls;\n"
+      "  function automatic int pick();\n"
+      "    calls++;\n"
+      "    return 3 * calls;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    other = new;\n"
+      "    for (int e = 0; e < 16; e++) begin\n"
+      "      k[e] = new;\n"
+      "      kq.push_back(null);\n"
+      "      kq[e] = new;\n"
+      "      ka[e] = new;\n"
+      "    end\n"
+      "    i = 0; k[i++].v = 7; $display(\"%0d %0d\", i, k[0].v);\n"
+      "    i = 0; k[i++].t = \"ab\"; $display(\"%0d %s\", i, k[0].t);\n"
+      "    i = 0; k[i++].h = other; $display(\"%0d %0d\", i, k[0].h == "
+      "other);\n"
+      "    i = 0; k[i++].s = '{4, 5}; $display(\"%0d %0d %0d\", i, k[0].s.n, "
+      "k[0].s.m);\n"
+      "    i = 0; k[i++].s.n = 6; $display(\"%0d %0d\", i, k[0].s.n);\n"
+      "    i = 0; k[i++].fx[1] = 9; $display(\"%0d %0d\", i, k[0].fx[1]);\n"
+      "    i = 0; k[i++].ua[1] = 3; $display(\"%0d %0d\", i, k[0].ua[1]);\n"
+      "    calls = 0; kq[pick()].v = 7; $display(\"%0d %0d\", calls, "
+      "kq[3].v);\n"
+      "    calls = 0; kq[pick()].s.n = 6; $display(\"%0d %0d\", calls, "
+      "kq[3].s.n);\n"
+      "    calls = 0; kq[pick()].fx[1] = 9; $display(\"%0d %0d\", calls, "
+      "kq[3].fx[1]);\n"
+      "    calls = 0; ka[pick()].v = 7; $display(\"%0d %0d\", calls, "
+      "ka[3].v);\n"
+      "    calls = 0; ka[pick()].s.n = 6; $display(\"%0d %0d\", calls, "
+      "ka[3].s.n);\n"
+      "    calls = 0; ka[pick()].fx[1] = 9; $display(\"%0d %0d\", calls, "
+      "ka[3].fx[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 7\n"
+            "1 ab\n"
+            "1 1\n"
+            "1 4 5\n"
+            "1 6\n"
+            "1 9\n"
+            "1 3\n"
+            "1 7\n"
+            "1 6\n"
+            "1 9\n"
+            "1 7\n"
+            "1 6\n"
+            "1 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BlockingAssignSim, IndicesOnBothSidesAreEachEvaluatedOnce) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  class H;\n"
+      "    int fx [8];\n"
+      "  endclass\n"
+      "  int aq [16][$];\n"
+      "  H k [16];\n"
+      "  int i, j, calls;\n"
+      "  function automatic int pick();\n"
+      "    calls++;\n"
+      "    return 3 * calls;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    foreach (aq[e]) aq[e] = '{0, 0};\n"
+      "    foreach (k[e]) k[e] = new;\n"
+      "    i = 0; aq[i++][0] = 7; $display(\"%0d %0d %0d\", i, aq[0][0], "
+      "aq[0][1]);\n"
+      "    calls = 0; aq[pick()][0] = 8;\n"
+      "    $display(\"%0d %0d %0d\", calls, aq[3][0], aq[3][1]);\n"
+      "    i = 0; j = 0; k[i++].fx[j++] = 7; $display(\"%0d %0d %0d\", i, j, "
+      "k[0].fx[0]);\n"
+      "    calls = 0; j = 2; k[pick()].fx[j++] = 8;\n"
+      "    $display(\"%0d %0d %0d\", calls, j, k[3].fx[2]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 7 0\n"
+            "1 8 0\n"
+            "1 1 7\n"
+            "1 3 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BlockingAssignSim, AnObjectIsMadeForTheElementOneEvaluationNames) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; int m; } st_t;\n"
+      "  typedef class Node;\n"
+      "  class H;\n"
+      "    H h;\n"
+      "    H a [2];\n"
+      "    Node n;\n"
+      "  endclass\n"
+      "  H k [16];\n"
+      "  st_t s [4];\n"
+      "  int i, calls;\n"
+      "  function automatic int own(int at);\n"
+      "    calls++;\n"
+      "    return at;\n"
+      "  endfunction\n"
+      "  class Node;\n"
+      "    int depth;\n"
+      "    function new(int d);\n"
+      "      depth = d;\n"
+      "      if (d < 3) k[own(d)].n = new(d + 1);\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  Node root;\n"
+      "  function automatic int down(int at);\n"
+      "    if (at > 0) s[own(at)].n = down(at - 1);\n"
+      "    return at * 10;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    foreach (k[e]) k[e] = new;\n"
+      "    i = 0; k[i++].h = new;\n"
+      "    $display(\"%0d %0d %0d\", i, k[0].h != null, k[1].h != null);\n"
+      "    i = 0; k[i++].a[1] = new;\n"
+      "    $display(\"%0d %0d %0d\", i, k[0].a[1] != null, k[1].a[1] != "
+      "null);\n"
+      "    calls = 0; root = new(0);\n"
+      "    $display(\"%0d %0d %0d %0d\", calls, k[0].n.depth, k[1].n.depth, "
+      "k[2].n.depth);\n"
+      "    calls = 0; s[0].n = 0; void'(down(3));\n"
+      "    $display(\"%0d %0d %0d %0d\", calls, s[3].n, s[2].n, s[1].n);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 1 0\n"
+            "1 1 0\n"
+            "3 1 2 3\n"
+            "3 20 10 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BlockingAssignSim, AnIndexInASubroutinesBodyIsEvaluatedOnce) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; int m; } st_t;\n"
+      "  class H;\n"
+      "    int v;\n"
+      "    H h;\n"
+      "  endclass\n"
+      "  st_t s [16];\n"
+      "  H k [16];\n"
+      "  int i;\n"
+      "  function automatic void put(int value);\n"
+      "    s[i++].n = value;\n"
+      "  endfunction\n"
+      "  task automatic put_later(int value);\n"
+      "    s[i++].m = value;\n"
+      "  endtask\n"
+      "  class P;\n"
+      "    st_t own [16];\n"
+      "    int at;\n"
+      "    function void put(int value);\n"
+      "      own[at++].n = value;\n"
+      "    endfunction\n"
+      "    static function void through(int value);\n"
+      "      k[i++].v = value;\n"
+      "    endfunction\n"
+      "    function void make();\n"
+      "      k[at++].h = new;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  P p;\n"
+      "  initial begin\n"
+      "    foreach (k[e]) k[e] = new;\n"
+      "    p = new;\n"
+      "    i = 0; put(7); $display(\"%0d %0d\", i, s[0].n);\n"
+      "    i = 0; put_later(8); $display(\"%0d %0d\", i, s[0].m);\n"
+      "    p.at = 0; p.put(5); $display(\"%0d %0d\", p.at, p.own[0].n);\n"
+      "    i = 0; P::through(6); $display(\"%0d %0d\", i, k[0].v);\n"
+      "    p.at = 0; p.make(); $display(\"%0d %0d\", p.at, k[0].h != null);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 7\n"
+            "1 8\n"
+            "1 5\n"
+            "1 6\n"
+            "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BlockingAssignSim, AnIndexThatEndsTheTargetOrWaitsIsEvaluatedOnce) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; int m; } st_t;\n"
+      "  class H;\n"
+      "    int v;\n"
+      "    int fx [4];\n"
+      "  endclass\n"
+      "  int u [4];\n"
+      "  st_t s [4];\n"
+      "  H c [4];\n"
+      "  H k [4];\n"
+      "  int i;\n"
+      "  initial begin\n"
+      "    foreach (k[e]) k[e] = new;\n"
+      "    i = 0; u[i++] = 7; $display(\"%0d %0d\", i, u[0]);\n"
+      "    i = 0; s[i++] = '{1, 2}; $display(\"%0d %0d %0d\", i, s[0].n, "
+      "s[0].m);\n"
+      "    i = 0; c[i++] = new; $display(\"%0d %0d\", i, c[0] != null);\n"
+      "    i = 0; k[3].fx[i++] = 7; $display(\"%0d %0d\", i, k[3].fx[0]);\n"
+      "    i = 0; s[i++].n = #1 7; $display(\"%0d %0d\", i, s[0].n);\n"
+      "    i = 0; k[i++].v = #1 7; $display(\"%0d %0d\", i, k[0].v);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 7\n"
+            "1 1 2\n"
+            "1 1\n"
+            "1 7\n"
+            "1 7\n"
+            "1 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BlockingAssignSim, EveryKindOfPropertyThroughAQueueOrAnAssociativeArray) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct { int n; int m; } st_t;\n"
+      "  class H;\n"
+      "    string t;\n"
+      "    H h;\n"
+      "    st_t s;\n"
+      "    int ua [int];\n"
+      "  endclass\n"
+      "  H kq [$];\n"
+      "  H ka [int];\n"
+      "  H other;\n"
+      "  int i;\n"
+      "  initial begin\n"
+      "    other = new;\n"
+      "    for (int e = 0; e < 16; e++) begin\n"
+      "      kq.push_back(null);\n"
+      "      kq[e] = new;\n"
+      "      ka[e] = new;\n"
+      "    end\n"
+      "    i = 0; kq[i++].t = \"ab\"; $display(\"%0d %s\", i, kq[0].t);\n"
+      "    i = 0; kq[i++].h = other; $display(\"%0d %0d\", i, kq[0].h == "
+      "other);\n"
+      "    i = 0; kq[i++].s = '{4, 5}; $display(\"%0d %0d %0d\", i, kq[0].s.n, "
+      "kq[0].s.m);\n"
+      "    i = 0; kq[i++].ua[1] = 3; $display(\"%0d %0d\", i, kq[0].ua[1]);\n"
+      "    i = 0; ka[i++].t = \"cd\"; $display(\"%0d %s\", i, ka[0].t);\n"
+      "    i = 0; ka[i++].h = other; $display(\"%0d %0d\", i, ka[0].h == "
+      "other);\n"
+      "    i = 0; ka[i++].s = '{6, 7}; $display(\"%0d %0d %0d\", i, ka[0].s.n, "
+      "ka[0].s.m);\n"
+      "    i = 0; ka[i++].ua[1] = 8; $display(\"%0d %0d\", i, ka[0].ua[1]);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "1 ab\n"
+            "1 1\n"
+            "1 4 5\n"
+            "1 3\n"
+            "1 cd\n"
+            "1 1\n"
+            "1 6 7\n"
+            "1 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
