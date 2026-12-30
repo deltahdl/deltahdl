@@ -198,12 +198,14 @@ TEST(ForeachConstraintCases, NoLoopVariableAppliesTheConstraintOnce) {
        {"  int f[3];\n  constraint c { foreach (f[]) x == 3; }\n",
         "  int m[2][3];\n  constraint c { foreach (m[,]) x == 3; }\n",
         "  int q[$] = '{7, 8};\n  constraint c { foreach (q[]) x == 3; }\n",
-        "  string s = \"ab\";\n  constraint c { foreach (s[]) x == 3; }\n",
-        "  rand bit [3:0] aa[int];\n"
-        "  constraint c { foreach (aa[]) x == 3; }\n"
-        "  function new; aa[2] = 0; aa[9] = 0; endfunction\n"}) {
+        "  string s = \"ab\";\n  constraint c { foreach (s[]) x == 3; }\n"}) {
     EXPECT_EQ(Held(kX + array, "o.x == 3"), kAll) << array;
   }
+  EXPECT_EQ(Held(kX + "  rand bit [3:0] aa[int];\n"
+                      "  constraint c { foreach (aa[]) x == 3; }\n"
+                      "  function new; aa[2] = 0; aa[9] = 0; endfunction\n",
+                 "o.x == 3"),
+            kAll);
   EXPECT_EQ(HeldWith("  rand bit [3:0] r[3];\n", "foreach (r[]) r[1] == 9;",
                      "o.r[1] == 9"),
             kAll);
