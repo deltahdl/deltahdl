@@ -432,8 +432,20 @@ const Expr* FindGclkFunctionRefInItem(const ModuleItem* item,
 
 bool IsArrayQueryFunc(std::string_view callee);
 bool IsArrayBuiltinMethodName(std::string_view name);
-bool IsArgProvided(const Expr* expr, size_t i, std::string_view name,
-                   size_t positional_count);
+
+struct GivenArguments {
+  std::string_view callee;
+  SourceLoc loc;
+  const std::vector<Expr*>& args;
+  const std::vector<std::string_view>& names;
+
+  size_t PositionalCount() const { return args.size() - names.size(); }
+};
+bool IsArgProvided(const GivenArguments& given, size_t i,
+                   std::string_view name);
+void ReportArgumentsLeftOut(const GivenArguments& given,
+                            const std::vector<FunctionArg>& formals,
+                            DiagEngine& diag);
 void ForEachItemAndGenerateDescendant(
     const ModuleItem* item, const std::function<void(const ModuleItem*)>& fn);
 bool TypedefHasDynamicDim(const std::vector<Expr*>& dims);

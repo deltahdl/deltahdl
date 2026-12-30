@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <deque>
 #include <format>
@@ -40,28 +41,24 @@ static bool IsValidOutputArg(const Expr* e) {
          e->kind == ExprKind::kMemberAccess;
 }
 
-bool IsArgProvided(const Expr* expr, size_t i, std::string_view name,
-                   size_t positional_count) {
-  if (expr->arg_names.empty())
-    return (i < expr->args.size()) && (expr->args[i] != nullptr);
-  if (i < positional_count) return (expr->args[i] != nullptr);
-  for (size_t j = 0; j < expr->arg_names.size(); ++j) {
-    if (expr->arg_names[j] == name) return true;
-  }
-  return false;
+bool IsArgProvided(const GivenArguments& given, size_t i,
+                   std::string_view name) {
+  if (i < given.PositionalCount()) return given.args[i] != nullptr;
+  return std::ranges::find(given.names, name) != given.names.end();
 }
 
-static void CheckRequiredArgs(const Expr* expr, const ModuleItem* func,
-                              size_t positional_count, DiagEngine& diag) {
-  for (size_t i = 0; i < func->func_args.size(); ++i) {
-    bool provided =
-        IsArgProvided(expr, i, func->func_args[i].name, positional_count);
-    if (!provided && !func->func_args[i].default_value) {
-      diag.Error(expr->range.start,
-                 std::format("missing argument '{}' in call to '{}'",
-                             func->func_args[i].name, func->name),
-                 Subclause("13.5.3"));
+void ReportArgumentsLeftOut(const GivenArguments& given,
+                            const std::vector<FunctionArg>& formals,
+                            DiagEngine& diag) {
+  for (size_t i = 0; i < formals.size(); ++i) {
+    if (IsArgProvided(given, i, formals[i].name) ||
+        formals[i].default_value != nullptr) {
+      continue;
     }
+    diag.Error(given.loc,
+               std::format("missing argument '{}' in call to '{}'",
+                           formals[i].name, given.callee),
+               Subclause("13.5.3"));
   }
 }
 
@@ -198,8 +195,10 @@ static void CheckCallArgs(
   if (expr->kind != ExprKind::kCall) return;
   const ModuleItem* func = FindCallee(*expr, func_decls);
   if (func == nullptr) return;
+  const GivenArguments kGiven{func->name, expr->range.start, expr->args,
+                              expr->arg_names};
   size_t param_count = func->func_args.size();
-  size_t positional_count = expr->args.size() - expr->arg_names.size();
+  size_t positional_count = kGiven.PositionalCount();
   if (positional_count > param_count) {
     diag.Error(expr->range.start,
                std::format("too many arguments to '{}': expected {}, got {}",
@@ -207,7 +206,7 @@ static void CheckCallArgs(
                Subclause("13.5"));
     return;
   }
-  CheckRequiredArgs(expr, func, positional_count, diag);
+  ReportArgumentsLeftOut(kGiven, func->func_args, diag);
   CheckNamedArgs(expr, func, diag);
   CheckOutputArgs(expr, func, positional_count, net_names, diag);
   CheckRefArgs(expr, func, positional_count, net_names, diag);

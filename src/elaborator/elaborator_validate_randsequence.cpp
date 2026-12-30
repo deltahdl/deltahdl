@@ -3,6 +3,7 @@
 #include <functional>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -30,18 +31,26 @@ namespace delta {
 
 namespace {
 
-NameSet DeclaredProductions(const Stmt* s) {
-  NameSet declared;
+using ProductionsByName =
+    std::unordered_map<std::string_view, const RsProduction*>;
+
+ProductionsByName DeclaredProductions(const Stmt* s) {
+  ProductionsByName declared;
   for (const auto& production : s->rs_productions) {
-    declared.insert(production.name);
+    declared.emplace(production.name, &production);
   }
   return declared;
 }
 
-void CheckProductionItem(const RsProductionItem& item, const NameSet& declared,
-                         DiagEngine& diag) {
+void CheckProductionItem(const RsProductionItem& item,
+                         const ProductionsByName& declared, DiagEngine& diag) {
   if (item.name.empty()) return;
-  if (declared.count(item.name) != 0) return;
+  const auto kFound = declared.find(item.name);
+  if (kFound != declared.end()) {
+    ReportArgumentsLeftOut({item.name, item.loc, item.args, item.arg_names},
+                           kFound->second->ports, diag);
+    return;
+  }
   diag.Error(item.loc,
              std::format("randsequence production item names '{}', which is "
                          "not one of the productions this randsequence "
@@ -131,9 +140,9 @@ void CheckCodeBlocks(const Stmt* s, const ReturnCtx& outer, DiagEngine& diag) {
 
 void CheckRandsequence(const Stmt* s, const ReturnCtx& outer,
                        DiagEngine& diag) {
-  NameSet declared = DeclaredProductions(s);
+  const ProductionsByName kDeclared = DeclaredProductions(s);
   if (!s->rs_top_production.empty() &&
-      declared.count(s->rs_top_production) == 0) {
+      kDeclared.count(s->rs_top_production) == 0) {
     diag.Error(s->range.start,
                std::format("randsequence names '{}' as its top-level "
                            "production, which is not one of the productions it "
@@ -142,7 +151,7 @@ void CheckRandsequence(const Stmt* s, const ReturnCtx& outer,
                Subclause("18.17"));
   }
   ForEachRandsequenceItem(s, [&](const RsProductionItem& item) {
-    CheckProductionItem(item, declared, diag);
+    CheckProductionItem(item, kDeclared, diag);
   });
   CheckCodeBlocks(s, outer, diag);
 }

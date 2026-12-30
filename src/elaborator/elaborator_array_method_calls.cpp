@@ -259,12 +259,11 @@ void ReportMissingArguments(const MethodSite& site, DiagEngine& diag) {
   const auto* needs =
       std::ranges::find(kRequired, site.Method(), &RequiredArguments::method);
   if (needs == std::end(kRequired)) return;
-  const std::size_t kPositional = site.e.args.size() - site.e.arg_names.size();
+  const GivenArguments kGiven{site.Method(), site.e.range.start, site.e.args,
+                              site.e.arg_names};
   for (std::size_t i = 0; i < std::size(needs->names); ++i) {
     const std::string_view kName = needs->names[i];
-    if (kName.empty() || IsArgProvided(&site.e, i, kName, kPositional)) {
-      continue;
-    }
+    if (kName.empty() || IsArgProvided(kGiven, i, kName)) continue;
     diag.Error(site.e.range.start,
                std::format("missing argument '{}' in call to '{}'", kName,
                            site.Method()),
