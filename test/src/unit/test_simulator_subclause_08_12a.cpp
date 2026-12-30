@@ -27,10 +27,10 @@ TEST(ClassAssignRenameSim, ShallowCopyCopiesRngState) {
   (void)obj->rng();
   (void)obj->rng();
 
-  auto* copy = obj->ShallowCopy(f.arena);
-  EXPECT_EQ(copy->rng_seed, 0xC0FFEEu);
-  EXPECT_TRUE(copy->rng_initialized);
-  EXPECT_EQ(copy->rng, obj->rng);
+  const std::unique_ptr<ClassObject> kCopy = obj->ShallowCopy(f.arena);
+  EXPECT_EQ(kCopy->rng_seed, 0xC0FFEEu);
+  EXPECT_TRUE(kCopy->rng_initialized);
+  EXPECT_EQ(kCopy->rng, obj->rng);
 }
 
 TEST(ClassAssignRenameSim, E2eShallowCopyDoesNotRerunFieldInitializer) {
@@ -63,10 +63,10 @@ TEST(ClassAssignRenameSim, ShallowCopyPreservesDerivedType) {
   obj->SetProperty("j", MakeLogic4VecVal(f.arena, 32, 5));
   obj->SetProperty("x", MakeLogic4VecVal(f.arena, 32, 9));
 
-  auto* copy = obj->ShallowCopy(f.arena);
-  EXPECT_EQ(copy->type, ext);
-  EXPECT_EQ(copy->GetProperty("j", f.arena).ToUint64(), 5u);
-  EXPECT_EQ(copy->GetProperty("x", f.arena).ToUint64(), 9u);
+  const std::unique_ptr<ClassObject> kCopy = obj->ShallowCopy(f.arena);
+  EXPECT_EQ(kCopy->type, ext);
+  EXPECT_EQ(kCopy->GetProperty("j", f.arena).ToUint64(), 5u);
+  EXPECT_EQ(kCopy->GetProperty("x", f.arena).ToUint64(), 9u);
 }
 
 TEST(ClassAssignRenameSim, ShallowCopyGivesEachPropertyItsOwnWords) {
@@ -80,12 +80,12 @@ TEST(ClassAssignRenameSim, ShallowCopyGivesEachPropertyItsOwnWords) {
   hi.words[1].bval = 0x00000000F0000000ull;
   obj->SetProperty("hi", hi);
 
-  auto* copy = obj->ShallowCopy(f.arena);
-  ASSERT_EQ(copy->properties.size(), obj->properties.size());
+  const std::unique_ptr<ClassObject> kCopy = obj->ShallowCopy(f.arena);
+  ASSERT_EQ(kCopy->properties.size(), obj->properties.size());
   for (const auto& [kName, kVal] : obj->properties) {
     SCOPED_TRACE(kName);
-    auto it = copy->properties.find(kName);
-    ASSERT_NE(it, copy->properties.end());
+    auto it = kCopy->properties.find(kName);
+    ASSERT_NE(it, kCopy->properties.end());
     ASSERT_NO_FATAL_FAILURE(ExpectOwnWordsCopy(kVal, it->second));
   }
 }
@@ -96,9 +96,10 @@ TEST(ClassAssignRenameSim, ShallowCopyPropertyDepositLeavesTheSourceIntact) {
   auto [h, obj] = MakeObj(f, type);
   obj->SetProperty("x", MakeLogic4VecVal(f.arena, 32, 0xDEADBEEFu));
 
-  auto* copy = obj->ShallowCopy(f.arena);
-  DepositBitField(copy->properties["x"], 0, MakeLogic4VecVal(f.arena, 8, 0), 8);
-  EXPECT_EQ(copy->properties["x"].ToUint64(), 0xDEADBE00u);
+  const std::unique_ptr<ClassObject> kCopy = obj->ShallowCopy(f.arena);
+  DepositBitField(kCopy->properties["x"], 0, MakeLogic4VecVal(f.arena, 8, 0),
+                  8);
+  EXPECT_EQ(kCopy->properties["x"].ToUint64(), 0xDEADBE00u);
   EXPECT_EQ(obj->properties["x"].ToUint64(), 0xDEADBEEFu);
 }
 
@@ -369,14 +370,14 @@ TEST(ClassAssignRenameSim, ShallowCopyCopiesRandcCyclicStateIndependently) {
   history->insert(1);
   obj->randc_history["y"] = history;
 
-  auto* copy = obj->ShallowCopy(f.arena);
+  const std::unique_ptr<ClassObject> kCopy = obj->ShallowCopy(f.arena);
 
-  ASSERT_TRUE(copy->randc_history.count("y"));
-  EXPECT_EQ(copy->randc_history["y"]->size(), 2u);
-  EXPECT_TRUE(copy->randc_history["y"]->count(0));
-  EXPECT_TRUE(copy->randc_history["y"]->count(1));
+  ASSERT_TRUE(kCopy->randc_history.count("y"));
+  EXPECT_EQ(kCopy->randc_history["y"]->size(), 2u);
+  EXPECT_TRUE(kCopy->randc_history["y"]->count(0));
+  EXPECT_TRUE(kCopy->randc_history["y"]->count(1));
 
-  copy->randc_history["y"]->insert(2);
+  kCopy->randc_history["y"]->insert(2);
   EXPECT_EQ(obj->randc_history["y"]->size(), 2u);
   EXPECT_FALSE(obj->randc_history["y"]->count(2));
 }

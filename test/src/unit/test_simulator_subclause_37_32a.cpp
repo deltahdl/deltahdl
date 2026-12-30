@@ -385,10 +385,10 @@ TEST(ClassObjTypespec, AnObjectMadeWithoutADesignHasNoClassDefn) {
   undeclared.name = "D";
   ctx.RegisterClassType("C", &declared);
   for (const ClassTypeInfo* type : {&declared, &undeclared}) {
-    auto* obj = arena.Create<ClassObject>();
-    obj->type = type;
+    ClassObject& obj = ctx.AdoptClassObject(std::make_unique<ClassObject>());
+    obj.type = type;
     Variable held;
-    held.value = MakeLogic4VecVal(arena, 64, ctx.AllocateClassObject(obj));
+    held.value = MakeLogic4VecVal(arena, 64, obj.handle);
     VpiObject var;
     var.type = vpiClassVar;
     var.var = &held;

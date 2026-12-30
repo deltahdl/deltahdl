@@ -4,8 +4,10 @@
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
+#include "simulator/class_object.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
+#include "simulator/covergroup_instance.h"
 
 using namespace delta;
 
@@ -194,6 +196,59 @@ TEST(Coverage, AnUncreatedEmbeddedCovergroupStaysNull) {
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r4", 1u}, {"r5", 0u}});
+}
+
+TEST(EmbeddedCovergroupSim, AnObjectWhereAnotherStoodHasNoCovergroupYet) {
+  CovergroupTable table;
+  ClassObject storage;
+  storage.handle = 1;
+  const CovergroupInstance* first =
+      table.Create(CovergroupTable::EmbeddedKey(&storage, "cg"), true);
+  EXPECT_EQ(table.FindEmbedded(&storage, "cg"), first);
+
+  storage.handle = 2;
+  EXPECT_EQ(table.FindEmbedded(&storage, "cg"), nullptr);
+}
+
+TEST(EmbeddedCovergroupSim,
+     ALiveObjectsCovergroupSamplesWhereDroppedObjectsHadOne) {
+  EXPECT_EQ(RunSv("module top;\n"
+                  "  bit clk;\n"
+                  "  class Dropped;\n"
+                  "    int v;\n"
+                  "    covergroup cg;\n"
+                  "      coverpoint v { bins one = {1}; }\n"
+                  "    endgroup\n"
+                  "    function new();\n"
+                  "      cg = new;\n"
+                  "    endfunction\n"
+                  "  endclass\n"
+                  "  class Kept;\n"
+                  "    int v = 1;\n"
+                  "    covergroup cg @(posedge clk);\n"
+                  "      coverpoint v { bins one = {1}; }\n"
+                  "    endgroup\n"
+                  "    function new();\n"
+                  "      cg = new;\n"
+                  "    endfunction\n"
+                  "    function bit covered();\n"
+                  "      return cg.get_inst_coverage() == 100.0;\n"
+                  "    endfunction\n"
+                  "  endclass\n"
+                  "  Dropped d;\n"
+                  "  Kept kept[20];\n"
+                  "  int sampled;\n"
+                  "  initial begin\n"
+                  "    repeat (300) #1 d = new;\n"
+                  "    foreach (kept[i]) #1 kept[i] = new;\n"
+                  "    #1 clk = 1;\n"
+                  "    #1;\n"
+                  "    foreach (kept[i])\n"
+                  "      if (kept[i].covered()) sampled++;\n"
+                  "    $display(\"%0d\", sampled);\n"
+                  "  end\n"
+                  "endmodule\n"),
+            "20\n");
 }
 
 TEST(EmbeddedCovergroupSim, AnUncreatedCovergroupSamplesNothingAtItsEvent) {

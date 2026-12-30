@@ -5,6 +5,7 @@
 
 #include "simulator/class_object.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/vpi_class_objects.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_model_helpers1.h"
@@ -192,15 +193,20 @@ int VpiRandTypeOf(VpiHandle obj) {
   return VpiIsVariablesType(obj->type) ? vpiNotRand : vpiUndefined;
 }
 
+static const std::unordered_map<std::string, bool>* RandModesHolding(
+    const VpiObject& var) {
+  if (var.static_property_of != nullptr) {
+    return &var.static_property_of->static_rand_active;
+  }
+  return var.property_of == nullptr ? nullptr : &var.property_of->rand_active;
+}
+
 bool VpiVariableIsRandomized(VpiHandle var) {
   if (var->rand_type != vpiRand && var->rand_type != vpiRandC) return false;
-  const ClassObject* holder = var->property_of;
-  if (holder == nullptr) return VpiIsRandomized(true);
-  const auto& states = var->automatic || holder->type == nullptr
-                           ? holder->rand_active
-                           : holder->type->static_rand_active;
-  const auto kState = states.find(std::string(var->name));
-  return VpiIsRandomized(kState == states.end() || kState->second);
+  const auto* modes = RandModesHolding(*var);
+  if (modes == nullptr) return VpiIsRandomized(true);
+  const auto kMode = modes->find(std::string(var->name));
+  return VpiIsRandomized(kMode == modes->end() || kMode->second);
 }
 
 bool VpiVariableScalar(const VpiScalarVectorQuery& query) {
@@ -250,7 +256,7 @@ int VpiVariableVisibility(bool is_class_member, int declared_visibility) {
 int VpiObjectVisibility(VpiHandle obj) {
   const bool kClassMember =
       (obj->parent != nullptr && obj->parent->type == vpiClassDefn) ||
-      obj->property_of != nullptr;
+      VpiIsClassProperty(*obj);
   if (VpiIsClassMethodType(obj->type)) {
     return VpiTaskFuncVisibility(kClassMember, obj->decl_facts.visibility);
   }
@@ -304,7 +310,7 @@ std::string VpiClassMemberFullName(bool is_static, std::string_view scope_path,
 
 bool VpiIsNonStaticClassDataMember(VpiHandle obj) {
   if (!VpiIsVariablesType(obj->type)) return false;
-  if (obj->property_of != nullptr) return obj->automatic;
+  if (VpiIsClassProperty(*obj)) return obj->automatic;
   return obj->parent != nullptr && obj->parent->type == vpiClassDefn &&
          obj->full_name.empty();
 }

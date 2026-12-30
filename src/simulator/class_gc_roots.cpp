@@ -61,7 +61,7 @@ void ForEachClassHandle(const Logic4Vec& value, Visit visit) {
 }  // namespace
 
 ClassGcMarker::ClassGcMarker(
-    const std::unordered_map<uint64_t, ClassObject*>& objects,
+    const std::unordered_map<uint64_t, std::unique_ptr<ClassObject>>& objects,
     std::unordered_set<uint64_t>& live)
     : objects_(objects), live_(live) {}
 
@@ -124,10 +124,7 @@ void ClassGcMarker::InScope(const Scope& scope) {
 }
 
 void ClassGcMarker::Stacks(const Process& proc) {
-  if (proc.sv_state == ProcessState::kFinished ||
-      proc.sv_state == ProcessState::kKilled) {
-    return;
-  }
+  if (proc.HasEnded()) return;
   if (!proc.outlives_frames) {
     for (const Scope& scope : proc.saved_scope_stack) InScope(scope);
   }

@@ -9,6 +9,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "simulator/assert_control_log.h"
+#include "simulator/class_handle.h"
 #include "simulator/class_object.h"
 #include "simulator/instance_prefix_override.h"
 #include "simulator/process.h"
@@ -38,7 +39,7 @@ struct CallingSubroutine {
 struct PendingReportScope {
   Process* proc = nullptr;
   std::vector<std::string_view> named_scopes;
-  ClassObject* this_obj = nullptr;
+  uint64_t this_handle = kNullClassHandle;
   const ClassTypeInfo* method_class = nullptr;
   InstancePrefixOverrideState prefix_override;
   CallingSubroutine caller;
@@ -46,14 +47,14 @@ struct PendingReportScope {
   static PendingReportScope Capture(SimContext& ctx) {
     return {ctx.CurrentProcess(),
             ctx.ActiveNamedScopes(),
-            ctx.CurrentThis(),
+            ctx.CurrentThisHandle(),
             ctx.CurrentMethodClass(),
             ctx.InstancePrefixOverride().state,
             CallingSubroutine::Of(ctx)};
   }
 
   bool InClassMethod() const {
-    return this_obj != nullptr || method_class != nullptr;
+    return this_handle != kNullClassHandle || method_class != nullptr;
   }
 
   void Install(SimContext& ctx, PendingReportScope& saved) const {
@@ -61,12 +62,12 @@ struct PendingReportScope {
     ctx.SwitchScopesTo(proc);
     saved.named_scopes = ctx.ActiveNamedScopes();
     Replace(ctx, named_scopes);
-    saved.this_obj = this_obj;
+    saved.this_handle = this_handle;
     saved.method_class = method_class;
     saved.prefix_override = ctx.InstancePrefixOverride().state;
     ctx.InstancePrefixOverride().state = prefix_override;
     if (InClassMethod()) {
-      ctx.PushThis(this_obj);
+      ctx.PushThis(ctx.GetClassObject(this_handle));
       ctx.PushMethodClass(method_class);
     }
     saved.caller = caller;

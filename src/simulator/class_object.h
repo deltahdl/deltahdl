@@ -256,7 +256,7 @@ struct ClassObject {
                           const ClassTypeInfo* declared_type,
                           const Logic4Vec& raw);
 
-  ClassObject* ShallowCopy(Arena& arena) const;
+  std::unique_ptr<ClassObject> ShallowCopy(Arena& arena) const;
 };
 
 enum class ClassTypespecKind : std::uint8_t {

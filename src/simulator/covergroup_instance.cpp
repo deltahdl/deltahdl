@@ -65,7 +65,7 @@ CovergroupFrame::CovergroupFrame(const CovergroupInstance& inst,
   BindGenBlockConstVars(inst.scope.consts, ctx, arena);
   for (const auto& [kName, kVar] : inst.formals)
     ctx.BindLocalVariable(kName, kVar);
-  ctx.PushThis(inst.owner);
+  ctx.PushThis(ctx.GetClassObject(inst.owner_handle));
   ctx.PushMethodClass(inst.declaring_class);
   RecordFormalClasses(inst, ctx, arena);
 }
@@ -530,7 +530,7 @@ void StartEmbeddedSampling(const CovergroupInstance& inst, SimContext& ctx,
     p->gen_block_name = building->gen_block_name;
     p->program_block_id = building->program_block_id;
   }
-  p->saved_this_stack = {inst.owner};
+  p->saved_this_stack = {ctx.GetClassObject(inst.owner_handle)};
   p->saved_method_class_stack = {ClassDeclaringEvent(inst)};
   StartSampling(p, SamplingWait(*inst.decl, inst.decl->name, arena), ctx,
                 arena);
@@ -610,7 +610,7 @@ CovergroupInstance* CovergroupTable::Held(uint64_t identity) const {
 
 std::string CovergroupTable::EmbeddedKey(const ClassObject* owner,
                                          std::string_view name) {
-  return std::format("{}.{}", static_cast<const void*>(owner), name);
+  return std::format("{}.{}", owner->handle, name);
 }
 
 namespace {
@@ -820,8 +820,8 @@ CovergroupInstance* BuildCovergroupInstance(const CovergroupSite& site,
       ctx.Covergroups().Create(site.key, site.owner != nullptr);
   *inst = CovergroupInstance{};
   inst->decl = &decl;
-  inst->owner = site.owner;
   if (site.owner != nullptr) {
+    inst->owner_handle = site.owner->handle;
     inst->declaring_class =
         ctx.Covergroups().DeclaringClass(site.owner->type, &decl);
   }

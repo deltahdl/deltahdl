@@ -410,7 +410,7 @@ class SimContext : public DeclaredNameTables,
   const StructTypeInfo* GetVariableStructType(std::string_view var) const;
   std::string_view VariableStructTypeName(std::string_view var) const;
 
-  uint64_t AllocateClassObject(ClassObject* obj);
+  ClassObject& AdoptClassObject(std::unique_ptr<ClassObject> obj);
   ClassObject* GetClassObject(uint64_t handle) const;
 
   void CollectGarbage();
@@ -610,7 +610,7 @@ class SimContext : public DeclaredNameTables,
   std::string_view ClassTypeStoredAs(std::string_view key) const;
   std::unordered_map<std::string_view, std::string_view> var_class_types_;
   uint64_t class_watch_hold_ = kNullClassHandle;
-  std::unordered_map<uint64_t, ClassObject*> class_objects_;
+  std::unordered_map<uint64_t, std::unique_ptr<ClassObject>> class_objects_;
   uint64_t next_handle_id_ = kClassHandleMark | 1U;
   std::unordered_set<WeakReference*> weak_references_;
   std::unordered_map<uint64_t, WeakReference*> weak_ref_by_handle_;

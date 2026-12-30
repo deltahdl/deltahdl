@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -497,10 +498,9 @@ static Logic4Vec ShallowCopyOfNewSource(const Expr* call, SimContext& ctx,
                         Subclause("8.4"));
     return MakeLogic4VecVal(arena, 64, kNullClassHandle);
   }
-  ClassObject* copy = src->ShallowCopy(arena);
-  const uint64_t kHandle = ctx.AllocateClassObject(copy);
-  GetGlobalVpiContext().NoteObjectCreated(*copy);
-  return MakeLogic4VecVal(arena, 64, kHandle);
+  ClassObject& copy = ctx.AdoptClassObject(src->ShallowCopy(arena));
+  GetGlobalVpiContext().NoteObjectCreated(copy);
+  return MakeLogic4VecVal(arena, 64, copy.handle);
 }
 
 Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
@@ -519,13 +519,14 @@ Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
                         Subclause("8.26.5"));
     return MakeLogic4VecVal(arena, 64, kNullClassHandle);
   }
-  auto* obj = arena.Create<ClassObject>();
+  auto made = std::make_unique<ClassObject>();
+  ClassObject* obj = made.get();
   obj->type = info;
   const ClassObject* running = ctx.CurrentThis();
   obj->instance =
       running != nullptr ? running->instance : ctx.ActiveInstancePrefix();
   BindSpecializationTypeParams(obj);
-  auto handle = ctx.AllocateClassObject(obj);
+  ctx.AdoptClassObject(std::move(made));
   Construction construction{.obj = obj,
                             .new_expr = new_expr,
                             .ctx = ctx,
@@ -536,7 +537,7 @@ Logic4Vec ConstructObjectOf(const ClassTypeInfo* info, const Expr* new_expr,
                             .caller_class = ctx.CurrentMethodClass()};
   ConstructLevel(info, new_expr, construction);
   GetGlobalVpiContext().NoteObjectCreated(*obj);
-  return MakeLogic4VecVal(arena, 64, handle);
+  return MakeLogic4VecVal(arena, 64, obj->handle);
 }
 
 Logic4Vec NewObjectOf(const ClassTypeInfo* info, const Expr* new_expr,

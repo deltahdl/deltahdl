@@ -23,8 +23,9 @@ struct Variable;
 
 class ClassGcMarker {
  public:
-  ClassGcMarker(const std::unordered_map<uint64_t, ClassObject*>& objects,
-                std::unordered_set<uint64_t>& live);
+  ClassGcMarker(
+      const std::unordered_map<uint64_t, std::unique_ptr<ClassObject>>& objects,
+      std::unordered_set<uint64_t>& live);
 
   void Watch(uint64_t referent);
   void Handle(uint64_t handle);
@@ -42,7 +43,7 @@ class ClassGcMarker {
   void Propagate();
 
  private:
-  const std::unordered_map<uint64_t, ClassObject*>& objects_;
+  const std::unordered_map<uint64_t, std::unique_ptr<ClassObject>>& objects_;
   std::unordered_set<uint64_t>& live_;
   std::unordered_set<uint64_t> built_ins_;
   std::vector<uint64_t> pending_;

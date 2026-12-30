@@ -187,6 +187,11 @@ struct Process {
   Process(const Process&) = delete;
   Process& operator=(const Process&) = delete;
 
+  bool HasEnded() const {
+    return sv_state == ProcessState::kFinished ||
+           sv_state == ProcessState::kKilled;
+  }
+
   void Finish() {
     if (sv_state == ProcessState::kKilled) return;
     sv_state = ProcessState::kFinished;

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -78,16 +79,15 @@ ClassObject* ConstructWithParamDefault(SimFixture& f, Expr* def) {
 
 ClassObject* ConstructWithParamOverride(SimFixture& f, Expr* override_expr) {
   auto* type = RegisterOneParamClass(f, nullptr);
-  auto* obj = f.arena.Create<ClassObject>();
-  obj->type = type;
-  auto handle = f.ctx.AllocateClassObject(obj);
+  ClassObject& obj = f.ctx.AdoptClassObject(std::make_unique<ClassObject>());
+  obj.type = type;
   auto* actuals = f.arena.Create<std::vector<DataType>>();
   DataType actual;
   actual.type_ref_expr = override_expr;
   actuals->push_back(actual);
   RecordClassParamActuals("c", "P", *actuals, f.ctx);
-  ApplyClassParamOverrides("c", handle, f.ctx, f.arena);
-  return obj;
+  ApplyClassParamOverrides("c", obj.handle, f.ctx, f.arena);
+  return &obj;
 }
 
 TEST(ClassSim, ClassParameterDefaultIsStoredOwningItsWords) {

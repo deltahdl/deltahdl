@@ -107,6 +107,7 @@ VpiObject* MakePropertyVariable(VpiObject* holder, ClassObject& obj,
   }
   VpiRecordPropertyDecl(*var, member);
   var->property_of = &obj;
+  if (member.is_static) var->static_property_of = obj.type;
   if (member.data_type.kind == DataTypeKind::kVirtualInterface &&
       !member.unpacked_dims.empty()) {
     MakeVifArrayElements(var, build);
@@ -258,6 +259,14 @@ void VpiRecordPropertyDecl(VpiObject& var, const ClassMember& member) {
   var.is_modport = !member.data_type.modport_name.empty();
 }
 
+static Logic4Vec* StaticPropertyValue(const ClassTypeInfo& type,
+                                      std::string_view name) {
+  const ClassTypeInfo* declarer = type.StaticPropertyDeclarer(name);
+  return declarer == nullptr
+             ? nullptr
+             : &declarer->static_properties.find(std::string(name))->second;
+}
+
 Logic4Vec* VpiHeldPropertyValue(ClassObject& obj, std::string_view name) {
   std::string key(name);
   if (auto cell = obj.ref_cells.find(key); cell != obj.ref_cells.end()) {
@@ -266,9 +275,17 @@ Logic4Vec* VpiHeldPropertyValue(ClassObject& obj, std::string_view name) {
   if (auto own = obj.properties.find(key); own != obj.properties.end()) {
     return &own->second;
   }
-  const ClassTypeInfo* declarer = obj.type->StaticPropertyDeclarer(name);
-  return declarer == nullptr ? nullptr
-                             : &declarer->static_properties.find(key)->second;
+  return StaticPropertyValue(*obj.type, name);
+}
+
+Logic4Vec* VpiHeldPropertyValue(const VpiObject& property) {
+  return property.property_of != nullptr
+             ? VpiHeldPropertyValue(*property.property_of, property.name)
+             : StaticPropertyValue(*property.static_property_of, property.name);
+}
+
+bool VpiIsClassProperty(const VpiObject& obj) {
+  return obj.property_of != nullptr || obj.static_property_of != nullptr;
 }
 
 VpiObject* VpiMakeClassObject(ClassObject& obj, const VpiClassObjDefn& of,
@@ -402,7 +419,13 @@ void VpiContext::NoteObjectReclaimed(ClassObject& obj) {
       !HasCallbackFor(callbacks_, cbEndOfObject)) {
     return;
   }
-  ReleaseClassObject(MadeClassObject(obj));
+  VpiObject* made = MadeClassObject(obj);
+  ReleaseClassObject(made);
+  for (VpiObject* member : made->children) {
+    member->property_of = nullptr;
+    member->constraint_of = nullptr;
+  }
+  run_objects_.erase(&obj);
 }
 
 VpiHandle VpiContext::MadeClassObject(ClassObject& obj) {

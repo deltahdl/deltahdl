@@ -21,6 +21,7 @@
 #include "simulator/stmt_exec.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/variable.h"
+#include "simulator/vpi_class_objects.h"
 #include "simulator/vpi_collection_elements.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
@@ -530,13 +531,12 @@ static VpiHandle PutValueTargetOf(VpiHandle obj,
 }
 
 static void NotifyPropertyWrite(const VpiObject& obj, SimContext& ctx) {
-  const ClassObject& owner = *obj.property_of;
-  const ClassTypeInfo* declarer = owner.type->StaticPropertyDeclarer(obj.name);
-  if (declarer != nullptr) {
-    declarer->NotifyStaticWatchers();
+  if (obj.static_property_of != nullptr) {
+    obj.static_property_of->StaticPropertyDeclarer(obj.name)
+        ->NotifyStaticWatchers();
     return;
   }
-  ctx.NotifyClassHandleWatchers(owner.handle);
+  ctx.NotifyClassHandleWatchers(obj.property_of->handle);
 }
 
 static VpiHandle CancelScheduledEvent(VpiHandle obj) {
@@ -582,9 +582,7 @@ static VpiHandle PutValueWrite(VpiObject* obj, s_vpi_value* value,
 
   PutValueApplyWriteAndForce(obj, value, kMode);
   VpiStoreElementCopy(*obj);
-  if (obj->property_of != nullptr) {
-    NotifyPropertyWrite(*obj, *run.sim);
-  }
+  if (VpiIsClassProperty(*obj)) NotifyPropertyWrite(*obj, *run.sim);
   return nullptr;
 }
 

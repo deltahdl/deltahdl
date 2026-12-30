@@ -15,6 +15,7 @@
 #include "simulator/class_gc_roots.h"
 #include "simulator/class_handle.h"
 #include "simulator/class_object.h"
+#include "simulator/covergroup_instance.h"
 #include "simulator/file_monitor.h"
 #include "simulator/procedural_assertion.h"
 #include "simulator/process.h"
@@ -33,19 +34,19 @@
 
 namespace delta {
 
-uint64_t SimContext::AllocateClassObject(ClassObject* obj) {
-  uint64_t id = next_handle_id_++;
-  obj->rng_seed = DrawSeedForChild();
-  class_objects_[id] = obj;
-  obj->handle = id;
+ClassObject& SimContext::AdoptClassObject(std::unique_ptr<ClassObject> obj) {
+  ClassObject& adopted = *obj;
+  adopted.handle = next_handle_id_++;
+  adopted.rng_seed = DrawSeedForChild();
+  class_objects_[adopted.handle] = std::move(obj);
   scheduler_.NoteClassObjectMade();
-  return id;
+  return adopted;
 }
 
 ClassObject* SimContext::GetClassObject(uint64_t handle) const {
   if (handle == kNullClassHandle) return nullptr;
   auto it = class_objects_.find(handle);
-  return (it != class_objects_.end()) ? it->second : nullptr;
+  return (it != class_objects_.end()) ? it->second.get() : nullptr;
 }
 
 namespace {
@@ -63,7 +64,7 @@ void ClearDeadWeakReferences(
 
 void SweepDeadObjects(
     const std::unordered_set<uint64_t>& live,
-    std::unordered_map<uint64_t, ClassObject*>& class_objects) {
+    std::unordered_map<uint64_t, std::unique_ptr<ClassObject>>& class_objects) {
   for (auto it = class_objects.begin(); it != class_objects.end();) {
     if (!live.count(it->first)) {
       GetGlobalVpiContext().NoteObjectReclaimed(*it->second);
@@ -99,14 +100,28 @@ void MarkStorage(
   }
 }
 
+void MarkThreads(ClassGcMarker& mark, const std::vector<Process*>& threads) {
+  for (Process* proc : threads) {
+    mark.Stacks(*proc);
+    if (proc->HasEnded()) proc->saved_this_stack.clear();
+  }
+}
+
 void MarkProcesses(
     ClassGcMarker& mark, const Scheduler& scheduler,
     const Process* monitor_caller,
     const std::vector<std::unique_ptr<FileMonitor>>& file_monitors) {
-  for (const Process* proc : scheduler.Threads()) mark.Stacks(*proc);
-  for (const Process* proc : scheduler.Carriers()) mark.Stacks(*proc);
+  MarkThreads(mark, scheduler.Threads());
+  MarkThreads(mark, scheduler.Carriers());
   mark.Caller(monitor_caller);
   for (const auto& monitor : file_monitors) mark.Caller(monitor->caller.get());
+}
+
+void MarkSampledObjects(ClassGcMarker& mark,
+                        const CovergroupTable& covergroups) {
+  for (const auto& [kScope, kInst] : covergroups.BlockEventWatchers()) {
+    mark.Handle(kInst->owner_handle);
+  }
 }
 
 struct RunContainers {
@@ -182,6 +197,7 @@ void SimContext::CollectGarbage() {
   MarkVariables(mark, variables_);
   MarkStorage(mark, scope_stack_, static_frames_, this_stack_);
   MarkProcesses(mark, scheduler_, monitor_caller_.get(), files_.monitors);
+  if (covergroups_ != nullptr) MarkSampledObjects(mark, *covergroups_);
   MarkContainers(mark, {queues_, assoc_arrays_, mailboxes_, HeldMailboxes(),
                         class_types_, dyn_member_queues_});
   for (const auto& [kHandle, kCount] : scheduler_.PinnedHandles()) {

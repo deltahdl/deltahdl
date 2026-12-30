@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -36,9 +37,16 @@ class ClassGcMarking : public ::testing::Test {
   }
 
   Arena arena_;
-  ClassObject one_, two_, three_;
-  std::unordered_map<uint64_t, ClassObject*> objects_{
-      {kOne, &one_}, {kTwo, &two_}, {kThree, &three_}};
+  ClassObject& Keep(uint64_t handle) {
+    auto& object = objects_[handle];
+    object = std::make_unique<ClassObject>();
+    return *object;
+  }
+
+  std::unordered_map<uint64_t, std::unique_ptr<ClassObject>> objects_;
+  ClassObject& one_ = Keep(kOne);
+  ClassObject& two_ = Keep(kTwo);
+  ClassObject& three_ = Keep(kThree);
   std::unordered_set<uint64_t> live_;
   ClassGcMarker mark_{objects_, live_};
 };
@@ -66,7 +74,7 @@ TEST_F(ClassGcMarking, AStructuresClassMembersAreMarkedWhereTheyStand) {
 }
 
 TEST_F(ClassGcMarking, ANumberWithoutTheMarkOfAHandleMarksNothing) {
-  objects_[4] = &three_;
+  Keep(4);
   mark_.Value(Holding(4));
   mark_.Value(Holding(4, 96));
   EXPECT_TRUE(live_.empty());

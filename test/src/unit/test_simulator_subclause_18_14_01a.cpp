@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -63,11 +64,9 @@ TEST(RandomStabilityProperties, DistinctObjectsGetIndependentSeeds) {
   Scheduler scheduler(arena);
   GuardedDiagEngine diag(mgr);
   SimContext ctx(scheduler, arena, diag, 42);
-  auto* a = arena.Create<ClassObject>();
-  auto* b = arena.Create<ClassObject>();
-  ctx.AllocateClassObject(a);
-  ctx.AllocateClassObject(b);
-  EXPECT_NE(a->rng_seed, b->rng_seed);
+  ClassObject& a = ctx.AdoptClassObject(std::make_unique<ClassObject>());
+  ClassObject& b = ctx.AdoptClassObject(std::make_unique<ClassObject>());
+  EXPECT_NE(a.rng_seed, b.rng_seed);
 }
 
 TEST(RandomStabilityProperties, StaticInitObjectSeededFromInitializationRng) {
@@ -77,9 +76,8 @@ TEST(RandomStabilityProperties, StaticInitObjectSeededFromInitializationRng) {
     Scheduler scheduler(arena);
     GuardedDiagEngine diag(mgr);
     SimContext ctx(scheduler, arena, diag, seed);
-    auto* o = arena.Create<ClassObject>();
-    ctx.AllocateClassObject(o);
-    return o->rng_seed;
+    ClassObject& o = ctx.AdoptClassObject(std::make_unique<ClassObject>());
+    return o.rng_seed;
   };
   EXPECT_EQ(first_object_seed(123), first_object_seed(123));
   EXPECT_NE(first_object_seed(123), first_object_seed(124));
@@ -94,9 +92,8 @@ TEST(RandomStabilityProperties, ObjectSeedSequenceReplaysInSameOrder) {
     SimContext ctx(scheduler, arena, diag, seed);
     std::vector<uint32_t> out;
     for (int i = 0; i < 4; ++i) {
-      auto* o = arena.Create<ClassObject>();
-      ctx.AllocateClassObject(o);
-      out.push_back(o->rng_seed);
+      ClassObject& o = ctx.AdoptClassObject(std::make_unique<ClassObject>());
+      out.push_back(o.rng_seed);
     }
     return out;
   };
@@ -210,16 +207,14 @@ TEST(RandomStabilityProperties, ConsecutiveObjectsFollowCreatingThreadStream) {
   auto* proc = arena.Create<Process>();
   proc->rng_seed = 777;
   ctx.SetCurrentProcess(proc);
-  auto* o1 = arena.Create<ClassObject>();
-  ctx.AllocateClassObject(o1);
-  auto* o2 = arena.Create<ClassObject>();
-  ctx.AllocateClassObject(o2);
+  ClassObject& o1 = ctx.AdoptClassObject(std::make_unique<ClassObject>());
+  ClassObject& o2 = ctx.AdoptClassObject(std::make_unique<ClassObject>());
   std::mt19937 thread_stream(777u);
   auto expected1 = static_cast<uint32_t>(thread_stream());
   auto expected2 = static_cast<uint32_t>(thread_stream());
-  EXPECT_EQ(o1->rng_seed, expected1);
-  EXPECT_EQ(o2->rng_seed, expected2);
-  EXPECT_NE(o1->rng_seed, o2->rng_seed);
+  EXPECT_EQ(o1.rng_seed, expected1);
+  EXPECT_EQ(o2.rng_seed, expected2);
+  EXPECT_NE(o1.rng_seed, o2.rng_seed);
 }
 
 TEST(RandomStabilityProperties, NewObjectsRandomizeFromIndependentStreams) {

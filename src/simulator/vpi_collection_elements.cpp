@@ -99,9 +99,8 @@ VpiObject* VpiCollectionElement(VpiObject& array, int index,
 
 void VpiRefreshElementCopy(VpiObject& element) {
   if (element.var == nullptr) return;
-  if (element.property_of != nullptr) {
-    const Logic4Vec* held =
-        VpiHeldPropertyValue(*element.property_of, element.name);
+  if (VpiIsClassProperty(element)) {
+    const Logic4Vec* held = VpiHeldPropertyValue(element);
     if (held != nullptr) CopyWords(*held, element.var->value);
     return;
   }
@@ -117,8 +116,8 @@ void VpiRefreshElementCopy(VpiObject& element) {
 
 void VpiStoreElementCopy(VpiObject& element) {
   if (element.var == nullptr) return;
-  if (element.property_of != nullptr) {
-    Logic4Vec* held = VpiHeldPropertyValue(*element.property_of, element.name);
+  if (VpiIsClassProperty(element)) {
+    Logic4Vec* held = VpiHeldPropertyValue(element);
     if (held != nullptr) CopyWords(element.var->value, *held);
     return;
   }

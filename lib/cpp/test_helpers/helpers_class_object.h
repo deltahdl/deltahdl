@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,12 +27,10 @@ inline ClassTypeInfo* MakeClassType(
 
 inline std::pair<uint64_t, ClassObject*> MakeObj(SimFixture& f,
                                                  ClassTypeInfo* type) {
-  auto* obj = f.arena.Create<ClassObject>();
-  obj->type = type;
+  ClassObject& obj = f.ctx.AdoptClassObject(std::make_unique<ClassObject>());
+  obj.type = type;
   for (const auto& p : type->properties) {
-    obj->properties[std::string(p.name)] =
-        MakeLogic4VecVal(f.arena, p.width, 0);
+    obj.properties[std::string(p.name)] = MakeLogic4VecVal(f.arena, p.width, 0);
   }
-  uint64_t handle = f.ctx.AllocateClassObject(obj);
-  return {handle, obj};
+  return {obj.handle, &obj};
 }

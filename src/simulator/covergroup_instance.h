@@ -14,6 +14,7 @@
 #include "common/types.h"
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_covergroup.h"
+#include "simulator/class_handle.h"
 #include "simulator/coverage_types.h"
 #include "simulator/sim_context_types.h"
 
@@ -66,7 +67,7 @@ struct CovergroupInstance {
   const CovergroupDecl* decl = nullptr;
   CoverGroup* group = nullptr;
   std::vector<std::pair<std::string_view, Variable*>> formals;
-  ClassObject* owner = nullptr;
+  uint64_t owner_handle = kNullClassHandle;
   const ClassTypeInfo* declaring_class = nullptr;
   const ModuleItem* sample_function = nullptr;
   GenBlockSubroutineScope scope;

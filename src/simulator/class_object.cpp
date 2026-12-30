@@ -378,8 +378,8 @@ const DataType* ClassObject::BoundPropertyType(
   return bound != bound_property_types.end() ? bound->second : nullptr;
 }
 
-ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
-  auto* copy = arena.Create<ClassObject>();
+std::unique_ptr<ClassObject> ClassObject::ShallowCopy(Arena& arena) const {
+  auto copy = std::make_unique<ClassObject>();
   copy->type = type;
   copy->instance = instance;
   for (const auto& [kName, kVal] : properties)

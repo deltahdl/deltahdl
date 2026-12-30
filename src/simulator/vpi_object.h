@@ -20,6 +20,7 @@ namespace delta {
 
 struct AssocArrayObject;
 struct ClassObject;
+struct ClassTypeInfo;
 struct QueueObject;
 
 struct VpiObject {
@@ -198,6 +199,7 @@ struct VpiObject {
   uint32_t member_offset = 0;
 
   ClassObject* property_of = nullptr;
+  const ClassTypeInfo* static_property_of = nullptr;
 
   std::vector<std::vector<int>> array_dim_indices;
 

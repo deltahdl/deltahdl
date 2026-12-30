@@ -50,6 +50,8 @@ void VpiRefreshWaitedOn(VpiObject& obj, SimContext& ctx,
                         const std::function<VpiObject*(Process*)>& thread_of);
 
 Logic4Vec* VpiHeldPropertyValue(ClassObject& obj, std::string_view name);
+Logic4Vec* VpiHeldPropertyValue(const VpiObject& property);
+bool VpiIsClassProperty(const VpiObject& obj);
 
 template <typename ObjectOf>
 VpiHandle MemberChainEnd(VpiHandle var,

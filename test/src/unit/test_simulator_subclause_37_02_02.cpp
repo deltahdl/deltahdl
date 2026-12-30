@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
+#include "common/types.h"
 #include "fixture_vpi_run.h"
+#include "simulator/class_object.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -286,6 +289,65 @@ TEST_F(HandleReleaseInARun, ReclaimingAnObjectReleasesItsAutomaticMembers) {
   EXPECT_FALSE(Released(g_grabbed.static_member));
   EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.object)));
   EXPECT_TRUE(vpi_.HandleValid(VpiObjectOf(g_grabbed.static_member)));
+}
+
+TEST_F(HandleReleaseInARun, AStaticMembersHandleReadsAndWritesAfterItsObject) {
+  Run("module t;\n"
+      "  class C;\n"
+      "    int x;\n"
+      "    local static rand int s = 5;\n"
+      "  endclass\n"
+      "  C c;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    $grab_object;\n"
+      "    c = null;\n"
+      "  end\n"
+      "endmodule\n");
+  f_.ctx.CollectGarbage();
+  ASSERT_NE(g_grabbed.static_member, nullptr);
+  ASSERT_TRUE(Released(g_grabbed.object));
+  const ClassTypeInfo* type = f_.ctx.FindClassType("C");
+  ASSERT_NE(type, nullptr);
+  Logic4Vec& stored = type->static_properties["s"];
+  EXPECT_EQ(IntegerOf(g_grabbed.static_member), 5);
+
+  stored = MakeLogic4VecVal(f_.arena, 32, 12);
+  EXPECT_EQ(IntegerOf(g_grabbed.static_member), 12);
+
+  bool notified = false;
+  type->AddStaticWatcher([&notified] { return notified = true; });
+  s_vpi_value value = {};
+  value.format = vpiIntVal;
+  value.value.integer = 9;
+  vpi_put_value(g_grabbed.static_member, &value, nullptr, vpiNoDelay);
+  EXPECT_EQ(stored.ToUint64(), 9u);
+  EXPECT_TRUE(notified);
+
+  EXPECT_EQ(vpi_get(vpiVisibility, g_grabbed.static_member), vpiLocalVis);
+  EXPECT_EQ(vpi_get(vpiIsRandomized, g_grabbed.static_member), 1);
+  type->static_rand_active["s"] = false;
+  EXPECT_EQ(vpi_get(vpiIsRandomized, g_grabbed.static_member), 0);
+}
+
+TEST_F(HandleReleaseInARun, ReclaimingAnObjectLeavesNoHandleReachingIt) {
+  Run("module t;\n"
+      "  class C; int x; constraint k { x > 0; } endclass\n"
+      "  C c;\n"
+      "  initial c = new;\n"
+      "endmodule\n");
+  vpiHandle var = vpi_handle_by_name(VpiText("t.c"), nullptr);
+  vpiHandle object = vpi_handle(vpiClassObj, var);
+  ASSERT_NE(object, nullptr);
+  ASSERT_EQ(vpi_handle(vpiClassObj, var), object);
+  const uint64_t kHandle = f_.ctx.FindVariable("c")->value.ToUint64();
+
+  vpi_.NoteObjectReclaimed(*f_.ctx.GetClassObject(kHandle));
+  for (const VpiObject* member : VpiObjectOf(object)->children) {
+    EXPECT_EQ(member->property_of, nullptr);
+    EXPECT_EQ(member->constraint_of, nullptr);
+  }
+  EXPECT_NE(vpi_handle(vpiClassObj, var), object);
 }
 
 TEST_F(HandleReleaseInARun, ReclaimingAnObjectKeepsItsMethods) {
