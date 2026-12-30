@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "fixture_simulator.h"
 #include "helpers_constraint_places.h"
 
 using namespace delta;
@@ -86,6 +87,28 @@ TEST(ForeachElementForms, ACharacterIsNamedByAStateVariable) {
                  "  constraint c { foreach (s[i]) y == s[k]; }\n",
                  "o.y == 98"),
             kAll);
+}
+
+TEST(ForeachElementForms, EachOfTwoQueuesIteratesItsOwnElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  class C;\n"
+                 "    rand bit [3:0] q[$], r[$];\n"
+                 "    constraint first { foreach (q[i]) q[i] == i + 5; }\n"
+                 "    constraint second { foreach (r[i]) r[i] == i + 9; }\n"
+                 "  endclass\n"
+                 "  C o = new;\n"
+                 "  initial begin\n"
+                 "    o.q = '{0, 0};\n"
+                 "    o.r = '{0, 0, 0};\n"
+                 "    $display(\"%0d\", o.randomize());\n"
+                 "    $display(\"%0d %0d\", o.q[0], o.q[1]);\n"
+                 "    $display(\"%0d %0d %0d\", o.r[0], o.r[1], o.r[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1\n5 6\n9 10 11\n");
 }
 
 }  // namespace

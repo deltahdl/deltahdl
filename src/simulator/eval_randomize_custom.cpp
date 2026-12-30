@@ -224,10 +224,10 @@ ConstraintExpr MakeCustomConstraint(const Expr* rel,
                     &rc](const std::unordered_map<std::string, int64_t>& vals) {
       return EvalCustomValue(other, names, rc, vals);
     };
-    if (other->kind == ExprKind::kIdentifier &&
-        FindRand(rands, other->text) != nullptr) {
-      ce.co_var_name = std::string(other->text);
-    }
+    const RandInfo* co = other->kind == ExprKind::kIdentifier
+                             ? FindRand(rands, other->text)
+                             : nullptr;
+    if (co != nullptr) ce.co_var_name = co->name;
     return ce;
   }
   DeriveAddend(rel, rands, names, rc, ce);

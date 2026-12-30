@@ -57,7 +57,6 @@ static uint64_t DistWeightValue(const Logic4Vec& v) {
 
 bool BuildDistConstraint(const ConstraintDistRef& ref, RandomizeCtx& rc,
                          ConstraintExpr& out) {
-  if (ref.target == nullptr) return false;
   std::string name = ref.target->kind == ExprKind::kIdentifier
                          ? std::string(ref.target->text)
                          : JointVariableName(ref.target, rc);

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -28,15 +29,20 @@ struct TreeWalk {
   SimContext& ctx;
   Arena& arena;
   std::vector<JointObject> out = {};
-  std::unordered_set<const ClassObject*> visited = {};
+  std::unordered_map<const ClassObject*, size_t> places = {};
 };
 
-void GatherTree(ClassObject* obj, const std::string& prefix, TreeWalk& walk) {
-  if (!walk.visited.insert(obj).second) return;
+size_t GatherTree(ClassObject* obj, const std::string& prefix, TreeWalk& walk) {
+  const auto [kEntry, kNew] = walk.places.try_emplace(obj, walk.out.size());
+  const size_t kPlace = kEntry->second;
+  if (!kNew) return kPlace;
   InvokePreRandomize(obj, walk.expr, walk.ctx, walk.arena);
   walk.out.push_back({obj, prefix});
-  for (const auto& [kKey, kSub] : ActiveRandObjectMembers(obj, walk.ctx))
-    GatherTree(kSub, prefix + kKey + ".", walk);
+  for (const auto& [kKey, kSub] : ActiveRandObjectMembers(obj, walk.ctx)) {
+    const size_t kHeld = GatherTree(kSub, prefix + kKey + ".", walk);
+    walk.out[kPlace].held.push_back(kHeld);
+  }
+  return kPlace;
 }
 
 std::vector<JointObject> CollectActiveRandomObjects(ClassObject* obj,
@@ -353,30 +359,22 @@ bool TryJointRelation(const Expr* rel, std::vector<RandInfo>& rands,
   return true;
 }
 
-void SoftPriorityOrder(ClassObject* obj, SimContext& ctx,
-                       std::vector<ClassObject*>& out,
-                       std::unordered_set<const ClassObject*>& on_path) {
-  if (!on_path.insert(obj).second) return;
-  for (const auto& [kKey, kSub] : ActiveRandObjectMembers(obj, ctx))
-    SoftPriorityOrder(kSub, ctx, out, on_path);
-  on_path.erase(obj);
-  auto seen = std::find(out.begin(), out.end(), obj);
-  if (seen != out.end()) out.erase(seen);
-  out.push_back(obj);
+void SoftPriorityOrder(size_t place, const std::vector<JointObject>& objects,
+                       std::vector<size_t>& out,
+                       std::unordered_set<size_t>& on_path) {
+  if (!on_path.insert(place).second) return;
+  for (size_t held : objects[place].held)
+    SoftPriorityOrder(held, objects, out, on_path);
+  on_path.erase(place);
+  std::erase(out, place);
+  out.push_back(place);
 }
 
-std::vector<ObjectSolve*> InSoftPriorityOrder(std::vector<ObjectSolve>& parts,
-                                              SimContext& ctx) {
-  std::vector<ClassObject*> ordered;
-  std::unordered_set<const ClassObject*> on_path;
-  SoftPriorityOrder(parts.front().obj, ctx, ordered, on_path);
-  std::vector<ObjectSolve*> out;
-  for (ClassObject* obj : ordered) {
-    auto part =
-        std::find_if(parts.begin(), parts.end(),
-                     [obj](const ObjectSolve& p) { return p.obj == obj; });
-    if (part != parts.end()) out.push_back(&*part);
-  }
+std::vector<size_t> InSoftPriorityOrder(
+    const std::vector<JointObject>& objects) {
+  std::vector<size_t> out;
+  std::unordered_set<size_t> on_path;
+  SoftPriorityOrder(0, objects, out, on_path);
   return out;
 }
 
@@ -440,12 +438,13 @@ bool RandomizeObjectTree(SimContext& ctx, Arena& arena, const Expr* expr,
   parts.front().rc->inline_receiver = InlineReceiverName(expr);
   BindJointScopes(parts);
 
-  for (ObjectSolve* part : InSoftPriorityOrder(parts, ctx)) {
-    solver.SetNameScope(part->prefix);
-    for (const ClassMember* m : ConstraintMembersInOrder(part->obj->type))
-      AddConstraintMember(m, part->rands, *part->rc, solver);
-    if (part == &parts.front() && inline_block != nullptr)
-      AddConstraintMember(inline_block, part->rands, *part->rc, solver);
+  for (size_t place : InSoftPriorityOrder(objects)) {
+    ObjectSolve& part = parts[place];
+    solver.SetNameScope(part.prefix);
+    for (const ClassMember* m : ConstraintMembersInOrder(part.obj->type))
+      AddConstraintMember(m, part.rands, *part.rc, solver);
+    if (place == 0 && inline_block != nullptr)
+      AddConstraintMember(inline_block, part.rands, *part.rc, solver);
   }
   for (auto& part : parts) {
     solver.SetNameScope(part.prefix);

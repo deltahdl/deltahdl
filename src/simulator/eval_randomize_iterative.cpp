@@ -419,11 +419,9 @@ bool ArgsAreIteratorNames(const Expr* e) {
 
 bool ReductionCall(const Expr* e, std::vector<RandInfo>& rands,
                    ArrayReductionOp& op, std::vector<std::string>& elements) {
-  if (e == nullptr || e->kind != ExprKind::kCall || !ArgsAreIteratorNames(e) ||
-      e->lhs == nullptr || e->lhs->kind != ExprKind::kMemberAccess ||
-      e->lhs->is_scope_resolution || e->lhs->lhs == nullptr ||
-      e->lhs->rhs == nullptr || e->lhs->lhs->kind != ExprKind::kIdentifier ||
-      e->lhs->rhs->kind != ExprKind::kIdentifier) {
+  if (e->kind != ExprKind::kCall || !ArgsAreIteratorNames(e) ||
+      e->lhs->kind != ExprKind::kMemberAccess || e->lhs->is_scope_resolution ||
+      e->lhs->lhs->kind != ExprKind::kIdentifier) {
     return false;
   }
   if (!ReductionOp(e->lhs->rhs->text, op)) return false;

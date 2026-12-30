@@ -54,9 +54,9 @@ bool HandleValue(const Expr* h, ClassObject* owner, RandomizeCtx& rc,
     out = owner->GetProperty(h->text, rc.arena).ToUint64();
     return true;
   }
-  if (rc.ctx.GetVariableClassType(h->text).empty()) return false;
   const Variable* var = rc.ctx.FindVariable(h->text);
-  if (var == nullptr) return false;
+  if (var == nullptr || rc.ctx.GetVariableClassType(h->text).empty())
+    return false;
   out = var->value.ToUint64();
   return true;
 }

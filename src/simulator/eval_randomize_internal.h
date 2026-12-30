@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -104,6 +105,7 @@ void AddRandStructDynamicElements(const ClassMember* m,
 struct JointObject {
   ClassObject* obj;
   std::string prefix;
+  std::vector<size_t> held = {};
 };
 
 struct JointVarScope {

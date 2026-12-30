@@ -260,4 +260,31 @@ TEST(ConstraintGuardsRun, AReductionOperatorMayBeTheGuard) {
             "16\n");
 }
 
+TEST(ConstraintGuardsRun, AVariableOfAnInterfaceInstanceDecidesTheGuard) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("interface ifc;\n"
+                 "  int x = 1;\n"
+                 "endinterface\n"
+                 "module m;\n"
+                 "  ifc i();\n"
+                 "  class C;\n"
+                 "    rand bit [3:0] a;\n"
+                 "    constraint c { if (i.x == 1) a == 3; else a == 4; }\n"
+                 "  endclass\n"
+                 "  C o = new;\n"
+                 "  int ok;\n"
+                 "  initial begin\n"
+                 "    #1;\n"
+                 "    ok = o.randomize();\n"
+                 "    $display(\"%0d %0d\", ok, o.a);\n"
+                 "    i.x = 2;\n"
+                 "    ok = o.randomize();\n"
+                 "    $display(\"%0d %0d\", ok, o.a);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 3\n1 4\n");
+}
+
 }  // namespace
