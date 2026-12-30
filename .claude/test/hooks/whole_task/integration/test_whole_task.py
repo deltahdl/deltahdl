@@ -238,17 +238,15 @@ def test_a_push_without_a_task_in_progress_waits(
 
 
 @pytest.mark.usefixtures("begun")
-@pytest.mark.parametrize(
-    ("job", "alone"), [("lint", True), ("assert-coverage-unit-tests", False)]
-)
+@pytest.mark.parametrize("job", ["lint", "assert-coverage-unit-tests"])
 def test_the_fix_of_a_failing_run_goes_out_alone(
     mend: Callable[..., None], send: Callable[..., str], repository: Path,
-    runs: Callable[..., None], job: str, alone: bool,
+    runs: Callable[..., None], job: str,
 ) -> None:
     runs(("deltahdl.yml", "FAILURE", (job,)))
     mend(f"Mend {job}")
     (repository / "src/spare.cpp").write_text("int half;\n")
-    assert (send() == "") is alone
+    assert (send() == "") is (job == "lint")
 
 
 @pytest.mark.usefixtures("begun")

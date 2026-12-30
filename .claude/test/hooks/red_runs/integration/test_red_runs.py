@@ -295,16 +295,17 @@ def test_a_failure_whose_fix_is_pushed_holds_no_later_push(
 
 
 @pytest.mark.parametrize(
-    ("message", "shown", "held"),
+    ("pushed", "held"),
     [
-        ("Mend lint", "HEAD~1", False),
-        ("Change nothing", "HEAD~1", True),
-        ("Mend lint", "HEAD", True),
+        (("Mend lint", "HEAD~1"), False),
+        (("Change nothing", "HEAD~1"), True),
+        (("Mend lint", "HEAD"), True),
     ],
 )
 def test_a_fix_is_looked_for_after_the_push_whose_run_showed_the_failure(
-    work: Path, runs: Runs, git: Callable[..., str], message: str, shown: str, held: bool
+    work: Path, runs: Runs, git: Callable[..., str], pushed: tuple[str, str], held: bool
 ) -> None:
+    message, shown = pushed
     git(work, "commit", "--quiet", "--allow-empty", "--message", message)
     git(work, "push", "--quiet", "origin", "main")
     runs(("deltahdl.yml", "FAILURE", ("lint",), shown))

@@ -58,8 +58,8 @@ elif "cmake" in words and "-B" in words:
 RELEASES = {"repos/google/googletest/releases/latest": "v1.17.0"}
 
 
-@pytest.fixture(name="run_script")
-def fixture_run_script(
+@pytest.fixture()
+def run_script(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> Callable[..., SimpleNamespace]:
     def run(name: str, *arguments: str) -> SimpleNamespace:
@@ -131,8 +131,8 @@ def fixture_repository(
     return root
 
 
-@pytest.fixture(name="push")
-def fixture_push(repository: Path, git: Callable[..., str]) -> Callable[[dict[str, str]], str]:
+@pytest.fixture()
+def push(repository: Path, git: Callable[..., str]) -> Callable[[dict[str, str]], str]:
     def send(files: dict[str, str]) -> str:
         for name, text in files.items():
             (repository / name).parent.mkdir(parents=True, exist_ok=True)

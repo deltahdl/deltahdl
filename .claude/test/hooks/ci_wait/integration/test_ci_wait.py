@@ -463,18 +463,19 @@ def test_what_the_user_asks_for_is_done_though_github_does_not_answer(
 
 
 @pytest.mark.parametrize(
-    ("command", "seconds", "told"),
+    ("sent", "told"),
     [
-        ("git push origin main", 0, True),
-        ("git commit -m a && git -C . push", 0, True),
-        ("git push origin main", red_runs.STARTING_SECONDS, False),
-        ("git status", 0, False),
+        (("git push origin main", 0), True),
+        (("git commit -m a && git -C . push", 0), True),
+        (("git push origin main", red_runs.STARTING_SECONDS), False),
+        (("git status", 0), False),
     ],
 )
 def test_a_push_that_went_out_is_followed_by_the_watch_of_its_runs(
     wait: Hook, run: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
-    command: str, seconds: int, told: bool,
+    sent: tuple[str, int], told: bool,
 ) -> None:
+    command, seconds = sent
     sha, now = run.push(), time.time()
     monkeypatch.setattr(time, "time", lambda: now + seconds)
     said = wait("hook-post", tool_name="Bash", tool_input={"command": command})

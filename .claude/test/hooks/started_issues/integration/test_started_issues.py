@@ -42,8 +42,8 @@ def said(repository: dict[str, Any] | None, *errors: dict[str, str]) -> str:
     return json.dumps({"data": {"repository": repository}, "errors": list(errors)})
 
 
-@pytest.fixture(name="github")
-def fixture_github(
+@pytest.fixture(name="server")
+def fixture_server(
     tmp_path: Path, program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch
 ) -> SimpleNamespace:
     path, waits = tmp_path / "github.json", list[float]()
@@ -63,7 +63,7 @@ def fixture_github(
 
 @pytest.fixture(name="tracker")
 def fixture_tracker(
-    github: SimpleNamespace, repository: Path, git: Callable[..., str]
+    server: SimpleNamespace, repository: Path, git: Callable[..., str]
 ) -> SimpleNamespace:
     def name(*numbers: int) -> str:
         lines = "\n".join(f"Refs #{number}" for number in numbers)
@@ -82,7 +82,7 @@ def fixture_tracker(
         about_hooks=lambda: started_issues.about_hooks(repository, frozenset(["later"])),
         labelled=lambda label: started_issues.labelled(repository, label, frozenset(["later"])),
         unlabelled=lambda: started_issues.unlabelled(repository, frozenset(["later"])),
-        **vars(github),
+        **vars(server),
     )
 
 

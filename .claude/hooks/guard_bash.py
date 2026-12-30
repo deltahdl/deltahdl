@@ -294,7 +294,7 @@ def commit_findings(
 
 
 def push_findings(
-    data: rules.Event, pushes: list[str], said: str, root: Path
+    pushes: list[str], said: str, root: Path
 ) -> tuple[list[str], list[str]]:
     problems: list[str] = []
     entries, messages = push_entries(root)
@@ -322,7 +322,7 @@ def change_findings(
             said = "\n\n".join(commit.messages)
             problems, notes, scoped = commit_findings(data, commit, root)
     if pushes:
-        found, noted = push_findings(data, pushes, said, root)
+        found, noted = push_findings(pushes, said, root)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
     if commits or pushes:

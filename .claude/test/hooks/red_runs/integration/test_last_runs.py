@@ -94,17 +94,17 @@ def test_github_is_asked_again_after_the_next_push(
     assert not ask_twice(FAILED, between=push_nothing)
 
 
-@pytest.mark.parametrize(("seconds", "kept"), [(0, False), (red_runs.STARTING_SECONDS, True)])
+@pytest.mark.parametrize("seconds", [0, red_runs.STARTING_SECONDS])
 def test_the_answer_is_kept_only_once_the_runs_of_the_push_can_be_listed(
     repository: Path, runs: Runs, push_nothing: Callable[[], str],
-    monkeypatch: pytest.MonkeyPatch, seconds: int, kept: bool,
+    monkeypatch: pytest.MonkeyPatch, seconds: int,
 ) -> None:
     push_nothing()
     runs((*FAILED, "origin/main~1"))
     now = time.time()
     monkeypatch.setattr(time, "time", lambda: now + seconds)
     red_runs.seen(repository)
-    assert (repository / ".git" / red_runs.KEPT).is_file() is kept
+    assert (repository / ".git" / red_runs.KEPT).is_file() is bool(seconds)
 
 
 def test_a_repository_that_never_pushed_was_not_pushed_just_now(

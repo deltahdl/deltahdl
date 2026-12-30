@@ -22,12 +22,13 @@ RUNS = "runs.json"
 NO_RUNS = json.dumps({
     "data": {"repository": {"ref": {"target": {"history": {"nodes": []}}}}}
 })
-OTHER_SUITE = {
+OTHER_SUITE: dict[str, Any] = {
     "status": "COMPLETED",
     "conclusion": None,
     "workflowRun": None,
     "checkRuns": {"nodes": []},
 }
+ON_MAIN: tuple[Any, ...] = ("", None, (), "origin/main")
 ABOUT_RUNS = """
 if "checkSuites" in sys.argv[-1]:
     with open({path!r}) as held:
@@ -215,9 +216,8 @@ def fixture_runs(
         monkeypatch.setattr(time, "sleep", lambda _: None)
         (repository / ".git/last_runs.json").unlink(missing_ok=True)
         found: dict[str, list[dict[str, Any]]] = {}
-        for number, (workflow, conclusion, failed, place) in enumerate(
-            ((*each, *("", None, (), "origin/main")[len(each):]) for each in reversed(told)), 7
-        ):
+        for number, each in enumerate(reversed(told), 7):
+            workflow, conclusion, failed, place = each + ON_MAIN[len(each):]
             leave_workflow(repository, workflow)
             found.setdefault(git(repository, "rev-parse", place).strip(), []).append({
                 "status": "COMPLETED" if conclusion else "IN_PROGRESS",
@@ -231,9 +231,9 @@ def fixture_runs(
             {"oid": sha, "checkSuites": {"nodes": [OTHER_SUITE, *nodes]}}
             for sha, nodes in found.items()
         ]
-        listed = {"ref": {"target": {"history": {"nodes": suites}}}}
-        answer = "" if down else json.dumps({"data": {"repository": listed}})
-        (tmp_path / RUNS).write_text(answer)
+        history = {"ref": {"target": {"history": {"nodes": suites}}}}
+        printed = "" if down else json.dumps({"data": {"repository": history}})
+        (tmp_path / RUNS).write_text(printed)
 
     return serve
 
@@ -309,8 +309,8 @@ def fixture_on_github(program: Callable[[str, str], Path]) -> Callable[..., None
     return leave
 
 
-@pytest.fixture(name="owing")
-def fixture_owing(
+@pytest.fixture()
+def owing(
     repository: Path, git: Callable[..., str], on_github: Callable[..., None]
 ) -> Callable[[str], str]:
     def leave(state: str) -> str:

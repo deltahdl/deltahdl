@@ -278,12 +278,12 @@ def stray_commits(changes: dict[str, str], held: list[Failure]) -> list[str]:
 
 
 def fixed_files(root: Path, names: Iterable[str]) -> set[str]:
-    listed = list(names)
+    wanted = list(names)
     return {
         path
         for _, message, paths in commits(root, f"origin/{MAIN}..HEAD")
         if any(path.startswith(HELD) for path in paths)
-        and any(named(message, name) for name in listed)
+        and any(named(message, name) for name in wanted)
         for path in paths
     }
 
@@ -293,8 +293,8 @@ def told_short(names: list[str]) -> str:
     return ", ".join(names[:SHOWN_NAMES]) + (f" and {more} more" if more > 0 else "")
 
 
-def every_tip(root: Path, pushes: Iterable[str]) -> list[str]:
-    return list(dict.fromkeys(tip for arguments in pushes for tip in tips(root, arguments)))
+def every_tip(root: Path, commands: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(tip for arguments in commands for tip in tips(root, arguments)))
 
 
 def pushed(root: Path, sent: list[str], message: str) -> tuple[dict[str, str], str]:
