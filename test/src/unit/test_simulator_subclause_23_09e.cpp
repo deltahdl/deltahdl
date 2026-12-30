@@ -102,8 +102,8 @@ constexpr std::string_view kPassedOutput = "22\n33\n";
 
 void ExpectUnderEachHiddenType(std::string_view design,
                                const std::string& output) {
-  for (const std::string_view hidden : kHidden) {
-    const std::string kSource = std::format("{}{}", hidden, design);
+  for (const std::string_view kType : kHidden) {
+    const std::string kSource = std::format("{}{}", kType, design);
     SCOPED_TRACE(kSource);
     SimFixture f;
     EXPECT_EQ(RunCapture(kSource, f), output);

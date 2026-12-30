@@ -44,7 +44,7 @@ class OwnTypeUses : public ScopedWalk {
     if (e.has_param_spec) NameArguments(name, scope);
     if (NamesAType(e)) {
       DataType named = TypeNamedByExpr(e);
-      const NameScope& from = TakeLocal(named) ? CallerOf(scope) : scope;
+      const NameScope& from = TakeLocal(named) ? *CallerOf(&scope) : scope;
       Rename(name, OwnNameOf(named, UsedAt(e), from));
     }
     NameIn(name.scope_prefix, UsedAt(e), scope);

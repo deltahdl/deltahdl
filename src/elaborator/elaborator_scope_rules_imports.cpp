@@ -163,12 +163,12 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
 }
 
 bool ClaimWildcardCandidate(ImportRuleCtx& ctx, const Expr* e) {
-  const std::string_view name = DeclaredNameOf(e->text);
+  const std::string_view kName = DeclaredNameOf(e->text);
   std::vector<std::string_view> providers;
   std::unordered_set<std::string_view> origins;
   for (auto pkg : ctx.wildcard_packages) {
     std::string_view origin =
-        ProvidedNameOrigin(ctx.unit, ctx.pkg_provided_names, pkg, name);
+        ProvidedNameOrigin(ctx.unit, ctx.pkg_provided_names, pkg, kName);
     if (origin.empty()) continue;
     if (origins.insert(origin).second) providers.push_back(pkg);
   }
@@ -177,13 +177,13 @@ bool ClaimWildcardCandidate(ImportRuleCtx& ctx, const Expr* e) {
         e->range.start,
         std::format("reference to '{}' is ambiguous between wildcard "
                     "imports of packages '{}' and '{}'",
-                    name, providers[0], providers[1]),
+                    kName, providers[0], providers[1]),
         Subclause("26.3"));
     return true;
   }
   if (providers.empty()) return false;
-  ctx.wildcard_claimed[name] = e->range.start;
-  ctx.seen_decls.insert(name);
+  ctx.wildcard_claimed[kName] = e->range.start;
+  ctx.seen_decls.insert(kName);
   return true;
 }
 
@@ -291,15 +291,15 @@ void SettleFoundReference(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e,
 }
 
 void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
-  const std::string_view name = DeclaredNameOf(e->text);
-  if (name.empty()) return;
+  const std::string_view kName = DeclaredNameOf(e->text);
+  if (kName.empty()) return;
   ImportRuleCtx* module = &ctx;
   for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
     module = scope;
-    if (scope->subroutines.contains(name)) return;
-    if (scope->seen_decls.count(name)) {
-      const bool kIsImported = scope->wildcard_claimed.contains(name) ||
-                               scope->explicit_imports.contains(name);
+    if (scope->subroutines.contains(kName)) return;
+    if (scope->seen_decls.count(kName)) {
+      const bool kIsImported = scope->wildcard_claimed.contains(kName) ||
+                               scope->explicit_imports.contains(kName);
       SettleFoundReference(ctx, *scope, e, kIsImported);
       return;
     }
@@ -314,18 +314,18 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
 bool CheckAgainstEarlierExplicitImport(ImportRuleCtx& ctx,
                                        const ModuleItem* item,
                                        std::string_view pkg_name) {
-  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
-  auto eit = ctx.explicit_imports.find(name);
+  const std::string_view kName = DeclaredNameOf(item->import_item.item_name);
+  auto eit = ctx.explicit_imports.find(kName);
   if (eit == ctx.explicit_imports.end()) return false;
   std::string_view earlier = eit->second.first;
-  if (ExplicitImportOrigin(ctx, earlier, name) ==
-      ExplicitImportOrigin(ctx, pkg_name, name)) {
+  if (ExplicitImportOrigin(ctx, earlier, kName) ==
+      ExplicitImportOrigin(ctx, pkg_name, kName)) {
     return true;
   }
   ctx.diag.Error(item->loc,
                  std::format("explicit import of '{}::{}' conflicts with "
                              "earlier explicit import from '{}'",
-                             pkg_name, name, earlier),
+                             pkg_name, kName, earlier),
                  Subclause("26.3"));
   return true;
 }
@@ -333,55 +333,55 @@ bool CheckAgainstEarlierExplicitImport(ImportRuleCtx& ctx,
 bool ReportExplicitImportAfterWildcardClaim(ImportRuleCtx& ctx,
                                             const ModuleItem* item,
                                             std::string_view pkg_name) {
-  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
-  if (WildcardClaimOrigin(ctx, name) ==
-      ExplicitImportOrigin(ctx, pkg_name, name)) {
+  const std::string_view kName = DeclaredNameOf(item->import_item.item_name);
+  if (WildcardClaimOrigin(ctx, kName) ==
+      ExplicitImportOrigin(ctx, pkg_name, kName)) {
     return false;
   }
   ctx.diag.Error(item->loc,
                  std::format("explicit import of '{}::{}' is illegal because "
                              "'{}' was already referenced through a wildcard "
                              "package import",
-                             pkg_name, name, name),
+                             pkg_name, kName, kName),
                  Subclause("26.5"));
   return true;
 }
 
 bool ReportImportOfNoCandidate(ImportRuleCtx& ctx, const ModuleItem* item,
                                std::string_view pkg_name) {
-  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
+  const std::string_view kName = DeclaredNameOf(item->import_item.item_name);
   bool candidate = pkg_name == "std"
-                       ? StdPackageMemberNamed(name).has_value()
+                       ? StdPackageMemberNamed(kName).has_value()
                        : PackageProvidesName(ctx.unit, ctx.pkg_provided_names,
-                                             pkg_name, name);
+                                             pkg_name, kName);
   if (candidate) return false;
   ctx.diag.Error(item->loc,
                  std::format("explicit import of '{}::{}', which package '{}' "
                              "neither declares nor exports",
-                             pkg_name, name, pkg_name),
+                             pkg_name, kName, pkg_name),
                  Subclause("26.3"));
   return true;
 }
 
 void HandleExplicitImport(ImportRuleCtx& ctx, const ModuleItem* item,
                           std::string_view pkg_name) {
-  const std::string_view name = DeclaredNameOf(item->import_item.item_name);
+  const std::string_view kName = DeclaredNameOf(item->import_item.item_name);
   if (ReportImportOfNoCandidate(ctx, item, pkg_name)) return;
   if (CheckAgainstEarlierExplicitImport(ctx, item, pkg_name)) return;
-  if (ctx.seen_decls.count(name)) {
-    if (ctx.wildcard_claimed.find(name) != ctx.wildcard_claimed.end()) {
+  if (ctx.seen_decls.count(kName)) {
+    if (ctx.wildcard_claimed.find(kName) != ctx.wildcard_claimed.end()) {
       if (ReportExplicitImportAfterWildcardClaim(ctx, item, pkg_name)) return;
     } else {
       ctx.diag.Error(item->loc,
                      std::format("explicit import of '{}::{}' collides with "
                                  "existing declaration of '{}'",
-                                 pkg_name, name, name),
+                                 pkg_name, kName, kName),
                      Subclause("26.3"));
       return;
     }
   }
-  ctx.explicit_imports[name] = {pkg_name, item->loc};
-  ctx.seen_decls.insert(name);
+  ctx.explicit_imports[kName] = {pkg_name, item->loc};
+  ctx.seen_decls.insert(kName);
 }
 
 void HandleImportDecl(ImportRuleCtx& ctx, const ModuleItem* item) {

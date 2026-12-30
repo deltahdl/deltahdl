@@ -120,14 +120,15 @@ static void CheckEnumBaseType(const DataType& dtype, SourceLoc loc,
     return;
   }
   const auto kBase = typedefs.find(dtype.enum_base_name);
-  const DataTypeKind k =
+  const DataTypeKind kKind =
       kBase == typedefs.end() ? DataTypeKind::kNamed : kBase->second.kind;
-  bool integer_atom = k == DataTypeKind::kByte ||
-                      k == DataTypeKind::kShortint || k == DataTypeKind::kInt ||
-                      k == DataTypeKind::kLongint ||
-                      k == DataTypeKind::kInteger || k == DataTypeKind::kTime;
-  bool integer_vector = k == DataTypeKind::kLogic || k == DataTypeKind::kReg ||
-                        k == DataTypeKind::kBit;
+  bool integer_atom =
+      kKind == DataTypeKind::kByte || kKind == DataTypeKind::kShortint ||
+      kKind == DataTypeKind::kInt || kKind == DataTypeKind::kLongint ||
+      kKind == DataTypeKind::kInteger || kKind == DataTypeKind::kTime;
+  bool integer_vector = kKind == DataTypeKind::kLogic ||
+                        kKind == DataTypeKind::kReg ||
+                        kKind == DataTypeKind::kBit;
   if (!integer_atom && !integer_vector) {
     diag.Error(loc,
                std::format("enum base type '{}' is not an "

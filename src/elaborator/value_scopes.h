@@ -489,7 +489,7 @@ class ValueScopes {
 
 const NameScope& BodyAround(const NameScope& scope);
 
-const NameScope& CallerOf(const NameScope& scope);
+const NameScope* CallerOf(const NameScope* scope);
 
 bool IsAutomaticBody(const NameScope& body);
 

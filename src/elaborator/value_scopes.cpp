@@ -171,10 +171,10 @@ void DeclareData(std::string_view name, const DataType& type,
   scope.names.insert_or_assign(name, DataSymbol(type, dims, scope));
 }
 
-const NameScope& CallerOf(const NameScope& scope) {
-  const NameScope* at = &scope;
+const NameScope* CallerOf(const NameScope* scope) {
+  const NameScope* at = scope;
   while (at->outer != nullptr && at->members == nullptr) at = at->outer;
-  return at->outer == nullptr ? scope : *at->outer;
+  return at->outer == nullptr ? scope : at->outer;
 }
 
 const NameScope& BodyAround(const NameScope& scope) {

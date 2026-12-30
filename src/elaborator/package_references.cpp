@@ -134,7 +134,7 @@ class PackageReferenceWalk : public ScopedWalk {
     KeepPartsNamedIn(e, parts_);
     if (e.kind != ExprKind::kMemberAccess || !e.is_scope_resolution) return;
     if (e.lhs->text == "local") {
-      ReferTo(e.rhs->text, e.range.start, CallerOf(scope));
+      ReferTo(e.rhs->text, e.range.start, *CallerOf(&scope));
     } else if (Scopes().DeclaresPackage(e.lhs->text)) {
       parts_.insert(e.lhs);
     }
