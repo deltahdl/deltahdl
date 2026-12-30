@@ -82,8 +82,8 @@ def test_the_environment_chooses_the_compiler_and_the_sanitizers(
     assert {"-DCMAKE_CXX_COMPILER=my-clang++", "-DDELTAHDL_SANITIZERS=ON"} <= set(tools.calls()[0])
 
 
-@pytest.fixture(name="without_cmake")
-def fixture_without_cmake(
+@pytest.fixture()
+def without_cmake(
     tmp_path: Path, program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     folder = tmp_path / "bare"
