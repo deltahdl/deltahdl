@@ -299,15 +299,16 @@ struct BoundActualCheck {
 
   void Omission(const Expr* e, const ModuleItem* callee,
                 const ActualsByFormal& written) const {
-    if (callee->kind != ModuleItemKind::kSequenceDecl) return;
+    const bool kIsSequence = callee->kind == ModuleItemKind::kSequenceDecl;
     for (size_t i = 0; i < callee->prop_formals.size(); ++i) {
       if (callee->prop_formal_has_default[i]) continue;
       const auto kGiven = written.find(callee->prop_formals[i]);
       if (kGiven != written.end() && kGiven->second != nullptr) continue;
       diag.ErrorOnce(e->range.start,
-                     "sequence instance omits an actual argument for a formal "
-                     "that has no default",
-                     Subclause("16.8"));
+                     std::format("{} instance omits an actual argument for a "
+                                 "formal that has no default",
+                                 kIsSequence ? "sequence" : "property"),
+                     kIsSequence ? Subclause("16.8") : Subclause("16.12"));
     }
   }
 

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -652,6 +653,160 @@ TEST(PropertyDollarActual,
       ExpectDollarReportedIn(place, reported);
     }
   }
+}
+
+std::vector<uint32_t> PropertyOmissionLines(const std::string& src) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  const DiagnosticView kDiags = f.diag.Diagnostics();
+  std::vector<uint32_t> lines;
+  for (const size_t kIndex : kDiags.Matching([](const Diagnostic& diag) {
+         return diag.severity == DiagSeverity::kError;
+       })) {
+    EXPECT_EQ(kDiags[kIndex].message,
+              "property instance omits an actual argument for a formal that "
+              "has no default");
+    EXPECT_EQ(kDiags[kIndex].subclause, "16.12");
+    lines.push_back(kDiags[kIndex].loc.line);
+  }
+  std::ranges::sort(lines);
+  return lines;
+}
+
+TEST(PropertyActualOmission, EveryFormOfAnOmissionIsReported) {
+  EXPECT_EQ(PropertyOmissionLines(R"(module m;
+  bit clk, a, b;
+  property p(x, y); @(posedge clk) x |-> y; endproperty
+  assert property (p(a));
+  assert property (p(a, ));
+  assert property (p(, b));
+  assert property (p);
+  assert property (p());
+  assert property (p(.x(a)));
+  assert property (p(.x(a), .y()));
+  assume property (p(a));
+  cover property (p(a));
+  restrict property (p(a));
+  assert property (p(a, b));
+  assert property (p(.y(b), .x(a)));
+  assume property (p(a, b));
+  cover property (p(a, b));
+  restrict property (p(a, b));
+endmodule
+)"),
+            (std::vector<uint32_t>{4, 5, 6, 7, 8, 9, 10, 11, 12, 13}));
+}
+
+TEST(PropertyActualOmission, AnOmissionInsideAnotherPropertyIsReported) {
+  EXPECT_EQ(
+      PropertyOmissionLines(R"(module m;
+  bit clk, a, b;
+  property p(x, y); x |-> y; endproperty
+  property clocked(x, y); @(posedge clk) x |-> y; endproperty
+  property takes(property q); q; endproperty
+  assert property (@(posedge clk) a |-> p(a));
+  assert property (@(posedge clk) p(a) and a);
+  assert property (@(posedge clk) not p(.y(b)));
+  assert property (@(posedge clk) if (a) p(a, b) else p(b));
+  assert property (@(posedge clk) a |-> p(a, b));
+  always @(posedge clk) assert property (p(a));
+  always @(posedge clk) assert property (p(a, b));
+  initial begin
+    assert property (clocked(b));
+    assert property (clocked(a, b));
+  end
+  property direct; p(a); endproperty
+  property under_an_operator; @(posedge clk) a |-> p(a); endproperty
+  property from_its_formal(z); p(z); endproperty
+  property from_a_default(property q = p(b)); q; endproperty
+  assert property (@(posedge clk) takes(p(a)));
+  property whole(z); @(posedge clk) p(z, z); endproperty
+  assert property (whole(a));
+  assert property (@(posedge clk) takes(p(a, b)));
+  initial expect (clocked(a));
+  initial expect (clocked(a, b));
+endmodule
+)"),
+      (std::vector<uint32_t>{6, 7, 8, 9, 11, 14, 17, 18, 19, 20, 21, 25}));
+}
+
+TEST(PropertyActualOmission, AnOmissionIsReportedInEveryDesignElement) {
+  EXPECT_EQ(PropertyOmissionLines(R"(package pk;
+  property p(x, y); x |-> y; endproperty
+endpackage
+property unit_p(x, y); x |-> y; endproperty
+interface i;
+  bit clk, a, b;
+  property p(x, y); @(posedge clk) x |-> y; endproperty
+  assert property (p(a, b));
+  assert property (p(a));
+endinterface
+program r;
+  bit clk, a, b;
+  property p(x, y); @(posedge clk) x |-> y; endproperty
+  assert property (p(a, b));
+  assert property (p(a));
+endprogram
+checker c;
+  bit clk, a, b;
+  property p(x, y); @(posedge clk) x |-> y; endproperty
+  assert property (p(a, b));
+  assert property (p(a));
+endchecker
+module m;
+  bit clk, a, b;
+  i u_i();
+  r u_r();
+  c u_c();
+  if (1) begin : g
+    bit d;
+    property p(x, y); @(posedge clk) x |-> y; endproperty
+    assert property (p(a, d));
+    property q; @(posedge clk) p(a, d); endproperty
+    assert property (p(d));
+  end
+  assert property (@(posedge clk) pk::p(a));
+  assert property (@(posedge clk) unit_p(a));
+  assert property (@(posedge clk) pk::p(a, b));
+  assert property (@(posedge clk) unit_p(a, b));
+endmodule
+)"),
+            (std::vector<uint32_t>{9, 15, 21, 33, 35, 36}));
+}
+
+TEST(PropertyActualOmission, ADefaultedFormalOrAnotherNameOmitsNothing) {
+  EXPECT_EQ(PropertyOmissionLines(R"(module m;
+  bit clk, a, b;
+  property p(x, y); @(posedge clk) x |-> y; endproperty
+  property all(x = a, y = b); @(posedge clk) x |-> y; endproperty
+  property some(x, y = b); @(posedge clk) x |-> y; endproperty
+  property formal_of_a_property(p); @(posedge clk) p; endproperty
+  sequence formal_of_a_sequence(p); @(posedge clk) p ##1 a; endsequence
+  assert property (all);
+  assert property (all());
+  assert property (all(.y(a)));
+  assert property (some(a));
+  assert property (some(a, ));
+  assert property (some(.x(a)));
+  assert property (formal_of_a_property(b));
+  assert property (formal_of_a_sequence(b));
+  if (1) begin : g
+    bit p;
+    assert property (@(posedge clk) p);
+    assert property (@(posedge clk) a |-> p);
+  end
+  if (1) begin : h
+    property p(x); @(posedge clk) x; endproperty
+    assert property (p(a));
+  end
+  initial begin : own
+    static bit p = 1;
+    if (p) p = 0;
+  end
+  assert property (some(, b));
+endmodule
+)"),
+            (std::vector<uint32_t>{29}));
 }
 
 }  // namespace

@@ -295,6 +295,7 @@ void SubstitutePropertyInstance(ModuleItem* item, Arena& arena,
   const std::vector<Expr*>& args = item->assert_expr->args;
   for (size_t i = 0; i < decl->prop_formals.size(); ++i) {
     if (i >= args.size() || args[i] == nullptr) {
+      if (!decl->prop_formal_has_default[i]) return;
       diag.Warning(item->loc,
                    "concurrent assertion is not evaluated: the instance of "
                    "property \"" +
