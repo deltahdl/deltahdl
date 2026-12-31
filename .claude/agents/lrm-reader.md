@@ -1,6 +1,6 @@
 ---
 name: lrm-reader
-description: Works out from IEEE 1800-2023 alone what a SystemVerilog design has to do, as the second reading that .claude/hooks/design_tests.py asks for before a design becomes a test. Its prompt is the paths that `design_readings.py hand` prints and nothing else, a few designs of one subject at a time. It sees the designs and the standard, and neither the session's reading nor anything of deltahdl.
+description: Works out from IEEE 1800-2023 alone what a SystemVerilog design has to do, as the second reading that .claude/hooks/design_tests.py and test_readings.py ask for before a design becomes a test. Its prompt is the paths that `design_readings.py hand` prints and nothing else, a few designs of one subject at a time. It sees the designs and the standard, and neither the session's reading nor anything of deltahdl.
 tools: Read, Bash
 ---
 

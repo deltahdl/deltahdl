@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -35,10 +36,11 @@ def fixture_github(program: Callable[[str, str], Path]) -> Callable[[dict[str, A
 
 @pytest.fixture(name="mend")
 def fixture_mend(repository: Path, git: Callable[..., str]) -> Callable[..., None]:
-    def commit(message: str, name: str = "src/main.cpp") -> None:
+    def commit(message: str, name: str = "src/main.cpp", excused: str = "src") -> None:
         with (repository / name).open("a") as changed:
             changed.write("int more;\n")
-        git(repository, "commit", "--quiet", "--message", message, "--", name)
+        said = f"{message}\n\nNo design: {excused}: it is made up"
+        git(repository, "commit", "--quiet", "--message", said, "--", name)
 
     return commit
 
@@ -236,6 +238,23 @@ def test_the_fix_of_a_failing_run_goes_out_alone(
     mend(f"Mend {job}")
     (repository / "src/spare.cpp").write_text("int half;\n")
     assert (send() == "") is (job == "lint")
+
+
+@pytest.mark.usefixtures("begun")
+@pytest.mark.parametrize(
+    ("run", "first"),
+    [
+        (("SUCCESS", ()), HALF),
+        (("FAILURE", ("lint",)), "This push mends a failing run, and is held"),
+    ],
+)
+def test_a_change_without_a_test_waits_whatever_it_mends(
+    mend: Callable[..., None], send: Callable[..., str], runs: Callable[..., None],
+    run: tuple[str, tuple[str, ...]], first: str,
+) -> None:
+    runs(("deltahdl.yml", *run))
+    mend("Mend lint\n\nRefs #70", excused="lib")
+    assert re.match(rf"{re.escape(first)}.*adds or changes no test: ", send(), re.DOTALL)
 
 
 @pytest.mark.usefixtures("begun")

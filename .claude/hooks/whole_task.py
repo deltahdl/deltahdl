@@ -12,6 +12,7 @@ import guard_task
 import red_runs
 import rules
 import started_issues
+import test_readings
 
 CASE = re.compile(r"^ *[-*] \[ \] (.+(?:\n(?! *(?:[-*] |#|$)).+)*)", re.MULTILINE)
 TEST = re.compile(r"\b[A-Z]\w*\.(?!DISABLED_)([A-Z]\w*)")
@@ -32,6 +33,7 @@ UNTESTED = (
 LOOSE = "These changes of deltahdl are not committed:"
 BEHIND = "These commits of the task stand after the one it sends:"
 STRAY = "These commits name issues, and none that is open in the task:"
+MENDS = "This push mends a failing run, and is held to the standard as every other:"
 WHOLE = (
     "Finish what is missing, commit it, and push the task once. Its issues are those its subject"
     " and description name; TaskUpdate takes out one that is only mentioned there. The fixes of a"
@@ -119,18 +121,23 @@ def mends_a_run(root: Path, messages: Iterable[str]) -> bool:
 def problems(data: rules.Event, root: Path, pushes: Iterable[str]) -> list[str]:
     tips, skipped = red_runs.every_tip(root, pushes), autopilot.skipped_in(data)
     changes = red_runs.changes_to_deltahdl(root, tips)
-    if not changes or mends_a_run(root, changes.values()):
+    if not changes:
         return []
+    scratch = rules.scratch_dir(data)
+    unread = test_readings.missing(root, tips, scratch)
+    if mends_a_run(root, changes.values()):
+        return [MENDS, *unread] if unread else []
     tasks = guard_task.open_tasks(data)
     wrong = guard_task.held_back(tasks)
     if wrong is not None:
         return [wrong]
     number = guard_task.first(tasks)
     task = tasks[number]
-    left = [
+    left = dict.fromkeys([
         *lacking(root, tips, changes, issues_of(root, task.text, skipped)),
-        *design_tests.missing(root, tips, rules.scratch_dir(data)),
-    ]
+        *design_tests.missing(root, tips, scratch),
+        *unread,
+    ])
     return [HALF.format(number=number, subject=task.subject), *left, WHOLE] if left else []
 
 

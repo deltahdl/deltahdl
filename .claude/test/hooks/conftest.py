@@ -349,6 +349,20 @@ def fixture_declare(
     return record
 
 
+@pytest.fixture()
+def read_alike(scratch: Path) -> Callable[[Path], None]:
+    readings = importlib.import_module("design_readings")
+
+    def agree(design: Path) -> None:
+        text = readings.text_of(design)
+        said = readings.REQUIRES.findall(text)[0]
+        for by in (readings.SESSION, "a1"):
+            entry = {"key": readings.key_of(text), "by": by, "said": said, "outcome": said}
+            readings.note(scratch, entry)
+
+    return agree
+
+
 @pytest.fixture(params=["a1", "a2", ""])
 def undeclared_by_a1(
     request: pytest.FixtureRequest, declare: Callable[..., dict[str, Any]]

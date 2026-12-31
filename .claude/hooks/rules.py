@@ -156,6 +156,9 @@ deltahdl gets it wrong, once its outcome was read out of the standard twice, by 
 look at deltahdl's output and by an lrm-reader agent that sees neither, with the same result. \
 Where the standard leaves it open there is no test: a question for a person is filed. \
 .claude/hooks/design_tests.py refuses the push until then and says how each design records it.
+- The same two readings are asked, whoever made the change, for the design of every test a push \
+adds or changes, and a push that changes what deltahdl does holds such a test: \
+.claude/hooks/test_readings.py refuses it otherwise.
 - No comments; a file holds at most 1000 lines, and a split family of test files takes letter \
 suffixes."""
 

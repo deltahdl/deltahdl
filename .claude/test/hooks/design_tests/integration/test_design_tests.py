@@ -15,18 +15,6 @@ ACCEPTED = "// Requires: accepted\n"
 OPEN = "// Requires: open\n"
 
 
-@pytest.fixture(name="read_alike")
-def fixture_read_alike(scratch: Path) -> Callable[[Path], None]:
-    def agree(design: Path) -> None:
-        text = design_readings.text_of(design)
-        said = design_readings.REQUIRES.findall(text)[0]
-        key = design_readings.key_of(text)
-        for by in (design_readings.SESSION, "a1"):
-            design_readings.note(scratch, {"key": key, "by": by, "said": said, "outcome": said})
-
-    return agree
-
-
 @pytest.fixture(name="left")
 def fixture_left(
     repository: Path, scratch: Path, git: Callable[..., str], read_alike: Callable[[Path], None]
