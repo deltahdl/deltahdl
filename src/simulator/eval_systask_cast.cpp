@@ -101,11 +101,6 @@ Logic4Vec EvalCastSysFunc(const Expr* expr, SimContext& ctx, Arena& arena) {
   auto* dest_expr = expr->args[0];
   auto src = EvalExpr(expr->args[1], ctx, arena);
   uint64_t src_val = src.ToUint64();
-  if (dest_expr->kind != ExprKind::kIdentifier &&
-      dest_expr->kind != ExprKind::kMemberAccess &&
-      dest_expr->kind != ExprKind::kSelect) {
-    return MakeLogic4VecVal(arena, 32, 0);
-  }
   std::string_view dest_name = dest_expr->kind == ExprKind::kIdentifier
                                    ? dest_expr->text
                                    : std::string_view{};

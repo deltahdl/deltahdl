@@ -476,7 +476,7 @@ TEST(DynamicCastSim, EveryPlaceAVariableIsWrittenTakesTheValue) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(DynamicCastSim, DISABLED_AConcatenationTakesTheValue) {
+TEST(DynamicCastSim, AConcatenationTakesTheValue) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  logic [7:0] x;\n"
@@ -489,6 +489,48 @@ TEST(DynamicCastSim, DISABLED_AConcatenationTakesTheValue) {
                        "endmodule\n",
                        f),
             "1 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicCastSim, TaskFormAssignsAConcatenation) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] x;\n"
+                       "  logic [7:0] y;\n"
+                       "  initial begin\n"
+                       "    $cast({x, y}, 16'h0102);\n"
+                       "    $display(\"%0d %0d\", x, y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicCastSim, EveryPartOfAConcatenationTakesItsBits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class O;\n"
+                       "    logic [7:0] n;\n"
+                       "  endclass\n"
+                       "  O o = new;\n"
+                       "  logic [7:0] x;\n"
+                       "  logic [7:0] y;\n"
+                       "  logic [7:0] z;\n"
+                       "  logic [7:0] s;\n"
+                       "  logic [7:0] a[2];\n"
+                       "  int k;\n"
+                       "  initial begin\n"
+                       "    k = $cast({x, {y, z}}, 24'h010203);\n"
+                       "    $display(\"%0d %0d %0d %0d\", k, x, y, z);\n"
+                       "    k = $cast({s[3:0], s[7:4]}, 8'h12);\n"
+                       "    $display(\"%0d %0h\", k, s);\n"
+                       "    k = $cast({o.n, a[1]}, 16'h0405);\n"
+                       "    $display(\"%0d %0d %0d\", k, o.n, a[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 2 3\n1 21\n1 4 5\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
