@@ -556,7 +556,8 @@ TEST(VirtualInterfaceOutsideReference, ReferenceInAnyOperandIsRefused) {
         "wire w = vec[top.n];", "logic [7:0] r[$] = q[0:top.n];",
         "wire w = top.x ? a : b;", "wire w = a ? top.x : b;",
         "wire w = a ? b : top.x;", "string s = {top.n{\"ab\"}};",
-        "wire [1:0] w = {a, top.x};", kCall}) {
+        "wire [1:0] w = {a, top.x};", kCall, "assign top.x = a;",
+        "wire w; assign w = top.x;"}) {
     ElabFixture f;
     ElaborateSrc(
         std::string("interface ifc; logic a, b; logic [7:0] vec; "
@@ -739,6 +740,74 @@ TEST(VirtualInterfaceClockingAccess, ABlockAfterOthersAndGenerateBlocks) {
              "  virtual ifc v = u;\n"
              "  initial r = v.cb2.b;\n"
              "endmodule\n"));
+}
+
+std::string InAnInterfaceAType(std::string_view item) {
+  return std::string(
+             "package pk; logic v; endpackage\n"
+             "logic h;\n"
+             "interface ifc; logic a; wire w;\n  ")
+      .append(item)
+      .append(
+          "\nendinterface\n"
+          "module top; logic x; virtual ifc v; endmodule\n");
+}
+
+TEST(VirtualInterfaceOutsideReference,
+     ANameBehindTwoColonsLeadsNowhereOutside) {
+  for (const char* item :
+       {"wire u = $unit::h;", "wire p = pk::v;", "assign w = pk::v;",
+        "initial a = $unit::h;", "initial a = pk::v;"}) {
+    SCOPED_TRACE(item);
+    EXPECT_TRUE(ElabOk(InAnInterfaceAType(item)));
+  }
+}
+
+std::string WithTwoQueues(std::string_view use) {
+  return InAnInterfaceAType(
+      std::string("typedef struct { int f; } s_t; s_t q [$], r [$]; ")
+          .append(use));
+}
+
+TEST(VirtualInterfaceOutsideReference, AnIteratorBelongsToItsWithExpression) {
+  for (const char* use : {"initial r = q.find with (item.f == 1);",
+                          "initial r = q.find(it) with (it.f == 1);",
+                          "initial r = q.find(top) with (top.f == 1);",
+                          "s_t t [$] = q.find with (item.f == 1);",
+                          "s_t t [$] = q.find(it) with (it.f == 1);"}) {
+    SCOPED_TRACE(use);
+    EXPECT_TRUE(ElabOk(WithTwoQueues(use)));
+  }
+  for (const char* use :
+       {"initial r = q.find with (item.f == top.x);",
+        "s_t t [$] = q.find with (item.f == top.x);",
+        "initial begin r = q.find(top) with (top.f == 1); a = top.x; end"}) {
+    SCOPED_TRACE(use);
+    ElabFixture f;
+    ElaborateSrc(WithTwoQueues(use), f, "top");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "interface 'ifc' contains references to objects "
+                              "outside its body and cannot be used as a "
+                              "virtual interface",
+                              6, "25.9"));
+  }
+}
+
+TEST(VirtualInterfaceOutsideReference, APathFromTheRootLeadsOutside) {
+  for (const char* item :
+       {"wire y = $root.top.x;", "logic top; wire y = $root.top.x;",
+        "initial a = $root.top.x;", "logic top; initial a = $root.top.x;",
+        "function automatic logic f(); return $root.top.x; endfunction",
+        "task t(); a = $root.top.x; endtask"}) {
+    SCOPED_TRACE(item);
+    ElabFixture f;
+    ElaborateSrc(InAnInterfaceAType(item), f, "top");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "interface 'ifc' contains references to objects "
+                              "outside its body and cannot be used as a "
+                              "virtual interface",
+                              6, "25.9"));
+  }
 }
 
 }  // namespace

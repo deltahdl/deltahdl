@@ -8,72 +8,19 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/interface_body_references.h"
-#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
-std::string_view ReferenceRootName(const Expr* e) {
-  while (e->kind != ExprKind::kIdentifier) {
-    e = e->lhs != nullptr ? e->lhs : e->base;
-    if (e == nullptr) return {};
-  }
-  return e->text;
-}
-
 namespace {
-
-bool NodeIsExternalReference(
-    const Expr* e, const std::unordered_set<std::string_view>& local) {
-  if (e->kind == ExprKind::kMemberAccess) {
-    auto root = ReferenceRootName(e);
-    if (!root.empty() && local.find(root) == local.end()) return true;
-  }
-  if (e->kind == ExprKind::kIdentifier && !e->scope_prefix.empty() &&
-      local.find(e->text) == local.end()) {
-    return true;
-  }
-  return false;
-}
-
-bool ExprRefsOutsideInterface(
-    const Expr* e, const std::unordered_set<std::string_view>& local);
-
-bool ChildListRefsOutsideInterface(
-    const Expr* e, const std::unordered_set<std::string_view>& local) {
-  for (const auto* a : e->args)
-    if (ExprRefsOutsideInterface(a, local)) return true;
-  for (const auto* el : e->elements)
-    if (ExprRefsOutsideInterface(el, local)) return true;
-  return false;
-}
-
-bool ExprRefsOutsideInterface(
-    const Expr* e, const std::unordered_set<std::string_view>& local) {
-  if (e == nullptr) return false;
-  if (NodeIsExternalReference(e, local)) return true;
-  if (ExprRefsOutsideInterface(e->lhs, local)) return true;
-  if (ExprRefsOutsideInterface(e->rhs, local)) return true;
-  if (ExprRefsOutsideInterface(e->base, local)) return true;
-  if (ExprRefsOutsideInterface(e->index, local)) return true;
-  if (ExprRefsOutsideInterface(e->index_end, local)) return true;
-  if (ExprRefsOutsideInterface(e->condition, local)) return true;
-  if (ExprRefsOutsideInterface(e->true_expr, local)) return true;
-  if (ExprRefsOutsideInterface(e->false_expr, local)) return true;
-  if (ExprRefsOutsideInterface(e->repeat_count, local)) return true;
-  if (ChildListRefsOutsideInterface(e, local)) return true;
-  return false;
-}
 
 void CollectInterfaceHeaderNames(const ModuleDecl* iface,
                                  std::unordered_set<std::string_view>& local) {
   for (const auto& p : iface->ports)
     if (!p.name.empty()) local.insert(p.name);
-  for (const auto& param : iface->params)
-    if (!param.first.empty()) local.insert(param.first);
-  for (const auto* mp : iface->modports)
-    if (mp && !mp->name.empty()) local.insert(mp->name);
+  for (const auto& param : iface->params) local.insert(param.first);
+  for (const auto* mp : iface->modports) local.insert(mp->name);
 }
 
 void CollectInterfaceItemNames(const ModuleDecl* iface,
@@ -99,10 +46,9 @@ bool InterfaceContainsExternalReference(const ModuleDecl* iface) {
   std::unordered_set<std::string_view> local =
       CollectInterfaceLocalNames(iface);
   for (const auto* it : iface->items) {
-    if (it == nullptr) continue;
-    if (ExprRefsOutsideInterface(it->init_expr, local)) return true;
-    if (ExprRefsOutsideInterface(it->assign_lhs, local)) return true;
-    if (ExprRefsOutsideInterface(it->assign_rhs, local)) return true;
+    if (ExprRefersOutsideInterface(it->init_expr, local)) return true;
+    if (ExprRefersOutsideInterface(it->assign_lhs, local)) return true;
+    if (ExprRefersOutsideInterface(it->assign_rhs, local)) return true;
   }
   return BodyRefersOutsideInterface(iface, local);
 }

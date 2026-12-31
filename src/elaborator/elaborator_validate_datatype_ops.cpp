@@ -13,6 +13,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/interface_body_references.h"
 #include "elaborator/iterator_scope.h"
 #include "elaborator/new_placement.h"
 #include "elaborator/real_use_rules.h"
@@ -20,7 +21,6 @@
 #include "elaborator/sensitivity.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/virtual_interface_modports.h"
-#include "elaborator/virtual_interface_target.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -695,9 +695,9 @@ static void CollectExternalDefparamInsts(
   for (const auto* item : decl->items) {
     if (item->kind != ModuleItemKind::kDefparam) continue;
     for (const auto& assign : item->defparam_assigns) {
-      auto root = ReferenceRootName(assign.first);
-      if (!root.empty() && interface_inst_types.count(root)) {
-        vi_external_defparam_insts.insert(root);
+      const std::string_view kRoot = PathStart(*assign.first).text;
+      if (interface_inst_types.contains(kRoot)) {
+        vi_external_defparam_insts.insert(kRoot);
       }
     }
   }
