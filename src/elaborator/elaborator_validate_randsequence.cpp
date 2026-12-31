@@ -47,8 +47,9 @@ void CheckProductionItem(const RsProductionItem& item,
   if (item.name.empty()) return;
   const auto kFound = declared.find(item.name);
   if (kFound != declared.end()) {
-    ReportArgumentsLeftOut({item.name, item.loc, item.args, item.arg_names},
-                           kFound->second->ports, diag);
+    ReportArgumentsAgainstFormals(
+        {item.name, item.loc, item.args, item.arg_names}, kFound->second->ports,
+        diag);
     return;
   }
   diag.Error(item.loc,

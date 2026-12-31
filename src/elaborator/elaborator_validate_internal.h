@@ -443,9 +443,9 @@ struct GivenArguments {
 };
 bool IsArgProvided(const GivenArguments& given, size_t i,
                    std::string_view name);
-void ReportArgumentsLeftOut(const GivenArguments& given,
-                            const std::vector<FunctionArg>& formals,
-                            DiagEngine& diag);
+void ReportArgumentsAgainstFormals(const GivenArguments& given,
+                                   const std::vector<FunctionArg>& formals,
+                                   DiagEngine& diag);
 void ForEachItemAndGenerateDescendant(
     const ModuleItem* item, const std::function<void(const ModuleItem*)>& fn);
 bool TypedefHasDynamicDim(const std::vector<Expr*>& dims);

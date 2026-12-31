@@ -87,6 +87,47 @@ TEST(RandsequenceProductionArguments,
        {9, "missing argument 'a' in call to 'mix'", "13.5.3"}});
 }
 
+TEST(RandsequenceProductionArguments, ANameThatIsNoFormalIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (main)\n"
+      "      main : gen(.a(1), .s(\"x\"), .b(2))\n"
+      "             gen(1, \"x\", .b(2))\n"
+      "             bare(.b(2)) ;\n"
+      "      gen (int a, string s) : { total += a; } ;\n"
+      "      bare : { total += 1; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "no parameter 'b' in 'gen'", "13.5.4"},
+       {6, "no parameter 'b' in 'gen'", "13.5.4"},
+       {7, "no parameter 'b' in 'bare'", "13.5.4"}});
+}
+
+TEST(RandsequenceProductionArguments,
+     AnUnknownNameBesideFormalsWithDefaultsIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (main)\n"
+      "      main : opt(.b(2))\n"
+      "             opt(.a(2))\n"
+      "             two(.a(1), .c(2))\n"
+      "             two(.a(1), .b(2))\n"
+      "             bare ;\n"
+      "      opt (int a = 7) : { total += a; } ;\n"
+      "      two (int a = 1, int b = 2) : { total += a + b; } ;\n"
+      "      bare : { total += 1; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "no parameter 'b' in 'opt'", "13.5.4"},
+       {7, "no parameter 'c' in 'two'", "13.5.4"}});
+}
+
 TEST(RandsequenceProductionArguments, AnItemIsCheckedWhereverItStands) {
   ExpectOnly(
       "module t;\n"

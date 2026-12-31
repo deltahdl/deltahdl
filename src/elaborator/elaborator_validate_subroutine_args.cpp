@@ -47,9 +47,9 @@ bool IsArgProvided(const GivenArguments& given, size_t i,
   return std::ranges::find(given.names, name) != given.names.end();
 }
 
-void ReportArgumentsLeftOut(const GivenArguments& given,
-                            const std::vector<FunctionArg>& formals,
-                            DiagEngine& diag) {
+static void CheckRequiredArgs(const GivenArguments& given,
+                              const std::vector<FunctionArg>& formals,
+                              DiagEngine& diag) {
   for (size_t i = 0; i < formals.size(); ++i) {
     if (IsArgProvided(given, i, formals[i].name) ||
         formals[i].default_value != nullptr) {
@@ -62,23 +62,23 @@ void ReportArgumentsLeftOut(const GivenArguments& given,
   }
 }
 
-static void CheckNamedArgs(const Expr* expr, const ModuleItem* func,
+static void CheckNamedArgs(const GivenArguments& given,
+                           const std::vector<FunctionArg>& formals,
                            DiagEngine& diag) {
-  for (size_t j = 0; j < expr->arg_names.size(); ++j) {
-    bool found = false;
-    for (size_t i = 0; i < func->func_args.size(); ++i) {
-      if (func->func_args[i].name == expr->arg_names[j]) {
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      diag.Error(expr->range.start,
-                 std::format("no parameter '{}' in '{}'", expr->arg_names[j],
-                             func->name),
-                 Subclause("13.5.4"));
-    }
+  for (std::string_view name : given.names) {
+    if (std::ranges::find(formals, name, &FunctionArg::name) != formals.end())
+      continue;
+    diag.Error(given.loc,
+               std::format("no parameter '{}' in '{}'", name, given.callee),
+               Subclause("13.5.4"));
   }
+}
+
+void ReportArgumentsAgainstFormals(const GivenArguments& given,
+                                   const std::vector<FunctionArg>& formals,
+                                   DiagEngine& diag) {
+  CheckRequiredArgs(given, formals, diag);
+  CheckNamedArgs(given, formals, diag);
 }
 
 static int ResolveCallArgIndex(const Expr* expr, size_t i,
@@ -206,8 +206,7 @@ static void CheckCallArgs(
                Subclause("13.5"));
     return;
   }
-  ReportArgumentsLeftOut(kGiven, func->func_args, diag);
-  CheckNamedArgs(expr, func, diag);
+  ReportArgumentsAgainstFormals(kGiven, func->func_args, diag);
   CheckOutputArgs(expr, func, positional_count, net_names, diag);
   CheckRefArgs(expr, func, positional_count, net_names, diag);
 }
