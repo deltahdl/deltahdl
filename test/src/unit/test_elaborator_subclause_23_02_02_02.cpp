@@ -382,4 +382,17 @@ TEST(ExplicitAnsiPortType, AnExpressionReadsTheOrdinaryPortsBesideIt) {
   EXPECT_EQ(ports[4].port_expr, nullptr);
 }
 
+TEST(AnsiStylePortDeclarations, TheEmptyEscapedNameNamesOneAnsiPort) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input \\ , input \\ );\n"
+      "endmodule\n",
+      f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "duplicate port name ''", 1,
+                            "23.2.2.2"));
+  EXPECT_TRUE(
+      ElabOk("module m(input \\ , input a);\n"
+             "endmodule\n"));
+}
+
 }  // namespace

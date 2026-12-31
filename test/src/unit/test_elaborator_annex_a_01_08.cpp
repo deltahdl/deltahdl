@@ -89,4 +89,20 @@ TEST(CheckerOrGenerateItem, AUdpInstanceIsNoCheckerItem) {
                              2, "24.3"));
 }
 
+TEST(CheckerPortItem, AFormalNamedThroughAnExpressionIsRejected) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "checker c(.p({}), .q(1 + 1));\n"
+      "endchecker\n"
+      "module top;\n"
+      "  c u();\n"
+      "endmodule\n",
+      f, "top");
+  for (const char* message :
+       {"checker formal 'p' is named by an identifier alone",
+        "checker formal 'q' is named by an identifier alone"}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 1, "A.1.8"));
+  }
+}
+
 }  // namespace

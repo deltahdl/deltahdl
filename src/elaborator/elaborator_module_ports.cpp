@@ -43,12 +43,9 @@ static void CheckDuplicateExplicitPortNames(const ModuleDecl* decl,
                                             DiagEngine& diag) {
   std::unordered_set<std::string_view> explicit_names;
   for (const auto& port : decl->ports) {
-    if (port.is_explicit_named && !port.name.empty()) {
-      if (!explicit_names.insert(port.name).second) {
-        diag.Error(port.loc,
-                   std::format("duplicate port name '.{}'", port.name),
-                   Subclause("23.2.2.1"));
-      }
+    if (port.is_explicit_named && !explicit_names.insert(port.name).second) {
+      diag.Error(port.loc, std::format("duplicate port name '.{}'", port.name),
+                 Subclause("23.2.2.1"));
     }
   }
 }
@@ -57,11 +54,9 @@ static void CheckDuplicateAnsiPortNames(
     const ModuleDecl* decl,
     std::unordered_set<std::string_view>& ansi_port_names, DiagEngine& diag) {
   for (const auto& port : decl->ports) {
-    if (!port.name.empty()) {
-      if (!ansi_port_names.insert(port.name).second) {
-        diag.Error(port.loc, std::format("duplicate port name '{}'", port.name),
-                   Subclause("23.2.2.2"));
-      }
+    if (!ansi_port_names.insert(port.name).second) {
+      diag.Error(port.loc, std::format("duplicate port name '{}'", port.name),
+                 Subclause("23.2.2.2"));
     }
   }
 }
@@ -257,10 +252,9 @@ static const DataType* ResolvedPortAggregate(const ModuleDecl* decl,
                                              const RtlirPort& rp,
                                              const PortElabContext& ctx) {
   if (decl->is_non_ansi_ports || decl->decl_kind == ModuleDeclKind::kChecker ||
-      rp.is_interface_port || port.name.empty() || port.port_expr != nullptr ||
+      rp.is_interface_port || port.port_expr != nullptr ||
       !port.unpacked_dims.empty() ||
-      port.data_type.packed_dim_left != nullptr ||
-      !port.data_type.extra_packed_dims.empty()) {
+      port.data_type.packed_dim_left != nullptr) {
     return nullptr;
   }
   return ResolvedAggregateType(port.data_type, ctx.typedefs, ctx.param_scope,
@@ -359,10 +353,7 @@ static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
   rp.declared_type = &port.data_type;
   SetPortWidth(port, width, rp);
   rp.port_expr = port.port_expr;
-  if (port.data_type.packed_dim_left != nullptr ||
-      !port.data_type.extra_packed_dims.empty()) {
-    rp.dtype = &port.data_type;
-  }
+  if (port.data_type.packed_dim_left != nullptr) rp.dtype = &port.data_type;
   rp.is_signed = port.data_type.is_signed;
   rp.is_var = port_is_var;
   rp.is_interconnect = port.data_type.is_interconnect;
@@ -446,7 +437,6 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   if (decl->decl_kind != ModuleDeclKind::kChecker && !port_is_var &&
       !port.data_type.is_interconnect &&
       port.data_type.net_keyword == DataTypeKind::kImplicit &&
-      DataTypeToNetType(port.data_type.kind) == NetType::kWire &&
       ctx.mod->default_nettype != NetType::kNone) {
     rp.net_type = ctx.mod->default_nettype;
   }
@@ -663,8 +653,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
 }
 
 static Direction PortExprDirection(const ModuleDecl* decl, const Expr* expr) {
-  while (expr != nullptr && expr->kind == ExprKind::kSelect) expr = expr->base;
-  if (expr == nullptr) return Direction::kNone;
+  while (expr->kind == ExprKind::kSelect) expr = expr->base;
   if (expr->kind == ExprKind::kConcatenation) {
     return expr->elements.empty() ? Direction::kNone
                                   : PortExprDirection(decl, expr->elements[0]);

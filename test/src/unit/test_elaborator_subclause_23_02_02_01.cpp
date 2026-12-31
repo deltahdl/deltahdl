@@ -715,4 +715,26 @@ TEST(NonAnsiPortExpressionType, ANetMadeSignedByItsPortMakesTheExpressionSo) {
   EXPECT_TRUE(ports[1].is_signed);
 }
 
+TEST(NonAnsiStylePortDeclarations, TheEmptyEscapedNameNamesOneExplicitPort) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(.\\ (x), .\\ (y));\n"
+      "  input x, y;\n"
+      "endmodule\n",
+      f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "duplicate port name '.'", 1,
+                            "23.2.2.1"));
+  EXPECT_TRUE(
+      ElabOk("module m(.\\ (x), .p(y));\n"
+             "  input x, y;\n"
+             "endmodule\n"));
+}
+
+TEST(NonAnsiStylePortDeclarations, TwoEmptyPositionsShareNoName) {
+  EXPECT_TRUE(
+      ElabOk("module m(a, , , b);\n"
+             "  input a, b;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

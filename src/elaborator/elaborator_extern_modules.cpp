@@ -129,8 +129,11 @@ static void CheckExternParamMatch(const ModuleDecl* mod,
 
 static void ImportExternWildcardHeader(ModuleDecl* mod,
                                        const ModuleDecl* extern_decl) {
-  if (mod->ports.empty()) mod->ports = extern_decl->ports;
-  if (!mod->params.empty() || extern_decl->params.empty()) return;
+  if (mod->ports.empty()) {
+    mod->ports = extern_decl->ports;
+    mod->is_non_ansi_ports = extern_decl->is_non_ansi_ports;
+  }
+  if (extern_decl->params.empty()) return;
   mod->params = extern_decl->params;
   mod->param_types = extern_decl->param_types;
   mod->param_port_locs = extern_decl->param_port_locs;

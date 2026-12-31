@@ -597,4 +597,33 @@ TEST(ExternModuleAgreement, NamelessPortsOfBothHeadersAgree) {
              "endmodule\n"));
 }
 
+TEST(ExternModuleElaboration, AWildcardHeaderTakesOverPortsWithoutAName) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "extern module m(.p(), , );\n"
+      "module m(.*);\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u) << ErrorsOf(f.diag.Diagnostics());
+  const auto& ports = design->top_modules[0]->ports;
+  ASSERT_EQ(ports.size(), 3u);
+  EXPECT_EQ(ports[0].name, "p");
+  EXPECT_EQ(ports[1].name, "");
+  EXPECT_EQ(ports[2].name, "");
+}
+
+TEST(ExternModuleElaboration, AWildcardHeadersNonAnsiPortsNeedDeclarations) {
+  ElabFixture f;
+  ElaborateSrc(
+      "extern module m(a, b);\n"
+      "module m(.*);\n"
+      "endmodule\n",
+      f, "m");
+  for (const char* message : {"port 'a' has no direction declaration",
+                              "port 'b' has no direction declaration"}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 1, "23.2.2.1"));
+  }
+}
+
 }  // namespace
