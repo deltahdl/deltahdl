@@ -15,13 +15,14 @@ path = PATH
 held, words = json.load(open(path)), sys.argv[1:]
 issues = held["issues"]
 held["calls"] += 1
-if words[:2] == ["issue", "edit"] and not held["down"]:
+failing = words[0] == held["down"]
+if words[:2] == ["issue", "edit"] and not failing:
     *numbers, how, label = words[2:]
     for number in numbers:
         kept = [each for each in issues[number]["labels"] if each != label]
         issues[number]["labels"] = kept + [label] * (how == "--add-label")
 json.dump(held, open(path, "w"))
-if held["down"]:
+if failing:
     sys.exit("no network")
 if words[:2] == ["issue", "edit"]:
     sys.exit()
@@ -62,14 +63,14 @@ def fixture_tracker(
         held["issues"][str(number)] = {"state": state, "labels": list(labels)}
         path.write_text(json.dumps(held))
 
-    def answers(yes: bool) -> None:
-        path.write_text(json.dumps({**read(), "down": not yes}))
+    def fail(down: str) -> None:
+        path.write_text(json.dumps({**read(), "down": down}))
 
-    path.write_text(json.dumps({"calls": 0, "down": False, "issues": {}}))
+    path.write_text(json.dumps({"calls": 0, "down": "", "issues": {}}))
     leave(70, "§7")
     return SimpleNamespace(
         leave=leave,
-        answers=answers,
+        fail=fail,
         labels=lambda number: read()["issues"][str(number)]["labels"],
         calls=lambda: read()["calls"],
     )
@@ -80,7 +81,7 @@ def fixture_after(
     answer: Callable[..., dict[str, Any]], tracker: SimpleNamespace, repository: Path,
     scratch: Path,
 ) -> Callable[..., str]:
-    def run(command: str = "ls", **more: Any) -> str:
+    def run(command: str = "ls", down: str = "", **more: Any) -> str:
         event = {
             "tool_name": "Bash",
             "tool_input": {"command": command},
@@ -88,7 +89,7 @@ def fixture_after(
             "scratchpad_dir": str(scratch),
             **more,
         }
-        tracker.answers(more.get("answers", True))
+        tracker.fail(down)
         return str(answer("started_label.py", event).get("additionalContext", ""))
 
     return run
@@ -205,11 +206,12 @@ def test_a_call_of_an_agent_changes_no_label(
 
 
 @pytest.mark.usefixtures("mending")
+@pytest.mark.parametrize("down", ["api", "issue"])
 def test_a_label_github_did_not_take_is_told_and_put_on_after_the_next_call(
-    after: Callable[..., str], tracker: SimpleNamespace
+    after: Callable[..., str], tracker: SimpleNamespace, down: str
 ) -> None:
     told = f"The label '{LABEL}' is not up to date. GitHub did not say"
-    said = after(answers=False)
+    said = after(down=down)
     missing = tracker.labels(70)
     after()
     assert (told in said, missing, tracker.labels(70)) == (True, ["§7"], ["§7", LABEL])
