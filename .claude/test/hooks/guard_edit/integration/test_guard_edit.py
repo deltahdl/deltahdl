@@ -60,15 +60,10 @@ def test_an_edit_of_any_other_file_gets_no_answer(
     assert edit(name, new_string='Subclause("26.3")') == {}
 
 
-@pytest.mark.parametrize(("declarer", "refused"), [("a1", False), ("a2", True), ("", True)])
 def test_an_agent_edits_deltahdl_under_the_clauses_it_declared_itself(
-    edit: Callable[..., dict[str, Any]],
-    declare: Callable[..., dict[str, Any]],
-    declarer: str,
-    refused: bool,
+    edit: Callable[..., dict[str, Any]], undeclared_by_a1: bool
 ) -> None:
-    declare("6.18", agent=declarer)
-    assert bool(edit(MAIN, agent_id="a1", old_string="a", new_string="b")) is refused
+    assert bool(edit(MAIN, agent_id="a1", old_string="a", new_string="b")) is undeclared_by_a1
 
 
 def test_an_agent_edits_any_other_file_freely(edit: Callable[..., dict[str, Any]]) -> None:

@@ -90,15 +90,10 @@ def test_an_ordinary_command_gets_no_answer(
     assert bash(command) == {}
 
 
-@pytest.mark.parametrize(("declarer", "refused"), [("a1", False), ("a2", True), ("", True)])
 def test_an_agent_writes_deltahdl_under_the_clauses_it_declared_itself(
-    bash: Callable[..., dict[str, Any]],
-    declare: Callable[..., dict[str, Any]],
-    declarer: str,
-    refused: bool,
+    bash: Callable[..., dict[str, Any]], undeclared_by_a1: bool
 ) -> None:
-    declare("6.18", agent=declarer)
-    assert bool(bash(f"rm {MAIN}", agent_id="a1")) is refused
+    assert bool(bash(f"rm {MAIN}", agent_id="a1")) is undeclared_by_a1
 
 
 @pytest.mark.parametrize(("kind", "refused"), [("researcher", False), ("general-purpose", True)])

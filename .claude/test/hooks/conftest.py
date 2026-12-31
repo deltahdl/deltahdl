@@ -327,8 +327,10 @@ def fixture_clauses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable
     return index_path
 
 
-@pytest.fixture()
-def declare(scratch: Path, clauses: Callable[[str], Path]) -> Callable[..., dict[str, Any]]:
+@pytest.fixture(name="declare")
+def fixture_declare(
+    scratch: Path, clauses: Callable[[str], Path]
+) -> Callable[..., dict[str, Any]]:
     citations = importlib.import_module("citations")
     known = json.loads(clauses("1800-2023").read_text())
 
@@ -345,3 +347,11 @@ def declare(scratch: Path, clauses: Callable[[str], Path]) -> Callable[..., dict
         return event
 
     return record
+
+
+@pytest.fixture(params=["a1", "a2", ""])
+def undeclared_by_a1(
+    request: pytest.FixtureRequest, declare: Callable[..., dict[str, Any]]
+) -> bool:
+    declare("6.18", agent=request.param)
+    return bool(request.param != "a1")
