@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -148,9 +149,10 @@ TEST(ForeachMemberNames, AMemberNamedLikeTheLoopVariableKeepsItsName) {
   const std::string kBody = kLikeNamedMembers;
   for (const LikeNamedCase& given : kLikeNamed) {
     const std::string kItems = given.items;
-    EXPECT_EQ(CountHeld(Tally(kLikeNamedTypes,
-                              kBody + "  constraint c { " + kItems + " }\n", "",
-                              "o.randomize()", given.check)),
+    EXPECT_EQ(CountHeld(Tally(
+                  kLikeNamedTypes,
+                  std::format("{}  constraint c {{ {} }}\n", kBody, kItems), "",
+                  "o.randomize()", given.check)),
               kAll)
         << kItems;
     EXPECT_EQ(CountHeld(Tally(kLikeNamedTypes, kBody + "  constraint c;\n",

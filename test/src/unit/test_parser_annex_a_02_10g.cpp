@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -347,8 +348,9 @@ TEST(CoverStatementParsing, DISABLED_AnElseArmOnAModuleItemCoverIsReported) {
 void ExpectBodiesNotAdmitted(const std::string& kind, const std::string& rest,
                              std::initializer_list<const char*> bodies) {
   for (const char* body : bodies) {
-    auto r = Parse("module m(input logic clk, a, b);\n  " + kind + " s;\n    " +
-                   body + rest);
+    auto r =
+        Parse(std::format("module m(input logic clk, a, b);\n  {} s;\n    {}{}",
+                          kind, body, rest));
     EXPECT_TRUE(ReportedError(r.diags, kNotAdmitted, 3, "A.2.10")) << body;
   }
 }
@@ -377,8 +379,13 @@ TEST(DeclarationBodyGrammar, APropertyIsReportedWhereverItBreaks) {
 TEST(AssertionPortItemParsing, ADefaultWithoutItsFormalIsReported) {
   for (const char* value : {"1", "a", "$inferred_clock", "$inferred_disable"}) {
     for (const std::string kPort : {"property", "sequence"}) {
-      auto r = Parse("module m(input logic a);\n  " + kPort + " p(= " + value +
-                     ");\n    a;\n  end" + kPort + "\nendmodule\n");
+      auto r =
+          Parse(std::format("module m(input logic a);\n"
+                            "  {0} p(= {1});\n"
+                            "    a;\n"
+                            "  end{0}\n"
+                            "endmodule\n",
+                            kPort, value));
       EXPECT_TRUE(ReportedError(
           r.diags, kPort + " port item names a formal_port_identifier", 2,
           "A.2.10"))
@@ -436,8 +443,13 @@ TEST(AssertionVariableDeclParsing,
        {"v = a)", "v = a]", "v = a}", "v = a b", "v w", "v, , w", "3"}) {
     for (const std::string kDecl : {"property", "sequence"}) {
       auto r =
-          Parse("module m(input logic a, b);\n  " + kDecl + " d;\n    bit " +
-                names + ";\n    a;\n  end" + kDecl + "\nendmodule\n");
+          Parse(std::format("module m(input logic a, b);\n"
+                            "  {0} d;\n"
+                            "    bit {1};\n"
+                            "    a;\n"
+                            "  end{0}\n"
+                            "endmodule\n",
+                            kDecl, names));
       EXPECT_TRUE(ReportedError(r.diags, kNotAdmitted, 3, "A.2.10"))
           << kDecl << " " << names;
     }
@@ -446,9 +458,13 @@ TEST(AssertionVariableDeclParsing,
 
 TEST(AssertionPortItemParsing, DISABLED_ASecondLocalInOnePortItemIsReported) {
   for (const std::string kPort : {"property", "sequence"}) {
-    auto r = Parse("module m;\n  " + kPort +
-                   " d(local local int x);\n    x == 1;\n  end" + kPort +
-                   "\nendmodule\n");
+    auto r =
+        Parse(std::format("module m;\n"
+                          "  {0} d(local local int x);\n"
+                          "    x == 1;\n"
+                          "  end{0}\n"
+                          "endmodule\n",
+                          kPort));
     EXPECT_TRUE(ReportedError(r.diags, kPort + " port item", 2, "A.2.10"));
   }
 }

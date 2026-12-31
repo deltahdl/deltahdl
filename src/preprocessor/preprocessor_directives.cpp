@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -261,11 +262,11 @@ std::string Preprocessor::ResolveInclude(std::string_view filename,
 
   if (quoted && exists(as_written)) return as_written;
   if (!src_dir.empty()) {
-    auto path = src_dir + "/" + as_written;
+    auto path = std::format("{}/{}", src_dir, as_written);
     if (exists(path)) return path;
   }
   for (const auto& dir : config_.include_dirs) {
-    auto path = dir + "/" + as_written;
+    auto path = std::format("{}/{}", dir, as_written);
     if (exists(path)) return path;
   }
   return "";

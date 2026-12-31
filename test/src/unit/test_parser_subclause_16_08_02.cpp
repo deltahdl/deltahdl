@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <string>
+#include <format>
 
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
@@ -277,10 +277,14 @@ TEST(SequenceLocalLvarArgumentParsing, SubsequentLocalRestartsCarry) {
 
 TEST(SequenceLocalLvarArgumentParsing, ADirectionNeedsLocalInItsOwnPortItem) {
   for (const char* direction : {"input", "inout", "output"}) {
-    const std::string kDirection = direction;
-    auto r = Parse("module m;\n  sequence s(local " + kDirection +
-                   " int a,\n             " + kDirection +
-                   " int b);\n    a == b;\n  endsequence\nendmodule\n");
+    auto r =
+        Parse(std::format("module m;\n"
+                          "  sequence s(local {0} int a,\n"
+                          "             {0} int b);\n"
+                          "    a == b;\n"
+                          "  endsequence\n"
+                          "endmodule\n",
+                          direction));
     ExpectErrorsOn(r.diags,
                    "sequence port direction requires the 'local' keyword", {3},
                    "16.8.2");
