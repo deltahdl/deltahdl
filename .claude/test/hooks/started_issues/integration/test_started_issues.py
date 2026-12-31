@@ -80,7 +80,6 @@ def fixture_tracker(
         push=push,
         started=lambda: started_issues.started(repository, frozenset(["later"])),
         about_hooks=lambda: started_issues.about_hooks(repository, frozenset(["later"])),
-        labelled=lambda label: started_issues.labelled(repository, label, frozenset(["later"])),
         unlabelled=lambda: started_issues.unlabelled(repository, frozenset(["later"])),
         **vars(server),
     )
@@ -195,32 +194,12 @@ def test_the_open_issues_with_the_hooks_label_are_asked_for(tracker: SimpleNames
     assert (tracker.about_hooks(), asked in tracker.asked()[0]) == ([], True)
 
 
-WORKED = [
-    (blocker(7), ["7", "9"]),
-    (blocker(7, "needs decision"), ["9"]),
-    (blocker(7, "later"), ["9"]),
-    ({**issue(by=(blocker(8), blocker(6))), "number": 7}, ["8", "6", "9"]),
-    ({**issue(by=(blocker(9),)), "number": 7}, ["9"]),
-    ({**issue(by=(blocker(8, "needs decision"),)), "number": 7}, ["9"]),
-    ({**issue(by=(blocker(8, state="CLOSED"),)), "number": 7}, ["7", "9"]),
-]
-
-
-@pytest.mark.parametrize(("answer", "left"), WORKED)
-def test_an_issue_with_a_label_is_worked_unless_it_waits_for_a_person_or_another(
-    tracker: SimpleNamespace, answer: dict[str, Any], left: list[str]
-) -> None:
-    tracker.answer(said({"issues": page(answer, blocker(9))}))
-    asked = 'issues(labels: ["gaps"], states: OPEN,'
-    assert (tracker.labelled("gaps"), asked in tracker.asked()[0]) == (left, True)
-
-
 def test_every_page_of_the_issues_with_a_label_is_read(
     tracker: SimpleNamespace, program: Callable[[str, str], Path]
 ) -> None:
     first, last = said({"issues": page(blocker(7), after="p1")}), said({"issues": page(blocker(9))})
     program("gh", f"print({last!r} if 'after: \"p1\"' in sys.argv[-1] else {first!r})")
-    assert tracker.labelled("gaps") == ["7", "9"]
+    assert tracker.about_hooks() == ["7", "9"]
 
 
 @pytest.mark.parametrize(
@@ -228,6 +207,10 @@ def test_every_page_of_the_issues_with_a_label_is_read(
     [
         ({"i7": issue(), "i9": issue()}, ["7", "9"]),
         ({"i7": issue(by=(blocker(8),)), "i9": issue()}, ["8", "9"]),
+        ({"i7": issue(by=(blocker(8), blocker(6))), "i9": issue()}, ["8", "6", "9"]),
+        ({"i7": issue(by=(blocker(9),)), "i9": issue()}, ["9"]),
+        ({"i7": issue(by=(blocker(8, state="CLOSED"),)), "i9": issue()}, ["7", "9"]),
+        ({"i7": issue(by=(blocker(8, "needs decision"),)), "i9": issue()}, ["9"]),
         ({"i7": issue(by=(blocker(8, "later"),)), "i9": issue()}, ["9"]),
         ({"i7": issue(state="CLOSED"), "i9": issue()}, ["9"]),
         ({"i7": issue("hooks"), "i9": issue()}, ["9"]),

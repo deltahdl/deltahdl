@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 
 import autopilot
-import rules
 
 
 def options(**given: Any) -> argparse.Namespace:
@@ -36,11 +35,10 @@ def test_every_form_sizes_its_groups_by_tracing(form: str) -> None:
     assert autopilot.GROUPING in autopilot.loop_text(form, given)
 
 
-def test_the_loop_says_how_many_coverage_gaps_a_push_closes() -> None:
-    assert (
-        "the gaps of issues already started come before any other. A batch then works towards"
-        f" {rules.GAP_AIM} of them or more" in autopilot.loop_text("bylabel", options(label="a"))
-    )
+@pytest.mark.parametrize("label", ["a", "assert-coverage-unit-tests"])
+def test_a_push_of_the_loop_holds_one_issue_whatever_its_label(label: str) -> None:
+    told = autopilot.loop_text("bylabel", options(label=label))
+    assert "One push finishes one task, which holds one issue, every case" in told
 
 
 @pytest.mark.parametrize(("state", "expected"), [

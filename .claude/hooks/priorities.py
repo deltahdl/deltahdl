@@ -65,10 +65,6 @@ STARTED = (
     " fix that waits for its run finishes nothing. When another open issue has to be solved first,"
     " link that one on GitHub as blocking it, and work that one."
 )
-COVERAGE = (
-    f"The open issues labelled '{UNIT}' come before those without a label and before any other"
-    " task, and these are open: {shown}."
-)
 UNLABELLED = (
     "The open issues without a label come before any other task, and these are open: {shown}."
 )
@@ -384,9 +380,6 @@ def issues_first(
         yield told_first(STARTED, begun.left), [*begun.names, *asked]
     if under_way(root):
         return
-    gaps = started_issues.labelled(root, UNIT, skipped)
-    if gaps:
-        yield told_first(COVERAGE, gaps), [*gaps, *asked]
     bare = started_issues.unlabelled(root, skipped)
     if bare:
         yield told_first(UNLABELLED, bare), [*bare, *asked]

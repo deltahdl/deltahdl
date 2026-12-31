@@ -18,10 +18,6 @@ HOOKS = (
     "The open issues labelled 'hooks' come before new work on deltahdl, whether or not they are"
     " started, and these are open: #7, #9."
 )
-GAPS = (
-    "The open issues labelled 'assert-coverage-unit-tests' come before those without a label and"
-    " before any other task, and these are open: #20, #21."
-)
 BARE = "The open issues without a label come before any other task, and these are open: #30, #31."
 TASKS = "The tasks in the task list come before autopilot, and these are open: "
 STARTED = "What is started is finished before anything new"
@@ -702,13 +698,12 @@ LEVELS = {
     "hooks, inside, started": (HOOKS, "Mend #9"),
     "inside, started, gaps": (f"{FAILS}lint-src.", "Mend lint-src"),
     "started, gaps, bare": (STARTED, "Mend #5"),
-    "gaps, bare": (GAPS, "Cover #21"),
-    "bare": (BARE, "Mend #30"),
+    "gaps, bare": (BARE, "Mend #30"),
 }
 
 
 @pytest.mark.parametrize("kinds", LEVELS)
-@pytest.mark.parametrize("other", [*(served for _, served in LEVELS.values()), "Mend #70"])
+@pytest.mark.parametrize("other", [*(served for _, served in LEVELS.values()), "Cover #21"])
 def test_a_task_starts_only_when_it_is_for_what_comes_first(
     start: Callable[..., str], waiting: Callable[[str], None], kinds: str, other: str
 ) -> None:
@@ -722,7 +717,6 @@ def test_a_task_starts_only_when_it_is_for_what_comes_first(
     ("inside", "It mends lint-src.", False),
     ("hooks", "It comes after #9.", True),
     ("started", "It comes after #5.", True),
-    ("gaps", "It comes after #20.", True),
     ("bare", "It comes after #30.", True),
 ])
 def test_a_description_names_a_failure_the_task_is_for_and_no_issue(
@@ -732,10 +726,11 @@ def test_a_description_names_a_failure_the_task_is_for_and_no_issue(
     assert bool(start("Look around", about)) is held
 
 
+@pytest.mark.parametrize("kinds", ["", "gaps"])
 def test_any_task_starts_once_nothing_comes_first(
-    start: Callable[..., str], waiting: Callable[[str], None]
+    start: Callable[..., str], waiting: Callable[[str], None], kinds: str
 ) -> None:
-    waiting("")
+    waiting(kinds)
     assert start("Look around") == ""
 
 
@@ -791,7 +786,7 @@ def test_a_task_in_progress_is_not_checked_when_its_work_stays_or_stops(
 
 @pytest.mark.parametrize(("kinds", "held"), [
     ("hooks", [True, True]), ("inside", [True, True]), ("started", [False, True]),
-    ("gaps", [False, True]), ("bare", [False, True]),
+    ("bare", [False, True]),
 ])
 def test_the_task_of_the_issue_autopilot_was_started_for_starts_before_other_issues(
     start: Callable[..., str], waiting: Callable[[str], None], tmp_path: Path, kinds: str,
@@ -805,7 +800,7 @@ def test_the_task_of_the_issue_autopilot_was_started_for_starts_before_other_iss
     assert [bool(start(f"Mend #{number}", **scratch)) for number in (90, 91)] == held
 
 
-@pytest.mark.parametrize("kinds", ["hooks", "gaps", "bare"])
+@pytest.mark.parametrize("kinds", ["hooks", "bare"])
 def test_a_change_of_deltahdl_not_pushed_yet_starts_before_an_issue_not_started(
     start: Callable[..., str], waiting: Callable[[str], None], repository: Path, kinds: str
 ) -> None:

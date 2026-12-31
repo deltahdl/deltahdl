@@ -51,7 +51,7 @@ session and the files are recalled by relevance.
 
 ## Coverage
 
-- [Coverage gaps are closed in batches](coverage-gaps-are-closed-in-batches.md) — work towards 500 or more of the listed gaps of the unit and integration gates a push, or all that are left when fewer are; any of them will do, in no set order, so pick ones that go together and trace them together; a push with fewer is allowed when there is a reason, which the user is told.
+- [Coverage gap issues are worked like any other](coverage-gap-issues-are-worked-like-any-other.md) — an issue labelled `assert-coverage-unit-tests` gets no place of its own in the order, no task shared with others and no number of gaps to reach.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
 
@@ -80,7 +80,7 @@ session and the files are recalled by relevance.
 - [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and waits its turn, a lint error excepted, which gets no issue, and a problem of a hook, which is filed only when real work ran into it and it is likely to matter again, and then comes first; gaps in the hooks are not looked for; work is taken nearest to done first, and an issue that needs another solved first is put aside until that one is closed.
 - [Autopilot asks nothing](autopilot-asks-nothing.md) — a question only the user can settle is filed as an issue labelled 'needs decision', and work goes on beside it, never stopping for the answer; while autopilot runs, everything else is decided and done.
 - [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
-- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, small enough for one push; split an issue holding two, merge repeats; one issue per task and per push, a batch of coverage gaps excepted.
+- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, small enough for one push; split an issue holding two, merge repeats; one issue per task and per push.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/memories/` alone carries `memories`, one about `.claude/hooks/` or `.claude/scripts/` carries `hooks`, plus `needs decision` when its fix loosens a guard.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
 - [Ways to settle a question that looks open](a-question-the-rules-answer-is-not-a-decision.md) — before labelling 'needs decision', go through the ways of reading the clauses that settled earlier questions; no single sentence naming a case does not leave it open.

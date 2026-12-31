@@ -90,17 +90,6 @@ def test_the_fix_of_a_blocking_issue_does_not_go_out_with_the_issue_it_blocks(
     assert "and none that is open in the task" in send()
 
 
-def test_a_blocking_issue_of_the_same_batch_goes_out_with_it(
-    mend: Callable[..., None], send: Callable[..., str], listed: Callable[..., None],
-    program: Callable[[str, str], Path],
-) -> None:
-    listed(1, "Cover #70 and #71")
-    held = {"i70": tracked(by=(tracked(),)), "i71": tracked()}
-    program("gh", f"print({json.dumps(json.dumps({'data': {'repository': held}}))})")
-    mend("Cover both\n\nRefs #70\nRefs #71")
-    assert send() == ""
-
-
 @pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("body", "expected"),
@@ -282,60 +271,3 @@ def test_a_push_without_a_change_of_deltahdl_needs_no_finished_task(
 ) -> None:
     mend("Tell more", "README.md")
     assert send() == ""
-
-
-@pytest.fixture(name="noted")
-def fixture_noted(
-    answer: Callable[..., dict[str, Any]], listed: Callable[..., None],
-    program: Callable[[str, str], Path], scratch: Path,
-) -> Callable[..., str]:
-    def push(subject: str = "Mend #70 and #71") -> str:
-        listed(1, subject)
-        held = {f"i{number}": {**tracked(), "number": number} for number in (70, 71)}
-        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': held}}))})")
-        event = {"scratchpad_dir": str(scratch), "tool_input": {"command": PUSH}}
-        said = answer("whole_task.py", event)
-        told = str(said.get("permissionDecisionReason", said.get("additionalContext", "")))
-        return told.partition("no file in common: ")[2].partition(". The push")[0]
-
-    return push
-
-
-@pytest.mark.parametrize(
-    ("first", "other", "expected"),
-    [
-        ("src/main.cpp", "src/spare.cpp", "#70; #71"),
-        ("src/main.cpp", "src/main.cpp", ""),
-        ("src/main.cpp", "README.md", ""),
-    ],
-)
-def test_issues_of_a_task_that_share_no_file_are_told_of(
-    mend: Callable[..., None], noted: Callable[..., str], first: str, other: str, expected: str
-) -> None:
-    mend("Mend it\n\nRefs #70", first)
-    mend("Mend the other\n\nRefs #71", other)
-    assert noted() == expected
-
-
-def test_a_list_of_files_is_no_code_two_issues_share(
-    mend: Callable[..., None], noted: Callable[..., str]
-) -> None:
-    mend("Mend it\n\nRefs #70", "src/main.cpp")
-    mend("Mend the other\n\nRefs #71", "src/spare.cpp")
-    mend("List both\n\nRefs #70\nRefs #71", "src/CMakeLists.txt")
-    assert noted() == "#70; #71"
-
-
-def test_a_commit_for_two_issues_is_code_they_share(
-    mend: Callable[..., None], noted: Callable[..., str]
-) -> None:
-    mend("Mend both\n\nRefs #70\nRefs #71")
-    assert noted() == ""
-
-
-def test_a_task_that_closes_issues_is_told_of_the_code_it_changes(
-    mend: Callable[..., None], noted: Callable[..., str]
-) -> None:
-    mend("Mend it\n\nRefs #70", "src/main.cpp")
-    mend("Mend the other\n\nRefs #71", "src/spare.cpp")
-    assert noted("Close #70 and #71") == "#70; #71"

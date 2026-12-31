@@ -240,16 +240,16 @@ def test_no_call_waits_while_another_workflow_runs(
     assert [allowed(tool, **given) for tool, given in asked] == [True] * 5
 
 
-def test_a_task_holds_one_issue_or_a_batch_of_coverage_gaps(
+def test_a_task_holds_one_issue_unless_it_only_closes_them(
     allowed: Callable[..., bool], program: Callable[[str, str], Path]
 ) -> None:
     gap = {"state": "OPEN", "labels": {"nodes": [{"name": "assert-coverage-unit-tests"}]}}
     held = {"data": {"repository": {"i70": gap, "i71": gap}}}
     program("gh", f"print({json.dumps(json.dumps(held))})")
-    subject = "Task #1 · Mend #70 and #71"
+    subject, about = "Task #1 · Mend #70 and #71", "Shared code: main.cpp."
     asked = [
-        ("TaskCreate", {"subject": subject, "description": "One push."}),
-        ("TaskCreate", {"subject": subject, "description": "Shared code: main.cpp."}),
+        ("TaskCreate", {"subject": subject, "description": about}),
+        ("TaskCreate", {"subject": "Task #1 · Close #70 and #71", "description": about}),
         ("TaskUpdate", {"taskId": "1", "subject": subject}),
     ]
     assert [allowed(tool, **given) for tool, given in asked] == [False, True, False]

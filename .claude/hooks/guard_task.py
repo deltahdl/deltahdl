@@ -16,9 +16,6 @@ ISSUE = re.compile(r"(?<![Tt]ask )(?<![\w/])#(\d+)\b")
 NUMBERED = "Task #{number} · "
 LABEL = re.compile(r"Task #\d+ · ")
 CLOSING = "Close "
-SHARED = re.compile(r"\bShared code:(.*?)(?:\.\s|\Z)", re.DOTALL | re.IGNORECASE)
-NAME = re.compile(r"[\w./-]*\w")
-LISTS_OF_FILES = "CMakeLists.txt"
 DELAYS = (0.05, 0.2)
 EMPTY = (
     "The task list is empty. Before work starts, its task is created with TaskCreate and set to"
@@ -61,11 +58,8 @@ UNNUMBERED = (
 TOO_BROAD = (
     "This task names {issues}, and a task holds one issue, which one push finishes. Give each of"
     " the others a task of its own, in front of this one when it has to be solved first, and take"
-    " out an issue that is only mentioned. Two kinds of task may name more. One is a batch of"
-    f" coverage gaps: each of its issues is labelled {' or '.join(red_runs.EXCEPTED)}, and the"
-    " description says 'Shared code: ' and names the source files they share, at least one of them"
-    f" in the tree under {', '.join(red_runs.HELD)}; a {LISTS_OF_FILES} does not count. The other"
-    f" only closes issues already pushed, and its title begins with '{CLOSING.strip()}'."
+    " out an issue that is only mentioned. Only a task that closes issues already pushed may name"
+    f" more, and its title begins with '{CLOSING.strip()}'."
 )
 UNFINISHED = (
     "Task #{task} is not finished: its title names {issues}, which GitHub still has open. A task is"
@@ -216,28 +210,6 @@ def waiting(folder: Path) -> list[str]:
     return sorted(completed - deleted, key=lambda task: (len(task), task))
 
 
-def is_code(path: str) -> bool:
-    return path.startswith(red_runs.HELD) and not path.endswith(f"/{LISTS_OF_FILES}")
-
-
-def names_shared_code(root: Path, about: str) -> bool:
-    said = SHARED.search(about)
-    names = tuple(f"/{name.lstrip('/')}" for name in NAME.findall(said[1])) if said else ()
-    return bool(names) and any(
-        f"/{path}".endswith(names)
-        for path in rules.git_names(root, "ls-files", "--", *red_runs.HELD)
-        if is_code(path)
-    )
-
-
-def cover_gaps_alone(root: Path, issues: Iterable[str]) -> bool:
-    return all(
-        answer is not None
-        and any(label["name"] in red_runs.EXCEPTED for label in answer["labels"]["nodes"])
-        for answer in started_issues.answers(root, issues).values()
-    )
-
-
 def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
     changed = {key: given[key] for key in ("subject", "description") if given.get(key)}
     if not changed or given.get("status") in (COMPLETED, DELETED):
@@ -245,16 +217,11 @@ def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
     number = given.get("taskId")
     held = read(tasks_folder(data) / f"{number}.json") if number else None
     task = {"subject": "", "description": "", **(held or {}), **changed}
-    subject, about = LABEL.sub("", task["subject"], count=1), task["description"]
-    issues = dict.fromkeys(ISSUE.findall(f"{subject}\n{about}"))
+    subject = LABEL.sub("", task["subject"], count=1)
+    issues = dict.fromkeys(ISSUE.findall(f"{subject}\n{task['description']}"))
     if len(issues) < 2 or subject.startswith(CLOSING):
         return []
-    root = rules.project_dir(data)
-    try:
-        batch = names_shared_code(root, about) and cover_gaps_alone(root, issues)
-    except github.Unanswered as error:
-        return [str(error)]
-    return [] if batch else [TOO_BROAD.format(issues=describe(issues))]
+    return [TOO_BROAD.format(issues=describe(issues))]
 
 
 def named_elsewhere(data: rules.Event, number: int) -> set[str]:

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-28T15:00:00.000Z
+  modified: 2026-12-31T15:54:19.000Z
 ---
 
 # One indivisible problem per issue
@@ -25,4 +25,4 @@ Two cases that one fix corrects are one problem, even when they were found apart
 
 **How to apply:** Before starting an issue's work, ask what deltahdl gets wrong and which fix corrects it. When its cases show a second problem, split it off. Two symptoms of one defect are one problem: what divides problems is the fix, not the file list.
 
-**One issue, one task, one push.** By the user's choice of 2026-12-28 a task holds one issue even where another's fix would change the same files, and its push carries that issue alone. `.claude/hooks/guard_task.py` and `whole_task.py` hold to it. A batch of coverage gaps is the exception, since its aim is a number of gaps ([[coverage-gaps-are-closed-in-batches]]). An issue that turns out to need another solved first gives way to it ([[finish-what-is-started]]).
+**One issue, one task, one push.** By the user's choice of 2026-12-28 a task holds one issue even where another's fix would change the same files, and its push carries that issue alone. `.claude/hooks/guard_task.py` and `whole_task.py` hold to it. An issue that turns out to need another solved first gives way to it ([[finish-what-is-started]]).

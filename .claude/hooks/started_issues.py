@@ -116,11 +116,6 @@ def about_hooks(root: Path, skipped: frozenset[str]) -> list[str]:
     ]
 
 
-def labelled(root: Path, label: str, skipped: frozenset[str]) -> list[str]:
-    found = [to_work(str(issue["number"]), issue, skipped) for issue in with_label(root, label)]
-    return list(dict.fromkeys(number for numbers in found for number in numbers))
-
-
 def unlabelled(root: Path, skipped: frozenset[str]) -> list[str]:
     asked = github.until_told(lambda: without_label(root))
     found = [
