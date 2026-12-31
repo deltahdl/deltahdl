@@ -180,7 +180,7 @@ TEST(StringLenSim, LenCountsTheCharactersWhereverTheStringIsReached) {
       "3 5 2 5 5 6 2 6 5\n");
 }
 
-TEST(StringLenSim, DISABLED_LenOfAStringReachedByAHierarchicalName) {
+TEST(StringLenSim, LenOfAStringReachedByAHierarchicalName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("interface ifc; string is = \"ifc!\"; endinterface\n"
                        "module sub; string ms = \"sub!!\"; endmodule\n"
@@ -193,6 +193,83 @@ TEST(StringLenSim, DISABLED_LenOfAStringReachedByAHierarchicalName) {
                        "endmodule\n",
                        f),
             "4 5 2\n");
+}
+
+TEST(StringLenSim, LenOfAStringInAGenerateBlockAndUpTheHierarchy) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module leaf;\n"
+                 "  initial #1 $display(\"%0d %0d\", t.s.len(),\n"
+                 "                      sub.ms.len());\n"
+                 "endmodule\n"
+                 "module sub; string ms = \"sub!!\"; leaf lf(); endmodule\n"
+                 "module t;\n"
+                 "  sub u();\n"
+                 "  string s = \"ab\";\n"
+                 "  if (1) begin : g string gs = \"gen\"; end\n"
+                 "  for (genvar i = 1; i < 3; i++) begin : lp\n"
+                 "    string ls = \"one\";\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    #2 lp[2].ls = \"second\";\n"
+                 "    $display(\"%0d %0d %0d\", g.gs.len(), lp[1].ls.len(),\n"
+                 "             lp[2].ls.len());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 5\n3 3 6\n");
+}
+
+TEST(StringLenSim, LenOfAStringInAnInstanceWithoutParentheses) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module sub; string ms = \"sub!!\"; endmodule\n"
+                 "module t;\n"
+                 "  sub u(), a[2]();\n"
+                 "  initial begin\n"
+                 "    #1 a[1].ms = \"four\";\n"
+                 "    $display(\"%0d %0d %0d %0d\", u.ms.len, a[0].ms.len,\n"
+                 "             a[1].ms.len, $root.t.u.ms.len);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 5 4 5\n");
+}
+
+TEST(StringLenSim, LenOfAStaticStringNamedThroughItsFunctionOrBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  function void keep();\n"
+                       "    static string fs = \"func\";\n"
+                       "    $display(\"%s\", fs);\n"
+                       "  endfunction\n"
+                       "  initial begin : b\n"
+                       "    static string bs = \"block\";\n"
+                       "    keep();\n"
+                       "    $display(\"%0d %0d\", keep.fs.len(), b.bs.len());\n"
+                       "    keep.fs.putc(0, \"F\");\n"
+                       "    keep();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "func\n4 5\nFunc\n");
+}
+
+TEST(StringLenSim, AClasssOwnLenIsCalledOnAnObjectOfAnInstance) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C;\n"
+                 "  string s = \"ab\";\n"
+                 "  function int len(); return 70 + s.len(); endfunction\n"
+                 "endclass\n"
+                 "module sub; C c = new; string ms = \"sub\"; endmodule\n"
+                 "module t;\n"
+                 "  sub u();\n"
+                 "  initial #1 $display(\"%0d %0d %0d\", u.c.len(),\n"
+                 "                      u.c.s.len(), u.ms.len());\n"
+                 "endmodule\n",
+                 f),
+      "72 2 3\n");
 }
 
 }  // namespace

@@ -481,4 +481,48 @@ TEST(StringArrayElements, ACharacterOfAnElementOfManyDimensionsIsRead) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StringInAnInstance, EachMethodThatAnswersAValueReadsIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module sub; string ms; endmodule\n"
+          "module t;\n"
+          "  sub u();\n"
+          "  initial begin\n"
+          "    u.ms = \"aBc\";\n"
+          "    $display(\"%s %s %s\", u.ms.toupper(), u.ms.tolower(),\n"
+          "             u.ms.substr(1, 2));\n"
+          "    $display(\"%0d %0d %0d\", u.ms.compare(\"aBc\") == 0,\n"
+          "             u.ms.compare(\"b\") < 0,\n"
+          "             u.ms.icompare(\"AbC\") == 0);\n"
+          "    u.ms = \"11\";\n"
+          "    $display(\"%0d %0d %0d %0d\", u.ms.atoi(), u.ms.atohex(),\n"
+          "             u.ms.atooct(), u.ms.atobin());\n"
+          "    u.ms = \"2.5\";\n"
+          "    $display(\"%0.2f %s\", u.ms.atoreal(), u.ms);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "ABC abc Bc\n1 1 1\n11 17 9 3\n2.50 2.5\n");
+}
+
+TEST(StringInAnInstance, EachMethodThatStoresANumberWritesIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module sub; string ms; endmodule\n"
+                 "module t;\n"
+                 "  sub u();\n"
+                 "  initial begin\n"
+                 "    u.ms.itoa(-7); $display(\"%s\", u.ms);\n"
+                 "    u.ms.hextoa(255); $display(\"%s\", u.ms.tolower());\n"
+                 "    u.ms.octtoa(8); $display(\"%s\", u.ms);\n"
+                 "    u.ms.bintoa(5); $display(\"%s\", u.ms);\n"
+                 "    u.ms.realtoa(1.5);\n"
+                 "    $display(\"%0.2f\", u.ms.atoreal());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "-7\nff\n10\n101\n1.50\n");
+}
+
 }  // namespace

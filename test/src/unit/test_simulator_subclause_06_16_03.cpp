@@ -232,7 +232,7 @@ TEST(StringGetcSim, DISABLED_GetcReturnsASignedByte) {
             "-1 -1 -1 1 1 0\n");
 }
 
-TEST(StringGetcSim, DISABLED_GetcOfAStringReachedByAHierarchicalName) {
+TEST(StringGetcSim, GetcOfAStringReachedByAHierarchicalName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("interface ifc; string is = \"ifc!\"; endinterface\n"
                        "module sub; string ms = \"Sub!\"; endmodule\n"
@@ -257,6 +257,32 @@ TEST(StringGetcSim, DISABLED_GetcConvertsARealIndexToInt) {
                        "endmodule\n",
                        f),
             "98 97 100\n");
+}
+
+TEST(StringGetcSim, GetcOfAStringInAGenerateBlockAndUpTheHierarchy) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module leaf;\n"
+                 "  initial #1 $display(\"%0d %0d\", t.s.getc(1),\n"
+                 "                      sub.ms.getc(2));\n"
+                 "endmodule\n"
+                 "module sub; string ms = \"Sub!\"; leaf lf(); endmodule\n"
+                 "module t;\n"
+                 "  sub u();\n"
+                 "  string s = \"ab\";\n"
+                 "  if (1) begin : g string gs = \"gen\"; end\n"
+                 "  for (genvar i = 1; i < 3; i++) begin : lp\n"
+                 "    string ls = \"one\";\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    #2 lp[2].ls = \"two\";\n"
+                 "    $display(\"%0d %0d %0d %0d\", g.gs.getc(0),\n"
+                 "             lp[1].ls.getc(0), lp[2].ls.getc(0),\n"
+                 "             g.gs.getc(3));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "98 98\n103 111 116 0\n");
 }
 
 }  // namespace

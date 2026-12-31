@@ -258,7 +258,7 @@ TEST(StringPutcSim, DISABLED_PutcWritesAStructureMemberString) {
             "Struct ele!\n");
 }
 
-TEST(StringPutcSim, DISABLED_PutcWritesAStringReachedByAHierarchicalName) {
+TEST(StringPutcSim, PutcWritesAStringReachedByAHierarchicalName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("interface ifc; string is = \"ifc!\"; endinterface\n"
                        "module sub; string ms = \"sub!\"; endmodule\n"
@@ -290,6 +290,34 @@ TEST(StringPutcSim, DISABLED_PutcConvertsARealIndexToInt) {
                        "endmodule\n",
                        f),
             "ZYcW\n");
+}
+
+TEST(StringPutcSim, PutcWritesAStringInAGenerateBlockAndUpTheHierarchy) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module leaf;\n"
+                 "  initial begin\n"
+                 "    #1 t.s.putc(1, \"B\");\n"
+                 "    sub.ms.putc(4, \"?\");\n"
+                 "  end\n"
+                 "endmodule\n"
+                 "module sub; string ms = \"sub!!\"; leaf lf(); endmodule\n"
+                 "module t;\n"
+                 "  sub u();\n"
+                 "  string s = \"ab\";\n"
+                 "  if (1) begin : g string gs = \"gen\"; end\n"
+                 "  for (genvar i = 1; i < 3; i++) begin : lp\n"
+                 "    string ls = \"loop\";\n"
+                 "  end\n"
+                 "  initial begin\n"
+                 "    #2 g.gs.putc(0, \"G\"); lp[2].ls.putc(3, \"P\");\n"
+                 "    g.gs.putc(3, \"x\"); g.gs.putc(1, 0);\n"
+                 "    $display(\"%s %s %s %s %s\", s, u.ms, g.gs, lp[1].ls,\n"
+                 "             lp[2].ls);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "aB sub!? Gen loop looP\n");
 }
 
 }  // namespace

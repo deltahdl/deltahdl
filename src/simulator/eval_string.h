@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <string_view>
 
 #include "common/types.h"
 
@@ -14,9 +13,6 @@ class Arena;
 
 bool TryEvalStringMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                              Logic4Vec& out);
-
-bool TryEvalStringProperty(std::string_view var_name, std::string_view prop,
-                           SimContext& ctx, Arena& arena, Logic4Vec& out);
 
 Logic4Vec StripStringZeros(const Logic4Vec& packed, Arena& arena);
 

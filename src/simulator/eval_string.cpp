@@ -19,7 +19,9 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_scoped.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -650,6 +652,25 @@ bool TryEvalStringMethodOnValue(const Logic4Vec& value, const Expr* call_expr,
   return DispatchReturningMethod(method, args, out);
 }
 
+static bool CallMethodOfVariable(Variable* var, std::string_view method,
+                                 const Expr* call, SimContext& ctx,
+                                 Arena& arena, Logic4Vec& out) {
+  StringMethodArgs args{var,  nullptr, Logic4VecToString(var->value),
+                        call, ctx,     arena};
+  if (DispatchReturningMethod(method, args, out)) return true;
+  return DispatchMutatingMethod(method, args, out);
+}
+
+static Variable* StringAtPath(const Expr* receiver, SimContext& ctx,
+                              Arena& arena) {
+  if (receiver->kind != ExprKind::kMemberAccess ||
+      receiver->is_scope_resolution)
+    return nullptr;
+  Variable* var = FindMemberAccessVariable(receiver, ctx, arena);
+  if (var == nullptr) var = FunctionStaticLocal(receiver, ctx, arena);
+  return var != nullptr && var->is_string ? var : nullptr;
+}
+
 static bool TryEvalStringMethodOnReceiver(const Expr* expr, SimContext& ctx,
                                           Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
@@ -658,13 +679,16 @@ static bool TryEvalStringMethodOnReceiver(const Expr* expr, SimContext& ctx,
     return false;
   }
   std::string_view method = access->rhs->text;
-  if (StringMethodAnswersAValue(method)) {
+  const bool kAnswers = StringMethodAnswersAValue(method);
+  if (!kAnswers && !StringMethodWritesItsObject(method)) return false;
+  if (Variable* var = StringAtPath(access->lhs, ctx, arena))
+    return CallMethodOfVariable(var, method, expr, ctx, arena, out);
+  if (kAnswers) {
     std::string str;
     if (!ReadStringReceiver(access->lhs, ctx, arena, str)) return false;
     StringMethodArgs args{nullptr, nullptr, str, expr, ctx, arena};
     return DispatchReturningMethod(method, args, out);
   }
-  if (!StringMethodWritesItsObject(method)) return false;
   if (SelectsStringElement(access->lhs, ctx)) {
     StringMethodArgs args{nullptr,
                           nullptr,
@@ -725,22 +749,8 @@ bool TryEvalStringMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
     return TryEvalStringMethodOnReceiver(expr, ctx, arena, out);
   }
 
-  auto* var = ctx.FindVariable(parts.var_name);
-  std::string str = Logic4VecToString(var->value);
-
-  StringMethodArgs args{var, nullptr, str, expr, ctx, arena};
-  if (DispatchReturningMethod(parts.method_name, args, out)) return true;
-  return DispatchMutatingMethod(parts.method_name, args, out);
-}
-
-bool TryEvalStringProperty(std::string_view var_name, std::string_view prop,
-                           SimContext& ctx, Arena& arena, Logic4Vec& out) {
-  if (!ctx.IsStringVariable(var_name)) return false;
-  if (prop != "len") return false;
-  auto* var = ctx.FindVariable(var_name);
-  std::string str = var ? Logic4VecToString(var->value) : "";
-  out = StringLen(str, arena);
-  return true;
+  return CallMethodOfVariable(ctx.FindVariable(parts.var_name),
+                              parts.method_name, expr, ctx, arena, out);
 }
 
 bool TryEvalStringMethodWithoutParens(const Expr* access, SimContext& ctx,
