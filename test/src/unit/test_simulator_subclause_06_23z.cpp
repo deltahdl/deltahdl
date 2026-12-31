@@ -120,6 +120,15 @@ TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInEachPlace) {
   }
 }
 
+TEST(MemberTypeReferenceSim, HoldsASumWiderThanTheVariableInIt) {
+  EXPECT_EQ(RunSource("module top; logic [6:0] a;"
+                      " typedef struct {type(a + 1) m; int k;} t; t v;\n"
+                      "  initial begin v.m = 200; v.k = 4;"
+                      " $display(\"%0d %0d\", v.m, v.k); end\n"
+                      "endmodule\n"),
+            "200 4\n");
+}
+
 TEST(MemberTypeReferenceSim, HoldsTheReferencedTypeInANestedStructure) {
   EXPECT_EQ(RunSource("module m;\n"
                       "  logic [6:0] y;\n"

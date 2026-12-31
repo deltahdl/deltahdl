@@ -434,6 +434,26 @@ TEST(InterfaceTypeOfOwnNamesSim, TwoTypedefsOfOneTypeMatch) {
              "1 1\n");
 }
 
+TEST(InterfaceTypeOfOwnNamesSim, TwoTypedefsOfARenamedStructureMatch) {
+  ExpectRuns(
+      "interface i; typedef logic [3:0] n; typedef struct {n q;} r;"
+      " typedef r t; endinterface\n"
+      "module sub(i p); typedef p.t a; typedef p.t b; a v; b w;"
+      " initial begin v.q = 5; w = v;"
+      " $display(\"%0d %0d\", w.q, type(a) == type(b)); end endmodule\n"
+      "module top; i x(); sub s(x); endmodule\n",
+      "5 1\n");
+}
+
+TEST(InterfaceTypeOfOwnNamesSim, ASumIsAsWideAsItsWidestOperand) {
+  ExpectRuns(
+      "interface i; logic [6:0] w; typedef type(w + 32'd1) t; endinterface\n"
+      "module sub(i p); typedef p.t t; t v; initial begin v='1;"
+      " $display(\"%0d %0d\", v, $bits(t)); end endmodule\n"
+      "module top; i n(); sub s(n); endmodule\n",
+      "4294967295 32\n");
+}
+
 TEST(InterfaceTypeOfOwnNamesSim, TheTypedefMayTakeTheInnerTypesName) {
   ExpectRuns(
       "interface i; typedef logic [6:0] u; typedef u t; endinterface\n"

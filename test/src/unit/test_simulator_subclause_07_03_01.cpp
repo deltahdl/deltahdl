@@ -404,4 +404,18 @@ TEST(PackedUnionSimulation, AContinuousAssignmentToTheWholeReachesEachMember) {
       "a5 a5 abcd cd\n");
 }
 
+TEST(PackedUnionSimulation, AUnionInAPackedStructureIsReadByEitherMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;"
+                 " typedef union packed {logic [3:0] g; logic [3:0] h;} r;"
+                 " typedef struct packed {r x; logic [3:0] y;} t; t v;\n"
+                 "  initial begin v = 8'h5a;"
+                 " $display(\"%0d %0d %0d\", v.x.g, v.x.h, v.y); end\n"
+                 "endmodule\n",
+                 f),
+      "5 5 10\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
