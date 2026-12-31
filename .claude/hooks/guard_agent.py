@@ -19,7 +19,16 @@ import written_files
 from program_writes import Target
 from source_reach import Reach
 
-AGENT_TOOLS = {"Bash", "Glob", "Grep", "Read", "ToolSearch", "WebFetch", "WebSearch"}
+AGENT_TOOLS = {
+    "Bash",
+    "Glob",
+    "Grep",
+    "Read",
+    "StructuredOutput",
+    "ToolSearch",
+    "WebFetch",
+    "WebSearch",
+}
 CHECKERS = {"mypy", "py.test", "pylint", "pytest"}
 SESSION_SCRIPTS = {"autopilot.py", "local_build.py"}
 GIT_CHANGES = {

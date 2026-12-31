@@ -5,7 +5,7 @@ description: Start, restart or stop the loop that works through open issues. Use
 
 # Autopilot
 
-Every edit, build, test, commit and push happens in the session itself. Research may go to an agent of any type: it may run any program, but it is not shown the clauses and rules a change is held against, so it changes nothing, and what it reports is opened and checked here before anything rests on it; `.claude/settings.json` denies the Workflow tool. What the user instructs is done at once and in full.
+Every edit, build, test, commit and push happens in the session itself. Research may go to an agent of any type: it may run any program, but it is not shown the clauses and rules a change is held against, so it changes nothing, and what it reports is opened and checked here before anything rests on it. What the user instructs is done at once and in full.
 
 A problem no open issue lists is filed as an issue as soon as it is found, whenever that is, and waits its turn: what is started is finished first (`.claude/memories/finish-what-is-started.md`). An issue labelled `hooks` has its turn before all other new work on deltahdl, started or not, so a problem of a hook is filed only when it came up in real work and is likely to matter again, or when the user asks for it; gaps in the hooks are not looked for. A lint error is not filed: it is fixed under the name of the job that reports it. One that needs a person's decision is labelled `needs decision` together with every other label it needs, and left until it is decided. That label is the only way this loop asks the user anything.
 

@@ -167,6 +167,10 @@ def test_an_agent_may_use_every_tool_that_looks(tool: str) -> None:
     assert not guard_agent.agent_problems({"tool_name": tool, "cwd": str(ROOT)})
 
 
+def test_an_agent_of_a_workflow_may_return_its_result() -> None:
+    assert not guard_agent.agent_problems({"tool_name": "StructuredOutput", "cwd": str(ROOT)})
+
+
 @pytest.mark.parametrize(
     "tool", ["Agent", "Edit", "EnterWorktree", "NotebookEdit", "TaskCreate", "TaskUpdate", "Write"]
 )

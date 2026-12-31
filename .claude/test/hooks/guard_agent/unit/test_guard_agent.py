@@ -196,7 +196,7 @@ def test_an_agent_may_send_nothing_through_the_api_of_github(command: str, metho
         ("Bash", "git stash", "This command has git stash."),
         ("Bash", "git add a; git push", "This command has git add; git push."),
         ("Edit", "", "and Edit is none of them"),
-        ("", "", "An agent may use Bash, Glob, Grep, Read, ToolSearch, WebFetch, WebSearch"),
+        ("", "", "An agent may use Bash, Glob, Grep, Read, StructuredOutput, ToolSearch, WebFetch"),
     ],
 )
 def test_an_agent_is_told_what_stays_with_the_session(tool: str, command: str, told: str) -> None:
