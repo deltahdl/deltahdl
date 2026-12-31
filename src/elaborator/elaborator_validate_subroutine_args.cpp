@@ -57,10 +57,10 @@ static void CheckRequiredArgs(const GivenArguments& given,
         formals[i].default_value != nullptr) {
       continue;
     }
-    diag.Error(given.loc,
-               std::format("missing argument '{}' in call to '{}'",
-                           formals[i].name, given.callee),
-               Subclause("13.5.3"));
+    diag.ErrorOnce(given.loc,
+                   std::format("missing argument '{}' in call to '{}'",
+                               formals[i].name, given.callee),
+                   Subclause("13.5.3"));
   }
 }
 
@@ -70,9 +70,9 @@ static void CheckNamedArgs(const GivenArguments& given,
   for (std::string_view name : given.names) {
     if (std::ranges::find(formals, name, &FunctionArg::name) != formals.end())
       continue;
-    diag.Error(given.loc,
-               std::format("no parameter '{}' in '{}'", name, given.callee),
-               Subclause("13.5.4"));
+    diag.ErrorOnce(given.loc,
+                   std::format("no parameter '{}' in '{}'", name, given.callee),
+                   Subclause("13.5.4"));
   }
 }
 

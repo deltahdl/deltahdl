@@ -357,6 +357,7 @@ static void ElaborateRecordingMembers(RtlirModule* mod,
 void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
                                    RtlirModule* mod) {
   CheckGeneratedPatterns(items, mod);
+  CheckRandsequenceNamesIn(items);
   ResolveModuleSubroutineFormalTypes(items, typedefs_, arena_);
   procedural_typedef_scope_ = BuildConstantScope(mod);
   AdoptProceduralTypedefDimsIn(items);

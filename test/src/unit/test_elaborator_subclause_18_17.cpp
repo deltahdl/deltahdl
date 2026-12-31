@@ -613,6 +613,145 @@ TEST(RandsequenceScope, UndeclaredProductionInAProgramIsReported) {
       kItemNamesNoProduction, "main : missing", "18.17");
 }
 
+TEST(RandsequenceScope, UndeclaredProductionInAGenerateBlockIsReported) {
+  const std::string kSrc =
+      "module m;\n"
+      "  if (1) begin : a\n"
+      "    initial randsequence (main) main : in_if; endsequence\n"
+      "  end\n"
+      "  if (0) begin : b\n"
+      "  end else begin : b\n"
+      "    initial randsequence (main) main : in_else; endsequence\n"
+      "  end\n"
+      "  case (2)\n"
+      "    2: begin : c\n"
+      "      initial randsequence (main) main : in_case; endsequence\n"
+      "    end\n"
+      "  endcase\n"
+      "  for (genvar k = 0; k < 3; k++) begin : d\n"
+      "    initial randsequence (main) main : in_loop; endsequence\n"
+      "  end\n"
+      "  if (1) begin : e\n"
+      "    if (1) begin : f\n"
+      "      initial randsequence (main) main : in_nested; endsequence\n"
+      "    end\n"
+      "    task automatic t();\n"
+      "      randsequence (main) main : in_task; endsequence\n"
+      "    endtask\n"
+      "    class C;\n"
+      "      task run();\n"
+      "        randsequence (main) main : in_method; endsequence\n"
+      "      endtask\n"
+      "    endclass\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (const std::string kName : {"in_if", "in_else", "in_case", "in_loop",
+                                  "in_nested", "in_task", "in_method"}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      std::string(kItemNamesNoProduction) + " '" + kName + "'",
+                      LineHolding(kSrc, kName), "18.17"))
+        << kName;
+  }
+}
+
+TEST(RandsequenceScope,
+     UndeclaredProductionInAnInterfacesGenerateBlockIsReported) {
+  ExpectReportAt(
+      "interface ifc;\n"
+      "  if (1) begin : g\n"
+      "    initial begin\n"
+      "      randsequence(main)\n"
+      "        main : missing;\n"
+      "      endsequence\n"
+      "    end\n"
+      "  end\n"
+      "endinterface\n"
+      "module m;\n"
+      "  ifc i();\n"
+      "endmodule\n",
+      kItemNamesNoProduction, "main : missing", "18.17");
+}
+
+TEST(RandsequenceScope, UndeclaredTopLevelNameInAGenerateBlockIsReported) {
+  ExpectReportAt(
+      "module m;\n"
+      "  if (1) begin : g\n"
+      "    initial begin\n"
+      "      randsequence(missing)\n"
+      "        main : { };\n"
+      "      endsequence\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      kTopNameNamesNoProduction, "randsequence(missing)", "18.17");
+}
+
+TEST(RandsequenceScope, ACorrectStatementInAGenerateBlockIsAccepted) {
+  ExpectNoErrors(
+      "module m;\n"
+      "  int k = 4;\n"
+      "  int total;\n"
+      "  for (genvar n = 0; n < 2; n++) begin : g\n"
+      "    int own = 5;\n"
+      "    initial begin\n"
+      "      randsequence(main)\n"
+      "        main : gen(3) gen outer inner { total += outer + inner; };\n"
+      "        gen(int a = 7) : { total += a; };\n"
+      "        int outer : { return k; };\n"
+      "        int inner : { return own; };\n"
+      "      endsequence\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(RandsequenceScope, ACorrectStatementInAnActionBlockIsAccepted) {
+  ExpectNoErrors(
+      "module m;\n"
+      "  bit clk;\n"
+      "  int total;\n"
+      "  assert property (@(posedge clk) 1) begin\n"
+      "    randsequence(main)\n"
+      "      main : gen(3) gen;\n"
+      "      gen(int a = 7) : { total += a; };\n"
+      "    endsequence\n"
+      "  end else begin\n"
+      "    randsequence(main)\n"
+      "      main : { total += 1; };\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(RandsequenceProductionReturns,
+     AReturnInAGenerateBlockIsHeldToTheProductionsType) {
+  const std::string kSrc =
+      "class C; endclass\n"
+      "module m;\n"
+      "  if (1) begin : g\n"
+      "    C c;\n"
+      "    initial begin\n"
+      "      randsequence(main)\n"
+      "        main : none other;\n"
+      "        int none : { return; };\n"
+      "        int other : { return c; };\n"
+      "      endsequence\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n";
+  ExpectReportAt(kSrc,
+                 "return in production 'none', which returns a value, gives no "
+                 "value to return",
+                 "return;", "18.17.7");
+  ExpectReportAt(kSrc,
+                 "return expression in production 'other' is not "
+                 "assignment-compatible with the production's return type",
+                 "return c;", "18.17.7");
+}
+
 TEST(RandsequenceScope, AnInnerStatementCannotNameAnOuterProduction) {
   ExpectReportAt(
       "module m;\n"

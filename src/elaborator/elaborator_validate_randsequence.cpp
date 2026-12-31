@@ -53,34 +53,37 @@ void CheckProductionItem(const RsProductionItem& item,
         diag);
     return;
   }
-  diag.Error(item.loc,
-             std::format("randsequence production item names '{}', which is "
-                         "not one of the productions this randsequence "
-                         "statement declares",
-                         item.name),
-             Subclause("18.17"));
+  diag.ErrorOnce(
+      item.loc,
+      std::format("randsequence production item names '{}', which is "
+                  "not one of the productions this randsequence "
+                  "statement declares",
+                  item.name),
+      Subclause("18.17"));
 }
 
 void CheckReturnValue(const Stmt* s, const RsProduction& production,
                       const CheckedType& ret, const ReturnCtx& ctx,
                       DiagEngine& diag) {
   if (s->expr == nullptr) {
-    diag.Error(s->range.start,
-               std::format("return in production '{}', which returns a value, "
-                           "gives no value to return",
-                           production.name),
-               Subclause("18.17.7"));
+    diag.ErrorOnce(
+        s->range.start,
+        std::format("return in production '{}', which returns a value, "
+                    "gives no value to return",
+                    production.name),
+        Subclause("18.17.7"));
     return;
   }
   if (ReturnValueFits(ret, CheckedTypeOfValue(s->expr, ctx),
                       {ctx.unit, &ctx.typedefs}))
     return;
-  diag.Error(s->range.start,
-             std::format("return expression in production '{}' is not "
-                         "assignment-compatible with the production's return "
-                         "type",
-                         production.name),
-             Subclause("18.17.7"));
+  diag.ErrorOnce(
+      s->range.start,
+      std::format("return expression in production '{}' is not "
+                  "assignment-compatible with the production's return "
+                  "type",
+                  production.name),
+      Subclause("18.17.7"));
 }
 
 void CheckProductionReturns(const Stmt* s, const RsProduction& production,
@@ -152,12 +155,13 @@ void CheckTopProduction(const Stmt* s, DiagEngine& diag) {
     return;
   }
   if (kNamed.empty()) return;
-  diag.Error(s->range.start,
-             std::format("randsequence names '{}' as its top-level "
-                         "production, which is not one of the productions it "
-                         "declares",
-                         kNamed),
-             Subclause("18.17"));
+  diag.ErrorOnce(
+      s->range.start,
+      std::format("randsequence names '{}' as its top-level "
+                  "production, which is not one of the productions it "
+                  "declares",
+                  kNamed),
+      Subclause("18.17"));
 }
 
 void CheckRandsequence(const Stmt* s, const ReturnCtx& outer,
@@ -182,6 +186,35 @@ void CheckRandsequenceNames(const Stmt* s, const ReturnCtx& outer,
   });
 }
 
+bool HoldsRandsequence(const Stmt* s) {
+  if (s == nullptr) return false;
+  if (s->kind == StmtKind::kRandsequence) return true;
+  bool holds = false;
+  ForEachChildStmt(
+      s, [&](const Stmt* sub) { holds = holds || HoldsRandsequence(sub); });
+  return holds;
+}
+
+bool ItemHoldsRandsequence(const ModuleItem* item) {
+  return HoldsRandsequence(item->body) ||
+         HoldsRandsequence(item->assert_pass_stmt) ||
+         HoldsRandsequence(item->assert_fail_stmt) ||
+         std::ranges::any_of(item->func_body_stmts, HoldsRandsequence);
+}
+
+void CheckItemRandsequences(const ModuleItem* item, const ReturnCtx& around,
+                            DiagEngine& diag) {
+  for (const Stmt* s :
+       {item->body, item->assert_pass_stmt, item->assert_fail_stmt}) {
+    CheckRandsequenceNames(s, around, diag);
+  }
+  const ReturnCtx kBody{around.typedefs, around.unit,
+                        SubroutineLocals(item, around.locals)};
+  for (const Stmt* s : item->func_body_stmts) {
+    CheckRandsequenceNames(s, kBody, diag);
+  }
+}
+
 std::function<bool(std::string_view)> UnitCovergroups(
     const CompilationUnit* unit) {
   return [unit](std::string_view name) {
@@ -197,22 +230,15 @@ void Elaborator::ValidateRandsequenceProductionNames(const ModuleDecl* decl) {
 
 void Elaborator::CheckRandsequenceNamesIn(
     const std::vector<ModuleItem*>& items) {
-  SubroutineScopes scopes(items, typedefs_, *unit_);
+  std::vector<const ModuleItem*> holders;
   ForEachBodyOwningItem(items, [&](const ModuleItem* item) {
-    const ReturnCtx kAround = scopes.Around(item);
-    if (IsProceduralItemKind(item->kind)) {
-      CheckRandsequenceNames(item->body, kAround, diag_);
-      return;
-    }
-    if (item->kind == ModuleItemKind::kFunctionDecl ||
-        item->kind == ModuleItemKind::kTaskDecl) {
-      const ReturnCtx kBody{kAround.typedefs, kAround.unit,
-                            SubroutineLocals(item, kAround.locals)};
-      for (const auto* s : item->func_body_stmts) {
-        CheckRandsequenceNames(s, kBody, diag_);
-      }
-    }
+    if (ItemHoldsRandsequence(item)) holders.push_back(item);
   });
+  if (holders.empty()) return;
+  SubroutineScopes scopes(items, typedefs_, *unit_);
+  for (const ModuleItem* item : holders) {
+    CheckItemRandsequences(item, scopes.Around(item), diag_);
+  }
 }
 
 void Elaborator::ElaborateScopeLetFormals(

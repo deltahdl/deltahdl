@@ -261,4 +261,89 @@ TEST(RandsequenceTopProductionArguments,
       {});
 }
 
+TEST(RandsequenceProductionArguments, AnItemInAGenerateBlockIsChecked) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  if (1) begin : g\n"
+      "    initial begin\n"
+      "      randsequence (main)\n"
+      "        main : gen(1)\n"
+      "               gen\n"
+      "               gen(.b(2), .a(3)) ;\n"
+      "        gen (int a) : { total += a; } ;\n"
+      "      endsequence\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      {{7, "missing argument 'a' in call to 'gen'", "13.5.3"},
+       {8, "no parameter 'b' in 'gen'", "13.5.4"}});
+}
+
+TEST(RandsequenceTopProductionArguments, OneInAGenerateBlockIsChecked) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  if (1) begin : g\n"
+      "    initial begin\n"
+      "      randsequence (gen)\n"
+      "        gen (int a) : { total += a; } ;\n"
+      "      endsequence\n"
+      "    end\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "missing argument 'a' in call to 'gen'", "13.5.3"}});
+}
+
+TEST(RandsequenceProductionArguments, AnItemInAnActionBlockIsChecked) {
+  ExpectOnly(
+      "module t;\n"
+      "  bit clk;\n"
+      "  int total;\n"
+      "  assert property (@(posedge clk) 1) begin\n"
+      "    randsequence (main)\n"
+      "      main : gen ;\n"
+      "      gen (int a) : { total += a; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "  assert property (@(posedge clk) 0) else begin\n"
+      "    randsequence (main)\n"
+      "      main : put ;\n"
+      "      put (int b) : { total += b; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{6, "missing argument 'a' in call to 'gen'", "13.5.3"},
+       {12, "missing argument 'b' in call to 'put'", "13.5.3"}});
+}
+
+TEST(RandsequenceProductionArguments,
+     AnItemInTheActionBlockOfAnAssertionWithoutAClockIsChecked) {
+  constexpr std::string_view kNoClock =
+      "concurrent assertion has no leading clocking event: none is written, no "
+      "default clocking is in scope and the property is no instance of a "
+      "sequence or property declared with a unique leading clocking event";
+  ExpectOnly(
+      "module t;\n"
+      "  bit x;\n"
+      "  int total;\n"
+      "  assert property (x) begin\n"
+      "    randsequence (main)\n"
+      "      main : gen ;\n"
+      "      gen (int a) : { total += a; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "  assert property (x) else begin\n"
+      "    randsequence (main)\n"
+      "      main : put ;\n"
+      "      put (int b) : { total += b; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{4, kNoClock, "16.16"},
+       {10, kNoClock, "16.16"},
+       {6, "missing argument 'a' in call to 'gen'", "13.5.3"},
+       {12, "missing argument 'b' in call to 'put'", "13.5.3"}});
+}
+
 }  // namespace
