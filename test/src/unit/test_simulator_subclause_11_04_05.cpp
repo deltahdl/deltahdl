@@ -668,4 +668,30 @@ TEST(EqualityOperatorSim, ASignedOperandOfWholeWordsIsSignExtended) {
             "1 0\n");
 }
 
+TEST(EqualityOperatorSim, StringsUnderCaseEqualityCompareWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  string s = \"abc\";\n"
+                 "  string u = \"abc\";\n"
+                 "  string w = \"abcd\";\n"
+                 "  string e;\n"
+                 "  string p = \"xbcdefghijkl\";\n"
+                 "  string q = \"ybcdefghijkl\";\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d %0d %0d\", s === u, s === w,\n"
+                 "             s !== u, s !== w);\n"
+                 "    $display(\"%0d %0d %0d %0d\", s === \"abc\",\n"
+                 "             s === \"abd\", \"abd\" !== s, \"abc\" !== s);\n"
+                 "    $display(\"%0d %0d %0d %0d\", e === \"\", e !== \"\",\n"
+                 "             e === s, s !== e);\n"
+                 "    $display(\"%0d %0d %0d %0d\", p === q, p !== q,\n"
+                 "             {s, \"d\"} === w, {s, \"d\"} !== w);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 0 0 1\n1 0 1 0\n1 0 0 1\n0 1 1 0\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace

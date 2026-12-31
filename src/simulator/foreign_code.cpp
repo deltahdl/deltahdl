@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -179,6 +180,18 @@ std::vector<std::string> ForeignCodeResolveBootstrapEntries(
   return resolved;
 }
 
+std::optional<std::string> LoadForeignCodeFile(const std::string& file) {
+  if (!std::filesystem::exists(file)) {
+    return "is not there with the platform's shared library extension appended";
+  }
+  SharedLibraryLoad load = LoadSharedLibrary(file);
+  if (load.handle == nullptr) return "could not be loaded: " + load.error;
+  auto* routines = static_cast<VlogStartupRoutine*>(
+      SharedLibrarySymbol(load.handle, "vlog_startup_routines"));
+  if (routines != nullptr) InvokeVlogStartupRoutines(routines);
+  return std::nullopt;
+}
+
 namespace {
 
 std::string_view NamedBy(ForeignCodeSpecificationMethod method) {
@@ -187,41 +200,28 @@ std::string_view NamedBy(ForeignCodeSpecificationMethod method) {
              : "-sv_lib";
 }
 
-bool LoadForeignLibrary(const ForeignCodeLibrary& library, DiagEngine& diag) {
-  const std::string kFile = ForeignCodeSharedLibraryFileName(library.path);
-  const std::string kLocation = "object code file '" + library.path +
-                                "', named by " +
-                                std::string(NamedBy(library.method));
-  if (!std::filesystem::exists(kFile)) {
-    diag.Error(SourceLoc::None(),
-               kLocation +
-                   ", is not there with the platform's shared library "
-                   "extension appended",
-               Subclause("J.4"));
-    return false;
-  }
-  SharedLibraryLoad load = LoadSharedLibrary(kFile);
-  if (load.handle == nullptr) {
-    diag.Error(SourceLoc::None(),
-               kLocation + ", could not be loaded: " + load.error,
-               Subclause("J.4"));
-    return false;
-  }
-  auto* routines = static_cast<VlogStartupRoutine*>(
-      SharedLibrarySymbol(load.handle, "vlog_startup_routines"));
-  if (routines != nullptr) InvokeVlogStartupRoutines(routines);
-  return true;
+bool LoadForeignLibrary(const ForeignCodeLibrary& library,
+                        const ForeignCodeFileLoader& load, DiagEngine& diag) {
+  const std::optional<std::string> kFailure =
+      load(ForeignCodeSharedLibraryFileName(library.path));
+  if (!kFailure) return true;
+  diag.Error(SourceLoc::None(),
+             "object code file '" + library.path + "', named by " +
+                 std::string(NamedBy(library.method)) + ", " + *kFailure,
+             Subclause("J.4"));
+  return false;
 }
 
 }  // namespace
 
 bool ForeignCodeLoadLibraries(const std::vector<std::string>& bootstrap_entries,
                               const std::vector<std::string>& lib_switch_values,
-                              DiagEngine& diag) {
+                              DiagEngine& diag,
+                              const ForeignCodeFileLoader& load) {
   bool ok = true;
   for (const ForeignCodeLibrary& library :
        ForeignCodeLoadOrder(bootstrap_entries, lib_switch_values)) {
-    if (!LoadForeignLibrary(library, diag)) ok = false;
+    if (!LoadForeignLibrary(library, load, diag)) ok = false;
   }
   return ok;
 }

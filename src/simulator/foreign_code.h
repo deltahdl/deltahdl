@@ -2,6 +2,8 @@
 #define DELTA_SIMULATOR_FOREIGN_CODE_H_
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,9 +67,15 @@ struct ForeignCodeLibList {
 std::vector<std::string> ForeignCodeResolveBootstrapEntries(
     const ForeignCodeBootstrap& file, std::string_view root);
 
-bool ForeignCodeLoadLibraries(const std::vector<std::string>& bootstrap_entries,
-                              const std::vector<std::string>& lib_switch_values,
-                              DiagEngine& diag);
+using ForeignCodeFileLoader =
+    std::function<std::optional<std::string>(const std::string& file)>;
+
+std::optional<std::string> LoadForeignCodeFile(const std::string& file);
+
+bool ForeignCodeLoadLibraries(
+    const std::vector<std::string>& bootstrap_entries,
+    const std::vector<std::string>& lib_switch_values, DiagEngine& diag,
+    const ForeignCodeFileLoader& load = LoadForeignCodeFile);
 
 }  // namespace delta
 
