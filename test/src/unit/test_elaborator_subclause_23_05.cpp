@@ -564,4 +564,38 @@ TEST(ExternModuleAgreement, APortExpressionUnderThePortsNameIsAccepted) {
              "endmodule\n"));
 }
 
+TEST(ExternModuleAgreement, ANamelessPortOrParameterMatchesNoNamedOne) {
+  const struct {
+    const char* src;
+    const char* message;
+  } kRefused[] = {
+      {"extern module m({a, b});\n"
+       "module m(p);\n  input [1:0] p;\nendmodule\n",
+       "module 'm' port 'p' at position 0 does not match extern declaration "
+       "port ''"},
+      {"extern module m(p);\n"
+       "module m({a, b});\n  input a, b;\nendmodule\n",
+       "module 'm' port '' at position 0 does not match extern declaration "
+       "port 'p'"},
+      {"extern module m #(parameter \\ = 1) ();\n"
+       "module m #(parameter P = 1) ();\nendmodule\n",
+       "module 'm' parameter 'P' at position 0 does not match extern "
+       "declaration parameter ''"}};
+  for (const auto& refused : kRefused) {
+    SCOPED_TRACE(refused.src);
+    ElabFixture f;
+    ElaborateSrc(refused.src, f, "m");
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), refused.message, 2, "23.5"));
+  }
+}
+
+TEST(ExternModuleAgreement, NamelessPortsOfBothHeadersAgree) {
+  EXPECT_TRUE(
+      ElabOk("extern module m({a, b});\n"
+             "module m({a, b});\n"
+             "  input a, b;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

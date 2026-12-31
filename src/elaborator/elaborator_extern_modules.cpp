@@ -41,7 +41,7 @@ static void CheckExternPortMatch(const ModuleDecl* mod,
   for (size_t i = 0; i < mod->ports.size(); ++i) {
     const PortDecl& ep = extern_decl->ports[i];
     const PortDecl& mp = mod->ports[i];
-    if (!mp.name.empty() && !ep.name.empty() && mp.name != ep.name) {
+    if (mp.name != ep.name) {
       diag.Error(mod->range.start,
                  std::format("{} '{}' port '{}' at position {} does not "
                              "match extern declaration port '{}'",
@@ -95,7 +95,7 @@ static void CheckExternParamMatch(const ModuleDecl* mod,
   for (size_t i = 0; i < mod->params.size(); ++i) {
     std::string_view mp_name = mod->params[i].first;
     std::string_view ep_name = extern_decl->params[i].first;
-    if (!mp_name.empty() && !ep_name.empty() && mp_name != ep_name) {
+    if (mp_name != ep_name) {
       diag.Error(mod->range.start,
                  std::format("{} '{}' parameter '{}' at position {} "
                              "does not match extern declaration "
