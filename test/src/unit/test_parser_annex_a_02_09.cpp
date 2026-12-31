@@ -497,4 +497,29 @@ TEST(ModportDeclarationParsing, AttributeBeforeAContinuingPortIsRejected) {
   EXPECT_TRUE(mp->ports[3].is_import);
 }
 
+TEST(ModportDeclarationParsing, PrototypesWithoutAnArgumentListAreAccepted) {
+  auto r = Parse(
+      "interface bus;\n"
+      "  modport mp(import task run, export function int size);\n"
+      "endinterface\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* mp = r.cu->interfaces[0]->modports[0];
+  ASSERT_EQ(mp->ports.size(), 2u);
+  for (const auto& port : mp->ports) {
+    ASSERT_NE(port.prototype, nullptr) << port.name;
+    EXPECT_TRUE(port.prototype->func_args.empty()) << port.name;
+  }
+  EXPECT_EQ(mp->ports[0].name, "run");
+  EXPECT_EQ(mp->ports[1].name, "size");
+}
+
+TEST(ModportDeclarationParsing, AModportCutOffAfterACommaIsReported) {
+  auto r = Parse(
+      "interface bus;\n"
+      "  logic a;\n"
+      "  modport mp(input a,");
+  EXPECT_TRUE(ReportedError(r.diags, "expected ')', got EOF", 3, "25.5"));
+}
+
 }  // namespace

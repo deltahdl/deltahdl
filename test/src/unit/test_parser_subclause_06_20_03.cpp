@@ -228,4 +228,28 @@ TEST(TypeParameterParsing, TypeWrittenInPlaceForAValueParameterIsReported) {
   }
 }
 
+TEST(TypeParameterParsing, TypesWithoutADefaultContinueTheGroup) {
+  auto r = Parse(
+      "package p;\n"
+      "  typedef int t;\n"
+      "endpackage\n"
+      "module m #(type A, B, C = int, D);\n"
+      "endmodule\n"
+      "module n #(type A, p::t x = 1);\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->modules.size(), 2u);
+  auto* m = r.cu->modules[0];
+  ASSERT_EQ(m->params.size(), 4u);
+  for (const char* name : {"A", "B", "C", "D"}) {
+    EXPECT_TRUE(m->type_param_names.count(name)) << name;
+  }
+  auto* n = r.cu->modules[1];
+  ASSERT_EQ(n->params.size(), 2u);
+  EXPECT_EQ(n->params[1].first, "x");
+  EXPECT_TRUE(n->type_param_names.count("A"));
+  EXPECT_FALSE(n->type_param_names.count("x"));
+}
+
 }  // namespace

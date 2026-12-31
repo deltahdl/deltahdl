@@ -534,4 +534,19 @@ TEST(IntegerLiteralParsing, HexDigitsBehindABaseDrawNoReport) {
       ParseOk("module top(); logic [31:0] a; initial a = 4'haf; endmodule\n"));
 }
 
+TEST(IntegerLiteralParsing, ATabBeforeTheBaseLeavesTheSizeAsWritten) {
+  auto r = ParseWithDiag(
+      "module t;\n"
+      "  initial x = 5\t'd16;\n"
+      "endmodule\n");
+  EXPECT_EQ(WarningCount(*r.diag), 0u);
+  delete r.diag;
+  auto narrow = ParseWithDiag(
+      "module t;\n"
+      "  initial x = 4\t'd16;\n"
+      "endmodule\n");
+  EXPECT_EQ(WarningCount(*narrow.diag), 1u);
+  delete narrow.diag;
+}
+
 }  // namespace

@@ -201,4 +201,15 @@ TEST(OperatorBindingPower, ANonOperatorHasNone) {
   EXPECT_EQ(PrefixBindingPower(TokenKind::kStar), -1);
 }
 
+TEST(Precedence, InsideLowerThanAdd) {
+  auto* rhs = ParsePrecedenceRhs(
+      "module t;\n"
+      "  initial x = a + b inside {3};\n"
+      "endmodule\n");
+  ASSERT_NE(rhs, nullptr);
+  EXPECT_EQ(rhs->kind, ExprKind::kInside);
+  ASSERT_NE(rhs->lhs, nullptr);
+  EXPECT_EQ(rhs->lhs->op, TokenKind::kPlus);
+}
+
 }  // namespace

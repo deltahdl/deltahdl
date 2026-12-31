@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <string_view>
 
 #include "fixture_parser.h"
@@ -370,6 +371,47 @@ TEST(BlockItemDeclParsing, NettypeDeclIsABlockItem) {
   ASSERT_EQ(items.size(), 3U);
   EXPECT_TRUE(declares_nettype(items[1]->func_body_stmts[0], "rt"));
   EXPECT_TRUE(declares_nettype(items[2]->func_body_stmts[0], "nb"));
+}
+
+TEST(BlockItemDeclParsing, VarPrefixWithARangeAndNoTypeName) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial begin\n"
+      "    var [3:0] x;\n"
+      "    x = 2;\n"
+      "  end\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* stmt = FirstInitialStmt(r);
+  ASSERT_NE(stmt, nullptr);
+  EXPECT_EQ(stmt->kind, StmtKind::kVarDecl);
+  EXPECT_EQ(stmt->var_name, "x");
+  ASSERT_NE(stmt->var_decl_type.packed_dim_left, nullptr);
+  EXPECT_EQ(stmt->var_decl_type.packed_dim_left->int_val, 3u);
+}
+
+TEST(BlockItemDeclParsing, ATypeNameThatBreaksOffIsReported) {
+  for (const char* item :
+       {"$unit.T x;", "$unit::3 x;", "p::3 x;", "T::3 x;", "T #5 x;"}) {
+    auto r = Parse(std::string("typedef int T;\n"
+                               "module m;\n"
+                               "  initial begin\n"
+                               "    ") +
+                   item +
+                   "\n"
+                   "  end\n"
+                   "endmodule\n");
+    EXPECT_TRUE(ErrorOnLine(r.diags, 4)) << item;
+  }
+}
+
+TEST(BlockItemDeclParsing, AnAttributeCutOffByTheEndIsReported) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial begin\n"
+      "    (* keep");
+  EXPECT_TRUE(ErrorOnLine(r.diags, 3));
 }
 
 }  // namespace

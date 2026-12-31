@@ -53,7 +53,7 @@ static bool IsIntegerAtomType(TokenKind kind) {
 }
 
 static int LiteralDigitValue(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
+  if (c <= '9') return c - '0';
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;
   return -1;
@@ -76,28 +76,25 @@ uint64_t ParseIntText(std::string_view text) {
   if (tick == std::string::npos) return FoldDigitsModulo64(buf, 10);
 
   size_t i = tick + 1;
-  if (i < buf.size() && (buf[i] == 's' || buf[i] == 'S')) ++i;
+  if (buf[i] == 's' || buf[i] == 'S') ++i;
   uint64_t base = 10;
-  if (i < buf.size()) {
-    switch (buf[i]) {
-      case 'h':
-      case 'H':
-        base = 16;
-        break;
-      case 'b':
-      case 'B':
-        base = 2;
-        break;
-      case 'o':
-      case 'O':
-        base = 8;
-        break;
-      default:
-        break;
-    }
-    ++i;
+  switch (buf[i]) {
+    case 'h':
+    case 'H':
+      base = 16;
+      break;
+    case 'b':
+    case 'B':
+      base = 2;
+      break;
+    case 'o':
+    case 'O':
+      base = 8;
+      break;
+    default:
+      break;
   }
-  return FoldDigitsModulo64(std::string_view(buf).substr(i), base);
+  return FoldDigitsModulo64(std::string_view(buf).substr(i + 1), base);
 }
 
 Expr* Parser::ParseExpr() {
@@ -306,10 +303,8 @@ Expr* Parser::ParseThisOrSuperExpr() {
   Expr* result = ParseMemberAccessChain(super_tok);
 
   if (super_tok.kind == TokenKind::kKwSuper) {
-    for (auto* e = result; e && e->kind == ExprKind::kMemberAccess;
-         e = e->lhs) {
-      if (e->rhs && e->rhs->kind == ExprKind::kIdentifier &&
-          e->rhs->text == "super") {
+    for (auto* e = result; e->kind == ExprKind::kMemberAccess; e = e->lhs) {
+      if (e->rhs->text == "super") {
         diag_.Error(e->rhs->range.start, "'super.super' is not allowed",
                     Subclause("8.15"));
         break;
@@ -531,14 +526,8 @@ Expr* Parser::TryParseUserTypeCast(const Token& tok) {
     auto* pat = ParseAssignmentPattern();
     return ParseMethodTail(MakeTextCast(arena_, tok.text, tok.loc, pat));
   }
-  if (!Check(TokenKind::kApostrophe)) return nullptr;
-  auto saved = lexer_.SavePos();
-  Consume();
-  if (!Check(TokenKind::kLParen)) {
-    lexer_.RestorePos(saved);
-    return nullptr;
-  }
-  Consume();
+  if (!Match(TokenKind::kApostrophe)) return nullptr;
+  Expect(TokenKind::kLParen, Subclause("6.24.1"));
   auto* value = ParseExpr();
   auto* cast = MakeTextCast(arena_, tok.text, tok.loc, value);
   Expect(TokenKind::kRParen, Subclause("6.24.1"));
@@ -551,17 +540,12 @@ Expr* Parser::TryParseIdentifierCast(Expr* base, bool* handled) {
     auto* pat = ParseAssignmentPattern();
     return ParseMethodTail(MakeNodeCast(arena_, base, pat));
   }
-  if (Check(TokenKind::kApostrophe)) {
-    auto saved = lexer_.SavePos();
-    Consume();
-    if (Check(TokenKind::kLParen)) {
-      Consume();
-      auto* value = ParseExpr();
-      auto* cast = MakeNodeCast(arena_, base, value);
-      Expect(TokenKind::kRParen, Subclause("6.24.1"));
-      return ParseMethodTail(cast);
-    }
-    lexer_.RestorePos(saved);
+  if (Match(TokenKind::kApostrophe)) {
+    Expect(TokenKind::kLParen, Subclause("6.24.1"));
+    auto* value = ParseExpr();
+    auto* cast = MakeNodeCast(arena_, base, value);
+    Expect(TokenKind::kRParen, Subclause("6.24.1"));
+    return ParseMethodTail(cast);
   }
   *handled = false;
   return base;
@@ -665,7 +649,7 @@ void Parser::ParseCallArgs(Expr* call) {
     call->args.push_back(expr);
     return;
   }
-  if (Check(TokenKind::kComma) || Check(TokenKind::kRParen)) {
+  if (Check(TokenKind::kComma)) {
     call->args.push_back(nullptr);
   } else {
     call->args.push_back(ParseExpr());

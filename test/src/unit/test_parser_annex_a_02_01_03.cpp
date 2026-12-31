@@ -853,4 +853,23 @@ TEST(TypeDeclParsing, AParameterListTheSourceEndsInIsReported) {
   EXPECT_TRUE(ReportedError(r.diags, "expected ')'", 2, "23.10.2"));
 }
 
+TEST(TypeDeclParsing, DataDeclVarPrefixOnAStructureAndAUnion) {
+  auto r = Parse(
+      "module m;\n"
+      "  var struct packed { logic a; } [3:0] s;\n"
+      "  var union { int i; bit [31:0] b; } u;\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const auto& items = r.cu->modules[0]->items;
+  ASSERT_EQ(items.size(), 2u);
+  EXPECT_TRUE(items[0]->has_explicit_var);
+  EXPECT_EQ(items[0]->data_type.kind, DataTypeKind::kStruct);
+  ASSERT_NE(items[0]->data_type.packed_dim_left, nullptr);
+  EXPECT_EQ(items[0]->data_type.packed_dim_left->int_val, 3u);
+  EXPECT_TRUE(items[1]->has_explicit_var);
+  EXPECT_EQ(items[1]->data_type.kind, DataTypeKind::kUnion);
+  EXPECT_EQ(items[1]->data_type.packed_dim_left, nullptr);
+}
+
 }  // namespace

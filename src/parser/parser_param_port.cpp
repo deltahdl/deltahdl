@@ -24,9 +24,8 @@ struct ParserParamPortHelpers {
                                      bool is_localparam_group) {
     const DataTypeKind kRestriction = p.ParseTypeParamRestriction();
     auto name = p.Expect(TokenKind::kIdentifier, Subclause("6.20.3"));
-    if (kRestriction != DataTypeKind::kImplicit &&
-        out.type_param_restrictions != nullptr) {
-      (*out.type_param_restrictions)[name.text] = kRestriction;
+    if (kRestriction != DataTypeKind::kImplicit) {
+      out.type_param_restrictions[name.text] = kRestriction;
     }
     bool has_default = false;
     DataType def_type;
@@ -48,8 +47,8 @@ struct ParserParamPortHelpers {
                     Subclause("6.20.1"));
     }
     out.params.push_back({name.text, nullptr});
-    if (out.locs) out.locs->push_back(name.loc);
-    if (out.param_types) out.param_types->push_back(def_type);
+    out.locs.push_back(name.loc);
+    out.param_types.push_back(def_type);
     out.type_param_names.insert(name.text);
     if (is_localparam_group) out.localparam_port_names.insert(name.text);
     p.known_types_.insert(name.text);
@@ -100,7 +99,7 @@ struct ParserParamPortHelpers {
     }
     auto name = p.Expect(TokenKind::kIdentifier, Subclause("6.20.2"));
     if (p.Check(TokenKind::kLBracket)) {
-      p.ParseUnpackedDims((*out.unpacked_dims)[name.text]);
+      p.ParseUnpackedDims(out.unpacked_dims[name.text]);
     }
     Expr* default_val = nullptr;
     if (p.Match(TokenKind::kEq)) {
@@ -115,8 +114,8 @@ struct ParserParamPortHelpers {
                     Subclause("6.20.1"));
     }
     out.params.push_back({name.text, default_val});
-    if (out.locs) out.locs->push_back(name.loc);
-    if (out.param_types) out.param_types->push_back(dtype);
+    out.locs.push_back(name.loc);
+    out.param_types.push_back(dtype);
     if (is_localparam_group) out.localparam_port_names.insert(name.text);
   }
 };

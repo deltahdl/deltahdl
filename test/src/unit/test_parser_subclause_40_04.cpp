@@ -305,4 +305,21 @@ TEST(FsmPragmaBinding, APragmaAfterTheNameOfAParameterNamesNoState) {
   }
 }
 
+TEST(FsmPragmaBinding, AModuleOnOneLineHoldsTheFsmWrittenInIt) {
+  const std::string kModule =
+      "module top; parameter /* tool enum e */ A = 0, B = 1; "
+      "/* tool state_vector st enum e */ logic [1:0] st; endmodule";
+  EXPECT_EQ(FsmsWritten(kModule), "st//e/A,B");
+}
+
+TEST(FsmPragmaBinding, AStateVectorBeforeTheFirstModuleIsNoFsm) {
+  for (const char* gap : {" ", "\n"}) {
+    EXPECT_EQ(
+        FsmsWritten(std::string("/* tool state_vector st enum e */") + gap +
+                    "module top; parameter /* tool enum e */ A = 0, B = 1; "
+                    "logic [1:0] st; endmodule"),
+        "");
+  }
+}
+
 }  // namespace

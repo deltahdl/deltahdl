@@ -14,9 +14,8 @@ namespace delta {
 
 void Parser::ParseDesignStatement(ConfigDecl* decl) {
   Expect(TokenKind::kKwDesign, Subclause("33.4.1.1"));
-  while (!Check(TokenKind::kSemicolon) && !AtEnd()) {
-    if (!CheckIdentifier()) break;
-    Token first = ExpectIdentifier(Subclause("33.4.1.1"));
+  while (CheckIdentifier()) {
+    Token first = Consume();
     std::string_view lib;
     Token cell = first;
     if (Match(TokenKind::kDot)) {
@@ -30,9 +29,7 @@ void Parser::ParseDesignStatement(ConfigDecl* decl) {
 
 void Parser::ParseLiblistClause(ConfigRule* rule) {
   Expect(TokenKind::kKwLiblist, Subclause("33.4.1.5"));
-  while (CheckIdentifier() && !Check(TokenKind::kSemicolon) && !AtEnd()) {
-    rule->liblist.push_back(ExpectIdentifier(Subclause("33.4.1.5")).text);
-  }
+  while (CheckIdentifier()) rule->liblist.push_back(Consume().text);
 }
 
 void Parser::ParseNamedParamAssignment(ConfigRule* rule) {
@@ -145,7 +142,6 @@ struct ParserConfigHelpers {
       std::vector<ModuleItem*> items;
       p.ParseParamDecl(items);
       for (auto* item : items) {
-        if (item->kind != ModuleItemKind::kParamDecl) continue;
         decl->local_params.push_back(
             {item->name, item->init_expr, item->data_type,
              item->data_type.kind == DataTypeKind::kVoid, item->loc});

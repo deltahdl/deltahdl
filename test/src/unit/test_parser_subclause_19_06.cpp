@@ -215,4 +215,42 @@ TEST_F(VerifyParseTest, LoneIdentifierOtherThanTheCrossLabelIsACrossSet) {
             SelectExpressionKind::kCrossSet);
 }
 
+TEST_F(VerifyParseTest, TheCrossLabelIsAnOperandAndTakesAGuard) {
+  auto* unit = Parse(R"(
+    module m;
+      bit [1:0] a, b;
+      bit en;
+      covergroup cg;
+        X: cross a, b {
+          bins guarded = X iff (en);
+          bins both = X && binsof(a);
+          bins either = X || binsof(b);
+          bins grouped = (X);
+        }
+      endgroup
+    endmodule
+  )");
+  EXPECT_FALSE(diag_.HasErrors());
+  const CovergroupDecl* cg = nullptr;
+  for (const ModuleItem* item : unit->modules[0]->items) {
+    if (item->kind == ModuleItemKind::kCovergroupDecl) cg = item->covergroup;
+  }
+  ASSERT_NE(cg, nullptr);
+  ASSERT_EQ(cg->items.size(), 1u);
+  const CoverCrossDecl* x = cg->items[0].cover_cross;
+  ASSERT_EQ(x->body.size(), 4u);
+  EXPECT_EQ(x->body[0].bins.select->kind,
+            SelectExpressionKind::kCrossIdentifier);
+  EXPECT_NE(x->body[0].bins.iff, nullptr);
+  const SelectExpression* both = x->body[1].bins.select;
+  ASSERT_EQ(both->kind, SelectExpressionKind::kAnd);
+  EXPECT_EQ(both->lhs->kind, SelectExpressionKind::kCrossIdentifier);
+  const SelectExpression* either = x->body[2].bins.select;
+  ASSERT_EQ(either->kind, SelectExpressionKind::kOr);
+  EXPECT_EQ(either->lhs->kind, SelectExpressionKind::kCrossIdentifier);
+  const SelectExpression* grouped = x->body[3].bins.select;
+  ASSERT_EQ(grouped->kind, SelectExpressionKind::kParenthesized);
+  EXPECT_EQ(grouped->lhs->kind, SelectExpressionKind::kCrossIdentifier);
+}
+
 }  // namespace

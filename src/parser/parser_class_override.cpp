@@ -38,7 +38,7 @@ struct ParserClassOverrideHelpers {
                                       SourceLoc loc) {
     if (spec == TokenKind::kKwFinal) {
       seen.has_final = true;
-      if (item) item->is_method_final = true;
+      item->is_method_final = true;
       return;
     }
     if (seen.has_final) {
@@ -48,11 +48,11 @@ struct ParserClassOverrideHelpers {
     }
     if (spec == TokenKind::kKwInitial) {
       seen.initial = true;
-      if (item) item->is_method_initial = true;
+      item->is_method_initial = true;
       return;
     }
     seen.extends = true;
-    if (item) item->is_method_extends = true;
+    item->is_method_extends = true;
   }
 };
 

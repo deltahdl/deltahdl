@@ -458,10 +458,10 @@ void Parser::ParseParamsPortsAndSemicolon(ModuleDecl& decl) {
     ParamPortList out{decl.params,
                       decl.type_param_names,
                       decl.localparam_port_names,
-                      &decl.param_types,
-                      &decl.param_port_unpacked_dims,
-                      &decl.param_port_locs};
-    out.type_param_restrictions = &decl.type_param_restrictions;
+                      decl.param_types,
+                      decl.param_port_unpacked_dims,
+                      decl.param_port_locs,
+                      decl.type_param_restrictions};
     ParseParamPortDecls(out);
     Expect(TokenKind::kRParen, Subclause("23.2.3"));
   }

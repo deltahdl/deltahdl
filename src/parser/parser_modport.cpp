@@ -77,10 +77,8 @@ static Direction TokenToDirection(TokenKind tk) {
       return Direction::kOutput;
     case TokenKind::kKwInout:
       return Direction::kInout;
-    case TokenKind::kKwRef:
-      return Direction::kRef;
     default:
-      return Direction::kNone;
+      return Direction::kRef;
   }
 }
 

@@ -321,4 +321,36 @@ TEST(CovergroupItemSyntax, AGuardWithNothingBehindIffIsReported) {
   EXPECT_EQ(r.diags.size(), 1u);
 }
 
+TEST(CovergroupItemSyntax, ABracketThatOpensNoRepetitionIsReported) {
+  auto r = Parse(
+      "module m;\n"
+      "  int x;\n"
+      "  covergroup cg;\n"
+      "    coverpoint x {\n"
+      "      bins a = (1 [*3] => 2);\n"
+      "      bins b = (1 [3] => 2);\n"
+      "    }\n"
+      "  endgroup\n"
+      "endmodule\n");
+  EXPECT_FALSE(ErrorOnLine(r.diags, 5));
+  EXPECT_TRUE(ErrorOnLine(r.diags, 6));
+}
+
+TEST(CovergroupItemSyntax, ACrossCutOffByTheEndIsReported) {
+  for (const char* rest : {"", " {"}) {
+    auto r = Parse(std::string("module m;\n"
+                               "  int x, y;\n"
+                               "  covergroup cg;\n"
+                               "    cross x, y") +
+                   rest);
+    EXPECT_TRUE(
+        ReportedError(r.diags, "expected 'endgroup', got EOF", 4, "19.3"))
+        << rest;
+    EXPECT_EQ(ReportedError(r.diags, "expected '}', got EOF", 4, "A.2.11"),
+              *rest != '\0')
+        << rest;
+    EXPECT_TRUE(r.has_errors) << rest;
+  }
+}
+
 }  // namespace

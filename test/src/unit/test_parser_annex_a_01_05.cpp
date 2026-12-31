@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_design.h"
@@ -410,6 +412,34 @@ TEST(ConfigSourceText, UseClauseCommaBeforeTheFirstAssignmentIsReported) {
                             "a use clause's first parameter assignment follows "
                             "its cell with no comma",
                             3, "A.1.5"));
+}
+
+TEST(ConfigSourceText, UseClauseThatBreaksOffIsReported) {
+  for (const char* clause : {"use lib.;", "use lib.adder : work;"}) {
+    auto r = Parse(std::string("config cfg;\n"
+                               "  design lib.top;\n"
+                               "  instance top.a1 ") +
+                   clause +
+                   "\n"
+                   "endconfig\n");
+    EXPECT_TRUE(ErrorOnLine(r.diags, 3)) << clause;
+  }
+}
+
+TEST(ConfigSourceText, ASecondDesignWithoutItsSemicolonIsReported) {
+  for (const char* rest : {"\nendconfig\n", ""}) {
+    auto r = Parse(std::string("config cfg;\n"
+                               "  design lib.top;\n"
+                               "  design lib.other") +
+                   rest);
+    EXPECT_TRUE(ReportedError(
+        r.diags, "duplicate 'design' statement in config 'cfg'", 3, "33.4.1.1"))
+        << rest;
+    EXPECT_EQ(
+        ReportedError(r.diags, "expected 'endconfig', got EOF", 3, "33.4.1"),
+        *rest == '\0')
+        << rest;
+  }
 }
 
 }  // namespace

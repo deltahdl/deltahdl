@@ -24,17 +24,13 @@ static uint32_t ExtractLiteralSize(std::string_view text) {
   for (size_t i = 0; i < tick; ++i) {
     char c = text[i];
     if (c == '_' || c == ' ' || c == '\t') continue;
-    if (c < '0' || c > '9') return 0;
     size = size * 10 + (c - '0');
   }
   return static_cast<uint32_t>(size);
 }
 
 static bool HasXZDigits(std::string_view text) {
-  auto tick = text.find('\'');
-  if (tick == std::string_view::npos) return false;
-  for (size_t i = tick + 1; i < text.size(); ++i) {
-    char c = text[i];
+  for (char c : text.substr(text.find('\''))) {
     if (c == 'x' || c == 'X' || c == 'z' || c == 'Z' || c == '?') return true;
   }
   return false;
@@ -72,7 +68,7 @@ Expr* Parser::MakeLiteral(ExprKind kind, const Token& tok) {
     lit->int_val = ParseIntText(tok.text);
     WarnSizedOverflow(tok);
   } else if (kind == ExprKind::kUnbasedUnsizedLiteral) {
-    if (tok.text.size() >= 2 && tok.text[1] == '1') {
+    if (tok.text[1] == '1') {
       lit->int_val = ~uint64_t{0};
     }
   } else if (kind == ExprKind::kRealLiteral || kind == ExprKind::kTimeLiteral) {
@@ -106,7 +102,6 @@ void Parser::WarnSizedOverflow(const Token& tok) {
 }
 
 static bool IsSimpleDecimalText(std::string_view text) {
-  if (text.empty()) return false;
   for (char c : text) {
     if (!std::isdigit(static_cast<unsigned char>(c)) && c != '_') return false;
   }
@@ -128,7 +123,7 @@ Expr* Parser::ParseIntLiteralPrimary(const Token& tok) {
     return lit;
   }
   if (IsSimpleDecimalText(tok.text) && Check(TokenKind::kIntLiteral) &&
-      !CurrentToken().text.empty() && CurrentToken().text.front() == '\'') {
+      CurrentToken().text.front() == '\'') {
     Token based = Consume();
     auto* joined = arena_.Create<std::string>(std::string(tok.text) + " " +
                                               std::string(based.text));
@@ -139,14 +134,8 @@ Expr* Parser::ParseIntLiteralPrimary(const Token& tok) {
     WarnSizedOverflow(whole);
     return lit;
   }
-  if (!Check(TokenKind::kApostrophe)) return lit;
-  auto saved = lexer_.SavePos();
-  Consume();
-  if (!Check(TokenKind::kLParen)) {
-    lexer_.RestorePos(saved);
-    return lit;
-  }
-  Consume();
+  if (!Match(TokenKind::kApostrophe)) return lit;
+  Expect(TokenKind::kLParen, Subclause("6.24.1"));
   auto* value = ParseExpr();
   auto* cast = MakeNodeCast(arena_, lit, value);
   Expect(TokenKind::kRParen, Subclause("6.24.1"));

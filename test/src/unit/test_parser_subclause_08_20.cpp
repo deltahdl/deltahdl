@@ -265,4 +265,14 @@ TEST(VirtualMethodParsing, TaskInitialSpecifier) {
   EXPECT_TRUE(m->is_method_initial);
 }
 
+TEST(VirtualMethodParsing, AColonBeforeAnotherKeywordIsRejected) {
+  auto r = Parse(
+      "class C;\n"
+      "  virtual function :initial void f1(); endfunction\n"
+      "  virtual function :static void f2(); endfunction\n"
+      "endclass\n");
+  EXPECT_FALSE(ErrorOnLine(r.diags, 2));
+  EXPECT_TRUE(ErrorOnLine(r.diags, 3));
+}
+
 }  // namespace

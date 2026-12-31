@@ -15,8 +15,7 @@ namespace delta {
 namespace {
 
 bool StandsBefore(SourceLoc a, SourceLoc b) {
-  return a.file_id == b.file_id &&
-         (a.line < b.line || (a.line == b.line && a.column < b.column));
+  return a.line < b.line || (a.line == b.line && a.column < b.column);
 }
 
 ModuleDecl* ModuleHolding(const CompilationUnit& unit, SourceLoc loc) {
@@ -55,7 +54,7 @@ std::vector<std::string_view> StatesOf(const ModuleDecl& mod,
 void AddFsm(const CompilationUnit& unit, SourceLoc loc, FsmDecl fsm) {
   ModuleDecl* mod = ModuleHolding(unit, loc);
   if (mod == nullptr) return;
-  if (fsm.enum_name.empty() && fsm.state_signals.size() == 1) {
+  if (fsm.enum_name.empty()) {
     fsm.enum_name = SignalEnumOf(*mod, fsm.state_signals.front());
   }
   if (fsm.enum_name.empty()) return;
