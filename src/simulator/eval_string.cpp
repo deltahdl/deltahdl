@@ -19,6 +19,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_hier.h"
@@ -497,9 +498,8 @@ static bool ReadBareStringProperty(const Expr* name, SimContext& ctx,
 
 static bool ReadScopedStringProperty(const Expr* access, SimContext& ctx,
                                      Arena& arena, std::string& str) {
-  if (access->lhs->kind != ExprKind::kIdentifier) return false;
-  if (!PropertyIsString(ctx.FindClassType(access->lhs->text), access->rhs->text,
-                        ctx)) {
+  if (!PropertyIsString(ClassOfScopePrefix(access->lhs, ctx, arena),
+                        access->rhs->text, ctx)) {
     return false;
   }
   str = Logic4VecToString(EvalExpr(access, ctx, arena));

@@ -525,4 +525,66 @@ TEST(StringInAnInstance, EachMethodThatStoresANumberWritesIt) {
       "-7\nff\n10\n101\n1.50\n");
 }
 
+constexpr std::string_view kClassesWithStrings =
+    "package pk;\n"
+    "  class C; static string s = \"abc\"; endclass\n"
+    "  class D extends C; endclass\n"
+    "  class O;\n"
+    "    class C; static string s = \"inner\"; endclass\n"
+    "  endclass\n"
+    "  class W; function int len(); return 42; endfunction endclass\n"
+    "  class H; static W w = new; endclass\n"
+    "endpackage\n"
+    "class U; static string s = \"unit\"; endclass\n"
+    "class Outer;\n"
+    "  class C; static string s = \"nested7\"; endclass\n"
+    "endclass\n"
+    "class P #(parameter string text = \"none\");\n"
+    "  static string s = text;\n"
+    "endclass\n"
+    "typedef P#(\"typed in\") typed_t;\n";
+
+std::string OutputWithClasses(std::string_view statements) {
+  SimFixture f;
+  std::string out =
+      RunCapture(std::format("{}module t;\n  initial begin\n{}  end\n"
+                             "endmodule\n",
+                             kClassesWithStrings, statements),
+                 f);
+  EXPECT_FALSE(f.diag.HasErrors()) << statements;
+  return out;
+}
+
+std::string LengthAndUpperCaseOf(std::string_view name) {
+  return OutputWithClasses(
+      std::format("    $display(\"%0d %s\", {0}.len(), {0}.toupper());\n"
+                  "    $display(\"%0d %s\", {0}.len, {0}.toupper);\n",
+                  name));
+}
+
+TEST(StringNamedByScope, AMethodReadsItWhateverScopesNameItsClass) {
+  EXPECT_EQ(LengthAndUpperCaseOf("pk::C::s"), "3 ABC\n3 ABC\n");
+  EXPECT_EQ(LengthAndUpperCaseOf("pk::D::s"), "3 ABC\n3 ABC\n");
+  EXPECT_EQ(LengthAndUpperCaseOf("pk::O::C::s"), "5 INNER\n5 INNER\n");
+  EXPECT_EQ(LengthAndUpperCaseOf("Outer::C::s"), "7 NESTED7\n7 NESTED7\n");
+  EXPECT_EQ(LengthAndUpperCaseOf("U::s"), "4 UNIT\n4 UNIT\n");
+  EXPECT_EQ(LengthAndUpperCaseOf("P#(\"given\")::s"), "5 GIVEN\n5 GIVEN\n");
+  EXPECT_EQ(LengthAndUpperCaseOf("typed_t::s"), "8 TYPED IN\n8 TYPED IN\n");
+}
+
+TEST(StringNamedByScope, PutcWritesItWhateverScopesNameItsClass) {
+  EXPECT_EQ(
+      OutputWithClasses("    pk::C::s.putc(0, \"z\");\n"
+                        "    pk::O::C::s.putc(1, \"y\");\n"
+                        "    Outer::C::s.putc(6, \"x\");\n"
+                        "    $display(\"%s %s %s\", pk::C::s, pk::O::C::s,\n"
+                        "             Outer::C::s);\n"),
+      "zbc iyner nestedx\n");
+}
+
+TEST(StringNamedByScope, AHandleNamedByScopeRunsItsClasssOwnLen) {
+  EXPECT_EQ(OutputWithClasses("    $display(\"%0d\", pk::H::w.len());\n"),
+            "42\n");
+}
+
 }  // namespace
