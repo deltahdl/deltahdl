@@ -24,12 +24,16 @@
 
 namespace delta {
 
+static bool RightNamesAMember(const Expr& e) {
+  return e.kind == ExprKind::kMemberAccess || e.kind == ExprKind::kTagged;
+}
+
 Expr* RewriteExpr(const Expr* e, const ExprRewrite& rewrite, Arena& arena) {
   if (e == nullptr) return nullptr;
   if (Expr* replaced = rewrite(e)) return replaced;
   auto* copy = arena.Create<Expr>(*e);
   copy->lhs = RewriteExpr(e->lhs, rewrite, arena);
-  copy->rhs = RewriteExpr(e->rhs, rewrite, arena);
+  if (!RightNamesAMember(*e)) copy->rhs = RewriteExpr(e->rhs, rewrite, arena);
   copy->condition = RewriteExpr(e->condition, rewrite, arena);
   copy->true_expr = RewriteExpr(e->true_expr, rewrite, arena);
   copy->false_expr = RewriteExpr(e->false_expr, rewrite, arena);
@@ -41,7 +45,6 @@ Expr* RewriteExpr(const Expr* e, const ExprRewrite& rewrite, Arena& arena) {
   copy->repeat_count = RewriteExpr(e->repeat_count, rewrite, arena);
   for (auto*& arg : copy->args) arg = RewriteExpr(arg, rewrite, arena);
   for (auto*& elem : copy->elements) elem = RewriteExpr(elem, rewrite, arena);
-  for (auto*& key : copy->pattern_keys) key = RewriteExpr(key, rewrite, arena);
   return copy;
 }
 
