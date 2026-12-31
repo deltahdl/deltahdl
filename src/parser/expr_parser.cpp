@@ -17,6 +17,7 @@
 #include "parser/expr_parser_internal.h"
 #include "parser/operator_binding_power.h"
 #include "parser/parser.h"
+#include "parser/parser_token_skips.h"
 
 namespace delta {
 
@@ -450,6 +451,11 @@ Expr* Parser::ParseCastOrTypedPattern() {
   if (Check(TokenKind::kApostrophe)) {
     lexer_.RestorePos(saved);
     return ParseCastExpr();
+  }
+
+  if (!IsDataTypeKeyword(type_tok.kind)) {
+    diag_.Error(type_tok.loc, "expected expression", Subclause("11.2"));
+    return MakeErrorExpr(arena_, type_tok.loc);
   }
 
   auto* id = arena_.Create<Expr>();

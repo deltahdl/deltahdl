@@ -192,4 +192,17 @@ TEST(DeclarationRangeParsing, DataTypeIndexFormsAreRead) {
   }
 }
 
+TEST(DeclarationRangeParsing, AKeywordThatIsNoDataTypeIsNoIndexType) {
+  auto r = Parse(
+      "module m;\n"
+      "  int a[void];\n"
+      "  int b[signed];\n"
+      "  int c[unsigned];\n"
+      "  int d[const];\n"
+      "  int e[int];\n"
+      "endmodule\n");
+  ExpectErrorsOn(r.diags, "expected expression", {2, 3, 4, 5}, "11.2");
+  ExpectNoErrorOn(r.diags, {6});
+}
+
 }  // namespace

@@ -637,6 +637,24 @@ TEST(PrimaryParsing, ErrorLocalQualifierAfterAPatternInAConstraintBlock) {
   EXPECT_EQ(r.diags.size(), 1u);
 }
 
+TEST(PrimaryParsing, AKeywordThatIsNoDataTypeIsNoPrimary) {
+  for (const char* word : {"void", "signed", "unsigned", "const"}) {
+    SCOPED_TRACE(word);
+    auto r =
+        Parse(std::string("module m;\n"
+                          "  int x;\n"
+                          "  initial begin\n"
+                          "    x = ") +
+              word + ";\n    x = 1 + " + word + ";\n    x = $bits(" + word +
+              ");\n"
+              "    x = signed'(x) + unsigned'(x) + const'(x);\n"
+              "  end\n"
+              "endmodule\n");
+    ExpectErrorsOn(r.diags, "expected expression", {4, 5, 6}, "11.2");
+    ExpectNoErrorOn(r.diags, {7});
+  }
+}
+
 TEST(PrimaryParsing, ErrorLocalQualifierInAnUnclosedConstraintBlock) {
   auto r = Parse(
       "class C;\n"
