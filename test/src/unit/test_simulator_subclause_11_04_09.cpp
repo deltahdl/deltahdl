@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <bit>
 #include <cstdint>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -587,6 +590,25 @@ TEST(OperatorSim, ReductionOverParameterOperand) {
       f, "r");
   ASSERT_NE(r, nullptr);
   EXPECT_EQ(r->value.ToUint64(), 1u);
+}
+
+uint64_t OddParity(uint64_t value) { return std::popcount(value) % 2; }
+
+TEST(ReductionOperatorSim, EachOperatorReducesEveryValueInAnAssignment) {
+  constexpr std::string_view kOperand = "logic [3:0] a, b";
+  ExpectAssignSweep(kOperand, "&a", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a == 15; });
+  ExpectAssignSweep(kOperand, "~&a", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a != 15; });
+  ExpectAssignSweep(kOperand, "|a", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a != 0; });
+  ExpectAssignSweep(kOperand, "~|a", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a == 0; });
+  ExpectAssignSweep(kOperand, "^a", 1,
+                    [](uint64_t a, uint64_t) { return OddParity(a); });
+  for (const char* even : {"~^a", "^~a"})
+    ExpectAssignSweep(kOperand, even, 1,
+                      [](uint64_t a, uint64_t) { return 1 - OddParity(a); });
 }
 
 }  // namespace

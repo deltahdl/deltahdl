@@ -173,6 +173,24 @@ TEST(ExpressionSim, IndexedPartSelectMinus) {
   EXPECT_EQ(var->value.ToUint64(), 0xAu);
 }
 
+TEST(ExpressionSim, IndexedPartSelectsFollowTheirVectorInAssignments) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [15:0] data;\n"
+                       "  wire [7:0] hi, lo;\n"
+                       "  assign hi = data[15-:8];\n"
+                       "  assign lo = data[0+:8];\n"
+                       "  initial begin\n"
+                       "    data = 16'hABCD;\n"
+                       "    #1 $write(\"%h %h \", hi, lo);\n"
+                       "    data = 16'h1234;\n"
+                       "    #1 $display(\"%h %h\", hi, lo);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "ab cd 12 34\n");
+}
+
 TEST(ExpressionSim, IndexedPartSelectRuntimeVaryingBase) {
   SimFixture f;
   auto* var = RunAndFindVar(

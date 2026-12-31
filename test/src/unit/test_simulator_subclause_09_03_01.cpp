@@ -55,6 +55,24 @@ TEST(SequentialBlockSimulation, EmptySeqBlockNoOp) {
   EXPECT_EQ(var->value.ToUint64(), 42u);
 }
 
+TEST(SequentialBlockSimulation, AnEmptyBlockInAlwaysCombChangesNothing) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic a, b;\n"
+                       "  always_comb begin\n"
+                       "    a = b;\n"
+                       "    begin\n"
+                       "    end\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    b = 1; #1 $write(\"%b\", a);\n"
+                       "    b = 0; #1 $display(\"%b\", a);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "10\n");
+}
+
 TEST(SequentialBlockSimulation, RelativeDelaySemantics) {
   SimFixture f;
   auto* snap = RunAndFindVar(

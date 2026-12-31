@@ -72,6 +72,73 @@ TEST(LoopGenerateIndexSim, NegativeIndexIsSigned) {
                  "out", {7u, 9u, 9u});
 }
 
+std::string DrivenByBlocks(const std::string& blocks) {
+  SimFixture f;
+  return RunCapture(
+      "module m #(parameter Q = 4'b0101)\n"
+      "    (input [3:0] a, output logic [3:0] y);\n" +
+          blocks +
+          "endmodule\n"
+          "module t;\n"
+          "  logic [3:0] a;\n"
+          "  wire [3:0] y;\n"
+          "  m u(a, y);\n"
+          "  initial begin\n"
+          "    a = 4'b1111; #1 $write(\"%b \", y);\n"
+          "    a = 4'b0110; #1 $display(\"%b\", y);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(LoopGenerateIndexSim, AContinuousAssignmentReadsABitOfTheIndex) {
+  EXPECT_EQ(DrivenByBlocks("  for (genvar i = 0; i < 4; i++) begin : g\n"
+                           "    assign y[i] = a[i] & i[0];\n"
+                           "  end\n"),
+            "1010 0010\n");
+}
+
+TEST(LoopGenerateIndexSim, AContinuousAssignmentComparesTheIndexAsSigned) {
+  EXPECT_EQ(DrivenByBlocks("  localparam int M = -1;\n"
+                           "  for (genvar i = 0; i < 4; i++) begin : g\n"
+                           "    assign y[i] = (M < i) ? a[i] : 1'b1;\n"
+                           "  end\n"),
+            "1111 0110\n");
+}
+
+TEST(LoopGenerateIndexSim, TheIndexHidesAConstantOfAnEnclosingBlock) {
+  EXPECT_EQ(DrivenByBlocks("  if (1) begin : g\n"
+                           "    localparam logic [3:0] k = 4'b1010;\n"
+                           "    if (1) begin : n\n"
+                           "      genvar k;\n"
+                           "      for (k = 0; k < 4; k++) begin : h\n"
+                           "        assign y[k] = a[k] & k[0];\n"
+                           "      end\n"
+                           "    end\n"
+                           "  end\n"),
+            "1010 0010\n");
+}
+
+TEST(GenerateBlockConstantSim, ALocalparamHidesTheModulesParameterOfItsName) {
+  EXPECT_EQ(DrivenByBlocks("  for (genvar i = 0; i < 1; i++) begin : g\n"
+                           "    localparam Q = 4'b1010;\n"
+                           "    assign y = a & Q;\n"
+                           "  end\n"),
+            "1010 0010\n");
+}
+
+TEST(GenerateBlockConstantSim, EachBlocksAssignmentReadsItsOwnLocalparam) {
+  EXPECT_EQ(DrivenByBlocks("  if (1) begin : low\n"
+                           "    localparam logic [1:0] K = 2'b01;\n"
+                           "    assign y[1:0] = a[1:0] & K;\n"
+                           "  end\n"
+                           "  if (1) begin : high\n"
+                           "    localparam logic [1:0] K = 2'b10;\n"
+                           "    assign y[3:2] = a[3:2] & K;\n"
+                           "  end\n"),
+            "1001 0000\n");
+}
+
 TEST(LoopGenerateIndexSim, BlockLocalDeclarationIsReadBackWithinItsInstance) {
   SimFixture f;
   RunModuleArray(f,

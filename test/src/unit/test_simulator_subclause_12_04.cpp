@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -503,6 +506,14 @@ TEST(ConditionalStatementSim, TheIfElseDecidesInEveryKindOfProcedure) {
                  "endmodule\n",
                  f),
       "2 1 4 3\nT else\nT then\nI else\nP then\n");
+}
+
+TEST(ConditionalStatementSim, TheConditionIsSizedByItself) {
+  ExpectInputSweep(
+      "  logic [3:0] a;\n"
+      "  logic [7:0] y;\n"
+      "  always_comb if (a << 1) y = 1; else y = 0;\n",
+      "a", 16, [](uint64_t a) -> uint64_t { return ((a << 1U) & 0xFU) != 0; });
 }
 
 }  // namespace

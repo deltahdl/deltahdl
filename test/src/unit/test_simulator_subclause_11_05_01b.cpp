@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 
 using namespace delta;
 
@@ -95,6 +97,54 @@ TEST(DeclaredRangeSelect, IndexedPartSelectCountsAlongAnAscendingRange) {
       f, "y");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 0xA5u);
+}
+
+TEST(DeclaredRangeSelect, IndexedPartSelectsCountFromBoundsOtherThanZero) {
+  ExpectInputSweep(
+      "  logic [8:1] data;\n"
+      "  wire [7:0] y = {data[2 +: 4], data[8 -: 4]};\n",
+      "data", 256, [](uint64_t data) {
+        return (((data >> 1U) & 0xFU) << 4U) | (data >> 4U);
+      });
+  ExpectInputSweep(
+      "  logic [1:8] data;\n"
+      "  wire [7:0] y = {data[2 +: 4], data[8 -: 4]};\n",
+      "data", 256, [](uint64_t data) {
+        return (((data >> 3U) & 0xFU) << 4U) | (data & 0xFU);
+      });
+}
+
+TEST(DeclaredRangeSelect, AVariableIndexCountsFromTheDeclaredBounds) {
+  ExpectInputSweep(
+      "  logic [8:1] data;\n"
+      "  logic [1:0] s;\n"
+      "  wire y = data[s + 5];\n",
+      "{s, data}", 1024,
+      [](uint64_t v) { return ((v & 0xFFU) >> (4U + (v >> 8U))) & 1U; });
+  ExpectInputSweep(
+      "  logic [8:1] data;\n"
+      "  logic [1:0] s;\n"
+      "  wire [1:0] y = data[s + 3 +: 2];\n",
+      "{s, data}", 1024,
+      [](uint64_t v) { return ((v & 0xFFU) >> (2U + (v >> 8U))) & 3U; });
+}
+
+TEST(DeclaredRangeSelect, AWriteToASelectReachesTheBitsItAddresses) {
+  ExpectInputSweep(
+      "  logic [3:0] a;\n"
+      "  wire [8:1] y;\n"
+      "  assign y[8:5] = a;\n"
+      "  assign y[4:1] = ~a;\n",
+      "a", 16, [](uint64_t a) { return (a << 4U) | (~a & 0xFU); });
+  ExpectInputSweep(
+      "  logic a, others;\n"
+      "  logic [8:1] y;\n"
+      "  always_comb begin\n"
+      "    y = {8{others}};\n"
+      "    y[3] = a;\n"
+      "  end\n",
+      "{others, a}", 4,
+      [](uint64_t v) { return (v >= 2 ? 0xFBU : 0U) | ((v & 1U) << 2U); });
 }
 
 TEST(DeclaredRangeSelect, ArrayElementKeepsItsDeclaredRange) {

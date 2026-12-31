@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_real.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -149,6 +153,24 @@ TEST(ExpressionSim, IncrementDrivesForLoopIteration) {
   ASSERT_NE(vcount, nullptr);
   EXPECT_EQ(vi->value.ToUint64(), 4u);
   EXPECT_EQ(vcount->value.ToUint64(), 4u);
+}
+
+void ExpectStepInAlwaysComb(std::string_view step,
+                            uint64_t (*expected)(uint64_t)) {
+  ExpectInputSweep(std::format("  logic [3:0] a, y;\n"
+                               "  always_comb begin\n"
+                               "    y = a;\n"
+                               "    {};\n"
+                               "  end\n",
+                               step),
+                   "a", 16, expected);
+}
+
+TEST(ExpressionSim, AStepInAlwaysCombWrapsAtTheWidthOfItsOperand) {
+  for (const char* step : {"y++", "++y"})
+    ExpectStepInAlwaysComb(step, [](uint64_t a) { return (a + 1) & 0xFU; });
+  for (const char* step : {"y--", "--y"})
+    ExpectStepInAlwaysComb(step, [](uint64_t a) { return (a - 1) & 0xFU; });
 }
 
 static void RunRealBody(SimFixture& f, const std::string& body, double* rv,

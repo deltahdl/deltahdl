@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <format>
+
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -102,6 +104,38 @@ TEST(AlwaysFFSimulation, IffGuardedEdgeGatesCapture) {
       f, "q");
   ASSERT_NE(q, nullptr);
   EXPECT_EQ(q->value.ToUint64(), 0x11u);
+}
+
+TEST(AlwaysFFSimulation, EachEventControlStoresAtTheEdgesItNames) {
+  constexpr const char* kStoredBy[][2] = {
+      {"posedge clk", "1 1 3 3\n"},
+      {"negedge clk", "x 2 2 2\n"},
+      {"edge clk", "1 2 3 3\n"},
+      {"posedge clk or negedge rst_n", "1 1 3 0\n"}};
+  for (const auto& [kEdges, kStored] : kStoredBy) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format("module t;\n"
+                                     "  logic clk = 0, rst_n = 1;\n"
+                                     "  logic [7:0] d, q;\n"
+                                     "  always_ff @({})\n"
+                                     "    if (!rst_n) q <= 0;\n"
+                                     "    else q <= d;\n"
+                                     "  initial begin\n"
+                                     "    #1 d = 1; clk = 1;\n"
+                                     "    #1 $write(\"%0d \", q);\n"
+                                     "    d = 2; clk = 0;\n"
+                                     "    #1 $write(\"%0d \", q);\n"
+                                     "    d = 3; clk = 1;\n"
+                                     "    #1 $write(\"%0d \", q);\n"
+                                     "    rst_n = 0;\n"
+                                     "    #1 $display(\"%0d\", q);\n"
+                                     "  end\n"
+                                     "endmodule\n",
+                                     kEdges),
+                         f),
+              kStored)
+        << kEdges;
+  }
 }
 
 }  // namespace

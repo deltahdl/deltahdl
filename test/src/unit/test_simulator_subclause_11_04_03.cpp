@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
@@ -766,6 +768,17 @@ TEST(ArithmeticOperatorSim, AnUnsignedConstantDividedByZeroIsX) {
                        f),
             "xxxx xxxx 0101\n");
   EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(ArithmeticOperatorSim, EachOperatorWrapsAtTheWidthOfItsAssignment) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  ExpectAssignSweep(kPair, "a + b", 16,
+                    [](uint64_t a, uint64_t b) { return (a + b) & 0xFU; });
+  ExpectAssignSweep(kPair, "a - b", 16,
+                    [](uint64_t a, uint64_t b) { return (a - b) & 0xFU; });
+  ExpectAssignSweep(kPair, "-a", 1,
+                    [](uint64_t a, uint64_t) { return (16U - a) & 0xFU; });
+  ExpectAssignSweep(kPair, "+a", 1, [](uint64_t a, uint64_t) { return a; });
 }
 
 }  // namespace

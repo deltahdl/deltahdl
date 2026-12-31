@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "parser/ast_expr.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -564,6 +566,28 @@ TEST(ConditionalStringParameterSim,
                  f),
       "[] [a] 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConditionalOperatorSim, AnAssignmentTakesTheArmItsConditionsChoose) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  ExpectAssignSweep(kPair, "a ? b : 4'd0", 16,
+                    [](uint64_t a, uint64_t b) { return a != 0 ? b : 0; });
+  ExpectAssignSweep(kPair, "a[3] ? (a[2] ? a : b) : 4'd6", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t {
+                      if (a < 8) return 6;
+                      return a >= 12 ? a : b;
+                    });
+  ExpectAssignSweep(kPair, "a[3:2] == 0 ? a : a[3:2] == 1 ? b : 4'd6", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t {
+                      if (a < 4) return a;
+                      return a < 8 ? b : 6;
+                    });
+}
+
+TEST(ConditionalOperatorSim, TheConditionIsSizedByItself) {
+  ExpectAssignSweepTo(
+      "logic [7:0] y", "logic [3:0] a, b", "(a << 1) ? 8'd1 : 8'd0", 1,
+      [](uint64_t a, uint64_t) -> uint64_t { return ((a << 1U) & 0xFU) != 0; });
 }
 
 }  // namespace

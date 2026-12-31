@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string_view>
+
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "parser/ast_expr.h"
@@ -684,6 +688,57 @@ TEST(ConcatenationSim, LhsConcatGivesAWholeElementOfARowAllOfItsBits) {
       "9a bcde 3333 4444 f012\n"
       "34 5678 7777\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kWideTarget = "logic [11:0] y";
+
+TEST(ConcatenationSim, AnAssignmentPlacesEachOperandAboveTheNext) {
+  constexpr std::string_view kShorter = "logic [3:0] a; logic [1:0] b";
+  ExpectAssignSweepTo(kWideTarget, kShorter, "{a, b}", 4,
+                      [](uint64_t a, uint64_t b) { return (a << 2U) | b; });
+  ExpectAssignSweepTo(kWideTarget, kShorter, "{a, 2'b10}", 1,
+                      [](uint64_t a, uint64_t) { return (a << 2U) | 2U; });
+  ExpectAssignSweepTo(
+      kWideTarget, kShorter, "{a, {b, 1'b1}}", 4,
+      [](uint64_t a, uint64_t b) { return (a << 3U) | (b << 1U) | 1U; });
+}
+
+TEST(ConcatenationSim, AnOperatorsOperandHasTheLengthAndSignItHasAlone) {
+  constexpr std::string_view kShorter = "logic [3:0] a; logic [1:0] b";
+  ExpectAssignSweepTo(
+      kWideTarget, "logic signed [3:0] a, b", "{a >>> 1, 4'b0}", 1,
+      [](uint64_t a, uint64_t) { return ((a >> 1U) | (a & 0x8U)) << 4U; });
+  ExpectAssignSweepTo(kWideTarget, kShorter, "{a | b, 1'b0}", 4,
+                      [](uint64_t a, uint64_t b) { return (a | b) << 1U; });
+  ExpectAssignSweepTo(
+      kWideTarget, kShorter, "{a + b, a}", 4,
+      [](uint64_t a, uint64_t b) { return (((a + b) & 0xFU) << 4U) | a; });
+  ExpectAssignSweepTo(kWideTarget, kShorter, "{~a, 1'b0}", 1,
+                      [](uint64_t a, uint64_t) { return (~a & 0xFU) << 1U; });
+  ExpectAssignSweepTo(
+      kWideTarget, kShorter, "{b ? a : 2'b00, 1'b0}", 4,
+      [](uint64_t a, uint64_t b) { return b != 0 ? a << 1U : 0; });
+}
+
+TEST(ConcatenationSim, ATruthValueIsOneBitLong) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  ExpectAssignSweepTo(
+      kWideTarget, kPair, "{!a, a}", 1,
+      [](uint64_t a, uint64_t) { return (uint64_t{a == 0} << 4U) | a; });
+  ExpectAssignSweepTo(
+      kWideTarget, kPair, "{a == b, a}", 16,
+      [](uint64_t a, uint64_t b) { return (uint64_t{a == b} << 4U) | a; });
+  ExpectAssignSweepTo(kWideTarget, kPair, "{a && b, a}", 16,
+                      [](uint64_t a, uint64_t b) {
+                        return (uint64_t{a != 0 && b != 0} << 4U) | a;
+                      });
+}
+
+TEST(ConcatenationSim, ASelectOfAConcatenationCrossesItsOperands) {
+  ExpectInputSweep(
+      "  logic [1:0] a, b;\n"
+      "  wire [1:0] y = {a, b}[2:1];\n",
+      "{b, a}", 16, [](uint64_t v) { return ((v & 1U) << 1U) | (v >> 3U); });
 }
 
 }  // namespace

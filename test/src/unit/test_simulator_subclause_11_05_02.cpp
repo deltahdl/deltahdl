@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -264,6 +267,55 @@ TEST(ArrayAddressing, BitSelectWriteAfterMultidimensionalArrayElement) {
       "endmodule\n",
       "result");
   EXPECT_EQ(v, 0x08u);
+}
+
+TEST(ArrayAddressing, AnArrayPortIsReadAtItsDeclaredAddresses) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module leaf #(parameter int N = 2)\n"
+                 "    (input [3:0] sized [N], input [3:0] ranged [1:2],\n"
+                 "     output [3:0] last, first, outside);\n"
+                 "  assign last = sized[N - 1];\n"
+                 "  assign first = ranged[1];\n"
+                 "  assign outside = ranged[3];\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  logic [3:0] p [2] = '{4'h3, 4'h9};\n"
+                 "  logic [3:0] r [1:2] = '{4'h5, 4'h6};\n"
+                 "  wire [3:0] last, first, outside;\n"
+                 "  leaf u(p, r, last, first, outside);\n"
+                 "  initial #1 $display(\"%h %h %b\", last, first, outside);\n"
+                 "endmodule\n",
+                 f),
+      "9 5 xxxx\n");
+}
+
+TEST(ArrayAddressing, EachAddressIsHeldToItsOwnDimension) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] mem [1:2][3:4] =\n"
+                       "      '{'{8'h13, 8'h14}, '{8'h23, 8'h24}};\n"
+                       "  wire [7:0] inside_both = mem[2][3];\n"
+                       "  wire [7:0] outside_second = mem[1][1];\n"
+                       "  wire [7:0] outside_first = mem[3][3];\n"
+                       "  initial #1 $display(\"%h %h %h\", inside_both,\n"
+                       "                      outside_second, outside_first);\n"
+                       "endmodule\n",
+                       f),
+            "23 xx xx\n");
+}
+
+TEST(ArrayAddressing, AWriteInAlwaysCombReachesItsElementAlone) {
+  ExpectInputSweep(
+      "  logic [7:0] a;\n"
+      "  logic [7:0] mem [1:3];\n"
+      "  wire [23:0] y = {mem[1], mem[2], mem[3]};\n"
+      "  always_comb begin\n"
+      "    mem[1] = 8'h11;\n"
+      "    mem[2] = a;\n"
+      "    mem[3] = 8'h33;\n"
+      "  end\n",
+      "a", 256, [](uint64_t a) { return 0x110033U | (a << 8U); });
 }
 
 }  // namespace

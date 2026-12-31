@@ -1,6 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+#include <string>
+
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
@@ -109,4 +114,24 @@ TEST(IdentifierSim, IdentifierExceedingMaxLengthReportsError) {
                             "identifier exceeds maximum length of 1024 "
                             "characters",
                             2, "5.6"));
+}
+
+TEST(IdentifierSim, EachFormOfNameIsReadByAContinuousAssignment) {
+  for (const std::string& name :
+       {std::string("abc_123"), std::string("n$657"), std::string("_bus3"),
+        std::string(1024, 'a')}) {
+    ExpectInputSweep(std::format("  logic [3:0] {}, y;\n"
+                                 "  assign y = {};\n",
+                                 name, name),
+                     name, 16, [](uint64_t value) { return value; });
+  }
+}
+
+TEST(IdentifierSim, NamesThatDifferInCaseAreReadApart) {
+  ExpectInputSweep(
+      "  logic [1:0] data, Data;\n"
+      "  logic [3:0] y;\n"
+      "  assign y = {data, Data};\n",
+      "{Data, data}", 16,
+      [](uint64_t v) { return ((v & 3U) << 2U) | (v >> 2U); });
 }

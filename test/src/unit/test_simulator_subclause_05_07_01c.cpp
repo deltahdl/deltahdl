@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -119,6 +122,78 @@ TEST(IntegerLiteralSim, EachUnbasedUnsizedFormFillsItsTarget) {
               std::format("{0} {0} {0}\n", c.bits))
         << c.literal;
   }
+}
+
+TEST(IntegerLiteralSim, AnAssignmentsLiteralHasTheBitsItsSizeHolds) {
+  constexpr const char* kLiterals[][3] = {
+      {"[7:0]", "8'o77", "3f\n"},
+      {"[7:0]", "'0", "00\n"},
+      {"[127:0]", "128'd5", "00000000000000000000000000000005\n"},
+      {"[80:0]", "81'd1208925819614629174706177", "100000000000000000001\n"},
+      {"[71:0]", "1180591620717411303424", "400000000000000000\n"},
+      {"[11:0]", "8'hFFF", "0ff\n"},
+      {"[11:0]", "8'd300", "02c\n"},
+      {"[95:0]", "80'd1208925819614629174706177",
+       "000000000000000000000001\n"}};
+  for (const auto& [kRange, kLiteral, kPrinted] : kLiterals) {
+    for (const char* process : {"assign", "always_comb"}) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(std::format("module t;\n"
+                                       "  logic {} y;\n"
+                                       "  {} y = {};\n"
+                                       "  initial #1 $display(\"%h\", y);\n"
+                                       "endmodule\n",
+                                       kRange, process, kLiteral),
+                           f),
+                kPrinted)
+          << process << " " << kLiteral;
+    }
+  }
+}
+
+void ExpectPatternMatches(std::string_view keyword, uint32_t width,
+                          std::string_view pattern,
+                          bool (*matches)(uint64_t sel)) {
+  ExpectInputSweep(
+      std::format("  logic [{}:0] sel;\n"
+                  "  logic y;\n"
+                  "  always_comb\n"
+                  "    {} (sel)\n"
+                  "      {}: y = 1;\n"
+                  "      default: y = 0;\n"
+                  "    endcase\n",
+                  width - 1, keyword, pattern),
+      "sel", uint64_t{1} << width,
+      [matches](uint64_t sel) -> uint64_t { return matches(sel); });
+}
+
+TEST(IntegerLiteralSim, ALeftmostDoNotCareDigitPadsACaseItemToItsSize) {
+  ExpectPatternMatches("casez", 8, "8'b?", [](uint64_t) { return true; });
+  ExpectPatternMatches("casez", 8, "8'b?1",
+                       [](uint64_t sel) { return (sel & 1U) == 1; });
+  ExpectPatternMatches("casex", 8, "8'bx1",
+                       [](uint64_t sel) { return (sel & 1U) == 1; });
+  ExpectPatternMatches("casez", 8, "8'o?1",
+                       [](uint64_t sel) { return (sel & 7U) == 1; });
+  ExpectPatternMatches("casex", 12, "12'hx1",
+                       [](uint64_t sel) { return (sel & 15U) == 1; });
+}
+
+TEST(IntegerLiteralSim, ACaseItemsDigitAboveItsSizeIsCutOff) {
+  ExpectPatternMatches("casez", 6, "4'b?0000",
+                       [](uint64_t sel) { return sel == 0; });
+}
+
+TEST(IntegerLiteralSim, AnUnsizedDoNotCareItemReachesTheSelectorsWidth) {
+  ExpectInputSweep(
+      "  logic [39:0] sel = 0;\n"
+      "  logic y;\n"
+      "  always_comb\n"
+      "    casez (sel)\n"
+      "      'b?1: y = 1;\n"
+      "      default: y = 0;\n"
+      "    endcase\n",
+      "{sel[36], sel[2:0]}", 16, [](uint64_t bits) { return bits & 1U; });
 }
 
 }  // namespace

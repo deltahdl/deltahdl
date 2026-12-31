@@ -1,7 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <initializer_list>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -657,6 +661,62 @@ TEST(NetAliasingElaboration, ATypeFromAPackageBeforeAPatternIsAccepted) {
       "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(NetAliasingElaboration, TwoPortsOfOneWidthElaborate) {
+  for (const char* ports :
+       {"input a, output b", "inout wire [3:0] a, inout wire [3:0] b"}) {
+    ElabFixture f;
+    ElaborateSrc(std::format("module m({}); alias a = b; endmodule\n", ports),
+                 f);
+    EXPECT_FALSE(f.has_errors) << ports;
+  }
+}
+
+std::string AliasOfSelects(std::string_view type, std::string_view first,
+                           std::string_view second) {
+  return std::format(
+      "module m;\n"
+      "  int n;\n"
+      "  typedef logic [3:0] n_t;\n"
+      "  wire {} v, w;\n"
+      "  alias {} = {};\n"
+      "endmodule\n",
+      type, first, second);
+}
+
+TEST(NetAliasingElaboration, ASelectOfAnyDeclaredRangeElaborates) {
+  for (const auto& [kType, kSelect] : {std::pair{"[3:0]", "[2:1]"},
+                                       {"[0:3]", "[1:2]"},
+                                       {"[-1:-4]", "[-1:-2]"},
+                                       {"[2:-1]", "[0:-1]"},
+                                       {"[1:0][3:0]", "[1:0]"},
+                                       {"n_t [1:0]", "[1:0]"}}) {
+    const std::string kFirst = std::format("v{}", kSelect);
+    const std::string kSecond = std::format("w{}", kSelect);
+    ElabFixture f;
+    ElaborateSrc(AliasOfSelects(kType, kFirst, kSecond), f);
+    EXPECT_FALSE(f.has_errors) << kType;
+    ElabFixture itself;
+    ElaborateSrc(AliasOfSelects(kType, kFirst, kFirst), itself);
+    EXPECT_TRUE(ReportedError(
+        itself.diag.Diagnostics(),
+        "net bits aliased to themselves in alias statement", 5, "10.11"))
+        << kType;
+  }
+}
+
+TEST(NetAliasingElaboration, ABoundThatIsNotConstantIsReportedAtItsNetAlone) {
+  for (const char* type : {"[n:0]", "[1:n]", "[1:0][n:0]", "[1:0][1:n]"}) {
+    ElabFixture f;
+    ElaborateSrc(AliasOfSelects(type, "v[1]", "w[1]"), f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "packed dimension range shall be a constant integer expression", 4,
+        "7.4.1"))
+        << type;
+    EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 5)) << type;
+  }
 }
 
 }  // namespace

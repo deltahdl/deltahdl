@@ -434,6 +434,21 @@ TEST(UpwardItemReferenceRun, AContinuousAssignmentReadsAnUpwardNet) {
             "1\n");
 }
 
+TEST(UpwardItemReferenceRun, AContinuousAssignmentReadsAnUpwardParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops("module c(input [7:0] a);\n"
+                              "  wire [7:0] w;\n"
+                              "  assign w = a & b.MASK;\n"
+                              "  initial #1 $display(\"%h\", w);\n"
+                              "endmodule\n"
+                              "module b;\n"
+                              "  parameter logic [7:0] MASK = 8'hF0;\n"
+                              "  c c1(8'h5A);\n"
+                              "endmodule\n",
+                              f),
+            "50\n");
+}
+
 TEST(UpwardItemReferenceRun, AContinuousAssignmentDrivesAnUpwardNet) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops("module c;\n  assign b.m = 1;\nendmodule\n"

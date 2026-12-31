@@ -97,6 +97,29 @@ TEST(ImplicitSensitivitySim, WakesOnCaseSelectorChange) {
   EXPECT_EQ(y, 0x20u);
 }
 
+TEST(ImplicitSensitivitySim, EachBranchAndEachCaseItemRunsUnderStar) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [1:0] sel;\n"
+                       "  logic [7:0] y, z;\n"
+                       "  always @* if (sel[0]) y = 8'hAA; else y = 8'hBB;\n"
+                       "  always @*\n"
+                       "    case (sel)\n"
+                       "      2'b00: z = 8'h10;\n"
+                       "      2'b01: z = 8'h20;\n"
+                       "      2'b10: z = 8'h30;\n"
+                       "      default: z = 8'hFF;\n"
+                       "    endcase\n"
+                       "  initial\n"
+                       "    for (int i = 0; i < 4; i++) begin\n"
+                       "      #1 sel = i;\n"
+                       "      #1 $display(\"%h %h\", y, z);\n"
+                       "    end\n"
+                       "endmodule\n",
+                       f),
+            "bb 10\naa 20\nbb 30\naa ff\n");
+}
+
 TEST(ImplicitSensitivitySim, WakesOnCaseItemExprChange) {
   SimFixture f;
   uint64_t y = RunAndReadVar(f,

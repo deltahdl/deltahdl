@@ -6,6 +6,7 @@
 
 #include "builders_ast.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
 #include "parser/ast_type.h"
@@ -692,6 +693,37 @@ TEST(EqualityOperatorSim, StringsUnderCaseEqualityCompareWhole) {
                  f),
       "1 0 0 1\n1 0 1 0\n1 0 0 1\n0 1 1 0\n");
   EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
+TEST(EqualityOperatorSim, EachOperatorComparesEveryPairInAnAssignment) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  for (const char* equal : {"a == b", "a === b"})
+    ExpectAssignSweep(kPair, equal, 16, [](uint64_t a, uint64_t b) -> uint64_t {
+      return a == b;
+    });
+  for (const char* unequal : {"a != b", "a !== b"})
+    ExpectAssignSweep(
+        kPair, unequal, 16,
+        [](uint64_t a, uint64_t b) -> uint64_t { return a != b; });
+}
+
+TEST(EqualityOperatorSim, AnAssignmentComparesAtTheLengthOfTheLongerOperand) {
+  ExpectAssignSweep("logic [3:0] a; logic [1:0] b", "a == b", 4,
+                    [](uint64_t a, uint64_t b) -> uint64_t { return a == b; });
+  ExpectAssignSweep("logic [3:0] a, b", "a - b == 4'd15", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t {
+                      return ((a - b) & 0xFU) == 0xFU;
+                    });
+  ExpectAssignSweep("logic [3:0] a, b", "a == 128'h1_0000_0000_0000_0000", 1,
+                    [](uint64_t, uint64_t) { return uint64_t{0}; });
+}
+
+TEST(EqualityOperatorSim, AnAssignmentComparesTheBitsAboveTheSixtyFourth) {
+  ExpectInputSweep(
+      "  logic [127:0] w = 0;\n"
+      "  logic y;\n"
+      "  assign y = w == 128'h1_0000_0000_0000_0000;\n",
+      "w[67:64]", 16, [](uint64_t high) -> uint64_t { return high == 1; });
 }
 
 }  // namespace

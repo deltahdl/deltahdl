@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string_view>
+
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 
 using namespace delta;
 
@@ -25,6 +29,14 @@ TEST(ParameterConstantSim, LogicParameterFromALiteralIsOneBit) {
                        "endmodule\n",
                        f),
             "1 1\n");
+}
+
+TEST(ParameterConstantSim, AnAssignmentReadsAConstantByItsWholeValue) {
+  constexpr std::string_view kTwo = "localparam L = 2; logic [3:0] a, b";
+  ExpectAssignSweep(kTwo, "L ? a : 4'd0", 1,
+                    [](uint64_t a, uint64_t) { return a; });
+  ExpectAssignSweep(kTwo, "L && a", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a != 0; });
 }
 
 }  // namespace

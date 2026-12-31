@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -523,6 +526,18 @@ TEST(OperatorSim, WildcardEqKnownMismatchDecidesDespiteLhsX) {
                        "endmodule\n",
                        f),
             "0 0 1 x\n");
+}
+
+TEST(WildcardEqualitySim, AWildcardOfTheRightOperandMatchesEitherBit) {
+  constexpr std::string_view kOperand = "logic [3:0] a, b";
+  ExpectAssignSweep(
+      kOperand, "a ==? 4'b10?z", 1,
+      [](uint64_t a, uint64_t) -> uint64_t { return (a >> 2U) == 2; });
+  ExpectAssignSweep(
+      kOperand, "a !=? 4'b10?z", 1,
+      [](uint64_t a, uint64_t) -> uint64_t { return (a >> 2U) != 2; });
+  ExpectAssignSweep(kOperand, "a ==? 5", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a == 5; });
 }
 
 }  // namespace

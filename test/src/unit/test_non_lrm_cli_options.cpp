@@ -128,9 +128,10 @@ TEST(ValueOptions, EachNameReachesItsOwnField) {
 }
 
 TEST(RemovedOptions, EachIsReportedAsAnUnknownOption) {
-  for (const char* name : {"-o", "--timescale", "--fst", "--max-time", "-v",
-                           "-y", "-Wall", "--target", "--lut-size", "--lib",
-                           "--format", "--area", "--delay", "--retime"}) {
+  for (const char* name :
+       {"-o", "--timescale", "--fst", "--max-time", "-v", "-y", "-Wall",
+        "--target", "--lut-size", "--lib", "--format", "--area", "--delay",
+        "--retime", "--synth", "--no-opt", "--dump-aig"}) {
     CliOptions opts;
     std::string err;
     EXPECT_FALSE(ParseCommandLineCapturingStderr({name}, opts, err)) << name;
@@ -145,16 +146,13 @@ TEST(FlagOptions, EachFlagSetsItsOwnFieldAlone) {
   const std::pair<const char*, bool CliOptions::*> kFlags[] = {
       {"--version", &CliOptions::show_version},
       {"--help", &CliOptions::show_help},
-      {"--synth", &CliOptions::synth_mode},
       {"--lint-only", &CliOptions::lint_only},
       {"--parse-only", &CliOptions::parse_only},
       {"--dump-ast", &CliOptions::dump_ast},
       {"--dump-ir", &CliOptions::dump_ir},
       {"-Werror", &CliOptions::werror},
       {"--negative-timing-checks", &CliOptions::negative_timing_checks},
-      {"--no-timing-checks", &CliOptions::no_timing_checks},
-      {"--dump-aig", &CliOptions::dump_aig},
-      {"--no-opt", &CliOptions::no_opt}};
+      {"--no-timing-checks", &CliOptions::no_timing_checks}};
   for (const auto& [kName, kField] : kFlags) {
     CliOptions opts;
     EXPECT_TRUE(ParseCommandLine({kName}, opts)) << kName;

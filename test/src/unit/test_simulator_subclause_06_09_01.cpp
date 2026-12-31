@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
@@ -359,6 +360,37 @@ TEST(VectorSpecification, ATypeArgumentsBoundIsKnownOrReported) {
                               "packed dimension range shall not contain x or z",
                               LineHolding(kSrc, "[P:0]"), "7.4.1"));
   }
+}
+
+TEST(VectorSpecification, AWholeVectorOfAnyBoundsKeepsItsBitsInOrder) {
+  SimFixture f;
+  const std::string kPrinted = RunCapture(
+      "typedef logic [1:0] pair_t;\n"
+      "package p; parameter int Z = 0; endpackage\n"
+      "module m(input [-1:-2] a, input [0:-1] b, input pair_t [1:0] c,\n"
+      "         input [1:p::Z] d, input [1:0][1:p::Z] e,\n"
+      "         output [13:0] whole, bits);\n"
+      "  assign whole = {e, d, c, b, a};\n"
+      "  assign bits = {e[1][1], e[1][0], e[0][1], e[0][0], d[1], d[0],\n"
+      "                 c[1][1], c[1][0], c[0][1], c[0][0], b[0], b[-1],\n"
+      "                 a[-1], a[-2]};\n"
+      "endmodule\n"
+      "module t;\n"
+      "  logic [13:0] v;\n"
+      "  wire [13:0] whole, bits;\n"
+      "  m u(v[1:0], v[3:2], v[7:4], v[9:8], v[13:10], whole, bits);\n"
+      "  initial\n"
+      "    for (int i = 0; i < 14; i++) begin\n"
+      "      v = 1 << i;\n"
+      "      #1 $display(\"%0h %0h\", whole, bits);\n"
+      "    end\n"
+      "endmodule\n",
+      f);
+  std::string lines;
+  for (uint32_t bit = 0; bit < 14; ++bit) {
+    lines += std::format("{0:x} {0:x}\n", 1U << bit);
+  }
+  EXPECT_EQ(kPrinted, lines);
 }
 
 }  // namespace

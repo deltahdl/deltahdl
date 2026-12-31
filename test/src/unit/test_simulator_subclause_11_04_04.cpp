@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -348,6 +351,49 @@ TEST(RelationalOperatorSim, OperandsAreComparedOverEveryWord) {
                  "endmodule\n",
                  f),
       "1 0 1 0 1 1\n");
+}
+
+int64_t SignedFourBit(uint64_t value) {
+  return static_cast<int64_t>(value) - (value >= 8 ? 16 : 0);
+}
+
+TEST(RelationalOperatorSim, EachOperatorComparesEveryUnsignedPair) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  ExpectAssignSweep(kPair, "a < b", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t { return a < b; });
+  ExpectAssignSweep(kPair, "a > b", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t { return a > b; });
+  ExpectAssignSweep(kPair, "a <= b", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t { return a <= b; });
+  ExpectAssignSweep(kPair, "a >= b", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t { return a >= b; });
+}
+
+TEST(RelationalOperatorSim, SignedOperandsOfEveryFormCompareAsSigned) {
+  constexpr std::string_view kPair = "logic signed [3:0] a, b";
+  ExpectAssignSweep(kPair, "a < b", 16, [](uint64_t a, uint64_t b) -> uint64_t {
+    return SignedFourBit(a) < SignedFourBit(b);
+  });
+  ExpectAssignSweep(kPair, "a - b < 0", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t {
+                      return SignedFourBit(a) < SignedFourBit(b);
+                    });
+  ExpectAssignSweep(kPair, "a < -1", 1, [](uint64_t a, uint64_t) -> uint64_t {
+    return SignedFourBit(a) < -1;
+  });
+  ExpectAssignSweep(
+      kPair, "a < 2'sb10", 1,
+      [](uint64_t a, uint64_t) -> uint64_t { return SignedFourBit(a) < -2; });
+}
+
+TEST(RelationalOperatorSim, OneUnsignedOperandComparesBothAsUnsigned) {
+  ExpectAssignSweep("logic signed [3:0] a; logic [3:0] b", "a < b", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t { return a < b; });
+}
+
+TEST(RelationalOperatorSim, AWiderLiteralIsComparedOverItsOwnWidth) {
+  ExpectAssignSweep("logic [3:0] a, b", "a >= 128'h1_0000_0000_0000_0000", 1,
+                    [](uint64_t, uint64_t) { return uint64_t{0}; });
 }
 
 }  // namespace

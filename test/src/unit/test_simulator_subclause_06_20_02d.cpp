@@ -2,12 +2,14 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 
 using namespace delta;
 
@@ -437,6 +439,21 @@ TEST(RealValueOfAnIntegralConstantSim,
                        f),
             "6 3 2.5 5.7\n8 3 2.5 5.7\n1 4\n2 4\n6 3 -6\n32 1\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ValueParameterAssignmentSim, AConstantIsExtendedByTheTypeItHas) {
+  constexpr std::string_view kWide = "logic [7:0] y";
+  ExpectAssignSweepTo(
+      kWide, "localparam logic signed [3:0] S = 4'b1000; logic [3:0] a, b", "S",
+      1, [](uint64_t, uint64_t) { return uint64_t{0xF8}; });
+  ExpectAssignSweepTo(kWide, "parameter P = 3'sb100; logic [3:0] a, b", "P", 1,
+                      [](uint64_t, uint64_t) { return uint64_t{0xFC}; });
+}
+
+TEST(ValueParameterAssignmentSim, ASelectOfAConstantCountsFromItsBounds) {
+  ExpectAssignSweep("localparam logic [7:4] Q = 4'b1000; logic [3:0] a, b",
+                    "a & {Q[7], Q[7], Q[4], Q[7]}", 1,
+                    [](uint64_t a, uint64_t) { return a & 0xDU; });
 }
 
 }  // namespace

@@ -3,7 +3,6 @@
 
 #include "fixture_checker_elab.h"
 #include "fixture_simulator.h"
-#include "fixture_synthesizer.h"
 #include "helpers_preprocess_and_get.h"
 
 using namespace delta;
@@ -17,16 +16,6 @@ constexpr const char* kUnparseableSrc =
     "endmodule\n";
 
 constexpr const char* kUnreadError = "line 4: expected ';', got 'endmodule'";
-
-void SynthesizeASourceNobodyReads() {
-  SynthFixture f;
-  EXPECT_NE(ElaborateSrc(f, kUnparseableSrc), nullptr);
-}
-
-TEST(RecordedSources, ASyntaxErrorInASynthesizedSourceFailsTheCase) {
-  EXPECT_NONFATAL_FAILURE(SynthesizeASourceNobodyReads(), kUnreadError);
-  EXPECT_NONFATAL_FAILURE(SynthesizeASourceNobodyReads(), kUnparseableSrc);
-}
 
 void ElaborateACheckerSourceNobodyReads() {
   CheckerElabFixture f;

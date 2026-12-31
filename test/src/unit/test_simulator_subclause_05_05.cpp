@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string_view>
+
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -95,4 +99,13 @@ TEST(OperatorTokenSim, OperatorCompoundAssignment) {
       "endmodule\n",
       "result");
   EXPECT_EQ(result, 15u);
+}
+
+TEST(OperatorTokenSim, OperatorsOfEveryLengthDriveAContinuousAssignment) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  for (const char* shift : {"a << 3", "a <<< 3"})
+    ExpectAssignSweep(kPair, shift, 1,
+                      [](uint64_t a, uint64_t) { return (a << 3U) & 0xFU; });
+  ExpectAssignSweep(kPair, "(a + b) & ~a", 16,
+                    [](uint64_t a, uint64_t b) { return (a + b) & ~a & 0xFU; });
 }

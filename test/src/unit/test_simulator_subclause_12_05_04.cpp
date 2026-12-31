@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -542,6 +546,29 @@ TEST(CaseInsideStatementSim, TheItemsAreEvaluatedInOrderUntilTheFirstMatch) {
                        "endmodule\n",
                        f),
             "5 1 2 3 4 6 mid\n");
+}
+
+void ExpectItemHolds(std::string_view type, std::string_view item,
+                     bool (*holds)(uint64_t sel)) {
+  ExpectInputSweep(std::format("  {} [2:0] sel;\n"
+                               "  logic y;\n"
+                               "  always_comb\n"
+                               "    case (sel) inside\n"
+                               "      {}: y = 1;\n"
+                               "      default: y = 0;\n"
+                               "    endcase\n",
+                               type, item),
+                   "sel", 8,
+                   [holds](uint64_t sel) -> uint64_t { return holds(sel); });
+}
+
+TEST(CaseInsideStatementSim, AnItemMatchesEachValueItHoldsAndNoOther) {
+  ExpectItemHolds("logic", "3'b0?0",
+                  [](uint64_t sel) { return sel == 0 || sel == 2; });
+  ExpectItemHolds("logic", "[3'd1:3'd2]",
+                  [](uint64_t sel) { return sel == 1 || sel == 2; });
+  ExpectItemHolds("logic signed", "[-2:1]",
+                  [](uint64_t sel) { return sel >= 6 || sel <= 1; });
 }
 
 }  // namespace

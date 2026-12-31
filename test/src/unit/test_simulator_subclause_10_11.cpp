@@ -345,6 +345,25 @@ TEST(NetAliasingSimulation, ADelayedDriverLeavesXAcrossAnAliasOfBits) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NetAliasingSimulation, AnAliasOfTwoPortsCarriesTheInputToTheOutput) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module c(input a, output b);\n"
+                       "  alias a = b;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  logic d;\n"
+                       "  wire q;\n"
+                       "  c u(d, q);\n"
+                       "  initial begin\n"
+                       "    d = 1'b1; #1 $display(\"%b\", q);\n"
+                       "    d = 1'b0; #1 $display(\"%b\", q);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(NetAliasingSimulation, ImplicitAliasNetsCarryEitherWay) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

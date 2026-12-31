@@ -14,6 +14,7 @@
 #include "fixture_simulator.h"
 #include "helpers_array_method_places.h"
 #include "helpers_class_object.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -890,6 +891,41 @@ TEST(RealOperatorOperands, AClassParameterBesideASignedOperandKeepsBothValues) {
                  f),
       "1.50\n1.50\n2.25\n1 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EvalSteps, AComparisonAloneSizesTheShiftsItCompares) {
+  ExpectAssignSweep("logic [3:0] a, b", "(a << 1) == 5'd16", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a == 8; });
+  ExpectAssignSweepTo("logic [7:0] y", "logic [3:0] a, b", "(a << 1) == b", 16,
+                      [](uint64_t a, uint64_t b) -> uint64_t {
+                        return ((a << 1U) & 0xFU) == b;
+                      });
+  ExpectAssignSweep("logic [3:0] a; logic [4:0] b", "(a << 1) == (b << 1)", 32,
+                    [](uint64_t a, uint64_t b) -> uint64_t {
+                      return (a << 1U) == ((b << 1U) & 0x1FU);
+                    });
+  ExpectAssignSweep("logic signed [3:0] a, b", "(a >>> 1) == b", 16,
+                    [](uint64_t a, uint64_t b) -> uint64_t {
+                      return ((a >> 1U) | (a & 0x8U)) == b;
+                    });
+}
+
+uint64_t SignExtendedFromFourBits(uint64_t value) {
+  return value >= 8 ? value | 0xF0U : value;
+}
+
+TEST(EvalSteps, ASignedOperandIsExtendedBeforeItsUnaryOperatorActs) {
+  constexpr std::string_view kWide = "logic [7:0] y";
+  constexpr std::string_view kSigned = "logic signed [3:0] a, b";
+  ExpectAssignSweepTo(kWide, kSigned, "-a", 1, [](uint64_t a, uint64_t) {
+    return (256U - SignExtendedFromFourBits(a)) & 0xFFU;
+  });
+  ExpectAssignSweepTo(kWide, kSigned, "+a", 1, [](uint64_t a, uint64_t) {
+    return SignExtendedFromFourBits(a);
+  });
+  ExpectAssignSweepTo(kWide, kSigned, "~a", 1, [](uint64_t a, uint64_t) {
+    return SignExtendedFromFourBits(a) ^ 0xFFU;
+  });
 }
 
 }  // namespace

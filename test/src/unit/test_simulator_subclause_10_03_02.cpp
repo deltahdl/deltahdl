@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/net.h"
@@ -109,6 +111,16 @@ TEST(ContAssignStatementSim, ContAssignToConcatenationLhs) {
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("hi")->value.ToUint64(), 0xAu);
   EXPECT_EQ(f.ctx.FindVariable("lo")->value.ToUint64(), 0xBu);
+}
+
+TEST(ContAssignStatementSim, EachNameOfAConcatenationTargetTakesItsOwnBits) {
+  ExpectInputSweep(
+      "  logic [7:0] word;\n"
+      "  logic [3:0] hi, lo;\n"
+      "  wire [7:0] y = {lo, hi};\n"
+      "  assign {hi, lo} = word;\n",
+      "word", 256,
+      [](uint64_t word) { return ((word & 0xFU) << 4U) | (word >> 4U); });
 }
 
 TEST(ContAssignStatementSim, ContAssignDrivesImplicitlyDeclaredNet) {

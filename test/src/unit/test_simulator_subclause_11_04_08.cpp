@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -473,6 +475,21 @@ TEST(BitwiseOperatorSim, SignedOperandsOfEqualWidthAreSignExtended) {
                        "endmodule\n",
                        f),
             "ff 0f\n");
+}
+
+TEST(BitwiseOperatorSim, EachOperatorCombinesEveryPairInAnAssignment) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  ExpectAssignSweep(kPair, "a & b", 16,
+                    [](uint64_t a, uint64_t b) { return a & b; });
+  ExpectAssignSweep(kPair, "a | b", 16,
+                    [](uint64_t a, uint64_t b) { return a | b; });
+  ExpectAssignSweep(kPair, "a ^ b", 16,
+                    [](uint64_t a, uint64_t b) { return a ^ b; });
+  for (const char* xnor : {"a ^~ b", "a ~^ b"})
+    ExpectAssignSweep(kPair, xnor, 16,
+                      [](uint64_t a, uint64_t b) { return ~(a ^ b) & 0xFU; });
+  ExpectAssignSweep(kPair, "~a", 1,
+                    [](uint64_t a, uint64_t) { return ~a & 0xFU; });
 }
 
 }  // namespace

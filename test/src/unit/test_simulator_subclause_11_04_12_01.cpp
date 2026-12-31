@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "parser/ast_expr.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -244,6 +246,14 @@ TEST(ReplicationSim, WideOperandsAndLongStringsAreCopiedWhole) {
                        "endmodule\n",
                        f),
             std::string(50, 'f') + " abcdefghijabcdefghij\n");
+}
+
+TEST(ReplicationSim, AnAssignmentJoinsEachCopyAtItsOwnPlace) {
+  ExpectAssignSweepTo("logic [11:0] y", "logic [3:0] a, b", "{3{a}}", 1,
+                      [](uint64_t a, uint64_t) { return a * 0x111U; });
+  ExpectAssignSweepTo(
+      "logic [11:0] y", "logic [3:0] a; logic [2:0] b", "{b, {2{a}}}", 8,
+      [](uint64_t a, uint64_t b) { return (b << 8U) | (a * 0x11U); });
 }
 
 }  // namespace

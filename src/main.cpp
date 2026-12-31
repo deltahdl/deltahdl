@@ -30,7 +30,6 @@
 #include "elaborator/command_line_bind.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/const_eval.h"
-#include "elaborator/design_scopes.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
@@ -51,8 +50,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_user.h"
-#include "synthesizer/aig_opt.h"
-#include "synthesizer/synth_lower.h"
 
 namespace {
 
@@ -65,7 +62,7 @@ struct ParsedUnits {
 
 void PrintVersion() {
   std::cout << "deltahdl 0.1.0\n";
-  std::cout << "SystemVerilog IEEE 1800-2023 simulator and synthesizer\n";
+  std::cout << "SystemVerilog IEEE 1800-2023 simulator\n";
 }
 
 void PrintHelp() {
@@ -131,16 +128,13 @@ void PrintHelp() {
             << "  --parse-only         Parse only\n"
             << "  --dump-ast           Print AST to stdout\n"
             << "  --dump-ir            Print RTLIR to stdout\n\n"
-            << "Synthesis:\n"
-            << "  --synth              Synthesis mode\n"
+            << "Configurations and precompiled libraries:\n"
             << "  --config <name>      Configuration to bind (33.5.4)\n"
             << "  --load-lib <file>    Precompiled library to bind from\n"
             << "  --precompile-into <library>\n"
             << "                       Library to compile sources into\n"
             << "  --precompile-out <file>\n"
-            << "                       File the precompiled cells go to\n"
-            << "  --no-opt             Skip optimization passes\n"
-            << "  --dump-aig           Print AIG to stdout\n";
+            << "                       File the precompiled cells go to\n";
 }
 
 void SetupVcd(delta::SimContext& ctx, const std::string& top,
@@ -258,38 +252,6 @@ Elaboration ElaborateDesign(const delta::CliOptions& opts,
   if (design == nullptr) return {.failed = !units.cu->DeclaresNothing()};
   if (opts.dump_ir) DumpIr(design);
   return {.design = design};
-}
-
-int RunSynthesis(const delta::CliOptions& opts,
-                 const delta::LibraryMap& lib_map, const ParsedUnits& units,
-                 delta::DiagEngine& diag, delta::Arena& arena) {
-  auto [design, failed] = ElaborateDesign(opts, lib_map, units, diag, arena);
-  if (failed) return 1;
-  if (design == nullptr || !delta::HoldsATopLevelModule(*design)) {
-    std::cerr << "error: design has no top-level module to synthesize\n";
-    return 1;
-  }
-
-  delta::SynthLower synth(arena, diag);
-  auto* aig = synth.Lower(design->top_modules[0]);
-  if (!aig) return 1;
-
-  if (!opts.no_opt) {
-    delta::ConstProp(*aig);
-    delta::Balance(*aig);
-    delta::Rewrite(*aig);
-  }
-
-  if (opts.dump_aig) {
-    std::cout << "AIG: " << aig->ReachableNodeCount() << " nodes, "
-              << aig->inputs.size() << " inputs, " << aig->outputs.size()
-              << " outputs, " << aig->latches.size() << " latches\n";
-  }
-
-  std::cout << "synthesis: " << aig->ReachableNodeCount() << " AIG nodes, "
-            << aig->inputs.size() << " inputs, " << aig->outputs.size()
-            << " outputs, " << aig->latches.size() << " latches\n";
-  return 0;
 }
 
 int RunLint(const delta::CliOptions& opts, const delta::LibraryMap& lib_map,
@@ -490,9 +452,6 @@ int RunParsedUnit(const delta::CliOptions& opts,
     return RunLint(opts, lib_map, units, diag, elab_arena);
   }
   if (!licensed()) return 1;
-  if (opts.synth_mode) {
-    return RunSynthesis(opts, lib_map, units, diag, elab_arena);
-  }
   return delta::RunOnStackOf(kDeepStackBytes, [&] {
     return RunSimulation(opts, lib_map, units, diag, elab_arena);
   });

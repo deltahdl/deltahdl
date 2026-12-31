@@ -212,10 +212,6 @@ bool TryParseGeneralFlag(std::string_view arg, CliOptions& opts) {
     opts.show_help = true;
     return true;
   }
-  if (arg == "--synth") {
-    opts.synth_mode = true;
-    return true;
-  }
   if (arg == "--lint-only") {
     opts.lint_only = true;
     return true;
@@ -314,18 +310,6 @@ void SettlePulseLimitPercents(CliOptions& opts) {
   opts.pulse_error_percent = opts.pulse_reject_percent;
 }
 
-bool TryParseSynthFlag(std::string_view arg, CliOptions& opts) {
-  if (arg == "--dump-aig") {
-    opts.dump_aig = true;
-    return true;
-  }
-  if (arg == "--no-opt") {
-    opts.no_opt = true;
-    return true;
-  }
-  return false;
-}
-
 bool TryParseLibArg(std::string_view arg, int& i, int argc,
                     const char* const argv[], CliOptions& opts) {
   ArgCursor cur{i, argc, argv, opts};
@@ -366,7 +350,6 @@ bool TryParseSingleArg(std::string_view arg, int& i, int argc,
   if (TryParseTimingCheckFlag(arg, opts)) return true;
   if (TryParsePulseStyleFlag(arg, opts)) return true;
   if (TryParsePulseLimitArg(arg, i, argc, argv, opts)) return true;
-  if (TryParseSynthFlag(arg, opts)) return true;
   if (TryParseDefineArg(arg, i, argc, argv, opts)) return true;
   if (TryParseSimArg(arg, i, argc, argv, opts)) return true;
   if (TryParseLibArg(arg, i, argc, argv, opts)) return true;

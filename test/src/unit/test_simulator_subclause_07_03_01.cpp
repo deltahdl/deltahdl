@@ -381,4 +381,27 @@ TEST(PackedUnionSimulation, APropertyOfItsClassesUnionTypedefIsReadByMember) {
       "5a 5a 8\n");
 }
 
+TEST(PackedUnionSimulation, AContinuousAssignmentToTheWholeReachesEachMember) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef union packed {\n"
+                 "    logic [7:0] a;\n"
+                 "    logic [7:0] b;\n"
+                 "  } hard_u;\n"
+                 "  typedef union soft packed {\n"
+                 "    logic [15:0] wide;\n"
+                 "    logic [7:0] narrow;\n"
+                 "  } soft_u;\n"
+                 "  hard_u h;\n"
+                 "  soft_u s;\n"
+                 "  assign h = 8'hA5;\n"
+                 "  assign s = 16'hABCD;\n"
+                 "  initial #1 $display(\"%h %h %h %h\", h.a, h.b, s.wide,\n"
+                 "                      s.narrow);\n"
+                 "endmodule\n",
+                 f),
+      "a5 a5 abcd cd\n");
+}
+
 }  // namespace

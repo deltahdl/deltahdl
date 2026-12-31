@@ -1,5 +1,5 @@
 deltahdl 0.1.0
-SystemVerilog IEEE 1800-2023 simulator and synthesizer
+SystemVerilog IEEE 1800-2023 simulator
 
 Usage: deltahdl [options] <source-files...>
 
@@ -51,13 +51,10 @@ Simulation:
   --dump-ast           Print AST to stdout
   --dump-ir            Print RTLIR to stdout
 
-Synthesis:
-  --synth              Synthesis mode
+Configurations and precompiled libraries:
   --config <name>      Configuration to bind (33.5.4)
   --load-lib <file>    Precompiled library to bind from
   --precompile-into <library>
                        Library to compile sources into
   --precompile-out <file>
                        File the precompiled cells go to
-  --no-opt             Skip optimization passes
-  --dump-aig           Print AIG to stdout

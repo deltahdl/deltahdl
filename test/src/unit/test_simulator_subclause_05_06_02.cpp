@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -47,4 +51,13 @@ TEST(KeywordIdentifierSim, KeywordLowercaseOnly) {
       f, "result");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 10u);
+}
+
+TEST(KeywordIdentifierSim, AnAssignmentReadsANameSpeltLikeAKeyword) {
+  for (const char* name : {"\\begin ", "Begin"}) {
+    ExpectInputSweep(std::format("  logic [3:0] {}, y;\n"
+                                 "  assign y = {};\n",
+                                 name, name),
+                     name, 16, [](uint64_t value) { return value; });
+  }
 }

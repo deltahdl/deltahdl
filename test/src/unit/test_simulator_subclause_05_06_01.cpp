@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
+
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -97,4 +101,26 @@ TEST(EscapedIdentifierSim, EscapedDeclSimpleRefResolves) {
       "endmodule\n",
       "cpu3");
   EXPECT_EQ(result, 77u);
+}
+
+TEST(EscapedIdentifierSim, EachFormOfEscapedNameIsReadByAnAssignment) {
+  constexpr const char* kNames[][2] = {{"\\bus+a ", "\\bus+a "},
+                                       {"\\module ", "\\module "},
+                                       {"cpu3", "\\cpu3 "},
+                                       {"\\cpu3 ", "cpu3"}};
+  for (const auto& [kDeclared, kRead] : kNames) {
+    ExpectInputSweep(std::format("  logic [3:0] {}, y;\n"
+                                 "  assign y = {};\n",
+                                 kDeclared, kRead),
+                     kDeclared, 16, [](uint64_t value) { return value; });
+  }
+}
+
+TEST(EscapedIdentifierSim, EscapedNamesThatDifferAreReadApart) {
+  ExpectInputSweep(
+      "  logic [1:0] \\a+b , \\c-d ;\n"
+      "  logic [3:0] y;\n"
+      "  assign y = {\\a+b , \\c-d };\n",
+      "{\\c-d , \\a+b }", 16,
+      [](uint64_t v) { return ((v & 3U) << 2U) | (v >> 2U); });
 }

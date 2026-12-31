@@ -39,14 +39,11 @@ struct CliOptions {
   int64_t max_generate_iterations = delta::kDefaultMaxGenerateIterations;
   int64_t max_instance_depth = delta::kDefaultMaxInstanceDepth;
   uint32_t seed = 0;
-  bool synth_mode = false;
   bool lint_only = false;
   bool compilation_unit_per_file = false;
   bool parse_only = false;
   bool dump_ast = false;
   bool dump_ir = false;
-  bool dump_aig = false;
-  bool no_opt = false;
   bool werror = false;
   bool show_version = false;
   bool show_help = false;

@@ -548,18 +548,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/svdpi.cpp
     simulator/svdpi_sv31a.cpp
     simulator/sv_vpi_user.cpp
-    synthesizer/aig.cpp
-    synthesizer/synth_lower.cpp
-    synthesizer/synth_lower_check.cpp
-    synthesizer/synth_lower_compare.cpp
-    synthesizer/synth_lower_concat.cpp
-    synthesizer/synth_lower_dotted_name.cpp
-    synthesizer/synth_lower_param.cpp
-    synthesizer/synth_lower_select.cpp
-    synthesizer/synth_lower_shift.cpp
-    synthesizer/synth_lower_unary.cpp
-    synthesizer/synth_pattern.cpp
-    synthesizer/aig_opt.cpp
     elaborator/elaborator_bind.cpp
     elaborator/elaborator_bind_params.cpp
     elaborator/elaborator_cont_assign.cpp

@@ -2,11 +2,13 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -738,6 +740,30 @@ TEST(LogicalOperatorSim, TruthIsReadFromEveryKnownBitAndARealsValue) {
                  "endmodule\n",
                  f),
       "0 1 1 1 0\n0 1 x x x x\n1 x x 0\n0\n");
+}
+
+TEST(LogicalOperatorSim, EachOperatorReadsTheTruthOfItsWholeOperands) {
+  constexpr std::string_view kPair = "logic [3:0] a, b";
+  ExpectAssignSweep(kPair, "!a", 1,
+                    [](uint64_t a, uint64_t) -> uint64_t { return a == 0; });
+  ExpectAssignSweep(
+      kPair, "a && b", 16,
+      [](uint64_t a, uint64_t b) -> uint64_t { return a != 0 && b != 0; });
+  ExpectAssignSweep(
+      kPair, "a || b", 16,
+      [](uint64_t a, uint64_t b) -> uint64_t { return a != 0 || b != 0; });
+  ExpectAssignSweep(
+      kPair, "a -> b", 16,
+      [](uint64_t a, uint64_t b) -> uint64_t { return a == 0 || b != 0; });
+  ExpectAssignSweep(
+      kPair, "a <-> b", 16,
+      [](uint64_t a, uint64_t b) -> uint64_t { return (a != 0) == (b != 0); });
+}
+
+TEST(LogicalOperatorSim, AnOperandIsSizedByItself) {
+  ExpectAssignSweepTo(
+      "logic [7:0] y", "logic [3:0] a, b", "!(a << 1)", 1,
+      [](uint64_t a, uint64_t) -> uint64_t { return ((a << 1U) & 0xFU) == 0; });
 }
 
 }  // namespace

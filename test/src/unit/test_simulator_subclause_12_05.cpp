@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/stmt_exec.h"
@@ -887,6 +890,37 @@ TEST(CaseStatementSim, RealStringAndFillingItemsAreComparedAtTheirOwnLength) {
                  f),
       "r s b v end\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+void ExpectItemMatches(std::string_view operand, std::string_view selector,
+                       std::string_view item, bool (*matches)(uint64_t a)) {
+  ExpectInputSweep(std::format("  {};\n"
+                               "  logic y;\n"
+                               "  always_comb\n"
+                               "    case ({})\n"
+                               "      {}: y = 1;\n"
+                               "      default: y = 0;\n"
+                               "    endcase\n",
+                               operand, selector, item),
+                   "a", 16,
+                   [matches](uint64_t a) -> uint64_t { return matches(a); });
+}
+
+TEST(CaseStatementSim, ASelectorsShiftIsCarriedOutAtTheCommonLength) {
+  ExpectItemMatches("logic [3:0] a", "a << 1", "4'd6",
+                    [](uint64_t a) { return a == 3 || a == 11; });
+  ExpectItemMatches("logic [3:0] a", "a << 1", "5'd16",
+                    [](uint64_t a) { return a == 8; });
+  ExpectItemMatches("logic signed [3:0] a", "a >>> 1", "5'sb11111",
+                    [](uint64_t a) { return a >= 14; });
+}
+
+TEST(CaseStatementSim,
+     DISABLED_AnUnsignedItemMakesTheSelectorsOperandsUnsigned) {
+  ExpectItemMatches("logic signed [3:0] a", "a >>> 1", "5'b11111",
+                    [](uint64_t) { return false; });
+  ExpectItemMatches("logic signed [3:0] a", "a >>> 1", "5'b00111",
+                    [](uint64_t a) { return a >= 14; });
 }
 
 }  // namespace

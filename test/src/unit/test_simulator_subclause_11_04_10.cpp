@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_operand_sweep.h"
 #include "lexer/token.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -538,6 +541,42 @@ TEST(ShiftOperatorSim, ShiftLeftOperandTakesTheContextsWidth) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "256 240 256 0 0\n");
+}
+
+TEST(ShiftOperatorSim, EachShiftOfAnUnsignedValueFillsWithZeros) {
+  constexpr std::string_view kPair = "logic [3:0] a; logic [1:0] b";
+  for (const char* left : {"a << b", "a <<< b"})
+    ExpectAssignSweep(kPair, left, 4,
+                      [](uint64_t a, uint64_t b) { return (a << b) & 0xFU; });
+  for (const char* right : {"a >> b", "a >>> b"})
+    ExpectAssignSweep(kPair, right, 4,
+                      [](uint64_t a, uint64_t b) { return a >> b; });
+  ExpectAssignSweep(kPair, "a << 2", 1,
+                    [](uint64_t a, uint64_t) { return (a << 2U) & 0xFU; });
+  ExpectAssignSweep(kPair, "a >> 1", 1,
+                    [](uint64_t a, uint64_t) { return a >> 1U; });
+}
+
+uint64_t SignFilledRightShift(uint64_t value, uint64_t count) {
+  const uint64_t kFill = value >= 8 ? 0xF0U : 0U;
+  return ((value | kFill) >> count) & 0xFU;
+}
+
+TEST(ShiftOperatorSim, AnArithmeticRightShiftFillsByTheSignOfItsResult) {
+  constexpr std::string_view kSigned = "logic signed [3:0] a, b";
+  ExpectAssignSweep(kSigned, "a >>> 1", 1, [](uint64_t a, uint64_t) {
+    return SignFilledRightShift(a, 1);
+  });
+  ExpectAssignSweep("logic signed [3:0] a; logic [1:0] b", "a >>> b", 4,
+                    SignFilledRightShift);
+  ExpectAssignSweep(kSigned, "(a + b) >>> 1", 16, [](uint64_t a, uint64_t b) {
+    return SignFilledRightShift((a + b) & 0xFU, 1);
+  });
+  ExpectAssignSweep(kSigned, "(a >>> 1) | b", 16, [](uint64_t a, uint64_t b) {
+    return SignFilledRightShift(a, 1) | b;
+  });
+  ExpectAssignSweep("logic signed [3:0] a; logic [3:0] b", "(a >>> 1) | b", 16,
+                    [](uint64_t a, uint64_t b) { return (a >> 1U) | b; });
 }
 
 }  // namespace

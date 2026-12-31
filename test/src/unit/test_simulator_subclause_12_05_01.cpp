@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_operand_sweep.h"
 #include "helpers_stmt_exec.h"
 #include "lexer/token.h"
 #include "parser/ast_stmt.h"
@@ -619,6 +622,39 @@ TEST(CaseDoNotCareExampleSim, TheCasexExampleMasksBitsAtRunTime) {
           "endmodule\n",
           f),
       "stat2\nstat3\nstat4\nstat1\n");
+}
+
+void ExpectDoNotCareCase(std::string_view keyword, std::string_view first,
+                         std::string_view second,
+                         const std::array<uint64_t, 4>& chosen) {
+  ExpectInputSweep(std::format("  logic [1:0] sel, y;\n"
+                               "  always_comb\n"
+                               "    {} (sel)\n"
+                               "      {}: y = 1;\n"
+                               "      {}: y = 2;\n"
+                               "      default: y = 0;\n"
+                               "    endcase\n",
+                               keyword, first, second),
+                   "sel", 4, [&chosen](uint64_t sel) { return chosen[sel]; });
+}
+
+TEST(CaseDoNotCareSim, TheFirstItemThatMatchesRunsInAlwaysComb) {
+  ExpectDoNotCareCase("casez", "2'b1?", "2'b01", {0, 2, 1, 1});
+  ExpectDoNotCareCase("casex", "2'b1x", "2'b01", {0, 2, 1, 1});
+  ExpectDoNotCareCase("casez", "2'b1?", "2'b11", {0, 0, 1, 1});
+  ExpectDoNotCareCase("casez", "2'd3", "2'd1", {0, 2, 0, 1});
+}
+
+TEST(CaseDoNotCareSim, ABitAboveTheSixtyFourthIsCompared) {
+  ExpectInputSweep(
+      "  logic [70:0] sel = 0;\n"
+      "  logic y;\n"
+      "  always_comb\n"
+      "    casez (sel)\n"
+      "      71'h1_0000_0000_0000_0000: y = 1;\n"
+      "      default: y = 0;\n"
+      "    endcase\n",
+      "sel[70:64]", 128, [](uint64_t high) -> uint64_t { return high == 1; });
 }
 
 }  // namespace
