@@ -85,10 +85,11 @@ def fixture_commit(repository: Path, git: Callable[..., str]) -> Callable[..., N
 
 @pytest.fixture(name="ask_to_commit")
 def fixture_ask_to_commit(
-    ask: Callable[..., str], owing: Callable[[str], str], repository: Path, git: Callable[..., str]
+    ask: Callable[..., str], on_github: Callable[..., None], repository: Path,
+    git: Callable[..., str],
 ) -> Callable[[str], str]:
     def run(lines: str) -> str:
-        owing("OPEN")
+        on_github(started=[5])
         (repository / MAIN).write_text("int main() { return 1; }\n")
         git(repository, "add", MAIN)
         return ask("Bash", f"git commit -m 'Mend it\n\n{lines}'")
@@ -204,19 +205,14 @@ def test_work_on_deltahdl_names_an_open_task_or_its_issue(
 
 @pytest.mark.parametrize(
     ("asked", "expected"),
-    [
-        (("5", "OPEN"), ""),
-        (("70", "OPEN"), STARTED),
-        (("5", "CLOSED"), TASKS),
-        (("70", "CLOSED"), ""),
-    ],
+    [(("5", [5]), ""), (("70", [5]), STARTED), (("5", []), TASKS), (("70", []), "")],
 )
 def test_started_work_is_finished_before_a_task_is_begun(
-    ask: Callable[..., str], listed: Callable[..., None], owing: Callable[[str], str],
-    asked: tuple[str, str], expected: str,
+    ask: Callable[..., str], listed: Callable[..., None], on_github: Callable[..., None],
+    asked: tuple[str, list[int]], expected: str,
 ) -> None:
-    name, state = asked
-    owing(state)
+    name, started = asked
+    on_github(started=started)
     listed(3, "Mend #70", about="After #5")
     said = ask("Bash", f"{WORK} --for {name} 6.18")
     assert (said.startswith(expected), bool(said)) == (True, bool(expected))
@@ -375,10 +371,10 @@ def test_a_commit_is_held_wherever_it_stands_in_a_command(
 
 
 def test_the_issue_autopilot_was_started_for_is_worked_at_once(
-    ask: Callable[..., str], owing: Callable[[str], str], tmp_path: Path,
+    ask: Callable[..., str], on_github: Callable[..., None], tmp_path: Path,
     listed: Callable[..., None],
 ) -> None:
-    owing("OPEN")
+    on_github(started=[5])
     listed(3, "Mend #90")
     (tmp_path / "scratch").mkdir()
     state = {"form": "byissue", "group": [90, 91]}
@@ -388,10 +384,10 @@ def test_the_issue_autopilot_was_started_for_is_worked_at_once(
 
 
 def test_a_fix_that_waits_for_its_run_finishes_nothing(
-    ask: Callable[..., str], listed: Callable[..., None], owing: Callable[[str], str],
+    ask: Callable[..., str], listed: Callable[..., None], on_github: Callable[..., None],
     commit: Callable[..., None],
 ) -> None:
-    owing("OPEN")
+    on_github(started=[5])
     commit(MAIN, "Mend the rest of it\n\nRefs #5", push=True)
     listed(3, "Mend #70", about="After #5")
     told = [ask("Bash", f"{WORK} --for {name} 6.18") for name in ("5", "70")]
@@ -399,10 +395,8 @@ def test_a_fix_that_waits_for_its_run_finishes_nothing(
 
 
 def test_work_waits_when_github_does_not_say_what_is_finished(
-    ask: Callable[..., str], owing: Callable[[str], str], program: Callable[[str, str], Path],
-    monkeypatch: pytest.MonkeyPatch,
+    ask: Callable[..., str], program: Callable[[str, str], Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    owing("OPEN")
     program("gh", "sys.exit('no network')")
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
     told = [ask("Bash", f"{WORK} --for 5 6.18"), ask("Read", f"{{root}}/{MAIN}")]
@@ -676,13 +670,11 @@ def fixture_start(
 
 @pytest.fixture(name="waiting")
 def fixture_waiting(
-    red: Callable[..., None], owing: Callable[[str], str], on_github: Callable[..., None]
+    red: Callable[..., None], on_github: Callable[..., None]
 ) -> Callable[[str], None]:
     def leave(kinds: str) -> None:
-        state = "OPEN" if "started" in kinds else "CLOSED"
-        owing(state)
         on_github(
-            *([7, 9] if "hooks" in kinds else []), state=state,
+            *([7, 9] if "hooks" in kinds else []), started=[5] if "started" in kinds else [],
             gaps=[20, 21] if "gaps" in kinds else [], bare=[30, 31] if "bare" in kinds else [],
         )
         if "outside" in kinds:

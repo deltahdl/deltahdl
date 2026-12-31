@@ -243,7 +243,7 @@ def unsettled(data: rules.Event, given: dict[str, Any]) -> list[str]:
     kept += [] if status == COMPLETED else named_elsewhere(data, int(held["id"]))
     asked = [issue for issue in dict.fromkeys(ISSUE.findall(held["subject"])) if issue not in kept]
     if asked and status != COMPLETED:
-        begun = started_issues.last_commits(rules.project_dir(data), "HEAD")
+        begun = started_issues.committed(rules.project_dir(data))
         asked = [issue for issue in asked if issue in begun]
     if not asked:
         return []

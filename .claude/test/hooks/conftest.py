@@ -293,33 +293,21 @@ else:
 @pytest.fixture(name="on_github")
 def fixture_on_github(program: Callable[[str, str], Path]) -> Callable[..., None]:
     def leave(
-        *about_hooks: int, state: str = "OPEN", gaps: Iterable[int] = (), bare: Iterable[int] = ()
+        *about_hooks: int, started: Iterable[int] = (), gaps: Iterable[int] = (),
+        bare: Iterable[int] = (),
     ) -> None:
         free: dict[str, Any] = {"labels": {"nodes": []}, "blockedBy": {"nodes": []}}
         found = {f"i{number}": {"state": "OPEN", **free} for number in bare}
-        found["i5"] = {"state": state, **free}
         told = {}
-        for label, numbers in (("hooks", about_hooks), ("assert-coverage-unit-tests", gaps)):
+        labelled: dict[str, Iterable[int]] = {
+            "hooks": about_hooks, "already started": started, "assert-coverage-unit-tests": gaps
+        }
+        for label, numbers in labelled.items():
             nodes = [{"number": number, "state": "OPEN", **free} for number in numbers]
             page = {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}
             told[label] = json.dumps({"data": {"repository": {**found, "issues": page}}})
         numbered = json.dumps([{"number": number} for number in bare])
         program("gh", GH.format(told=told, numbered=numbered))
-
-    return leave
-
-
-@pytest.fixture()
-def owing(
-    repository: Path, git: Callable[..., str], on_github: Callable[..., None]
-) -> Callable[[str], str]:
-    def leave(state: str) -> str:
-        (repository / "README.md").write_text("Changed.\n")
-        git(repository, "commit", "--quiet", "--all", "--message", "Change it\n\nRefs #5")
-        git(repository, "push", "--quiet", "origin", "main")
-        sha = git(repository, "rev-parse", "HEAD").strip()
-        on_github(state=state)
-        return sha
 
     return leave
 

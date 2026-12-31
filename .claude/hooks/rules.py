@@ -47,20 +47,21 @@ pushed, or a workflow other than deltahdl.yml fails, though a commit that change
 Second come the open issues labelled hooks, whether or not they are begun, unless one is also \
 labelled 'needs decision' or another open issue blocks it, and only a change of deltahdl that is \
 not pushed yet is finished before them; third the jobs of deltahdl.yml that fail, \
-assert-coverage-unit-tests alone left out; fourth what is started, every open issue that a commit \
-names, until it is closed; fifth the open issues without a label; then the other tasks in the task \
-list; and last autopilot. In the fifth an issue that waits for a person's decision holds nothing \
-up, and one that another open issue blocks has that one worked in its place. A fix that waits for \
-its run finishes nothing, so once a push is out nothing new is begun until a run shows every issue \
-it names solved and each is closed. A change to deltahdl is declared with python3 \
-.claude/scripts/lrm.py work --for <name> <clause> ..., and its commit names the same: the failed \
-job by its name, an issue that is started, or once none of those is left one that an open task \
-names in its title. An agent's prompt about deltahdl names it too. Once every open fix of a level \
-is committed, nothing else of deltahdl is even read until it is pushed. A finding about deltahdl \
-is filed as an issue at once and waits behind what is started; one that a started issue cannot be \
-finished without is linked on GitHub as blocking it, and is then worked first. A problem of a hook \
-is filed only when it came up in real work and is likely to matter again, or when the user asks \
-for it, and gaps in the hooks are not looked for.
+assert-coverage-unit-tests alone left out; fourth what is started, every open issue labelled \
+'already started' and not 'needs decision', until it is closed; fifth the open issues without a \
+label; then the other tasks in the task list; and last autopilot. In the fifth an issue that waits \
+for a person's decision holds nothing up, and one that another open issue blocks has that one \
+worked in its place. The label alone marks an issue as started, whatever commits name it, so put \
+it on an issue when its work begins. A fix that waits for its run finishes nothing, so once a push \
+is out nothing new is begun until a run shows every issue it names solved and each is closed. A \
+change to deltahdl is declared with python3 .claude/scripts/lrm.py work --for <name> <clause> ..., \
+and its commit names the same: the failed job by its name, an issue that is started, or once none \
+of those is left one that an open task names in its title. An agent's prompt about deltahdl names \
+it too. Once every open fix of a level is committed, nothing else of deltahdl is even read until \
+it is pushed. A finding about deltahdl is filed as an issue at once and waits behind what is \
+started; one that a started issue cannot be finished without is linked on GitHub as blocking it, \
+and is then worked first. A problem of a hook is filed only when it came up in real work and is \
+likely to matter again, or when the user asks for it, and gaps in the hooks are not looked for.
 The task list shows that order, and .claude/hooks/guard_task.py and priorities.py keep it to one \
 task at a time: every open task but the first is blocked by the one before it, a new one takes its \
 place in the line as soon as it is created, and only the first can be in progress. priorities.py \

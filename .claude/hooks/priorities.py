@@ -59,11 +59,12 @@ HOOKS = (
     " pushed yet is finished before them."
 )
 STARTED = (
-    "What is started is finished before anything new, and these issues, which pushed commits name,"
-    " are still open: {shown}. python3 .claude/hooks/started_issues.py lists every one, the longest"
-    " waiting first. One holds back all new work until it is closed or labelled 'needs decision': a"
-    " fix that waits for its run finishes nothing. When another open issue has to be solved first,"
-    " link that one on GitHub as blocking it, and work that one."
+    "What is started is finished before anything new, and these issues, labelled"
+    f" '{started_issues.STARTED_LABEL}' or blocking one that is, are open: {{shown}}. python3"
+    " .claude/hooks/started_issues.py lists every one. One holds back all new work until it is"
+    f" closed or labelled '{rules.DECISION_LABEL}': a fix that waits for its run finishes nothing."
+    " When another open issue has to be solved first, link that one on GitHub as blocking it, and"
+    " work that one."
 )
 UNLABELLED = (
     "The open issues without a label come before any other task, and these are open: {shown}."

@@ -34,6 +34,10 @@ def blocker(number: int, *labels: str, state: str = "OPEN") -> dict[str, Any]:
     return {"number": number, **issue(*labels, state=state)}
 
 
+def begun(number: int, *labels: str, by: tuple[dict[str, Any], ...] = ()) -> dict[str, Any]:
+    return {"number": number, **issue("already started", *labels, by=by)}
+
+
 def page(*nodes: dict[str, Any], after: str | None = None) -> dict[str, Any]:
     return {"nodes": list(nodes), "pageInfo": {"hasNextPage": bool(after), "endCursor": after}}
 
@@ -79,96 +83,58 @@ def fixture_tracker(
         name=name,
         push=push,
         started=lambda: started_issues.started(repository, frozenset(["later"])),
+        committed=lambda: started_issues.committed(repository),
         about_hooks=lambda: started_issues.about_hooks(repository, frozenset(["later"])),
         unlabelled=lambda: started_issues.unlabelled(repository, frozenset(["later"])),
         **vars(server),
     )
 
 
-def test_an_issue_is_to_be_finished_once_a_pushed_commit_names_it(
+def test_an_open_issue_with_the_label_is_started_though_no_commit_names_it(
     tracker: SimpleNamespace
 ) -> None:
-    first, further = tracker.push(5, 6), tracker.name(6)
-    tracker.answer(said({"i5": issue(), "i6": issue()}))
-    assert tracker.started() == ({"5": first, "6": further}, ("5", "6"))
+    tracker.answer(said({"issues": page(begun(5), begun(6, "§7"))}))
+    assert tracker.started() == ({"5": None, "6": None}, ("5", "6"))
 
 
-def test_the_issues_of_a_push_being_made_hold_nothing_yet(tracker: SimpleNamespace) -> None:
-    tracker.name(5)
-    tracker.name(6)
-    tracker.answer(said({"i5": issue(), "i6": issue()}))
-    assert tracker.started() == ({}, ("5", "6"))
+def test_an_issue_that_only_a_pushed_commit_names_is_not_started(tracker: SimpleNamespace) -> None:
+    tracker.push(5)
+    tracker.answer(said({"i5": issue(), "issues": page()}))
+    assert tracker.started() == ({}, ())
 
 
 @pytest.mark.parametrize(
     ("answer", "left", "names"),
     [
-        (issue("§7"), ["5"], ("5",)),
-        (issue(state="CLOSED"), [], ()),
-        (issue("§7", "needs decision"), [], ()),
-        (issue("later"), [], ()),
-        (issue(by=(blocker(8),)), ["8"], ("5", "8")),
-        (issue(by=(blocker(8, state="CLOSED"),)), ["5"], ("5",)),
-        (issue(by=(blocker(8, "needs decision"),)), [], ()),
+        (begun(5, "needs decision"), {}, ()),
+        (begun(5, "later"), {}, ()),
+        (begun(5, by=(blocker(8),)), {"8": "5"}, ("5", "8")),
+        (begun(5, by=(blocker(8, state="CLOSED"),)), {"5": None}, ("5",)),
+        (begun(5, by=(blocker(8, "needs decision"),)), {}, ()),
     ],
 )
-def test_an_issue_is_let_go_only_when_closed_or_left_to_a_person(
-    tracker: SimpleNamespace, answer: dict[str, Any], left: list[str], names: tuple[str, ...]
+def test_a_started_issue_is_let_go_when_left_to_a_person_and_gives_way_to_what_blocks_it(
+    tracker: SimpleNamespace, answer: dict[str, Any], left: dict[str, str | None],
+    names: tuple[str, ...],
 ) -> None:
-    tracker.push(5)
-    tracker.answer(said({"i5": answer}))
-    told = tracker.started()
-    assert (list(told.left), told.names) == (left, names)
+    tracker.answer(said({"issues": page(answer)}))
+    assert tracker.started() == (left, names)
 
 
-def test_an_issue_that_blocks_a_started_one_is_finished_first(tracker: SimpleNamespace) -> None:
-    tracker.push(5)
-    last = tracker.name(8)
-    tracker.answer(said({"i5": issue(by=(blocker(8),)), "i8": issue()}))
-    assert tracker.started() == ({"8": last}, ("5", "8"))
-
-
-def test_a_blocked_issue_of_a_push_being_made_holds_nothing_yet(tracker: SimpleNamespace) -> None:
-    tracker.name(5)
-    tracker.answer(said({"i5": issue(by=(blocker(8),))}))
-    assert tracker.started() == ({}, ("5", "8"))
-
-
-def test_the_issue_left_longest_is_told_first(tracker: SimpleNamespace) -> None:
-    for number in (5, 6):
-        tracker.name(number)
-    tracker.push(5)
-    tracker.answer(said({"i6": issue(), "i5": issue()}))
-    tracker.started()
-    assert tracker.asked()[0].index("i6:") < tracker.asked()[0].index("i5:")
-
-
-def test_a_closed_issue_is_asked_about_again_only_after_a_further_commit(
+def test_the_issues_that_commits_name_are_told_whether_or_not_they_are_pushed(
     tracker: SimpleNamespace
 ) -> None:
-    tracker.name(5)
-    tracker.answer(said({"i5": issue(state="CLOSED")}))
-    asked = []
-    for further in (False, False, True):
-        if further:
-            tracker.name(5)
-        tracker.started()
-        asked.append(len(tracker.asked()))
-    assert asked == [1, 1, 2]
+    tracker.push(5, 6)
+    tracker.name(7)
+    assert tracker.committed() == {"5", "6", "7"}
 
 
-def test_commits_that_name_no_issue_ask_github_nothing(tracker: SimpleNamespace) -> None:
-    tracker.name()
-    assert (tracker.started(), tracker.asked()) == (({}, ()), [])
-
-
-def test_issues_are_counted_from_the_commit_the_rule_began_at(
+def test_commits_are_read_from_the_one_the_rule_began_at(
     tracker: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(started_issues, "BEGAN", tracker.name(5))
     tracker.name(6)
-    tracker.answer(said({"i6": issue()}))
-    assert tracker.started().names == ("6",)
+    assert tracker.committed() == {"6"}
 
 
 @pytest.mark.parametrize(
@@ -188,10 +154,15 @@ def test_an_issue_about_the_hooks_counts_though_no_commit_names_it(
     assert tracker.about_hooks() == left
 
 
-def test_the_open_issues_with_the_hooks_label_are_asked_for(tracker: SimpleNamespace) -> None:
+@pytest.mark.parametrize(
+    ("question", "label"), [("about_hooks", "hooks"), ("started", "already started")]
+)
+def test_the_open_issues_with_the_label_are_asked_for(
+    tracker: SimpleNamespace, question: str, label: str
+) -> None:
     tracker.answer(said({"issues": page()}))
-    asked = 'issues(labels: ["hooks"], states: OPEN,'
-    assert (tracker.about_hooks(), asked in tracker.asked()[0]) == ([], True)
+    getattr(tracker, question)()
+    assert f'issues(labels: ["{label}"], states: OPEN,' in tracker.asked()[0]
 
 
 def test_every_page_of_the_issues_with_a_label_is_read(
@@ -249,15 +220,8 @@ def test_the_issues_without_a_label_are_asked_for_again_after_a_failure(
     assert (tracker.unlabelled(), tracker.waits) == ([], [1, 2])
 
 
-def test_a_number_github_knows_no_issue_by_holds_nothing(tracker: SimpleNamespace) -> None:
-    tracker.name(5)
-    tracker.answer(said({"i5": None}, UNKNOWN), code=1)
-    assert tracker.started() == ({}, ())
-
-
 def test_a_failed_question_is_asked_again(tracker: SimpleNamespace) -> None:
-    tracker.name(5)
-    tracker.answer(said({"i5": issue()}), failures=2)
+    tracker.answer(said({"issues": page(begun(5))}), failures=2)
     names = tracker.started().names
     assert (names, [wait for wait in tracker.waits if wait >= 1]) == (("5",), [1, 2])
 
@@ -268,13 +232,12 @@ def test_a_failed_question_is_asked_again(tracker: SimpleNamespace) -> None:
         ("", 1),
         ("no JSON", 0),
         (said(None, UNKNOWN), 1),
-        (said({"i5": None}, {"type": "RATE_LIMITED", "message": "wait"}), 1),
+        (said({"issues": None}, {"type": "RATE_LIMITED", "message": "wait"}), 1),
     ],
 )
 def test_no_answer_from_github_is_an_error(
     tracker: SimpleNamespace, printed: str, code: int
 ) -> None:
-    tracker.name(5)
     tracker.answer(printed, code)
     with pytest.raises(github.Unanswered, match="3 tries, the last ending in"):
         tracker.started()
@@ -286,11 +249,10 @@ def test_every_issue_left_is_listed_when_asked_for(
     repository: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sha = tracker.push(5, 6)
-    tracker.answer(said({"i5": issue(), "i6": issue(by=(blocker(8),))}))
+    tracker.answer(said({"issues": page(begun(5), begun(6, by=(blocker(8),)))}))
     monkeypatch.chdir(repository)
     assert run_hook("started_issues.py", {}).splitlines() == [
-        f"#5 last named by {sha[:9]}",
-        "#8 blocks a started issue",
+        "#5 is labelled 'already started'",
+        "#8 blocks #6",
         "2 to finish before anything new is started",
     ]

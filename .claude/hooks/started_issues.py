@@ -1,19 +1,17 @@
 import json
-import os
 import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
 
 import github
-import red_runs
 import rules
 
-CLOSED = "issues_closed.json"
 BEGAN = "bf7434407c89908112372057bb747372f96eec2d"
 REFS = re.compile(r"^Refs #(\d+)$", re.MULTILINE)
 OPEN = "OPEN"
 HOOKS_LABEL = "hooks"
+STARTED_LABEL = "already started"
 LABELS = "labels(first: 20) { nodes { name } }"
 FIELDS = f"state {LABELS} blockedBy(first: 20) {{ nodes {{ number state {LABELS} }} }}"
 Answer = github.Answer
@@ -24,20 +22,10 @@ class Started(NamedTuple):
     names: tuple[str, ...]
 
 
-def commits(root: Path, tip: str) -> str:
+def committed(root: Path) -> set[str]:
     known = rules.git_says(root, "rev-parse", "--quiet", "--verify", f"{BEGAN}^{{commit}}")
-    span = f"{BEGAN}..{tip}" if known else tip
-    return rules.git(root, "log", "--reverse", "--format=%x1e%H%x1f%B", span)
-
-
-def last_commits(root: Path, tip: str) -> dict[str, str]:
-    found: dict[str, str] = {}
-    for entry in commits(root, tip).split("\x1e")[1:]:
-        commit, _, message = entry.partition("\x1f")
-        for number in REFS.findall(message):
-            found.pop(number, None)
-            found[number] = commit
-    return found
+    span = f"{BEGAN}..HEAD" if known else "HEAD"
+    return set(REFS.findall(rules.git(root, "log", "--format=%B", span)))
 
 
 def without_label(root: Path) -> list[str]:
@@ -58,23 +46,6 @@ def answers(
         f"{key}: issue(number: {number}) {{ {fields} }}" for number, key in keys.items()
     ))
     return {number: found[key] for number, key in keys.items()}
-
-
-def still_open(root: Path, last: dict[str, str]) -> dict[str, Answer]:
-    place = red_runs.git_folder(root) / CLOSED
-    closed = json.loads(place.read_text()) if place.is_file() else {}
-    asked = [number for number, commit in last.items() if closed.get(number) != commit]
-    found, ended = dict[str, Answer](), dict[str, str]()
-    for number, answer in (answers(root, asked) if asked else {}).items():
-        if answer is None or answer["state"] != OPEN:
-            ended[number] = last[number]
-        else:
-            found[number] = answer
-    if ended:
-        partial = place.with_name(f"{place.name}.{os.getpid()}")
-        partial.write_text(json.dumps(closed | ended))
-        partial.replace(place)
-    return found
 
 
 def for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
@@ -127,21 +98,19 @@ def unlabelled(root: Path, skipped: frozenset[str]) -> list[str]:
 
 
 def started(root: Path, skipped: frozenset[str]) -> Started:
-    last, pushed = last_commits(root, "HEAD"), last_commits(root, f"origin/{red_runs.MAIN}")
     left, names = dict[str, str | None](), dict[str, None]()
-    for number, answer in still_open(root, last).items():
+    for answer in with_label(root, STARTED_LABEL):
+        number = str(answer["number"])
         first = to_work(number, answer, skipped)
+        left |= {each: None if each == number else number for each in first}
         names |= dict.fromkeys([number, *first] if first else [])
-        if number in pushed:
-            left |= {each: last.get(each) for each in first}
     return Started(left, tuple(names))
 
 
 def main() -> None:
     left = started(Path.cwd(), frozenset()).left
-    for number, commit in left.items():
-        named = f"last named by {commit[:9]}" if commit else "blocks a started issue"
-        print(f"#{number} {named}")
+    for number, held in left.items():
+        print(f"#{number} " + (f"blocks #{held}" if held else f"is labelled '{STARTED_LABEL}'"))
     print(f"{len(left)} to finish before anything new is started")
 
 
