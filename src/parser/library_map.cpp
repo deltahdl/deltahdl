@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -108,7 +109,7 @@ SpecKind ClassifySpec(std::string_view raw_spec) {
   std::string_view spec = UnquoteSpec(raw_spec);
   if (spec.ends_with('/')) return SpecKind::kDirectory;
   const std::string_view kTail = spec.substr(spec.rfind('/') + 1);
-  if (kTail == "...") return SpecKind::kDirectory;
+  if (kTail == "..." || kTail == "..") return SpecKind::kDirectory;
   return kTail.find_first_of("*?") == std::string_view::npos
              ? SpecKind::kExplicitFilename
              : SpecKind::kWildcardFilename;
@@ -135,6 +136,24 @@ bool GlobMatchSegments(const std::vector<std::string_view>& pat_segs, size_t pi,
   if (si == path_segs.size()) return false;
   if (!GlobOne(pat_segs[pi], path_segs[si])) return false;
   return GlobMatchSegments(pat_segs, pi + 1, path_segs, si + 1);
+}
+
+bool MatchesFrom(const std::vector<std::string_view>& pat_segs,
+                 const std::vector<std::string_view>& path_segs) {
+  auto any = std::ranges::adjacent_find(
+      pat_segs, [](std::string_view step, std::string_view next) {
+        return step == "..." && next == "..";
+      });
+  if (any == pat_segs.end()) {
+    return GlobMatchSegments(pat_segs, 0, path_segs, 0);
+  }
+  auto parent = std::next(any);
+  std::vector<std::string_view> left(pat_segs.begin(), any);
+  left.insert(left.end(), parent, pat_segs.end());
+  std::vector<std::string_view> within(pat_segs.begin(), parent);
+  within.insert(within.end(), std::next(parent), pat_segs.end());
+  return MatchesFrom(Normalize(left), path_segs) ||
+         MatchesFrom(within, path_segs);
 }
 
 void Report(std::vector<std::string>* errors, std::string report) {
@@ -193,7 +212,7 @@ bool LibraryMap::PathMatches(std::string_view pattern, std::string_view path) {
   auto path_segs = SplitSegments(path, path_abs);
   path_segs = Normalize(path_segs);
   if (pat_abs != path_abs) return false;
-  return GlobMatchSegments(pat_segs, 0, path_segs, 0);
+  return MatchesFrom(pat_segs, path_segs);
 }
 
 void LibraryMap::ResolvePositionsAgainst(SourceManager& mgr) { mgr_ = &mgr; }

@@ -57,6 +57,14 @@ TEST(ClaimOfOneSourceFile, APathEndingInTheDirectoryWildcardEndsInADirectory) {
   EXPECT_EQ(kRun.map.LibraryForFile("a.v"), "fileLib");
 }
 
+TEST(ClaimOfOneSourceFile, APathEndingInAParentStepEndsInADirectory) {
+  const MappedUnit kRun(
+      "library upLib rtl/.../..;\n"
+      "library wildLib rtl/*.v;\n");
+  EXPECT_EQ(kRun.map.LibraryForFile("rtl/a.v"), "wildLib");
+  EXPECT_EQ(kRun.map.LibraryForFile("rtl/sub/a.v"), "upLib");
+}
+
 TEST(ClaimOfOneSourceFile, ThreeDotsInsideAFileNameLeaveItExplicit) {
   const MappedUnit kRun(
       "library wildLib *...v;\n"

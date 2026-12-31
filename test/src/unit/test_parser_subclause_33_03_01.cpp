@@ -76,6 +76,40 @@ TEST(LibraryMapPathMatches, EachParentStepClimbsOneDirectory) {
   EXPECT_FALSE(SpecMatches("../../a.v", "", "../a.v"));
 }
 
+TEST(LibraryMapPathMatches, AParentStepBehindAnyDirectoriesMayLeaveThemAll) {
+  constexpr std::string_view kSpec = ".../../a.v";
+  for (std::string_view path : {"/top/a.v", "/top/proj/a.v",
+                                "/top/proj/rtl/a.v", "/top/proj/rtl/x/a.v"}) {
+    EXPECT_TRUE(SpecMatches(kSpec, "/top/proj", path)) << path;
+  }
+  for (std::string_view path : {"/a.v", "/top/other/a.v", "/top/proj/b.v"}) {
+    EXPECT_FALSE(SpecMatches(kSpec, "/top/proj", path)) << path;
+  }
+}
+
+TEST(LibraryMapPathMatches, AParentStepBehindTheDirectoriesOfANamedOne) {
+  constexpr std::string_view kSpec = "lib1/.../../*.v";
+  for (std::string_view path :
+       {"/proj/a.v", "/proj/lib1/a.v", "/proj/lib1/rtl/a.v"}) {
+    EXPECT_TRUE(SpecMatches(kSpec, "/proj", path)) << path;
+  }
+  for (std::string_view path :
+       {"/a.v", "/proj/lib2/a.v", "/proj/a.sv", "/proj/lib1/a.sv"}) {
+    EXPECT_FALSE(SpecMatches(kSpec, "/proj", path)) << path;
+  }
+}
+
+TEST(LibraryMapPathMatches, EveryParentStepBehindAnyDirectoriesMayLeaveOne) {
+  constexpr std::string_view kSpec = ".../../../a.v";
+  for (std::string_view path :
+       {"/x/a.v", "/x/y/a.v", "/x/y/z/a.v", "/x/y/z/w/a.v"}) {
+    EXPECT_TRUE(SpecMatches(kSpec, "/x/y/z", path)) << path;
+  }
+  for (std::string_view path : {"/a.v", "/x/w/a.v", "/x/y/w/a.v"}) {
+    EXPECT_FALSE(SpecMatches(kSpec, "/x/y/z", path)) << path;
+  }
+}
+
 TEST(LibraryMapPathMatches, QuestionMarkStandsForOneCharacter) {
   EXPECT_TRUE(SpecMatches("?.v", "/proj", "/proj/a.v"));
   EXPECT_FALSE(SpecMatches("?.v", "/proj", "/proj/ab.v"));
