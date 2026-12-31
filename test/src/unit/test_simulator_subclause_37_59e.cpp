@@ -384,6 +384,44 @@ TEST_F(ExpressionsEverywhere,
   ExpectValues(kOperands[2], {1, 3});
 }
 
+constexpr const char* kPatternsOfATypeParametersMember =
+    "module leaf #(parameter type T = shortint);\n"
+    "  typedef struct packed { T p; logic b; } s_t;\n"
+    "  logic clk, x;\n"
+    "  property q(s_t v); @(posedge clk) 1; endproperty\n"
+    "  a1: assert property (q('{p: '{g: x, f: 1'b0}, b: 1'b1}));\n"
+    "endmodule\n"
+    "module top;\n"
+    "  typedef struct packed { logic f, g; } in_t;\n"
+    "  parameter type T = in_t;\n"
+    "  typedef struct packed { T p; logic b; } s_t;\n"
+    "  logic clk, x;\n"
+    "  property q(s_t v); @(posedge clk) 1; endproperty\n"
+    "  a1: assert property (q('{p: '{g: x, f: 1'b0}, b: 1'b1}));\n"
+    "  leaf #(.T(in_t)) u();\n"
+    "endmodule\n";
+
+TEST_F(ExpressionsEverywhere, ANestedPatternOfATypeParametersMemberIsKept) {
+  Run(kPatternsOfATypeParametersMember);
+  for (const char* scope : {"top", "top.u"}) {
+    SCOPED_TRACE(scope);
+    vpiHandle assertion = Named(vpiAssertion, By(scope), "a1");
+    ASSERT_NE(assertion, nullptr);
+    const std::vector<vpiHandle> kArguments =
+        ObjectsOf(vpiArgument, vpi_handle(vpiProperty, assertion));
+    ASSERT_EQ(kArguments.size(), 1U);
+    EXPECT_EQ(OpOf(kArguments[0]), vpiAssignmentPatternOp);
+    const std::vector<vpiHandle> kOperands = OperandsOf(kArguments[0]);
+    ASSERT_EQ(kOperands.size(), 2U);
+    EXPECT_EQ(IntOf(kOperands[1]), 1);
+    EXPECT_EQ(OpOf(kOperands[0]), vpiAssignmentPatternOp);
+    const std::vector<vpiHandle> kNested = OperandsOf(kOperands[0]);
+    ASSERT_EQ(kNested.size(), 2U);
+    EXPECT_EQ(IntOf(kNested[0]), 0);
+    EXPECT_EQ(NameOf(kNested[1]), "x");
+  }
+}
+
 constexpr const char* kReplicatedPatterns =
     "module top; bit x, y; bit u [0:3]; bit ub [1:0];\n"
     "  initial begin u = '{2 {x, y}}; ub = '{2 {y}}; ub = '{x, y}; end\n"

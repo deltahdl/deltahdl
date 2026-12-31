@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -66,6 +67,7 @@ struct ScopeTypespecs {
   const TypespecsByName& outer;
   const std::vector<RtlirImport>& imports;
   const DesignTypespecs& design;
+  const RtlirModule* mod = nullptr;
 };
 
 void MakeEnumConst(VpiObject* typespec, const RtlirEnumMember& member,
@@ -304,6 +306,21 @@ class TypespecMaker {
     }
   }
 
+  bool NamesTypeParam(std::string_view name) const {
+    return at_.mod != nullptr &&
+           std::ranges::find(at_.mod->params, name, &RtlirParamDecl::name) !=
+               at_.mod->params.end();
+  }
+
+  DataType WrittenMemberType(const StructMember& member) const {
+    DataType type = MemberType(member);
+    if (member.sized_as_handle && NamesTypeParam(member.written_type_name)) {
+      type.type_name = member.written_type_name;
+      type.scope_name = member.written_scope_name;
+    }
+    return type;
+  }
+
   void MakeTypespecMember(VpiObject* typespec, const StructMember& member) {
     VpiObject* typespec_member = build_.alloc();
     typespec_member->type = vpiTypespecMember;
@@ -314,8 +331,9 @@ class TypespecMaker {
     } else {
       typespec_member->rand_type = member.is_rand ? vpiRand : vpiNotRand;
     }
-    VpiHangIfMade(typespec_member, Of(MemberType(member), member.unpacked_dims,
-                                      std::string_view{}, typespec_member));
+    VpiHangIfMade(typespec_member,
+                  Of(WrittenMemberType(member), member.unpacked_dims,
+                     std::string_view{}, typespec_member));
     VpiHangIfMade(
         typespec_member,
         member.init_expr == nullptr
@@ -330,11 +348,46 @@ class TypespecMaker {
   const VpiAttachBuild& build_;
 };
 
+void MakeTypeParamTypespec(std::string_view name, const DataType& type,
+                           const ScopeTypespecs& at, TypespecsByName& made) {
+  TypespecMaker maker(at, made);
+  VpiObject* typespec = maker.Of(type, {}, std::string_view{}, nullptr);
+  if (typespec != nullptr) made[name] = typespec;
+}
+
+void MakeOwnTypeParamTypespec(const ModuleItem& item, const ScopeTypespecs& at,
+                              TypespecsByName& made) {
+  if (at.mod == nullptr) {
+    MakeTypeParamTypespec(item.name, item.typedef_type, at, made);
+    return;
+  }
+  const RtlirParamDecl& param =
+      *std::ranges::find(at.mod->params, item.name, &RtlirParamDecl::name);
+  if (param.from_override) return;
+  MakeTypeParamTypespec(param.name, *param.resolved_type, at, made);
+}
+
+void MakePortTypeParamTypespecs(const ModuleDecl& decl,
+                                const ScopeTypespecs& at,
+                                TypespecsByName& made) {
+  for (const RtlirParamDecl& param : at.mod->params) {
+    if (param.from_override || !param.gen_block_prefix.empty() ||
+        !decl.type_param_names.contains(param.name)) {
+      continue;
+    }
+    MakeTypeParamTypespec(param.name, *param.resolved_type, at, made);
+  }
+}
+
 TypespecsByName MakeTypespecs(const std::vector<ModuleItem*>& items,
-                              const ScopeTypespecs& at) {
-  TypespecsByName made;
+                              const ScopeTypespecs& at,
+                              TypespecsByName made = {}) {
   for (const ModuleItem* item : items) {
-    if (item->kind != ModuleItemKind::kTypedef || DeclaresTypeParam(*item) ||
+    if (DeclaresTypeParam(*item)) {
+      MakeOwnTypeParamTypespec(*item, at, made);
+      continue;
+    }
+    if (item->kind != ModuleItemKind::kTypedef ||
         item->typedef_type.kind == DataTypeKind::kImplicit) {
       continue;
     }
@@ -523,6 +576,54 @@ TypespecsByName GenBlockTypedefs(VpiObject* instance, const HierPath& path,
   return found;
 }
 
+using GivenTypespecs = std::unordered_map<std::string, TypespecsByName>;
+
+bool IsGivenType(const RtlirParamDecl& param) {
+  return param.is_type_param && param.from_override;
+}
+
+void MakeGivenTypespecs(const RtlirModule& instance, TypespecMaker& maker,
+                        TypespecsByName& given) {
+  for (const RtlirParamDecl& param : instance.params) {
+    if (!IsGivenType(param)) continue;
+    VpiObject* typespec =
+        maker.Of(*param.resolved_type, {}, std::string_view{}, nullptr);
+    if (typespec != nullptr) given[param.name] = typespec;
+  }
+}
+
+GivenTypespecs MakeTypespecsGivenToTops(const RtlirDesign& of,
+                                        const VpiObjectMap& answered,
+                                        const DesignTypespecs& design) {
+  const TypespecsByName kNone;
+  const std::vector<RtlirImport> kNoImports;
+  const std::string kPrefix("$unit");
+  const ScopeTypespecs kAt{nullptr,  kPrefix,    nullptr,
+                           answered, kNoImports, design};
+  TypespecMaker maker(kAt, kNone);
+  GivenTypespecs given;
+  for (const RtlirModule* top : of.top_modules) {
+    const bool kFirst = top == of.top_modules.front();
+    MakeGivenTypespecs(*top, maker,
+                       given[kFirst ? std::string() : std::string(top->name)]);
+  }
+  return given;
+}
+
+void MakeTypespecsGivenToChildren(const ScopeTypespecs& at,
+                                  const TypespecsByName& local,
+                                  const GenScopeTypespecs& gen,
+                                  GivenTypespecs& given) {
+  for (const RtlirModuleInst& child : at.mod->children) {
+    if (std::ranges::none_of(child.resolved->params, IsGivenType)) continue;
+    const TypespecsByName kVisible =
+        GenBlockTypedefs(at.scope, child.gen_block_path, local, gen);
+    TypespecMaker maker(at, kVisible);
+    MakeGivenTypespecs(*child.resolved, maker,
+                       given[VpiFlatName(at.prefix, child.inst_name)]);
+  }
+}
+
 const TypespecsByName& ExtendsTypedefs(
     const VpiClassDefnObjects::key_type& key, const ClassTypedefs& in_blocks,
     const std::unordered_map<std::string, TypespecsByName>& declaring,
@@ -605,7 +706,7 @@ void MakeClassTypespecs(const ClassDecl& decl, VpiObject* defn,
   std::vector<ModuleItem*> typedefs;
   for (const ClassMember* member : decl.members) {
     if (member->kind == ClassMemberKind::kTypedef &&
-        !member->typedef_item->is_localparam) {
+        !DeclaresTypeParam(*member->typedef_item)) {
       typedefs.push_back(member->typedef_item);
     }
   }
@@ -685,16 +786,22 @@ VpiObjectMap AttachTypespecs(const RtlirDesign* design,
     declaring.emplace(std::string(pkg->name),
                       AnswerPackageTypespecs(*pkg, objects, kDesign, answered));
   }
+  GivenTypespecs given = MakeTypespecsGivenToTops(*design, answered, kDesign);
   WalkInstanceDecls(
       design, objects, ctx, definitions,
       [&](const RtlirModule& mod, const std::string& prefix, VpiObject* scope,
           const ModuleDecl& decl) {
         const ScopeTypespecs kAt{scope,    prefix,      &mod.enum_types,
-                                 answered, mod.imports, kDesign};
-        const TypespecsByName kLocal = MakeTypespecs(decl.items, kAt);
+                                 answered, mod.imports, kDesign,
+                                 &mod};
+        TypespecsByName params = std::move(given[prefix]);
+        MakePortTypeParamTypespecs(decl, kAt, params);
+        const TypespecsByName kLocal =
+            MakeTypespecs(decl.items, kAt, std::move(params));
         declaring.emplace(prefix, kLocal);
         const GenScopeTypespecs kGen =
             MakeGenBlockTypespecs(mod, scope, prefix, kDesign, answered);
+        MakeTypespecsGivenToChildren(kAt, kLocal, kGen, given);
         for (const RtlirGenBlockClass& declared : mod.gen_block_classes) {
           const HierPath& path = declared.gen_block_path;
           in_blocks[{declared.decl, VpiGenScopeOf(scope, path)->full_name}] = {

@@ -117,6 +117,7 @@ static std::optional<ChildTypeParamBinding> ResolveChildTypeParam(
   if (ov != nullptr) {
     AssignedType assigned = from.type_of(ov, item->loc);
     if (assigned.written.kind != DataTypeKind::kImplicit) {
+      assigned.from_instance = true;
       return ChildTypeParamBinding{std::move(assigned), ov};
     }
     ReportTypeParamAssignedNoType({pname, child_decl->name}, ov->range.start,

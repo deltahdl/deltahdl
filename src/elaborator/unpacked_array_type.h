@@ -36,6 +36,7 @@ struct UnpackedArrayType {
 struct AssignedType {
   DataType written;
   UnpackedArrayType resolved;
+  bool from_instance = false;
 };
 
 using AssignedTypes = std::unordered_map<std::string_view, AssignedType>;
