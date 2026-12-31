@@ -29,7 +29,7 @@ BuildClassPropertyMap(const ClassDecl* cls, const CompilationUnit* unit) {
   std::unordered_map<std::string_view, const ClassMember*> properties;
   for (const ClassDecl* c = cls; c; c = FindBaseClass(c, unit)) {
     for (const auto* m : c->members) {
-      if (m->kind != ClassMemberKind::kProperty || m->name.empty()) continue;
+      if (m->kind != ClassMemberKind::kProperty) continue;
       properties.emplace(m->name, m);
     }
   }
@@ -101,7 +101,6 @@ void ClassConstraintValidator::ValidateOneClassConstraintNames(
   std::unordered_set<std::string_view> seen;
   for (const auto* m : cls->members) {
     if (m->kind != ClassMemberKind::kConstraint) continue;
-    if (m->name.empty()) continue;
     if (!seen.insert(m->name).second) {
       diag_.Error(m->loc,
                   std::format("constraint block name '{}' is not unique "
@@ -183,8 +182,7 @@ static void CheckOneDistConstraintRef(
     const ConstraintDistRef& ref,
     const std::unordered_map<std::string_view, const ClassMember*>& properties,
     DiagEngine& diag) {
-  if (ref.target == nullptr || ref.target->kind != ExprKind::kIdentifier)
-    return;
+  if (ref.target->kind != ExprKind::kIdentifier) return;
   auto it = properties.find(ref.target->text);
   if (it == properties.end()) return;
   if (it->second->is_randc) {
@@ -197,9 +195,7 @@ static void CheckOneDistConstraintRef(
   if (!IsRealDataType(it->second->data_type.kind)) return;
   for (const auto& item : ref.items) {
     if (!item.is_range || !item.per_element) continue;
-    SourceLoc loc =
-        item.lo != nullptr ? item.lo->range.start : ref.target->range.start;
-    diag.Error(loc,
+    diag.Error(item.lo->range.start,
                "a real-valued range in a dist constraint requires the :/ "
                "operator and an explicit weight",
                Subclause("18.5.3"));
@@ -222,14 +218,18 @@ void ClassConstraintValidator::ValidateDistConstraints() {
     ValidateOneClassDistConstraints(cls);
 }
 
-static bool UniqueMemberDenotesVariable(const Expr* e) {
+static const Expr* UniqueMemberRoot(const Expr* e) {
   while (e->kind == ExprKind::kSelect) e = e->base;
-  return e->kind == ExprKind::kIdentifier || e->kind == ExprKind::kMemberAccess;
+  return e;
 }
 
-static std::string_view UniqueMemberBaseName(const Expr* e) {
-  while (e->kind == ExprKind::kSelect) e = e->base;
-  return e->kind == ExprKind::kIdentifier ? e->text : std::string_view{};
+static const ClassMember* UniqueMemberProperty(
+    const Expr* root,
+    const std::unordered_map<std::string_view, const ClassMember*>&
+        properties) {
+  if (root->kind != ExprKind::kIdentifier) return nullptr;
+  const auto kFound = properties.find(root->text);
+  return kFound == properties.end() ? nullptr : kFound->second;
 }
 
 static bool IsSolveOrderableTypeFree(const DataType& dt,
@@ -252,24 +252,23 @@ static void ValidateOneUniqueConstraintMember(
     const Expr* mem,
     const std::unordered_map<std::string_view, const ClassMember*>& properties,
     const CompilationUnit* unit, DiagEngine& diag) {
-  if (mem == nullptr) return;
-  if (!UniqueMemberDenotesVariable(mem)) {
+  const Expr* root = UniqueMemberRoot(mem);
+  if (root->kind != ExprKind::kIdentifier &&
+      root->kind != ExprKind::kMemberAccess) {
     diag.Error(mem->range.start,
                "a uniqueness constraint member shall denote a singular "
                "or array variable",
                Subclause("18.5.4"));
     return;
   }
-  std::string_view base = UniqueMemberBaseName(mem);
-  if (base.empty()) return;
-  auto it = properties.find(base);
-  if (it == properties.end()) return;
-  if (it->second->is_randc) {
+  const ClassMember* property = UniqueMemberProperty(root, properties);
+  if (property == nullptr) return;
+  if (property->is_randc) {
     diag.Error(mem->range.start,
                "a uniqueness constraint member shall not be a randc variable",
                Subclause("18.5.4"));
   }
-  if (!IsSolveOrderableTypeFree(it->second->data_type, unit)) {
+  if (!IsSolveOrderableTypeFree(property->data_type, unit)) {
     diag.Error(mem->range.start,
                "a uniqueness constraint member shall be of integral or "
                "real type",
@@ -281,9 +280,9 @@ static const DataType* UniqueMemberLeafType(
     const Expr* mem,
     const std::unordered_map<std::string_view, const ClassMember*>&
         properties) {
-  const auto kFound = properties.find(UniqueMemberBaseName(mem));
-  if (kFound == properties.end()) return nullptr;
-  const ClassMember* m = kFound->second;
+  const ClassMember* m =
+      UniqueMemberProperty(UniqueMemberRoot(mem), properties);
+  if (m == nullptr) return nullptr;
   const bool kPackedPart =
       mem->kind == ExprKind::kSelect && m->unpacked_dims.empty();
   if (kPackedPart || m->data_type.kind == DataTypeKind::kNamed) return nullptr;

@@ -89,4 +89,22 @@ TEST(ConstraintOperandTypes, AnOutOfBlockConstraintIsChecked) {
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, 7, "18.3"));
 }
 
+TEST(ConstraintOperandTypes, AStringInTheSecondArmIsJudgedAsInTheFirst) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int g;\n"
+      "class C;\n"
+      "  rand bit b;\n"
+      "  int n;\n"
+      "  string s;\n"
+      "  constraint c1 { string'(g) == \"A\" -> b == 1; }\n"
+      "  constraint c2 { (n > 0 ? \"x\" : s) == \"y\" -> b == 1; }\n"
+      "  constraint c3 { (b ? \"x\" : s) == \"y\"; }\n"
+      "endclass\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, kMessage, 8, "18.3"));
+  ExpectNoErrorOn(diags, {6, 7});
+}
+
 }  // namespace

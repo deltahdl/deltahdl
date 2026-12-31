@@ -276,13 +276,16 @@ TEST(FunctionsInConstraintCases, AModeCallInsideAnExpressionIsReported) {
       "  function int fa(bit [3:0] a); return g(x.rand_mode(0)); endfunction\n"
       "  function int fe(bit [3:0] a); return {1'b0, y.rand_mode(0)}; "
       "endfunction\n"
+      "  function int fb(bit [3:0] a); return a + x.rand_mode(0); endfunction\n"
       "  constraint ka { x == fa(y); }\n"
       "  constraint ke { x == fe(y); }\n"
+      "  constraint kb { x == fb(y); }\n"
       "endclass\n"
       "module m; endmodule\n",
       f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fa"), 6, "18.5.11"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fe"), 7, "18.5.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fa"), 7, "18.5.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fe"), 8, "18.5.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), Mode("fb"), 9, "18.5.11"));
 }
 
 }  // namespace

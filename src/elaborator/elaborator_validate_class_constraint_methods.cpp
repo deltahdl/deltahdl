@@ -22,7 +22,7 @@ static const ModuleItem* FindClassFunction(const ClassDecl* cls,
                                            const CompilationUnit* unit) {
   for (const auto* c = cls; c; c = FindBaseClass(c, unit)) {
     for (const auto* m : c->members) {
-      if (m->kind == ClassMemberKind::kMethod && m->method &&
+      if (m->kind == ClassMemberKind::kMethod &&
           m->method->kind == ModuleItemKind::kFunctionDecl &&
           m->method->name == name) {
         return m->method;
@@ -255,7 +255,6 @@ void ClassConstraintValidator::ValidateOneClassExternalConstraints(
 static const ClassMember* FindBaseConstraint(const ClassDecl* cls,
                                              std::string_view name,
                                              const CompilationUnit* unit) {
-  if (cls->base_class.empty()) return nullptr;
   for (const auto* c = FindBaseClass(cls, unit); c;
        c = FindBaseClass(c, unit)) {
     for (const auto* m : c->members) {
@@ -270,7 +269,6 @@ static const ClassMember* FindBaseConstraint(const ClassDecl* cls,
 static const ClassMember* FindBaseFinalConstraint(const ClassDecl* cls,
                                                   std::string_view name,
                                                   const CompilationUnit* unit) {
-  if (cls->base_class.empty()) return nullptr;
   for (const auto* c = FindBaseClass(cls, unit); c;
        c = FindBaseClass(c, unit)) {
     for (const auto* m : c->members) {

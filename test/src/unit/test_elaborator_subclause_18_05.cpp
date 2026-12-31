@@ -227,4 +227,62 @@ TEST(ConstraintBlockNames, NestedClassSharingItsOuterClassNameAccepted) {
              "module m; endmodule\n"));
 }
 
+TEST(ConstraintBlockNames, TwoBlocksOfTheEmptyEscapedNameRejected) {
+  ExpectNameNotUnique(
+      "class C;\n"
+      "  rand int x;\n"
+      "  constraint \\ { x > 1; }\n"
+      "  constraint \\ { x > 2; }\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      4, "");
+}
+
+TEST(ConstraintBlockNames, OneBlockOfTheEmptyEscapedNameAccepted) {
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  rand int x;\n"
+             "  constraint \\ { x > 1; }\n"
+             "  constraint c { x > 2; }\n"
+             "endclass\n"
+             "module m; endmodule\n"));
+}
+
+std::string ConstrainingTheEmptyName(const std::string& qualifier,
+                                     const std::string& item) {
+  return "class C;\n  " + qualifier +
+         " bit [3:0] \\ ;\n"
+         "  rand bit [3:0] y;\n"
+         "  constraint a { " +
+         item +
+         " }\n"
+         "endclass\n"
+         "module m; endmodule\n";
+}
+
+void ExpectRandcReport(const std::string& item, const std::string& message,
+                       const char* subclause) {
+  ElabFixture f;
+  ElaborateSrc(ConstrainingTheEmptyName("randc", item), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 4, subclause))
+      << item;
+}
+
+TEST(EmptyEscapedRandomVariable, ARandcOneTakesNoDistributionOrUniqueGroup) {
+  ExpectRandcReport("\\ dist {1 := 1, 2 := 1};",
+                    "a dist constraint may not be applied to randc variable ''",
+                    "18.5.3");
+  ExpectRandcReport(
+      "unique {\\ , y};",
+      "a uniqueness constraint member shall not be a randc variable", "18.5.4");
+}
+
+TEST(EmptyEscapedRandomVariable, ARandOneIsAcceptedInEveryKindOfConstraint) {
+  for (const char* item : {"\\ dist {1 := 1, 2 := 1};", "unique {\\ , y};",
+                           "solve \\ before y;", "soft \\ > 1;"}) {
+    ElabFixture f;
+    EXPECT_TRUE(ElabOk(ConstrainingTheEmptyName("rand", item), f)) << item;
+  }
+}
+
 }  // namespace

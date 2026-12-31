@@ -827,4 +827,20 @@ TEST(PureConstraintPlacement, APureStaticInANonAbstractClassRejected) {
       kNeedsAbstract, 3);
 }
 
+TEST(PureConstraintConflicts, TwoPureConstraintsOfOneNameBreakUniquenessOnly) {
+  ElabFixture f;
+  ElaborateSrc(
+      "virtual class C;\n"
+      "  pure constraint c;\n"
+      "  pure constraint c;\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "constraint block name 'c' is not unique within class 'C'", 3, "18.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+}
+
 }  // namespace

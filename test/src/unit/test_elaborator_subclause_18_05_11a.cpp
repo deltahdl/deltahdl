@@ -713,4 +713,20 @@ TEST(FunctionsInConstraints, ModeMethodCallInRandsequenceProdArgRejected) {
                     11, "18.5.11"));
 }
 
+TEST(FunctionsInConstraints, ATaskOfTheClassIsNoFunctionOfTheConstraint) {
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  rand int x, y;\n"
+             "  task t(output int a);\n"
+             "    a = 1;\n"
+             "  endtask\n"
+             "  function int f(int a);\n"
+             "    return a + 1;\n"
+             "  endfunction\n"
+             "  constraint c { x == f(y); }\n"
+             "endclass\n"
+             "module m;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

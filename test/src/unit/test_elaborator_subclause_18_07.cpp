@@ -172,4 +172,21 @@ TEST(InlineConstraints, AThisNameOnlyTheCallingClassDeclaresIsReported) {
                             7, "18.7"));
 }
 
+TEST(InlineConstraints, MembersOfABaseGivenByATypeParameterAreNamed) {
+  EXPECT_TRUE(
+      ElabOk("class P;\n"
+             "  rand bit [3:0] x, y;\n"
+             "endclass\n"
+             "class C #(type B = P) extends B;\n"
+             "  constraint d { x dist {1 := 1, 2 := 1}; }\n"
+             "  constraint u { unique {x, y}; }\n"
+             "  constraint s { solve x before y; }\n"
+             "endclass\n"
+             "module m;\n"
+             "  C #(P) c = new;\n"
+             "  initial void'(c.randomize() with { this.x > 0; super.y > 0; "
+             "});\n"
+             "endmodule\n"));
+}
+
 }  // namespace
