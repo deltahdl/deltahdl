@@ -85,14 +85,12 @@ std::string_view SourceManager::GetLineText(SourceLoc where) const {
 }
 
 void SourceManager::MarkProtected(uint32_t file_id) {
-  if (file_id == 0 || file_id > files_.size()) return;
   files_[file_id - 1].is_protected = true;
 }
 
 bool SourceManager::IsProtected(SourceLoc loc) const {
   SourceLoc at = ResolveToOrigin(loc);
-  if (at.file_id == 0 || at.file_id > files_.size()) return false;
-  return files_[at.file_id - 1].is_protected;
+  return at.file_id != 0 && files_[at.file_id - 1].is_protected;
 }
 
 void SourceManager::AddViewport(EnvelopeViewport viewport) {

@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "driver/cli_options.h"
 #include "elaborator/elaborator_data.h"
 #include "helpers_command_line.h"
@@ -193,6 +195,100 @@ TEST(ProtectOptions, RefusedNamedKeyFailsTheParse) {
   CliOptions accepted;
   EXPECT_TRUE(ParseCommandLine({"--protect-named-key", "acme:k=s3"}, accepted));
   EXPECT_FALSE(accepted.rejected_argument);
+}
+
+struct OptionsFilesHeld {
+  std::map<std::string, std::string> files;
+  int reads = 0;
+
+  OptionsFileRead Read() {
+    return [this](const std::string& path) {
+      ++reads;
+      WholeFile file;
+      auto held = files.find(path);
+      if (held == files.end()) {
+        file.failed_step = "open";
+        file.reason = "No such file or directory";
+      } else {
+        file.text = held->second;
+      }
+      return file;
+    };
+  }
+};
+
+TEST(OptionsFile, ItsWordsStandWhereTheOptionNamesIt) {
+  OptionsFilesHeld held;
+  held.files["args.f"] = "--top adder\nmid.sv\n";
+  CliOptions opts;
+  EXPECT_TRUE(
+      ParseCommandLine({"a.sv", "-f", "args.f", "b.sv"}, opts, held.Read()));
+  EXPECT_EQ(opts.top_modules, std::vector<std::string>{"adder"});
+  EXPECT_EQ(opts.source_files,
+            (std::vector<std::string>{"a.sv", "mid.sv", "b.sv"}));
+}
+
+TEST(OptionsFile, OneThatIsAbsentStopsTheParse) {
+  OptionsFilesHeld held;
+  CliOptions opts;
+  std::string err;
+  EXPECT_FALSE(ParseCommandLineCapturingStderr({"-f", "absent.f", "m.sv"}, opts,
+                                               err, held.Read()));
+  EXPECT_EQ(err,
+            "error: cannot open options file 'absent.f': No such file or "
+            "directory\n");
+  EXPECT_TRUE(opts.source_files.empty());
+}
+
+TEST(OptionsFile, TwoThatNameEachOtherAreRefused) {
+  OptionsFilesHeld held;
+  held.files["a.f"] = "-f b.f\n";
+  held.files["b.f"] = "-f a.f\n";
+  CliOptions opts;
+  std::string err;
+  EXPECT_FALSE(
+      ParseCommandLineCapturingStderr({"-f", "a.f"}, opts, err, held.Read()));
+  EXPECT_EQ(err,
+            "error: options files nest more than 16 deep at 'a.f'; one of them "
+            "names another that leads back to it\n");
+  EXPECT_EQ(held.reads, 16);
+}
+
+TEST(OptionsFile, AReportNamesTheFileAndLineOfTheWordItIsAbout) {
+  const std::vector<std::pair<std::string, std::string>> kReports = {
+      {"--top adder\n\n--tpo x\n", "args.f:3: unknown option: --tpo\n"},
+      {"--seed 7\n--top\n", "args.f:2: --top expects a value\n"},
+      {"--seed 7\n\n-f\n", "args.f:3: -f expects a value\n"},
+      {"-f inner.f\n--tpo\n", "args.f:2: unknown option: --tpo\n"},
+      {"-f broken.f\n", "broken.f:1: unknown option: --tpi\n"},
+      {"--seed 7\n", "unknown option: --after\n"}};
+  for (const auto& report : kReports) {
+    OptionsFilesHeld held;
+    held.files["args.f"] = report.first;
+    held.files["inner.f"] = "--top adder\n";
+    held.files["broken.f"] = "--tpi\n";
+    CliOptions opts;
+    std::string err;
+    EXPECT_FALSE(ParseCommandLineCapturingStderr({"-f", "args.f", "--after"},
+                                                 opts, err, held.Read()))
+        << report.first;
+    EXPECT_EQ(err.find(report.second), 0U) << err;
+  }
+}
+
+TEST(DelayModeOption, EachOfTheThreeWordsSelectsItsOwnMode) {
+  const std::vector<std::pair<std::string, DelayMode>> kModes = {
+      {"min", DelayMode::kMin},
+      {"typ", DelayMode::kTyp},
+      {"max", DelayMode::kMax}};
+  for (const auto& mode : kModes) {
+    CliOptions opts;
+    opts.mintypmax =
+        mode.second == DelayMode::kTyp ? DelayMode::kMax : DelayMode::kTyp;
+    EXPECT_TRUE(ParseCommandLine({"--mintypmax", mode.first, "m.sv"}, opts));
+    EXPECT_EQ(opts.mintypmax, mode.second) << mode.first;
+    EXPECT_EQ(opts.source_files, std::vector<std::string>{"m.sv"});
+  }
 }
 
 }  // namespace

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -8,6 +9,7 @@
 
 #include "common/arg_origin.h"
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "elaborator/elaborator_data.h"
 #include "preprocessor/protect_cli.h"
 #include "simulator/foreign_code.h"
@@ -61,7 +63,12 @@ struct CliOptions {
   delta::ProtectCliOptions protect;
 };
 
-bool ParseArgs(int argc, char* argv[], CliOptions& opts);
+using OptionsFileRead = std::function<WholeFile(const std::string& path)>;
+
+WholeFile ReadOptionsFileFromDisk(const std::string& path);
+
+bool ParseArgs(int argc, char* argv[], CliOptions& opts,
+               const OptionsFileRead& read = ReadOptionsFileFromDisk);
 
 void ApplyPulseControlOptions(const CliOptions& opts, SpecifyManager& mgr);
 

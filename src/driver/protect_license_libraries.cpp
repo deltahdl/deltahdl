@@ -14,18 +14,18 @@ ProtectLicenseLibraries::~ProtectLicenseLibraries() { Release(); }
 ProtectLicenseAnswer ProtectLicenseLibraries::Ask(
     const ProtectLicense& license) {
   ProtectLicenseAnswer answer;
-  SharedLibraryLoad load = LoadSharedLibrary(license.library);
+  SharedLibraryLoad load = loader_.load(license.library);
   if (load.handle == nullptr) {
     answer.why_not_called = load.error;
     return answer;
   }
   if (license.has_exit) {
-    void* exit_symbol = SharedLibrarySymbol(load.handle, license.exit);
+    void* exit_symbol = loader_.symbol(load.handle, license.exit);
     if (exit_symbol != nullptr) {
       exits_.push_back(reinterpret_cast<void (*)()>(exit_symbol));
     }
   }
-  void* entry_symbol = SharedLibrarySymbol(load.handle, license.entry);
+  void* entry_symbol = loader_.symbol(load.handle, license.entry);
   if (entry_symbol == nullptr) {
     answer.why_not_called = "the library defines no function of that name";
     return answer;

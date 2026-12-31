@@ -3,7 +3,9 @@
 #include <string>
 #include <vector>
 
+#include "driver/cli_options.h"
 #include "fixture_mapped_unit.h"
+#include "helpers_command_line.h"
 #include "parser/library_map.h"
 
 using namespace delta;
@@ -63,6 +65,26 @@ TEST(CommandLineLibrarySearchOrder, AnEntryHoldingAnotherCharacterIsRefused) {
   EXPECT_EQ(errors[6],
             "library search order entry 'a:b' is not a library name");
   EXPECT_TRUE(LibraryMap().ResolveSearchOrder(kEntries).empty());
+}
+
+TEST(CommandLineLibrarySearchOrder, EachNameOnTheCommandLineJoinsTheOrder) {
+  CliOptions opts;
+  EXPECT_TRUE(
+      ParseCommandLine({"-L", "gateLib", "adder.v", "-L", "aLib"}, opts));
+  EXPECT_EQ(opts.source_files, std::vector<std::string>{"adder.v"});
+  const MappedUnit kRun(kThreeLibraries);
+  std::vector<std::string> errors;
+  EXPECT_EQ(kRun.map.ResolveSearchOrder(opts.lib_search_order, &errors),
+            (Order{"gateLib", "aLib", "rtlLib"}));
+  EXPECT_TRUE(errors.empty());
+}
+
+TEST(CommandLineLibrarySearchOrder, AnOptionWithNoNameBehindItIsRejected) {
+  CliOptions opts;
+  std::string err;
+  EXPECT_FALSE(ParseCommandLineCapturingStderr({"adder.v", "-L"}, opts, err));
+  EXPECT_EQ(err, "-L expects a value\n");
+  EXPECT_TRUE(opts.lib_search_order.empty());
 }
 
 }  // namespace

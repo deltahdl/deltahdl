@@ -379,16 +379,23 @@ bool TryParseSingleArg(std::string_view arg, int& i, int argc,
 
 constexpr int kMaxOptionsFileDepth = 16;
 
-bool ParseArgsAtDepth(int argc, char* argv[], CliOptions& opts, int depth);
+struct OptionsFiles {
+  const OptionsFileRead& read;
+  int depth;
+};
 
-bool ReadOptionsFile(const std::string& path, CliOptions& opts, int depth) {
-  if (depth >= kMaxOptionsFileDepth) {
+bool ParseArgsAtDepth(int argc, char* argv[], CliOptions& opts,
+                      const OptionsFiles& files);
+
+bool ReadOptionsFile(const std::string& path, CliOptions& opts,
+                     const OptionsFiles& files) {
+  if (files.depth >= kMaxOptionsFileDepth) {
     std::cerr << "error: options files nest more than " << kMaxOptionsFileDepth
               << " deep at '" << path
               << "'; one of them names another that leads back to it\n";
     return false;
   }
-  const WholeFile kFile = ReadWholeFile(std::fopen(path.c_str(), "rb"));
+  const WholeFile kFile = files.read(path);
   if (!kFile.Read()) {
     std::cerr << "error: " << kFile.Failure("options file '" + path + "'")
               << "\n";
@@ -412,7 +419,7 @@ bool ReadOptionsFile(const std::string& path, CliOptions& opts, int depth) {
   opts.arg_origins = &origins;
   opts.protect.arg_origins = &origins;
   bool ok = ParseArgsAtDepth(static_cast<int>(ptrs.size()), ptrs.data(), opts,
-                             depth + 1);
+                             OptionsFiles{files.read, files.depth + 1});
   opts.arg_origins = outer;
   opts.protect.arg_origins = outer;
   return ok;
@@ -435,21 +442,22 @@ bool TryParsePlusArg(std::string_view arg, CliOptions& opts) {
 }
 
 bool TakeOptionsFile(int& i, int argc, char* argv[], CliOptions& opts,
-                     int depth) {
+                     const OptionsFiles& files) {
   if (i + 1 >= argc) {
     ReportMissingValue("-f", i, opts);
     return true;
   }
-  return ReadOptionsFile(argv[++i], opts, depth);
+  return ReadOptionsFile(argv[++i], opts, files);
 }
 
-bool ParseArgsAtDepth(int argc, char* argv[], CliOptions& opts, int depth) {
+bool ParseArgsAtDepth(int argc, char* argv[], CliOptions& opts,
+                      const OptionsFiles& files) {
   for (int i = 1; i < argc; ++i) {
     std::string_view arg = argv[i];
     if (TryParseSingleArg(arg, i, argc, argv, opts)) continue;
     if (TryParsePlusArg(arg, opts)) continue;
     if (arg == "-f") {
-      if (!TakeOptionsFile(i, argc, argv, opts, depth)) return false;
+      if (!TakeOptionsFile(i, argc, argv, opts, files)) return false;
       continue;
     }
     if (arg.starts_with('-')) {
@@ -468,8 +476,13 @@ bool ParseArgsAtDepth(int argc, char* argv[], CliOptions& opts, int depth) {
 
 }  // namespace
 
-bool ParseArgs(int argc, char* argv[], CliOptions& opts) {
-  bool ok = ParseArgsAtDepth(argc, argv, opts, 0);
+WholeFile ReadOptionsFileFromDisk(const std::string& path) {
+  return ReadWholeFile(std::fopen(path.c_str(), "rb"));
+}
+
+bool ParseArgs(int argc, char* argv[], CliOptions& opts,
+               const OptionsFileRead& read) {
+  bool ok = ParseArgsAtDepth(argc, argv, opts, OptionsFiles{read, 0});
   SettlePulseLimitPercents(opts);
   return ok;
 }
