@@ -106,4 +106,13 @@ TEST(ClassNamedInItsOwnParameterList,
                    "w = new;")));
 }
 
+TEST(ParameterizedScopeResolutionElaboration,
+     ATypeParameterIsReachedThroughTheDefaultSpecialization) {
+  EXPECT_TRUE(
+      ElabOk("class E #(type T = int); endclass\n"
+             "module m;\n"
+             "  E#()::T v;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

@@ -84,7 +84,7 @@ MatchedType MatchedTypeOfValue(const Expr* e, const PatternNames& names,
   }
   if (e->kind != ExprKind::kMemberAccess) return {};
   MatchedType base = MatchedTypeOfValue(e->lhs, names, ctx);
-  if (base.decl == nullptr || e->rhs == nullptr) return {};
+  if (base.decl == nullptr) return {};
   const StructMember* m = FindMember(*base.decl, e->rhs->text);
   return m == nullptr ? MatchedType{} : MatchedTypeOfMember(*m, ctx);
 }
@@ -319,15 +319,13 @@ void CheckCaseMatches(const Stmt* s, const PatternNames& names,
   bool real = IsRealValue(s->condition, names, ctx);
   for (const auto& ci : s->case_items) {
     if (ci.is_default) continue;
-    bool reported = false;
     for (const auto* pat : ci.patterns) {
       CheckPattern(pat, s->condition, names, ctx);
-      if (real && !reported && IsIntegralConstantPattern(pat, names, ctx)) {
+      if (real && IsIntegralConstantPattern(pat, names, ctx)) {
         ctx.diag.Error(s->condition->range.start,
                        "pattern-matching case selector type differs from the "
                        "type of its integral pattern",
                        Subclause("12.6.1"));
-        reported = true;
       }
     }
   }
@@ -472,8 +470,7 @@ void Elaborator::ValidatePatterns(const ModuleDecl* decl) {
   for (const auto& port : decl->ports) {
     names.AddVar(port.name, port.data_type, !port.unpacked_dims.empty());
   }
-  for (size_t i = 0; i < decl->params.size() && i < decl->param_types.size();
-       ++i) {
+  for (size_t i = 0; i < decl->params.size(); ++i) {
     names.AddParam(decl->params[i].first, decl->param_types[i],
                    decl->params[i].second);
   }

@@ -54,8 +54,6 @@ DeclaringScope ScopeOfPackage(const PackageDecl& package,
 
 ScopeMap ConstantsVisibleIn(const DeclaringScope& scope);
 
-void SetTypeRefPackedDims(DataType& dt, uint32_t width, Arena& arena);
-
 void AdoptLogicVector(DataType& dt, ValueShape shape, Arena& arena);
 
 const ModuleItem* ItemNamed(std::span<ModuleItem* const> items,

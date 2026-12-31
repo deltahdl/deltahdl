@@ -104,14 +104,12 @@ void SourceManager::DropViewports(
 
 bool SourceManager::StandsInEnvelope(SourceLoc loc,
                                      const EnvelopeViewport& viewport) const {
-  if (!loc.IsValid()) return false;
   auto in_region = [&viewport](SourceLoc at) {
     return at.file_id == viewport.region_source &&
            at.line >= viewport.first_line && at.line <= viewport.last_line;
   };
   if (in_region(loc)) return true;
   const SourceLoc kAt = ResolveToOrigin(loc);
-  if (kAt.file_id == 0) return false;
   if (in_region(kAt)) return true;
   return kAt.file_id >= viewport.first_source &&
          kAt.file_id <= viewport.last_source;

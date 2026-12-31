@@ -732,4 +732,139 @@ TEST(PatternMatching, PatternRulesHoldInAMethodOfAModuleClass) {
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(PatternMatching, IdentifiersAndTheWildcardFitAnyValue) {
+  SimFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int a [2];\n"
+      "  string s;\n"
+      "  real r;\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    if (a matches .*) y = 1;\n"
+      "    if (s matches .t) y = 2;\n"
+      "    if (r matches .q) y = 3;\n"
+      "    case (r) matches\n"
+      "      .p : y = 4;\n"
+      "    endcase\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PatternMatching, AnIntegralPatternFitsTheLengthOfAString) {
+  SimFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  string s;\n"
+      "  int y;\n"
+      "  initial if (s.len matches 2) y = 1;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PatternMatching, ATaggedPatternAgainstAnUntaggedUnionRejected) {
+  SimFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef union { int a; int b; } U;\n"
+      "  typedef union tagged { int a; int b; } T;\n"
+      "  U u;\n"
+      "  T t;\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    if (u matches tagged a .x) y = 1;\n"
+      "    if (t matches tagged a .z) y = z;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "tagged pattern is matched against a value that is "
+                            "not a tagged union",
+                            8, "12.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PatternMatching, ATaggedPatternMayLeaveOutItsMemberPattern) {
+  SimFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef union tagged { void Invalid; int Valid; } VInt;\n"
+      "  VInt v;\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    if (v matches tagged Valid) y = 1;\n"
+      "    case (v) matches\n"
+      "      tagged Valid : y = 2;\n"
+      "      default : y = 3;\n"
+      "    endcase\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PatternMatching, ConstantsOfSeveralFormsAreIntegralPatterns) {
+  SimFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef struct packed { logic [3:0] hi; logic [3:0] lo; } PS;\n"
+      "  localparam PS P = '{4'd1, 4'd2};\n"
+      "  localparam P0 = 1;\n"
+      "  localparam P1 = P0;\n"
+      "  localparam P2 = P1;\n"
+      "  localparam P3 = P2;\n"
+      "  localparam P4 = P3;\n"
+      "  localparam P5 = P4;\n"
+      "  localparam P6 = P5;\n"
+      "  localparam P7 = P6;\n"
+      "  localparam P8 = P7;\n"
+      "  PS x;\n"
+      "  int i, y;\n"
+      "  function automatic int cf(); return 5; endfunction\n"
+      "  initial begin\n"
+      "    if (x matches P) y = 1;\n"
+      "    if (i matches P8) y = 2;\n"
+      "    if (i matches cf() + 1) y = 3;\n"
+      "    if (i matches 1 + cf()) y = 4;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PatternMatching, AParameterWithNoDefaultIsAPattern) {
+  SimFixture f;
+  ElaborateSrc(
+      "module sub #(parameter P);\n"
+      "  int a, y;\n"
+      "  initial if (a matches P) y = 1;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  sub #(5) u();\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PatternMatching, AProductWithARealFactorIsNoPattern) {
+  SimFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int i, y;\n"
+      "  initial begin\n"
+      "    if (i matches 2 * 1.5) y = 1;\n"
+      "    if (i matches 2 * 3) y = 2;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "only an integral expression can serve as a constant expression pattern",
+      4, "12.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -5,6 +5,7 @@
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_rtlir_lookup.h"
 
 using namespace delta;
 
@@ -505,6 +506,41 @@ TEST(ClassScopeResolution, AnInterfaceClassThatExtendsItselfIsReportedAlone) {
                             2, "8.13"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "declares no member 'W'", 3, "8.23"));
+}
+
+TEST(ClassScopeResolutionAccess, ATypedefOfAPackageNamesTheClassOfTheType) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  class C;\n"
+      "    typedef logic [6:0] T;\n"
+      "  endclass\n"
+      "  typedef C D;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  var type(p::D::T) v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  const auto* v = FindVar(design, "m", "v");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(v->width, 7U);
+}
+
+TEST(ClassScopeResolution, ATypeOfAnInterfaceClassThatExtendsItselfIsLeft) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class IA; typedef int T; endclass\n"
+      "interface class IB extends IB, IA; endclass\n"
+      "module m;\n"
+      "  IB::T v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'IB' inherits from itself through its "
+                            "chain of base classes",
+                            2, "8.13"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 4));
 }
 
 }  // namespace

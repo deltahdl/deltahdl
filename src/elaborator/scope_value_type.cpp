@@ -84,7 +84,7 @@ static bool InferTypeRefExprSigned(const Expr* expr,
   }
 }
 
-void SetTypeRefPackedDims(DataType& dt, uint32_t width, Arena& arena) {
+static void SetTypeRefPackedDims(DataType& dt, uint32_t width, Arena& arena) {
   if (width <= 1) return;
   auto* left = arena.Create<Expr>();
   left->kind = ExprKind::kIntegerLiteral;

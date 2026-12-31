@@ -174,10 +174,10 @@ bool NamesPackageType(const Expr& ref, const CompilationUnit* unit) {
 
 static const ClassDecl* ModuleClassNamed(const Expr* prefix,
                                          const ModuleDecl* decl) {
-  if (decl == nullptr || prefix->kind != ExprKind::kIdentifier) return {};
+  if (prefix->kind != ExprKind::kIdentifier) return nullptr;
   for (const ModuleItem* item : decl->items) {
     if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl != nullptr && item->class_decl->name == prefix->text)
+        item->class_decl->name == prefix->text)
       return item->class_decl;
   }
   return nullptr;
@@ -213,9 +213,6 @@ static bool ResolveScopedTypeRef(DataType& dt, const Expr* ref,
   if (ref->lhs->kind != ExprKind::kIdentifier || ref->lhs->has_param_spec) {
     AdoptReferencedType(dt, TypeSpelledBy(ref));
     return true;
-  }
-  if (ref->rhs == nullptr || ref->rhs->kind != ExprKind::kIdentifier) {
-    return false;
   }
   std::string_view prefix = ref->lhs->text;
   if (const DataType* resolved =
@@ -258,30 +255,8 @@ static void ResolveNamedTypeRef(DataType& dt, std::string_view name,
   AdoptOuterType(dt, OuterValueType(name, scope));
 }
 
-static bool AdoptRecordedValueType(
-    DataType& dt, std::string_view name, const NearestDeclaration& named,
-    std::unordered_map<std::string_view, DataTypeKind>& var_types,
-    Arena& arena) {
-  if (const RtlirVariable* variable = named.variable) {
-    dt.kind = var_types[name];
-    dt.is_signed = variable->is_signed;
-    if (dt.kind == DataTypeKind::kLogic || dt.kind == DataTypeKind::kBit ||
-        dt.kind == DataTypeKind::kReg) {
-      SetTypeRefPackedDims(dt, variable->width, arena);
-    }
-    dt.type_ref_expr = nullptr;
-    return true;
-  }
-  if (const RtlirNet* net = named.net) {
-    AdoptLogicVector(dt, {net->width, net->is_signed}, arena);
-    return true;
-  }
-  return false;
-}
-
-static void AdoptNearestType(
-    DataType& dt, const NearestDeclaration& named, const TypeRefScope& scope,
-    std::unordered_map<std::string_view, DataTypeKind>& var_types) {
+static void AdoptNearestType(DataType& dt, const NearestDeclaration& named,
+                             const TypeRefScope& scope) {
   const std::string_view kName = dt.type_ref_expr->text;
   if (NamesAType(named)) {
     AdoptReferencedType(dt, TypeNameToDataType(kName));
@@ -298,7 +273,6 @@ static void AdoptNearestType(
     AdoptReferencedType(dt, *declared);
     return;
   }
-  if (AdoptRecordedValueType(dt, kName, named, var_types, scope.arena)) return;
   ResolveNamedTypeRef(dt, kName, scope);
 }
 
@@ -339,9 +313,8 @@ void Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
     return;
   }
   if (AdoptExpressionTypeRef(dt, ref, mod)) return;
-  AdoptNearestType(dt,
-                   NearestDeclarationOf(ref->text, *mod, gen_prefix_scopes_),
-                   kScope, var_types_);
+  AdoptNearestType(
+      dt, NearestDeclarationOf(ref->text, *mod, gen_prefix_scopes_), kScope);
 }
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
@@ -489,7 +462,7 @@ std::string_view PackageClassKey(const DataType& dtype,
   for (const auto* pkg : unit->packages) {
     if (pkg->name != end.scope_name) continue;
     for (const auto* item : pkg->items) {
-      if (item->kind != ModuleItemKind::kClassDecl || !item->class_decl ||
+      if (item->kind != ModuleItemKind::kClassDecl ||
           item->class_decl->name != end.type_name)
         continue;
       return *arena.Create<std::string>(std::string(end.scope_name) +
@@ -529,8 +502,7 @@ std::vector<Expr*> ScopedTypedefUnpackedDims(const Expr* ref,
                                              const TypeShapeTables& tables,
                                              const CompilationUnit* unit) {
   if (ref == nullptr || !IsPlainScopedName(*ref) ||
-      ref->lhs->kind != ExprKind::kIdentifier || ref->rhs == nullptr ||
-      ref->rhs->kind != ExprKind::kIdentifier)
+      ref->lhs->kind != ExprKind::kIdentifier)
     return {};
   if (const ModuleItem* td =
           FindClassScopedTypedefItem(ref->lhs->text, ref->rhs->text, unit))
@@ -543,10 +515,7 @@ std::vector<Expr*> ScopedTypedefUnpackedDims(const Expr* ref,
 
 const DataType* ClassTypedefNamedBy(const Expr& ref,
                                     const CompilationUnit* unit) {
-  if (!IsPlainScopedName(ref) || ref.rhs == nullptr ||
-      ref.rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (!IsPlainScopedName(ref)) return nullptr;
   const std::vector<const ClassDecl*> kChain =
       ClassChainOfScopePrefix(ref.lhs, unit);
   if (kChain.empty()) return nullptr;
