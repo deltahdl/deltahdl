@@ -908,4 +908,17 @@ TEST(StaticClassPropertySim, ANullElementOfAQueueReachesTheStaticProperty) {
   EXPECT_EQ(out, "7 0\n");
 }
 
+TEST(StaticClassPropertySim, DISABLED_EachInstanceOfAModuleHasACopyOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module sub #(int I = 0);
+  class K; static int n; endclass
+  initial begin #I K::n += 1; $display("%0d", K::n); end
+endmodule
+module top; sub #(1) a(); sub #(2) b(); endmodule
+)",
+                       f),
+            "1\n1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

@@ -393,4 +393,19 @@ TEST(VectorSpecification, AWholeVectorOfAnyBoundsKeepsItsBitsInOrder) {
   EXPECT_EQ(kPrinted, lines);
 }
 
+TEST(VectorSpecification, DISABLED_AModulesParameterSizesItsClassesProperties) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module sub #(int W = 1);
+  typedef logic [W-1:0] m;
+  class K; typedef logic [W-1:0] t; t v; m w; endclass
+  initial #W begin automatic K k = new; k.v = '1; k.w = '1;
+    $display("%0d %0d %0d", k.v, k.w, $bits(K::t)); end
+endmodule
+module top; sub #(3) s(); sub #(6) u(); endmodule
+)",
+                       f),
+            "7 7 3\n63 63 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

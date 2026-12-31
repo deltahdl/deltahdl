@@ -53,4 +53,26 @@ TEST(ClassInterfaceTypedefElaboration, ATypeTheInterfaceDeclaresIsAccepted) {
                           "      t v;\n    endclass\n")));
 }
 
+TEST(ClassInterfaceTypedefElaboration,
+     DISABLED_APackageAndTheUnitHaveNoInterfacePort) {
+  for (const char* source : {
+           R"(class K; typedef p.t w; endclass
+module top; initial $display("ran"); endmodule
+)",
+           R"(package pk; typedef p.t w; endpackage
+module top; initial $display("ran"); endmodule
+)",
+           R"(package pk; class K; typedef p.t w; endclass endpackage
+module top; initial $display("ran"); endmodule
+)",
+       }) {
+    SCOPED_TRACE(source);
+    ElabFixture f;
+    ElaborateSrc(source, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "'p' is not an interface port",
+                              LineHolding(source, "typedef p.t"), "6.18"));
+  }
+}
+
 }  // namespace

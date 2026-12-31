@@ -186,4 +186,54 @@ TEST(ClassInterfaceTypedefSim, AGenericInterfacePortsTypeIsTaken) {
       "31\n");
 }
 
+TEST(ClassInterfaceTypedefSim, AnArrayPropertyHasEveryElementOfTheType) {
+  ExpectRuns(R"(interface i; typedef int t [4]; endinterface
+module sub(i p);
+  class K; typedef p.t t; t v; endclass
+  initial begin automatic K k = new; k.v[1] = 7; k.v[2] = 9;
+    $display("%0d %0d %0d", k.v[1], k.v[2], $size(k.v)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+             "7 9 4\n");
+}
+
+TEST(ClassInterfaceTypedefSim, NewMakesAnObjectOfTheInterfacesClass) {
+  ExpectRuns(R"(interface i; class C; int x; endclass typedef C t; endinterface
+module sub(i p);
+  class K; typedef p.t t; t v; endclass
+  initial begin automatic K k = new; k.v = new; k.v.x = 12;
+    $display("%0d", k.v.x); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+             "12\n");
+}
+
+TEST(ClassInterfaceTypedefSim,
+     DISABLED_EachInstanceTakesTheTypeOfItsOwnInterface) {
+  ExpectRuns(R"(interface i; typedef logic [4:0] t; endinterface
+interface j; typedef logic [8:0] t; endinterface
+module sub #(int D = 0)(interface p);
+  class K; typedef p.t w; w v; endclass
+  initial #D begin automatic K k = new; k.v = '1;
+    $display("%0d %0d", k.v, $bits(K::w)); end
+endmodule
+module top; i a(); j b(); sub #(1) s(.p(a)); sub #(2) u(.p(b)); endmodule
+)",
+             "31 5\n511 9\n");
+}
+
+TEST(ClassInterfaceTypedefSim, DISABLED_EachInterfacesParameterSizesTheType) {
+  ExpectRuns(R"(interface i #(int W = 1); typedef logic [W-1:0] t; endinterface
+module sub #(int D = 0)(interface p);
+  class K; typedef p.t t; t v; endclass
+  initial #D begin automatic K k = new; k.v = '1; $display("%0d", k.v); end
+endmodule
+module top; i #(3) a(); i #(6) b();
+  sub #(1) s(.p(a)); sub #(2) u(.p(b)); endmodule
+)",
+             "7\n63\n");
+}
+
 }  // namespace
