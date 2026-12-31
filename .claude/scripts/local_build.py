@@ -47,8 +47,9 @@ Where CMake is not installed, build, test and run do their work in a container u
 Desktop. Its image is made from .claude/scripts/container/Dockerfile with the newest major
 release of LLVM, and is made again when that release or the Dockerfile changes. The container
 sees this repository and nothing else of the machine, so run takes only files inside it, named
-from its top folder. What it builds stays in build-local/out, so that a later build goes on from
-it.
+from its top folder. Its programs run as the user who starts it and not as root, whom no file's
+permissions hold back. What it builds stays in build-local/out, so that a later build goes on
+from it.
 
 The main working tree is never built: it may hold changes that are not HEAD.
 Set DELTAHDL_LOCAL_CXX and DELTAHDL_LOCAL_CC to use another compiler, and
@@ -199,8 +200,8 @@ def in_container(arguments: Iterable[str]) -> NoReturn:
     resolve_googletest()
     make_image()
     passed_on = [word for name in PASSED_ON for word in ("--env", name)]
-    command = ["docker", "run", "--rm", "--init", "--volume", f"{REPO}:{REPO}",
-               "--workdir", str(REPO), *passed_on,
+    command = ["docker", "run", "--rm", "--init", "--user", f"{os.getuid()}:{os.getgid()}",
+               "--volume", f"{REPO}:{REPO}", "--workdir", str(REPO), *passed_on,
                IMAGE, "python3", str(Path(__file__).resolve()), *arguments]
     print("+ " + " ".join(command), flush=True)
     sys.exit(subprocess.run(command, check=False).returncode)

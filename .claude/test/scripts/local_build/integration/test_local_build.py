@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import sys
 from collections.abc import Callable
@@ -449,6 +450,8 @@ def test_without_cmake_the_command_is_handed_to_the_container(
             "run",
             "--rm",
             "--init",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
             "--volume",
             f"{repository}:{repository}",
             "--workdir",
