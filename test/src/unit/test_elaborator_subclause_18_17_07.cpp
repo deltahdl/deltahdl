@@ -149,6 +149,59 @@ TEST(RandsequenceProductionArguments,
        {7, "no parameter 'c' in 'two'", "13.5.4"}});
 }
 
+TEST(RandsequenceProductionArguments, AnArgumentPastTheLastFormalIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (main)\n"
+      "      main : gen(1, \"x\", 3)\n"
+      "             gen(1, \"x\")\n"
+      "             gen(1, .s(\"x\"))\n"
+      "             gen(1, \"x\", 3, 4) ;\n"
+      "      gen (int a, string s) : { total += a; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "too many arguments to 'gen': expected 2, got 3", "13.5"},
+       {8, "too many arguments to 'gen': expected 2, got 4", "13.5"}});
+}
+
+TEST(RandsequenceProductionArguments,
+     AnArgumentPastAFormalWithADefaultIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (main)\n"
+      "      main : opt(1, 2)\n"
+      "             opt(1)\n"
+      "             opt(.a(1))\n"
+      "             opt ;\n"
+      "      opt (int a = 7) : { total += a; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "too many arguments to 'opt': expected 1, got 2", "13.5"}});
+}
+
+TEST(RandsequenceProductionArguments,
+     AnArgumentToAProductionWithoutFormalsIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (main)\n"
+      "      main : bare(1)\n"
+      "             bare()\n"
+      "             bare ;\n"
+      "      bare : { total += 1; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "too many arguments to 'bare': expected 0, got 1", "13.5"}});
+}
+
 TEST(RandsequenceProductionArguments, AnItemIsCheckedWhereverItStands) {
   ExpectOnly(
       "module t;\n"

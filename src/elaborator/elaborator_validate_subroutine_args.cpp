@@ -76,9 +76,22 @@ static void CheckNamedArgs(const GivenArguments& given,
   }
 }
 
+static bool GivesTooManyArgs(const GivenArguments& given,
+                             const std::vector<FunctionArg>& formals) {
+  return given.PositionalCount() > formals.size();
+}
+
 void ReportArgumentsAgainstFormals(const GivenArguments& given,
                                    const std::vector<FunctionArg>& formals,
                                    DiagEngine& diag) {
+  if (GivesTooManyArgs(given, formals)) {
+    diag.ErrorOnce(
+        given.loc,
+        std::format("too many arguments to '{}': expected {}, got {}",
+                    given.callee, formals.size(), given.PositionalCount()),
+        Subclause("13.5"));
+    return;
+  }
   CheckRequiredArgs(given, formals, diag);
   CheckNamedArgs(given, formals, diag);
 }
@@ -199,18 +212,11 @@ static void CheckCallArgs(
   if (func == nullptr) return;
   const GivenArguments kGiven{func->name, expr->range.start, expr->args,
                               expr->arg_names};
-  size_t param_count = func->func_args.size();
-  size_t positional_count = kGiven.PositionalCount();
-  if (positional_count > param_count) {
-    diag.Error(expr->range.start,
-               std::format("too many arguments to '{}': expected {}, got {}",
-                           func->name, param_count, positional_count),
-               Subclause("13.5"));
-    return;
-  }
   ReportArgumentsAgainstFormals(kGiven, func->func_args, diag);
-  CheckOutputArgs(expr, func, positional_count, net_names, diag);
-  CheckRefArgs(expr, func, positional_count, net_names, diag);
+  if (GivesTooManyArgs(kGiven, func->func_args)) return;
+  const size_t kPositional = kGiven.PositionalCount();
+  CheckOutputArgs(expr, func, kPositional, net_names, diag);
+  CheckRefArgs(expr, func, kPositional, net_names, diag);
 }
 
 static void CheckVoidCallInExpr(
