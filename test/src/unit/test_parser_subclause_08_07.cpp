@@ -305,4 +305,19 @@ TEST(ClassConstructorParsing, ConstructorDeclaredAsATaskIsReported) {
   EXPECT_FALSE(ErrorOnLine(r.diags, 5));
 }
 
+TEST(ClassConstructorParsing, AStaticVirtualNewIsReportedAsAConstructorAlone) {
+  auto r = Parse(
+      "class C;\n"
+      "  static virtual function new();\n"
+      "  endfunction\n"
+      "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "'new' is declared static here, which a constructor never is", 2,
+      "8.7"));
+  EXPECT_TRUE(ReportedError(
+      r.diags, "'new' is declared virtual here, which a constructor never is",
+      2, "8.7"));
+  EXPECT_EQ(r.diags.ErrorCount(), 2u);
+}
+
 }  // namespace

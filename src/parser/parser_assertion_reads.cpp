@@ -36,7 +36,7 @@ struct AssertionTextScan {
   int type_operand = 0;
 
   void CountArgToken(const Token& t) {
-    if (open.empty() || parens < open.back().depth) return;
+    if (open.empty()) return;
     OpenInstance& inst = open.back();
     if (inst.tokens++ == 0) inst.first = t;
   }

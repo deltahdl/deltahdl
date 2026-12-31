@@ -941,4 +941,28 @@ TEST(ConstraintItemsParsing, ABlockCutOffByTheEndOfTheTextIsError) {
   }
 }
 
+TEST(ConstraintItemsParsing, AColonStandsForNoConstraintName) {
+  auto r = Parse(
+      "class C;\n"
+      "  rand int x;\n"
+      "  constraint : { x > 0; }\n"
+      "endclass\n"
+      "constraint : { x > 1; }\n");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got '{'", 3, "18.5"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got '{'", 5, "18.5.1"));
+}
+
+TEST(ConstraintItemsParsing, ADistributionNeedsASemicolonBeforeTheBlockEnds) {
+  auto r = Parse(
+      "class C;\n"
+      "  rand int x;\n"
+      "  constraint c { x dist {1} }\n"
+      "  constraint d { x dist {1}; }\n"
+      "endclass\n");
+  EXPECT_TRUE(ReportedError(r.diags, kItemsDoNotParse, 3, "A.1.10"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+}
+
 }  // namespace

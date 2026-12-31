@@ -693,4 +693,47 @@ TEST(FunctionDeclParsing, DpiDeprecatedStringOnAnExportedTaskWarns) {
       "endmodule\n");
 }
 
+TEST(DpiParsing, PackageImportInAClassTheTextEndsInIsReported) {
+  auto r = Parse("class C;\n  import p::*");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "package import declaration is not allowed in class scope", 2,
+      "26.3"));
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'endclass'", 2, "8.3"));
+}
+
+TEST(FunctionDeclParsing, DpiImportFunctionExtendsSpecifierIsError) {
+  auto r = Parse(
+      "module m;\n"
+      "  import \"DPI-C\" function :extends int f();\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags,
+      "a DPI import declaration cannot carry dynamic_override_specifiers; they "
+      "belong on class method declarations outside interface classes",
+      2, "35.5.4"));
+}
+
+TEST(FunctionDeclParsing, DpiCIdentifierWithNoCharacterIsError) {
+  auto r = Parse(
+      "module m;\n"
+      "  import \"DPI-C\" \\  = function int f();\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "DPI c_identifier must match [a-zA-Z_][a-zA-Z0-9_]*", 2,
+      "35.5.4"));
+}
+
+TEST(DpiParsing, ASpecStringWithoutItsClosingQuoteIsReported) {
+  for (const char* import :
+       {"import \"", "import \"DPI-C\n function int f();\nendmodule\n"}) {
+    SCOPED_TRACE(import);
+    auto r = Parse(std::string("module m;\n  ") + import);
+    EXPECT_TRUE(
+        ReportedError(r.diags, "unterminated string literal", 2, "5.9"));
+    EXPECT_TRUE(ReportedError(
+        r.diags, "DPI specification string must be \"DPI-C\" or \"DPI\"", 2,
+        "35.5.4"));
+  }
+}
+
 }  // namespace

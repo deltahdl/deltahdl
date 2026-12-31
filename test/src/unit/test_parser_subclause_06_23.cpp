@@ -751,4 +751,26 @@ TEST(TypeOperatorParsing, ATypedefNamesTheTypeAReferenceGives) {
   EXPECT_EQ(of_cast->typedef_type.type_ref_expr->kind, ExprKind::kCast);
 }
 
+TEST(TypeOperatorParsing, ATypedAssignmentPatternIsAnOperand) {
+  auto r = Parse(
+      "module m;\n"
+      "  typedef int pair_t [2];\n"
+      "  localparam bit SAME = type(pair_t'{1, 2}) == type(pair_t);\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const auto* same = FindItemByName(r, "SAME");
+  ASSERT_NE(same, nullptr);
+  ASSERT_NE(same->init_expr, nullptr);
+  ASSERT_NE(same->init_expr->lhs, nullptr);
+  EXPECT_EQ(same->init_expr->lhs->kind, ExprKind::kTypeRef);
+  const Expr* operand = same->init_expr->lhs->lhs;
+  ASSERT_NE(operand, nullptr);
+  EXPECT_EQ(operand->kind, ExprKind::kCast);
+  EXPECT_EQ(operand->text, "pair_t");
+  ASSERT_NE(operand->lhs, nullptr);
+  EXPECT_EQ(operand->lhs->kind, ExprKind::kAssignmentPattern);
+  EXPECT_EQ(operand->lhs->elements.size(), 2u);
+}
+
 }  // namespace

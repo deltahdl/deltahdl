@@ -198,4 +198,28 @@ TEST(PureVirtualMethodParsing, PureVirtualWithDeclarationBodyAddsNoProperty) {
   EXPECT_EQ(r.cu->classes[0]->members.size(), 1u);
 }
 
+TEST(PureVirtualMethodParsing, APrototypeTheTextEndsBehindHasNoBody) {
+  auto r = Parse(
+      "virtual class Base;\n"
+      "  pure virtual function void display();\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'endclass'", 3, "8.3"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+}
+
+TEST(PureVirtualMethodParsing, TheLabelOfARejectedBodyIsPartOfIt) {
+  auto r = Parse(
+      "virtual class Base;\n"
+      "  pure virtual function void display();\n"
+      "    $display(\"Base\");\n"
+      "  endfunction : display\n"
+      "  int after;\n"
+      "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a pure virtual method shall not have a body", 2, "8.21"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+  ASSERT_EQ(r.cu->classes.size(), 1u);
+  ASSERT_EQ(r.cu->classes[0]->members.size(), 2u);
+  EXPECT_EQ(r.cu->classes[0]->members[1]->name, "after");
+}
+
 }  // namespace

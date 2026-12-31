@@ -781,4 +781,18 @@ TEST(SourceText, ExternOpeningNoHeaderIsRejected) {
   EXPECT_EQ(r.cu->modules.size(), 1u);
 }
 
+TEST(SourceText, ExternInterfaceAndProgramHeadersTakeALifetime) {
+  auto r = Parse(
+      "extern interface automatic ifc(input a);\n"
+      "extern program static prg(input a);\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->interfaces.size(), 1u);
+  EXPECT_EQ(r.cu->interfaces[0]->name, "ifc");
+  EXPECT_TRUE(r.cu->interfaces[0]->is_extern);
+  ASSERT_EQ(r.cu->programs.size(), 1u);
+  EXPECT_EQ(r.cu->programs[0]->name, "prg");
+  EXPECT_TRUE(r.cu->programs[0]->is_extern);
+}
+
 }  // namespace

@@ -2,6 +2,7 @@
 
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
+#include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -36,6 +37,16 @@ TEST(ScopeResolutionPrefixParsing, TypePrefixPopulatesScopeName) {
   EXPECT_EQ(dt.kind, DataTypeKind::kNamed);
   EXPECT_EQ(dt.scope_name, "Scope");
   EXPECT_EQ(dt.type_name, "my_type");
+}
+
+TEST(ScopeResolutionPrefixParsing, AnOperatorWithNoNameBehindItIsReported) {
+  auto r = Parse(
+      "module t;\n"
+      "  int a[2];\n"
+      "  initial x = a[0]::;\n"
+      "endmodule\n");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got ';'", 3, "23.7.1"));
 }
 
 }  // namespace

@@ -192,6 +192,28 @@ TEST(DeclarationRangeParsing, DataTypeIndexFormsAreRead) {
   }
 }
 
+TEST(DeclarationRangeParsing, ATypeOfAnUnfinishedClassIsAnIndexType) {
+  auto r = Parse(
+      "typedef class C;\n"
+      "typedef int arr_t[C#(3)::T];\n"
+      "class C #(int N = 1);\n"
+      "  typedef logic [N-1:0] T;\n"
+      "endclass\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->cu_items.size(), 2u);
+  const ModuleItem* array = r.cu->cu_items[1];
+  EXPECT_EQ(array->name, "arr_t");
+  ASSERT_EQ(array->unpacked_dims.size(), 1u);
+  const Expr* index = array->unpacked_dims[0];
+  ASSERT_NE(index, nullptr);
+  EXPECT_EQ(index->kind, ExprKind::kTypeRef);
+  EXPECT_EQ(index->text, "T");
+  ASSERT_NE(index->type_value, nullptr);
+  EXPECT_EQ(index->type_value->scope_name, "C");
+  EXPECT_EQ(index->type_value->type_name, "T");
+}
+
 TEST(DeclarationRangeParsing, AKeywordThatIsNoDataTypeIsNoIndexType) {
   auto r = Parse(
       "module m;\n"

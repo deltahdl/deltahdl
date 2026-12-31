@@ -526,4 +526,21 @@ TEST(OverriddenSampleMethod, PackageCovergroupNameSharedBetweenListsRejected) {
   ExpectSharedNameRejected("package");
 }
 
+TEST(OverriddenSampleMethod, AFunctionInACrossThatNamesNoSampleFormal) {
+  EXPECT_TRUE(ParseOk(R"(
+    module m;
+      covergroup cg with function sample(int v, int w);
+        a: coverpoint v { bins lo[] = {[0:3]}; }
+        b: coverpoint w { bins lo[] = {[0:3]}; }
+        x: cross a, b {
+          function CrossQueueType diagonal(int lim);
+            for (int i = 0; i < lim; ++i) diagonal.push_back('{i, i});
+          endfunction
+          bins d = diagonal(4);
+        }
+      endgroup
+    endmodule
+  )"));
+}
+
 }  // namespace

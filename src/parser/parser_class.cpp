@@ -467,11 +467,9 @@ bool Parser::TryParseKeywordClassMember(std::vector<ClassMember*>& members,
     member->kind = ClassMemberKind::kCovergroup;
     std::vector<ModuleItem*> temp;
     ParseCovergroupDecl(temp);
-    if (!temp.empty()) {
-      member->name = temp[0]->name;
-      member->covergroup_extends_base = temp[0]->covergroup_extends_base;
-      member->covergroup = temp[0]->covergroup;
-    }
+    member->name = temp[0]->name;
+    member->covergroup_extends_base = temp[0]->covergroup_extends_base;
+    member->covergroup = temp[0]->covergroup;
     members.push_back(member);
     return true;
   }
@@ -599,10 +597,8 @@ void ApplyConstraintStructuralToken(TokenKind kind, int& depth, bool& in_soft) {
     case TokenKind::kRBrace:
       --depth;
       break;
-    case TokenKind::kKwSoft:
-      in_soft = true;
-      break;
     default:
+      in_soft = true;
       break;
   }
 }

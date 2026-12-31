@@ -75,7 +75,7 @@ ActualsByFormal BindActualsWithDefaults(
     const std::vector<std::string_view>& formals,
     const std::vector<Expr*>& defaults, const Expr* instance) {
   ActualsByFormal actuals = BindActuals(formals, instance);
-  for (size_t i = 0; i < formals.size() && i < defaults.size(); ++i) {
+  for (size_t i = 0; i < formals.size(); ++i) {
     if (defaults[i] == nullptr) continue;
     auto it = actuals.find(formals[i]);
     if (it == actuals.end() || it->second == nullptr) {
@@ -221,10 +221,7 @@ Expr* SelfDeterminedActual(Expr* actual, Arena& arena) {
   bool is_operator = actual->kind == ExprKind::kBinary ||
                      actual->kind == ExprKind::kUnary ||
                      actual->kind == ExprKind::kTernary;
-  if (!is_operator || actual->property_actual != nullptr ||
-      IsEventActual(actual)) {
-    return actual;
-  }
+  if (!is_operator || IsEventActual(actual)) return actual;
   auto* bits = arena.Create<Expr>();
   bits->kind = ExprKind::kSystemCall;
   bits->callee = "$bits";

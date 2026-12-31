@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <vector>
 
 #include "fixture_parser.h"
@@ -497,6 +498,21 @@ TEST(ExternTfDeclaration, ATypeReferenceResultInAPrototypeIsAccepted) {
       "endinterface\n");
   ASSERT_NE(r.cu, nullptr);
   EXPECT_FALSE(r.has_errors);
+}
+
+TEST(ExternTfDeclaration, ErrorExternPrototypesOutsideEveryDesignElement) {
+  auto r = Parse(
+      "extern task t(int x);\n"
+      "extern function void f();\n"
+      "module m;\n"
+      "endmodule\n");
+  for (const uint32_t kLine : {1u, 2u}) {
+    EXPECT_TRUE(ReportedError(r.diags, kExternOutsideInterface, kLine, "A.1.6"))
+        << kLine;
+  }
+  ASSERT_NE(r.cu, nullptr);
+  ASSERT_EQ(r.cu->modules.size(), 1u);
+  EXPECT_EQ(r.cu->modules[0]->name, "m");
 }
 
 }  // namespace

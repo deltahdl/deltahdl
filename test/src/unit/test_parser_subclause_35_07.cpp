@@ -97,4 +97,13 @@ TEST(DpiParsing, AnExportOfAHierarchicalNameIsError) {
   EXPECT_TRUE(ReportedError(r.diags, "expected ';', got '.'", 7, "35.7"));
 }
 
+TEST(DpiParsing, DpiExportInAClassTheTextEndsInIsReported) {
+  auto r = Parse("class C;\n  export \"DPI-C\" function f");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "DPI export declaration is not allowed in class "
+                            "scope; class member functions cannot be exported",
+                            2, "35.7"));
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'endclass'", 2, "8.3"));
+}
+
 }  // namespace

@@ -109,8 +109,7 @@ Expr* Parser::ParseStreamingConcat(TokenKind dir) {
 }
 
 bool IsNewExpr(const Expr* arg) {
-  return arg != nullptr && arg->kind == ExprKind::kCall && arg->text == "new" &&
-         arg->callee.empty();
+  return arg != nullptr && arg->kind == ExprKind::kCall && arg->text == "new";
 }
 
 void Parser::ParseListOfArguments(Expr* call) {
@@ -289,7 +288,6 @@ Expr* Parser::ParseScopeSpecialization(Expr* base) {
 
 Expr* Parser::ParseParameterizedScope(Expr* base) {
   Consume();
-  if (!Check(TokenKind::kLParen)) return base;
   base->has_param_spec = true;
   Consume();
   if (!Check(TokenKind::kRParen)) {

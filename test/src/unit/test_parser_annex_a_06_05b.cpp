@@ -262,4 +262,23 @@ TEST(TimingControlSyntaxParsing, DISABLED_AUnitScopedEventNeedsNoParentheses) {
               "endmodule\n"));
 }
 
+TEST(TimingControlSyntaxParsing, ASystemNameBehindAnAtSignIsNoEvent) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial @$foo;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "identifier '$foo' shall not begin with '$'", 2, "5.6"));
+}
+
+TEST(TimingControlSyntaxParsing, AScopeOperatorBehindAnEventsSelectNamesNone) {
+  auto r = Parse(
+      "module m;\n"
+      "  event a[2];\n"
+      "  initial @a[0]::;\n"
+      "endmodule\n");
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got ';'", 3, "23.7.1"));
+}
+
 }  // namespace

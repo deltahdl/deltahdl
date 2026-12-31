@@ -101,7 +101,7 @@ bool IsNetLvalue(const Expr* e) {
         if (!IsNetLvalue(child)) return false;
       return true;
     case ExprKind::kCast:
-      return e->lhs && e->lhs->kind == ExprKind::kAssignmentPattern &&
+      return e->lhs->kind == ExprKind::kAssignmentPattern &&
              IsNetLvalue(e->lhs);
     default:
       return false;
@@ -126,7 +126,6 @@ static void ValidateOutputNetLvalues(const std::vector<Expr*>& terms,
 static void ValidateGateTerminalLvalues(GateKind kind,
                                         const std::vector<Expr*>& terms,
                                         DiagEngine& diag, SourceLoc loc) {
-  if (terms.empty()) return;
   switch (GateTypeOf(kind)) {
     case GateType::kPassSwitch:
     case GateType::kPassEnSwitch:
@@ -155,11 +154,9 @@ static bool ValidGateTerminalCount(GateKind kind, size_t count) {
       return count == 2;
     case GateType::kPullGate:
       return count == 1;
-    case GateType::kNInputGate:
-    case GateType::kNOutputGate:
+    default:
       return count >= 2;
   }
-  return true;
 }
 
 static GateKind TokenToGateKind(TokenKind tk) {
@@ -214,10 +211,8 @@ static GateKind TokenToGateKind(TokenKind tk) {
       return GateKind::kRcmos;
     case TokenKind::kKwPullup:
       return GateKind::kPullup;
-    case TokenKind::kKwPulldown:
-      return GateKind::kPulldown;
     default:
-      return GateKind::kAnd;
+      return GateKind::kPulldown;
   }
 }
 
@@ -457,10 +452,10 @@ static void ValidateGateStrength(GateKind gate_kind, SourceLoc loc,
                "highz0 and highz1 are neither",
                Subclause("A.3.2"));
 
-  if (gate_kind == GateKind::kPulldown && str0 == 0 && str1 != 0)
+  if (gate_kind == GateKind::kPulldown && str0 == 0)
     diag.Error(loc, "pulldown single-strength must be a strength0 keyword",
                Subclause("28.3.2"));
-  if (gate_kind == GateKind::kPullup && str1 == 0 && str0 != 0)
+  if (gate_kind == GateKind::kPullup && str1 == 0)
     diag.Error(loc, "pullup single-strength must be a strength1 keyword",
                Subclause("28.3.2"));
 

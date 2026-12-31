@@ -499,4 +499,17 @@ TEST(SpecifyTerminalParsing, CommaSeparatedListsWithoutBracesAreKept) {
   EXPECT_FALSE(r.has_errors);
 }
 
+TEST(SpecifyTerminalParsing, ErrorBraceGroupTheTextEndsInIsRejected) {
+  auto r = Parse(
+      "module m(input a, input b, output q);\n"
+      "  specify\n"
+      "    ({a, {b");
+  EXPECT_TRUE(ReportedError(
+      r.diags,
+      "path terminals are listed with commas alone; a concatenation is no "
+      "specify terminal",
+      3, "A.7.3"));
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'endspecify'", 3, "30.3"));
+}
+
 }  // namespace

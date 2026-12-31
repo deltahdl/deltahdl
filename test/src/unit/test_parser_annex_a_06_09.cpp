@@ -270,4 +270,28 @@ TEST(SubroutineCallStatementParsing,
   ExpectCastRootedCall(method->func_body_stmts[0]);
 }
 
+TEST(SubroutineCallStatementParsing, OnlyAVoidCastStandsAroundACallStatement) {
+  auto r = Parse(
+      "module m;\n"
+      "  function int f(); return 1; endfunction\n"
+      "  initial begin\n"
+      "    f();\n"
+      "    void'(f());\n"
+      "    int'(f());\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags,
+      "an expression statement is a subroutine call or an increment or "
+      "decrement; this expression is neither",
+      6, "A.6.4"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+  auto* block = InitialBody(r);
+  ASSERT_NE(block, nullptr);
+  ASSERT_EQ(block->stmts.size(), 3u);
+  EXPECT_EQ(SubroutineCallOfStmt(block->stmts[0]), block->stmts[0]->expr);
+  EXPECT_EQ(SubroutineCallOfStmt(block->stmts[1]), block->stmts[1]->expr->lhs);
+  EXPECT_EQ(SubroutineCallOfStmt(block->stmts[2]), nullptr);
+}
+
 }  // namespace

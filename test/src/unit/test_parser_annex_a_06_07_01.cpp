@@ -577,4 +577,20 @@ TEST(PatternParsing, AKeyedPatternKeysEveryElementAndEndsOnOne) {
   EXPECT_FALSE(ReportedError(r.diags, "expected expression", 9, "11.2"));
 }
 
+TEST(AssignmentPatternParsing, IntegerAtomTypesAreKeys) {
+  auto r = Parse(
+      "module m;\n"
+      "  struct { shortint s; longint l; } v;\n"
+      "  initial v = '{shortint: 1, longint: 2};\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const Expr* rhs = FirstInitialRHS(r);
+  ASSERT_NE(rhs, nullptr);
+  EXPECT_EQ(rhs->kind, ExprKind::kAssignmentPattern);
+  ASSERT_EQ(rhs->pattern_keys.size(), 2u);
+  EXPECT_EQ(rhs->pattern_keys[0]->text, "shortint");
+  EXPECT_EQ(rhs->pattern_keys[1]->text, "longint");
+}
+
 }  // namespace

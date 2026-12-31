@@ -256,4 +256,16 @@ TEST(DesignBuildingBlockParsing, ProgramTimeunitPrecArgIsMinimum) {
   EXPECT_EQ(gp, TimeUnit::kPs);
 }
 
+TEST(DesignBuildingBlockParsing, AStepTimeunitIsNotHeldAgainstItsPrecision) {
+  auto r = PreprocessAndParse(
+      "module m;\n"
+      "  timeunit 1step / 1ns;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags,
+      "step cannot be used to set or modify the time unit or precision", 2,
+      "3.14.3"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+}
+
 }  // namespace

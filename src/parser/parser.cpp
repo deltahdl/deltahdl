@@ -57,9 +57,7 @@ void FilterAnonymousProgramItems(DiagEngine& diag,
 
 template <typename Collection>
 void DefaultLibraryToWork(Collection& elements) {
-  for (auto* element : elements) {
-    if (element->library.empty()) element->library = "work";
-  }
+  for (auto* element : elements) element->library = "work";
 }
 
 struct CuTimeunitSnapshot {

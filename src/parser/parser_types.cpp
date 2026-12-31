@@ -662,10 +662,8 @@ static DataTypeKind ForwardTypeKindForToken(TokenKind tk) {
       return DataTypeKind::kStruct;
     case TokenKind::kKwUnion:
       return DataTypeKind::kUnion;
-    case TokenKind::kKwClass:
-      return DataTypeKind::kNamed;
     default:
-      return DataTypeKind::kImplicit;
+      return DataTypeKind::kNamed;
   }
 }
 

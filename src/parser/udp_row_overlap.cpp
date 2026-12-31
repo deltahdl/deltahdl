@@ -94,8 +94,7 @@ std::optional<std::size_t> EdgeInput(const UdpTableRow& row) {
 
 uint16_t EdgeMaskAt(const UdpTableRow& row, std::size_t i) {
   if (row.inputs[i] != '\x01') return EdgeSymbolMask(row.inputs[i]);
-  const std::pair<char, char> kEdge =
-      i < row.paren_edges.size() ? row.paren_edges[i] : std::pair<char, char>{};
+  const std::pair<char, char> kEdge = row.paren_edges[i];
   return PairMask(LevelMask(kEdge.first), LevelMask(kEdge.second));
 }
 

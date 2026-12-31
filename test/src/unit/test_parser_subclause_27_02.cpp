@@ -346,4 +346,26 @@ TEST(GenerateBlockContent, GenerateBlockParameterIsLocalInInterfaceAndProgram) {
   }
 }
 
+TEST(GenerateBlockContent, APortDeclarationWithoutASemicolonEndsAtTheBlock) {
+  auto r = Parse(
+      "module m;\n"
+      "  if (1) begin\n"
+      "    input a\n"
+      "  end\n"
+      "  wire w;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "port declaration not allowed inside a generate block", 3,
+      "27.2"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+}
+
+TEST(GenerateBlockContent, APortDeclarationTheTextEndsInIsReported) {
+  auto r = Parse("module m;\n  if (1) begin\n    input a");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "port declaration not allowed inside a generate block", 3,
+      "27.2"));
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'end', got EOF", 3, "27.3"));
+}
+
 }  // namespace

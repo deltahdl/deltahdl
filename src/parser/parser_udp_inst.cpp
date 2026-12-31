@@ -32,15 +32,14 @@ ModuleItem* Parser::ParseOneUdpInstance(const Token& udp_tok, SourceLoc loc) {
   item->inst_module = udp_tok.text;
   item->udp_undeclared_at_parse = known_udps_.count(udp_tok.text) == 0;
 
-  ParseGateInstanceTail(*this, item,
-                        CheckIdentifier() && !Check(TokenKind::kLParen));
+  ParseGateInstanceTail(*this, item, CheckIdentifier());
   if (item->gate_terminals.size() < 2) {
     diag_.Error(loc,
                 "a UDP instance connects an output terminal and at least one "
                 "input terminal",
                 Subclause("A.5.4"));
   }
-  if (!item->gate_terminals.empty() && !IsNetLvalue(item->gate_terminals[0])) {
+  if (!IsNetLvalue(item->gate_terminals[0])) {
     diag_.Error(loc, "output terminal must be a net lvalue", Subclause("28.3"));
   }
   return item;

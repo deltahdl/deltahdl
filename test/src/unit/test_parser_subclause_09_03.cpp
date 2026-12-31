@@ -402,4 +402,16 @@ TEST(BlockStatementParsing, ParallelDelimitedByForkJoinNone) {
   EXPECT_EQ(body->join_kind, TokenKind::kKwJoinNone);
 }
 
+TEST(BlockStatementParsing, ABraceAmongTheStatementsOfABlockIsReported) {
+  auto r = Parse(
+      "module m;\n"
+      "  initial begin\n"
+      "    a = 1;\n"
+      "    }\n"
+      "    b = 2;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected expression", 4, "11.2"));
+}
+
 }  // namespace

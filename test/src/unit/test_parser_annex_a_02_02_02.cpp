@@ -297,4 +297,30 @@ TEST(ChargeStrengthParsing, Large) {
   EXPECT_EQ(item->data_type.charge_strength, 4u);
 }
 
+TEST(StrengthParsing, DriveStrengthSupply1First) {
+  auto r = Parse(
+      "module m;\n"
+      "  wire (supply1, strong0) w = 1;\n"
+      "endmodule");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* item = r.cu->modules[0]->items[0];
+  EXPECT_EQ(item->drive_strength0, 4u);
+  EXPECT_EQ(item->drive_strength1, 5u);
+}
+
+TEST(StrengthParsing, UdpInstTwoStrength1KeywordsRejected) {
+  auto r = Parse(
+      "primitive my_udp(output y, input a);\n"
+      "  table 0 : 1; 1 : 0; endtable\n"
+      "endprimitive\n"
+      "module m;\n"
+      "  wire y, a;\n"
+      "  my_udp (weak1, weak1) u1(y, a);\n"
+      "endmodule");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "drive_strength on a UDP instance requires one strength0", 6,
+      "28.3.2"));
+}
+
 }  // namespace

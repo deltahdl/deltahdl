@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "fixture_program.h"
 #include "helpers_parser_verify.h"
@@ -303,6 +305,23 @@ TEST(PackageImportSyntax, AScopeStepAfterTheWildcardIsRefused) {
       "package p; int x; endpackage\n"
       "module top; import p::*::x; endmodule\n");
   EXPECT_TRUE(ReportedError(r.diags, "expected ';', got '::'", 2, "26.3"));
+}
+
+TEST(PackageImportSyntax, ASystemNameIsNoPackage) {
+  auto r = Parse("module top; import $foo::*; endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected identifier", 1, "26.3"));
+}
+
+TEST(PackageImportSyntax, TheUnitScopeIsRefusedWhateverFollowsIt) {
+  for (const char* item : {"$unit", "$unit::", "$unit::*", "$unit::x"}) {
+    SCOPED_TRACE(item);
+    auto r = Parse(std::string("int x;\nmodule top; import ") + item +
+                   "; endmodule\n");
+    EXPECT_TRUE(ReportedError(r.diags,
+                              "the compilation-unit scope cannot be used with "
+                              "an import declaration",
+                              2, "26.3"));
+  }
 }
 
 }  // namespace

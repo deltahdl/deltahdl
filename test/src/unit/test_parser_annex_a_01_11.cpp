@@ -625,4 +625,8 @@ TEST(PackageItemsParsing, NestedBodiesAreNotThePackageBody) {
       "A.1.11"));
 }
 
+TEST(PackageItemsParsing, ErrorAnonymousProgramWithSpecparamDecl) {
+  ExpectAnonymousProgramExcludes("specparam t = 1;");
+}
+
 }  // namespace

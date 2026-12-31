@@ -2,6 +2,7 @@
 
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
+#include "parser/ast_class.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
@@ -232,6 +233,24 @@ TEST(InterfaceParsing, VirtualInterfaceFirstItemOfSeqBlock) {
   EXPECT_EQ(body->stmts[0]->var_decl_type.kind,
             DataTypeKind::kVirtualInterface);
   EXPECT_EQ(body->stmts[0]->var_name, "v");
+}
+
+TEST(InterfaceParsing, VirtualInterfaceKeywordBeginsAClassPropertysType) {
+  auto r = Parse(
+      "interface bus_if; endinterface\n"
+      "class C;\n"
+      "  virtual interface bus_if v;\n"
+      "endclass\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->classes.size(), 1u);
+  ASSERT_EQ(r.cu->classes[0]->members.size(), 1u);
+  const ClassMember* member = r.cu->classes[0]->members[0];
+  EXPECT_EQ(member->kind, ClassMemberKind::kProperty);
+  EXPECT_EQ(member->name, "v");
+  EXPECT_FALSE(member->is_virtual);
+  EXPECT_EQ(member->data_type.kind, DataTypeKind::kVirtualInterface);
+  EXPECT_EQ(member->data_type.type_name, "bus_if");
 }
 
 }  // namespace

@@ -19,9 +19,10 @@ namespace delta {
 struct ParserStmtHelpers {
   static void ApplyStmtLabel(Parser& p, Stmt* stmt,
                              std::string_view prefix_label) {
-    if (!prefix_label.empty() && stmt->label.empty()) {
+    if (prefix_label.empty()) return;
+    if (stmt->label.empty()) {
       stmt->label = prefix_label;
-    } else if (!prefix_label.empty() && !stmt->label.empty()) {
+    } else {
       p.diag_.Error(stmt->range.start,
                     "cannot have both a statement label and a block name",
                     Subclause("9.3.5"));
@@ -110,7 +111,7 @@ struct ParserStmtHelpers {
         type = p.ParseDeclaredDataType();
       }
       if (!has_var && type.kind == DataTypeKind::kImplicit &&
-          type.type_ref_expr == nullptr && !stmt->for_init_types.empty()) {
+          type.type_ref_expr == nullptr) {
         type = stmt->for_init_types.back();
       }
       stmt->for_init_types.push_back(type);

@@ -871,4 +871,26 @@ TEST(DesignBuildingBlockParsing, ASlashFormIsRepeatedInAPackage) {
   EXPECT_EQ(r.cu->packages[0]->time_prec, TimeUnit::kPs);
 }
 
+TEST(CompilationUnitTimeDeclarations, AnotherMagnitudeInCuRejected) {
+  auto r = Parse(
+      "timeunit 1ns;\n"
+      "timeprecision 1ps;\n"
+      "module m; endmodule\n"
+      "timeunit 10ns;\n"
+      "timeprecision 10ps;\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "timeunit does not match prior declaration", 4, "3.14.2.2"));
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "timeprecision does not match prior declaration", 5,
+                            "3.14.2.2"));
+}
+
+TEST(DesignBuildingBlockParsing, ANameBehindTheSecondTimeLiteralIsRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "  timeunit 1ns / 1ps foo;\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected ';'", 2, "3.14.2.2"));
+}
+
 }  // namespace

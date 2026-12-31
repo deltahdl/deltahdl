@@ -531,4 +531,16 @@ TEST(PrimitiveTerminalParsing, ASecondInoutTerminalThatIsANetLvalueIsAccepted) {
   }
 }
 
+TEST(PrimitiveTerminalParsing, Error_OutputTerminalIsACastOfANet) {
+  auto r = Parse(
+      "module m;\n"
+      "  wire w, a, b;\n"
+      "  and g(int'(w), a, b);\n"
+      "  and h(w, a, b);\n"
+      "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "output terminal must be a net lvalue", 3,
+                            "28.3"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u);
+}
+
 }  // namespace

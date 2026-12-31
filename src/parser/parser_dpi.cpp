@@ -23,8 +23,7 @@ static bool IsValidCIdentifier(std::string_view text) {
 }
 
 static std::string_view StripStringLiteralQuotes(std::string_view text) {
-  if (text.size() < 2) return text;
-  if (text.front() != '"' || text.back() != '"') return text;
+  if (text.size() < 2 || text.back() != '"') return text;
   return text.substr(1, text.size() - 2);
 }
 

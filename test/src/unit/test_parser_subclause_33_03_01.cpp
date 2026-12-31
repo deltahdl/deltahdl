@@ -288,4 +288,9 @@ TEST(LibraryMapConfigDescription, ConfigDeclarationParsedInLibraryText) {
   EXPECT_TRUE(p.cu->libraries.empty());
 }
 
+TEST(LibraryMapDeclSyntax, AnOptionOtherThanIncdirIsReported) {
+  ParsedMap p("library rtlLib *.v -foo;\n");
+  EXPECT_TRUE(ReportedError(p.diag.Diagnostics(), "expected ';'", 1, "33.3.1"));
+}
+
 }  // namespace
