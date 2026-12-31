@@ -12,7 +12,6 @@ import rules
 
 Entry = dict[str, Any]
 
-READER = "lrm-reader"
 SESSION = "session"
 OPEN = "open"
 FOLDER = "readings"
@@ -120,11 +119,11 @@ def recorded(scratch: Path, agent: str, shown: set[citations.Clause], reading: E
 
 def hook_record() -> None:
     data = rules.read_input()
-    if data.get("agent_type") != READER:
+    if data.get("agent_type") != rules.READER:
         return
     scratch, agent = Path(data["scratchpad_dir"]), str(data["agent_id"])
     output = citations.output_of(data)
-    own = {**data, "scratchpad_dir": str(folder(scratch) / agent)}
+    own = {**data, "agent_id": "", "scratchpad_dir": str(folder(scratch) / agent)}
     notes = citations.record(own, output)
     shown = citations.session_clauses(own)
     notes += [

@@ -331,12 +331,12 @@ def fixture_clauses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable
 def declare(scratch: Path, clauses: Callable[[str], Path]) -> Callable[..., dict[str, Any]]:
     citations = importlib.import_module("citations")
     known = json.loads(clauses("1800-2023").read_text())
-    event = {"scratchpad_dir": str(scratch)}
 
-    def record(*names: str, reason: str | None = None) -> dict[str, Any]:
+    def record(*names: str, reason: str | None = None, agent: str = "") -> dict[str, Any]:
         if not known.keys() >= set(names):
             raise ValueError(f"the made-up index does not hold every one of {names}")
-        stamps = scratch / "hook_stamps"
+        event = {"scratchpad_dir": str(scratch), **({"agent_id": agent} if agent else {})}
+        stamps = citations.rules.stamp_dir(event)
         stamps.mkdir(parents=True, exist_ok=True)
         with (stamps / citations.LEDGER).open("a") as ledger:
             ledger.writelines(f"1800-2023 {name} 1 1\n" for name in names)

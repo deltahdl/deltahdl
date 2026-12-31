@@ -24,7 +24,13 @@ def test_the_project_folder_is_the_one_claude_code_names_or_the_current_one(
 
 
 @pytest.mark.parametrize(
-    ("data", "expected"), [({"scratchpad_dir": "/s"}, Path("/s/hook_stamps")), ({}, None)]
+    ("data", "expected"),
+    [
+        ({"scratchpad_dir": "/s"}, Path("/s/hook_stamps")),
+        ({"scratchpad_dir": "/s", "agent_id": "a1"}, Path("/s/agents/a1/hook_stamps")),
+        ({"agent_id": "a1"}, None),
+        ({}, None),
+    ],
 )
 def test_what_was_shown_is_recorded_in_the_scratchpad(
     data: dict[str, Any], expected: Path | None

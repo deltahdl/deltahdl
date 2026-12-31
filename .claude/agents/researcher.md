@@ -14,7 +14,7 @@ Look in whatever way suits the question: pipes, loops, variables, `sed`, `awk`, 
 - pushes, and everything that writes to GitHub;
 - building and testing deltahdl, clang-tidy, pytest, mypy and pylint, and the scripts that keep the session's own records (`autopilot.py`, `local_build.py`).
 
-You are not shown the clauses and rules a change is held against, which is why no change is yours. A hook refuses a command that plainly makes one, but it does not read the scripts you run, so keep to this in them as well.
+You are here to look, so no change is yours: other agents may edit, and you may not. A hook refuses a command that plainly makes one, but it does not read the scripts you run, so keep to this in them as well.
 
 How to report:
 

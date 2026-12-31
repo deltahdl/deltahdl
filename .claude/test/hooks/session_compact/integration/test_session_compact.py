@@ -83,6 +83,20 @@ def test_an_agents_compaction_leaves_the_sessions_clauses_alone(
     assert recorded(event) == left
 
 
+@pytest.mark.parametrize(
+    ("source", "left"), [("compact", set()), ("startup", {(citations.DEFAULT_DOC, "6.18")})]
+)
+def test_an_agents_compaction_empties_its_own_record(
+    compact: Callable[..., str],
+    declare: Callable[..., rules.Event],
+    source: str,
+    left: set[citations.Clause],
+) -> None:
+    event = declare("6.18", agent="a1")
+    compact(source, agent_id="a1")
+    assert citations.declared(event) == left
+
+
 @pytest.mark.usefixtures("autopilot_on")
 @pytest.mark.parametrize("source", ["compact", "startup"])
 def test_an_agent_is_told_nothing(compact: Callable[..., str], source: str) -> None:

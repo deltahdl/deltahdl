@@ -16,6 +16,9 @@ RESEARCH_HEADING = "## What each related clause gives"
 TEXT_LIMIT = 10000
 CUT = "\n[Cut here: Claude Code shows less than 10000 characters of what a hook says.]"
 PUSH_STATE = "push_state.md"
+READER = "lrm-reader"
+LOOKERS = (READER, "researcher")
+AGENTS = "agents"
 UNFILED = re.compile(
     r"(?<![\w\"'“‘])(?:(?<!\bha[sd] )(?<!\bhave )to (?:file|be (?:filed|added|checked))"
     r"|still to (?:add|check)|to add to|filed yet|yet filed|no issue yet)\b",
@@ -413,8 +416,15 @@ def scratch_dir(data: Event) -> Path | None:
     return Path(value) if value else None
 
 
-def stamp_dir(data: Event) -> Path | None:
+def own_dir(data: Event) -> Path | None:
     scratch = scratch_dir(data)
+    if scratch is None or not from_agent(data):
+        return scratch
+    return scratch / AGENTS / str(data["agent_id"])
+
+
+def stamp_dir(data: Event) -> Path | None:
+    scratch = own_dir(data)
     return scratch / "hook_stamps" if scratch else None
 
 

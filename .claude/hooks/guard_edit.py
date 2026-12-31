@@ -6,8 +6,6 @@ import rules
 
 def main() -> None:
     data = rules.read_input()
-    if rules.from_agent(data):
-        return
     tool_input = data.get("tool_input") or {}
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     root = rules.project_dir(data).resolve()

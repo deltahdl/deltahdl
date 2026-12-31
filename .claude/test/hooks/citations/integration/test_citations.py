@@ -164,6 +164,36 @@ def test_an_agents_reading_is_not_the_sessions(
     assert citations.read_clauses(event) == set()
 
 
+@pytest.mark.parametrize(("agent", "expected"), [("a1", {(LRM, "6.18")}), ("a2", set())])
+def test_what_an_agent_was_shown_and_declares_counts_for_that_agent_alone(
+    record: Callable[..., str], event: dict[str, Any], agent: str, expected: set[citations.Clause]
+) -> None:
+    record(shown("6.18"), agent_id="a1")
+    record(f"[lrm-work {LRM} 6.18]", agent_id="a1")
+    assert citations.declared({**event, "agent_id": agent}) == expected
+
+
+def test_an_agent_cannot_declare_what_the_session_was_shown(record: Callable[..., str]) -> None:
+    record(shown("6.18"))
+    assert "Nothing is declared" in record(f"[lrm-work {LRM} 6.18]", agent_id="a1")
+
+
+def test_an_agent_gets_the_rules_for_a_change_when_it_declares(
+    record: Callable[..., str]
+) -> None:
+    record(shown("6.18"), agent_id="a1")
+    told = record(f"[lrm-work {LRM} 6.18]", agent_id="a1")
+    assert rules.CHANGE_RULES[:80] in told
+
+
+def test_what_a_reader_was_shown_is_left_to_the_hook_of_its_readings(
+    record: Callable[..., str], event: dict[str, Any]
+) -> None:
+    reader = {"agent_id": "a1", "agent_type": rules.READER}
+    record(shown("6.18"), **reader)
+    assert citations.read_clauses({**event, **reader}) == set()
+
+
 @pytest.mark.parametrize(
     "output", [shown("6.18"), f"[lrm-work {LRM} 6.18]", "[lrm-work-none] format it"]
 )

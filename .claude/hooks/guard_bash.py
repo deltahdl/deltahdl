@@ -483,9 +483,13 @@ def write_problems(data: rules.Event, command: str) -> list[str]:
 
 def main() -> None:
     data = rules.read_input()
-    if rules.from_agent(data):
-        return
     command = (data.get("tool_input") or {}).get("command") or ""
+    if rules.from_agent(data):
+        looks_only = data.get("agent_type") in rules.LOOKERS
+        written = [] if looks_only else write_problems(data, command)
+        if written:
+            rules.deny(written, [])
+        return
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + build_problems(command)
     problems += local_check_problems(command)

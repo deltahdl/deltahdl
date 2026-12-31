@@ -177,18 +177,32 @@ def test_deltahdl_is_read_but_not_changed_while_work_outside_it_is_open(
     assert told == [True, name == MAIN]
 
 
-def test_an_agent_looks_freely_and_changes_nothing(allowed: Callable[..., bool]) -> None:
-    asked = [
-        ("Read", {"file_path": MAIN}),
-        ("Bash", {"command": f"kept=$(mktemp) && sed -n 1p {MAIN} > $kept && git status"}),
-        ("Bash", {"command": f"rm {MAIN}"}),
-        ("Bash", {"command": "git stash"}),
-        ("Edit", {"file_path": MAIN}),
-    ]
-    assert (
-        [allowed(tool, agent_id="a1", **given) for tool, given in asked]
-        == [True, True, False, False, False]
-    )
+def test_an_agent_edits_under_its_own_clause_and_leaves_git_to_the_session(
+    allowed: Callable[..., bool], claude_code: Callable[..., list[str]], project: Path,
+    listed: Callable[..., None],
+) -> None:
+    listed(1, "Change it as #70 asks")
+
+    def ask() -> list[bool]:
+        asked = [
+            ("Read", {"file_path": str(project / MAIN)}),
+            ("Bash", {"command": f"sed -n 1p {MAIN} > /tmp/kept && git status"}),
+            ("Bash", {"command": f"rm {MAIN}"}),
+            ("Edit", {"file_path": str(project / MAIN), "old_string": "0", "new_string": "1"}),
+            ("Bash", {"command": "git stash"}),
+        ]
+        return [allowed(tool, agent_id="a1", **given) for tool, given in asked]
+
+    def declare(agent_id: str) -> None:
+        allowed("Bash", command=WORK, agent_id=agent_id)
+        for output in (SHOWN, DECLARED):
+            claude_code("PostToolUse", "Bash", tool_name="Bash", tool_input={"command": "lrm.py"},
+                        tool_response={"stdout": output}, agent_id=agent_id)
+
+    declare("")
+    before = ask()
+    declare("a1")
+    assert (before, ask()) == ([True, True, False, False, False], [True, True, True, True, False])
 
 
 def test_a_broken_hook_refuses_its_calls_until_it_is_repaired(

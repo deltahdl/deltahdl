@@ -61,7 +61,7 @@ def known_clauses() -> dict[str, set[str]]:
 
 
 def session_path(data: rules.Event) -> Path | None:
-    scratch = rules.scratch_dir(data)
+    scratch = rules.own_dir(data)
     return scratch / SESSION_LEDGER if scratch is not None else None
 
 
@@ -353,7 +353,7 @@ def output_of(data: rules.Event) -> str:
 
 def hook_record() -> None:
     data = rules.read_input()
-    if rules.from_agent(data):
+    if data.get("agent_type") == rules.READER:
         return
     output = output_of(data)
     declaration = record_work(data, output)

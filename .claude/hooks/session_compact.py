@@ -34,6 +34,8 @@ def push_state(path: Path, room: int) -> str:
 def main() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
+        if data.get("source") in EMPTIED:
+            rules.clear_stamps(data)
         return
     if data.get("hook_event_name") == "PostCompact":
         sys.exit(rules.unfiled("The summary of the compaction", data["compact_summary"]))

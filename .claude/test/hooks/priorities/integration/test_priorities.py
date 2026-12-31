@@ -578,11 +578,33 @@ def test_what_is_no_work_on_deltahdl_is_never_held(
     assert ask(tool, given) == ""
 
 
-def test_an_agent_is_held_by_its_own_rules_alone(
-    ask: Callable[..., str], red: Callable[..., None]
+@pytest.mark.parametrize(
+    ("tool", "given", "held"),
+    [
+        ("Bash", f"cat {MAIN}", False),
+        ("Read", f"{{root}}/{MAIN}", False),
+        ("Agent", f"Read {MAIN}", False),
+        ("Bash", "python3 .claude/scripts/lrm.py show 6.18", False),
+        ("Bash", "python3 .claude/scripts/lrm.py work --for 'task 1' 6.18", True),
+        ("Edit", f"{{root}}/{MAIN}", True),
+    ],
+)
+def test_an_agent_looks_freely_and_works_in_the_order_the_session_does(
+    ask: Callable[..., str], red: Callable[..., None], tool: str, given: str, held: bool
 ) -> None:
     red("lint-src")
-    assert ask("Bash", f"cat {MAIN}", agent_id="a1") == ""
+    assert bool(ask(tool, given, agent_id="a1")) is held
+
+
+@pytest.mark.parametrize(("declarer", "held"), [("a1", False), ("a2", True)])
+def test_what_an_agent_declares_its_change_for_counts_for_that_agent_alone(
+    ask: Callable[..., str], red: Callable[..., None], listed: Callable[..., None],
+    declarer: str, held: bool,
+) -> None:
+    listed(1, "Mend lint-src")
+    red("lint-src")
+    ask("Bash", "python3 .claude/scripts/lrm.py work --for lint-src 6.18", agent_id=declarer)
+    assert bool(ask("Edit", f"{{root}}/{MAIN}", agent_id="a1")) is held
 
 
 def test_a_purpose_is_kept_nowhere_without_a_scratchpad(

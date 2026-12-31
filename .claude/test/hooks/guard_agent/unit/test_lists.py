@@ -172,7 +172,7 @@ def test_an_agent_of_a_workflow_may_return_its_result() -> None:
 
 
 @pytest.mark.parametrize(
-    "tool", ["Agent", "Edit", "EnterWorktree", "NotebookEdit", "TaskCreate", "TaskUpdate", "Write"]
+    "tool", ["Agent", "EnterWorktree", "SendMessage", "TaskCreate", "TaskUpdate"]
 )
-def test_an_agent_may_use_no_tool_that_changes(tool: str) -> None:
+def test_an_agent_may_use_no_tool_of_the_sessions_own(tool: str) -> None:
     assert guard_agent.agent_problems({"tool_name": tool, "cwd": str(ROOT)})

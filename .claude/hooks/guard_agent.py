@@ -19,6 +19,8 @@ import written_files
 from program_writes import Target
 from source_reach import Reach
 
+GIT = ".git"
+EDITS = {"Edit", "NotebookEdit", "Write"}
 AGENT_TOOLS = {
     "Bash",
     "Glob",
@@ -89,14 +91,22 @@ GH_LOOKS = re.compile(
 GH_API_SENDS = {"-f", "-F", "--field", "--raw-field", "--input"}
 GH_API_VALUED = "FHfqXpt"
 NO_TOOL = (
-    "An agent may use {tools}, and {tool} is none of them: every change stays with the session that"
-    " started it."
+    "An agent of this type may use {tools}, and {tool} is none of them: what it does stays with the"
+    " session that started the agent."
 )
-STAYS_HERE = (
-    "An agent may run any program and keep files of its own outside the repository, but it changes"
-    " nothing in the repository or on GitHub, and it builds and tests nothing, since it is not"
-    " shown the clauses and rules a change is held against. This command has {found}. Look another"
-    " way, work on a git clone in a folder outside the repository, or report what has to be done."
+INSTEAD = (
+    " This {call} has {found}. Look another way, work on a git clone in a folder outside the"
+    " repository, or report what has to be done."
+)
+CHANGES_NOTHING = (
+    "An agent of this type may run any program and keep files of its own outside the repository,"
+    " but it changes nothing in the repository or on GitHub, and it builds and tests nothing."
+    + INSTEAD
+)
+CHANGES_FILES = (
+    "An agent may run any program and change files of the repository, those of deltahdl once it has"
+    " shown and declared the clauses itself. What git holds, what stands on GitHub, and every build"
+    " and test run stay with the session that started it." + INSTEAD
 )
 UNREAD = "quoting that the hook cannot read, which a script file of its own would settle"
 READER_ASKS = {(".claude/scripts/lrm.py", asked) for asked in ("related", "search", "show")} | {
@@ -128,16 +138,19 @@ class SureShell(shell_steps.Shell):
         return [(self.variables.filled(text), cwd) for cwd in sure]
 
 
-def in_repository(shell: shell_steps.Shell, text: str) -> bool:
+def in_repository(shell: shell_steps.Shell, text: str, kept: str = "") -> bool:
     named = shell.variables.filled(text)
     if not named or "$" in named:
         return False
     places = [shell_steps.moved(cwd, rules.from_home(named)) for cwd in shell.command.cwds]
-    return bool(places) and all(map(shell.holds, places))
+    return bool(places) and all(
+        place is not None and rules.place_in(shell.root / kept, place) is not None
+        for place in places
+    )
 
 
-def changes(shell: shell_steps.Shell, target: Target) -> bool:
-    if in_repository(shell, target.path):
+def changes(shell: shell_steps.Shell, target: Target, kept: str) -> bool:
+    if in_repository(shell, target.path, kept):
         return True
     text = shell.variables.filled(target.path)
     inner = program_writes.landed(text, map(shell.variables.filled, target.sources))
@@ -145,7 +158,7 @@ def changes(shell: shell_steps.Shell, target: Target) -> bool:
     known = [(each, whole) for each, whole in asked if each and "$" not in each]
     return bool(shell.command.cwds) and all(
         cwd is not None and any(
-            source_reach.reached(each, cwd, shell.root, Reach(whole, sources=[[]]))
+            source_reach.reached(each, cwd, shell.root, Reach(whole, sources=[Path(kept).parts]))
             for each, whole in known
         )
         for cwd in shell.command.cwds
@@ -216,22 +229,23 @@ def program_problems(
     return [f"a run of {run}" for run in reserved(name, words)]
 
 
-def bash_problems(command: str, cwd: Path, root: Path) -> list[str]:
+def bash_problems(command: str, cwd: Path, root: Path, kept: str = "") -> list[str]:
     tokens, broken = shell_reader.attempt(command)
     if broken:
         return [UNREAD]
-    built = guard_bash.build_problems(command) or guard_bash.local_check_problems(command)
-    found = ["a build, a test run or a check left to CI"] if built else []
+    found = []
+    if guard_bash.build_problems(command) or guard_bash.local_check_problems(command):
+        found.append("a build, a test run or a check left to CI")
     first = SureShell.first(tokens, cwd, root)
     for shell, targets, readings in shell_steps.steps(first, tokens):
         script_files.keep(targets, readings, shell)
-        found += [f"a change to {path}" for path in targets if in_repository(shell, path)]
+        found += [f"a change to {path}" for path in targets if in_repository(shell, path, kept)]
         for words in readings:
             found += program_problems(words, shell)
             for at, inner in run_texts.inner_runs(words, shell):
                 found += program_problems(inner, at)
             written = written_files.every(words, shell) if words[:1] != ["git"] else ()
-            found += [f"a change to {each.path}" for each in written if changes(shell, each)]
+            found += [f"a change to {each.path}" for each in written if changes(shell, each, kept)]
     return list(dict.fromkeys(found))
 
 
@@ -255,14 +269,23 @@ def reader_may(data: rules.Event) -> bool:
 
 
 def agent_problems(data: rules.Event) -> list[str]:
-    if data.get("agent_type") == design_readings.READER:
+    if data.get("agent_type") == rules.READER:
         return [] if reader_may(data) else [READER_SEES]
     tool, given = data.get("tool_name") or "", data.get("tool_input") or {}
-    if tool not in AGENT_TOOLS:
-        return [NO_TOOL.format(tools=", ".join(sorted(AGENT_TOOLS)), tool=tool)]
+    looks_only = data.get("agent_type") in rules.LOOKERS
+    tools = AGENT_TOOLS if looks_only else AGENT_TOOLS | EDITS
+    if tool not in tools:
+        return [NO_TOOL.format(tools=", ".join(sorted(tools)), tool=tool)]
     root = rules.project_dir(data)
-    found = bash_problems(given.get("command") or "", Path(data.get("cwd") or root), root)
-    return [STAYS_HERE.format(found="; ".join(found))] if found else []
+    if tool in EDITS:
+        path = given.get("file_path") or given.get("notebook_path") or ""
+        in_git = rules.place_in(root / GIT, Path(path).resolve()) is not None
+        found, call = [f"a change to {path}"] if in_git else [], "edit"
+    else:
+        cwd, kept = Path(data.get("cwd") or root), "" if looks_only else GIT
+        found, call = bash_problems(given.get("command") or "", cwd, root, kept), "command"
+    told = CHANGES_NOTHING if looks_only else CHANGES_FILES
+    return [told.format(call=call, found="; ".join(found))] if found else []
 
 
 def start_problems(data: rules.Event) -> list[str]:
@@ -270,7 +293,7 @@ def start_problems(data: rules.Event) -> list[str]:
     if given.get("isolation"):
         return ["An agent runs here, without isolation, so that these hooks see what it does."]
     told = (given.get("prompt") or "").split()
-    is_reader = given.get("subagent_type") == design_readings.READER
+    is_reader = given.get("subagent_type") == rules.READER
     if is_reader and not (told and all(was_handed(scratch, name) for name in told)):
         return [READER_IS_TOLD]
     return []

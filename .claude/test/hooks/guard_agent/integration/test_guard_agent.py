@@ -8,8 +8,13 @@ import pytest
 @pytest.mark.parametrize(
     ("event", "refused"),
     [
-        ({"agent_id": "a1", "tool_name": "Edit"}, True),
+        ({"agent_id": "a1", "tool_name": "Edit"}, False),
+        ({"agent_id": "a1", "agent_type": "researcher", "tool_name": "Edit"}, True),
         ({"agent_id": "a1", "tool_name": "Read"}, False),
+        (
+            {"agent_id": "a1", "tool_name": "Bash", "tool_input": {"command": "git commit -m x"}},
+            True,
+        ),
         (
             {
                 "agent_id": "a1",
@@ -24,6 +29,15 @@ import pytest
                 "tool_name": "Bash",
                 "tool_input": {"command": "sed -n 1p /tmp/x > src/main.cpp"},
             },
+            False,
+        ),
+        (
+            {
+                "agent_id": "a1",
+                "agent_type": "researcher",
+                "tool_name": "Bash",
+                "tool_input": {"command": "sed -n 1p /tmp/x > src/main.cpp"},
+            },
             True,
         ),
         ({"tool_name": "Agent", "tool_input": {"isolation": "worktree"}}, True),
@@ -33,7 +47,7 @@ import pytest
         ({"tool_name": "Edit"}, False),
     ],
 )
-def test_an_agent_looks_freely_and_changes_nothing(
+def test_an_agent_looks_and_edits_and_leaves_git_to_the_session(
     answer: Callable[..., dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

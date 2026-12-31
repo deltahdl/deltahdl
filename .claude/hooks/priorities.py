@@ -32,6 +32,7 @@ SAYING = ("command", "prompt", "description", "file_path", "notebook_path", "con
 STATE = "push_state.md"
 FILING = re.compile(r"\bgh +issue +(?:create|edit)\b")
 WORK = {"declaration", "edit", "commit"}
+STAYS = ("Agent", "TaskUpdate")
 DECLARE = f"{citations.LRM_SCRIPT} work --for <name> <clause> ..."
 HOW = {
     "declaration": f"declare it with {DECLARE}",
@@ -270,12 +271,17 @@ def file_call(data: rules.Event, root: Path) -> Iterator[Call]:
             yield Call("edit", declared_for(data))
 
 
+def declarations(command: str) -> Iterator[Call]:
+    visible = guard_bash.outside_heredocs(command)
+    if "work" in {match[1] for match in LRM.finditer(visible)}:
+        yield Call("declaration", visible)
+
+
 def shell_calls(data: rules.Event, root: Path) -> Iterator[Call]:
     command = data["tool_input"]["command"]
     visible = guard_bash.outside_heredocs(command)
     called = {match[1] for match in LRM.finditer(visible)}
-    if "work" in called:
-        yield Call("declaration", visible)
+    yield from declarations(command)
     if guard_bash.called(data, "commit"):
         commit = guard_bash.read_commit(data, command, root)
         if guard_bash.touches_scope(commit_files.entries(root, commit)):
@@ -285,7 +291,15 @@ def shell_calls(data: rules.Event, root: Path) -> Iterator[Call]:
         yield Call("read", places=frozenset([*places, *(called - {"work"})]))
 
 
+def agent_calls(data: rules.Event, root: Path) -> list[Call]:
+    if data["tool_name"] == "Bash":
+        return list(declarations(data["tool_input"]["command"]))
+    return [call for call in file_call(data, root) if call.kind in WORK]
+
+
 def calls(data: rules.Event, root: Path) -> list[Call]:
+    if rules.from_agent(data):
+        return agent_calls(data, root)
     if data["tool_name"] == "Agent":
         prompt = data["tool_input"]["prompt"]
         about = SCOPE.search(prompt.replace(f"{root}/", "")) or LRM.search(prompt)
@@ -295,7 +309,7 @@ def calls(data: rules.Event, root: Path) -> list[Call]:
 
 def changes_anything(data: rules.Event, root: Path) -> bool:
     if data["tool_name"] == "Bash":
-        return bool(guard_bash.called(data, "commit"))
+        return not rules.from_agent(data) and bool(guard_bash.called(data, "commit"))
     return data["tool_name"] not in ("Agent", "Read") and bool(place_of(data, root))
 
 
@@ -345,7 +359,7 @@ def names_another(tasks: guard_task.Tasks, begun: int, said: str) -> tuple[int, 
 
 def another_task(data: rules.Event, root: Path, tasks: guard_task.Tasks) -> str | None:
     begun = next((number for number, task in tasks.items() if task.begun), None)
-    if begun is None or data["tool_name"] == "Read":
+    if begun is None or data["tool_name"] == "Read" or rules.from_agent(data):
         return None
     said = "\n".join(str(data["tool_input"].get(key, "")) for key in SAYING)
     elsewhere = names_another(tasks, begun, said)
@@ -423,7 +437,7 @@ def refused_start(data: rules.Event, root: Path) -> str | None:
 
 def main() -> None:
     data = rules.read_input()
-    if rules.from_agent(data):
+    if rules.from_agent(data) and data["tool_name"] in STAYS:
         return
     root = rules.project_dir(data).resolve()
     try:

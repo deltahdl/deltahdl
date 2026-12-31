@@ -90,8 +90,30 @@ def test_an_ordinary_command_gets_no_answer(
     assert bash(command) == {}
 
 
-def test_an_agents_command_is_left_to_the_agent_hook(bash: Callable[..., dict[str, Any]]) -> None:
-    assert bash(f"rm {MAIN}", agent_id="a1") == {}
+@pytest.mark.parametrize(("declarer", "refused"), [("a1", False), ("a2", True), ("", True)])
+def test_an_agent_writes_deltahdl_under_the_clauses_it_declared_itself(
+    bash: Callable[..., dict[str, Any]],
+    declare: Callable[..., dict[str, Any]],
+    declarer: str,
+    refused: bool,
+) -> None:
+    declare("6.18", agent=declarer)
+    assert bool(bash(f"rm {MAIN}", agent_id="a1")) is refused
+
+
+@pytest.mark.parametrize(("kind", "refused"), [("researcher", False), ("general-purpose", True)])
+def test_an_agent_that_only_looks_may_write_where_the_hook_cannot_tell(
+    bash: Callable[..., dict[str, Any]], kind: str, refused: bool
+) -> None:
+    command = f"kept=$(mktemp) && sed -n 1p {MAIN} > $kept"
+    assert bool(bash(command, agent_id="a1", agent_type=kind)) is refused
+
+
+@pytest.mark.parametrize("command", ["rm README.md", "git push", "cmake --build x"])
+def test_what_else_an_agent_runs_is_left_to_the_agent_hook(
+    bash: Callable[..., dict[str, Any]], command: str
+) -> None:
+    assert bash(command, agent_id="a1") == {}
 
 
 def test_a_change_to_a_source_file_is_refused_until_a_clause_is_declared(

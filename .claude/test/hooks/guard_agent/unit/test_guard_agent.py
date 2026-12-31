@@ -195,12 +195,60 @@ def test_an_agent_may_send_nothing_through_the_api_of_github(command: str, metho
         ("Bash", "git status", ""),
         ("Bash", "git stash", "This command has git stash."),
         ("Bash", "git add a; git push", "This command has git add; git push."),
-        ("Edit", "", "and Edit is none of them"),
-        ("", "", "An agent may use Bash, Glob, Grep, Read, StructuredOutput, ToolSearch, WebFetch"),
+        ("TaskCreate", "", "and TaskCreate is none of them"),
+        ("", "", "may use Bash, Edit, Glob, Grep, NotebookEdit, Read, StructuredOutput,"),
     ],
 )
 def test_an_agent_is_told_what_stays_with_the_session(tool: str, command: str, told: str) -> None:
     data: dict[str, Any] = {"tool_name": tool, "cwd": str(ROOT), "tool_input": {"command": command}}
+    problems = guard_agent.agent_problems(data)
+    assert told in problems[0] if told else not problems
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("sed -i '' s/a/b/ docs/a", []),
+        ("echo x > docs/a", []),
+        ("rm -rf docs", []),
+        ("echo x > .github/a", []),
+        ("echo x > .git/HEAD", ["a change to .git/HEAD"]),
+        ("cd .git && echo x > HEAD", ["a change to HEAD"]),
+        ("rm .git/index", ["a change to .git/index"]),
+        ("rm -rf /work", ["a change to /work"]),
+        ("git add docs", ["git add"]),
+        ("gh issue close 5", ["gh issue close"]),
+        ("cmake --build x", ["a build, a test run or a check left to CI"]),
+    ],
+)
+def test_an_agent_that_edits_leaves_what_git_holds_alone(command: str, expected: list[str]) -> None:
+    assert guard_agent.bash_problems(command, ROOT, ROOT, guard_agent.GIT) == expected
+
+
+@pytest.mark.parametrize("key", ["file_path", "notebook_path"])
+@pytest.mark.parametrize(("path", "refused"), [("docs/a", False), (".git/config", True)])
+def test_an_agent_edits_every_file_but_those_of_git(
+    monkeypatch: pytest.MonkeyPatch, key: str, path: str, refused: bool
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(ROOT))
+    data = {"tool_name": "Edit", "cwd": str(ROOT), "tool_input": {key: str(ROOT / path)}}
+    assert bool(guard_agent.agent_problems(data)) is refused
+
+
+@pytest.mark.parametrize(
+    ("tool", "command", "told"),
+    [
+        ("Read", "", ""),
+        ("Bash", "cat docs/a", ""),
+        ("Bash", "rm docs/a", "This command has a change to docs/a."),
+        ("Edit", "", "and Edit is none of them"),
+    ],
+)
+def test_a_researcher_changes_nothing(tool: str, command: str, told: str) -> None:
+    data: dict[str, Any] = {
+        "agent_type": "researcher", "tool_name": tool, "cwd": str(ROOT),
+        "tool_input": {"command": command},
+    }
     problems = guard_agent.agent_problems(data)
     assert told in problems[0] if told else not problems
 
