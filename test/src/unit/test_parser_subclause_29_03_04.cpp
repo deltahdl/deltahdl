@@ -561,4 +561,13 @@ TEST(UdpStateTable, XBesideAQuestionMarkWithZeroOutputAccepted) {
       AllXRowReported("primitive p(output y, input a, input b);", "x ? : 0;"));
 }
 
+TEST(UdpStateTable, AllXInputsWithUpperCaseXOutputAccepted) {
+  EXPECT_TRUE(
+      ParseOk("primitive p(output y, input a, input b);\n"
+              "  table\n"
+              "    x x : X;\n"
+              "  endtable\n"
+              "endprimitive\n"));
+}
+
 }  // namespace

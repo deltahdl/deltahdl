@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "simulator/udp_eval.h"
@@ -376,6 +378,43 @@ TEST(UdpDeclGrammar, UdpScalarPortsInWildcardHeaderDeclAccepted) {
       "  table 0 : 0; endtable\n"
       "endprimitive\n");
   EXPECT_FALSE(r.has_errors);
+}
+
+TEST(UdpDeclGrammar, APortCutOffInItsRangeIsReported) {
+  auto r = Parse("primitive p(output [7");
+  EXPECT_TRUE(ReportedError(
+      r.diags,
+      "a UDP port carries a single bit, so it cannot take a vector range", 1,
+      "29.3.1"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected identifier, got EOF", 1, "29.3.1"));
+}
+
+TEST(UdpDeclGrammar, AnInoutDeclarationCutOffByTheEndIsReported) {
+  auto r = Parse(
+      "primitive p(y, a);\n"
+      "  output y;\n"
+      "  inout a");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "UDP ports shall be input or output; inout not permitted", 3,
+      "29.3.1"));
+  EXPECT_TRUE(ReportedError(r.diags, "expected 'table', got EOF", 3, "29.3.4"));
+}
+
+TEST(UdpDeclGrammar, AnInputNamedByTheEmptyEscapedIdentifierCannotLead) {
+  const std::string kBody =
+      "  output q;\n"
+      "  input \\ ;\n"
+      "  table\n"
+      "    0 : 0;\n"
+      "    1 : 1;\n"
+      "  endtable\n"
+      "endprimitive\n";
+  EXPECT_TRUE(ReportedError(
+      Parse("primitive p(\\ , q);\n" + kBody).diags,
+      "a UDP's output has to lead its port list, ahead of every input", 1,
+      "29.3.1"));
+  EXPECT_TRUE(ParseOk("primitive p(q, \\ );\n" + kBody));
 }
 
 }  // namespace

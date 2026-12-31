@@ -626,7 +626,7 @@ TEST(UdpBodyGrammar, AnInitialOnAnInputOfANonAnsiUdpIsRejected) {
 
 TEST(UdpBodyGrammar, AValueOutsideTheTenInitValSpellingsIsRejected) {
   for (const char* value : {"1'bz", "1'bZ", "1'b?", "1'd1", "1'd0", "1'h1",
-                            "1'o1", "1'sb1", "'b1", "'1", "2"}) {
+                            "1'o1", "1'sb1", "'b1", "'1", "2", "1000", ""}) {
     auto r =
         Parse(WithInitialStatement(std::string("initial q = ") + value + ";"));
     EXPECT_TRUE(ReportedError(
@@ -669,6 +669,13 @@ TEST(UdpBodyGrammar, AnInitialStatementAfterTheTableIsRejected) {
       "endprimitive\n");
   EXPECT_TRUE(ReportedError(r.diags, "expected 'endprimitive', got 'initial'",
                             5, "29.3"));
+}
+
+TEST(UdpBodyGrammar, AnInitialStatementCutOffByTheEndIsReported) {
+  auto r = Parse(
+      "primitive p(output reg q, input c, input d);\n"
+      "  initial q = 1'b1");
+  EXPECT_TRUE(ReportedError(r.diags, "expected ';', got EOF", 2, "29.3.3"));
 }
 
 }  // namespace

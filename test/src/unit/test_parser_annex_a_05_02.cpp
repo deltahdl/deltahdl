@@ -459,4 +459,29 @@ TEST(UdpPortGrammar, AParameterValuedOutputRegInitialValueIsAccepted) {
               "endprimitive\n"));
 }
 
+TEST(UdpPortGrammar, AnUpperCaseXAsTheInitialValueIsUnknown) {
+  auto r = Parse(
+      "primitive p(output reg q = 1'bX, input d);\n"
+      "  table\n"
+      "    0 : ? : 0;\n"
+      "  endtable\n"
+      "endprimitive\n");
+  EXPECT_FALSE(r.has_errors);
+  ASSERT_EQ(r.cu->udps.size(), 1u);
+  EXPECT_TRUE(r.cu->udps[0]->has_initial);
+  EXPECT_EQ(r.cu->udps[0]->initial_value, 'x');
+}
+
+TEST(UdpPortGrammar, AnEqualsSignWithoutAnInitialValueIsReported) {
+  auto r = Parse(
+      "primitive p(q, d);\n"
+      "  output reg q = ;\n"
+      "  input d;\n"
+      "  table\n"
+      "    0 : ? : 0;\n"
+      "  endtable\n"
+      "endprimitive\n");
+  EXPECT_TRUE(ReportedError(r.diags, "expected expression", 2, "11.2"));
+}
+
 }  // namespace

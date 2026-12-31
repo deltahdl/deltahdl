@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 
@@ -83,17 +85,33 @@ TEST(UdpOutputValues, AnUnknownAnsiHeaderInitializerIsAccepted) {
   EXPECT_EQ(r.cu->udps[0]->initial_value, 'x');
 }
 
-TEST(UdpOutputValues, DISABLED_AHighImpedanceAnsiHeaderInitializerIsRejected) {
+TEST(UdpOutputValues, AHighImpedanceAnsiHeaderInitializerIsRejected) {
+  for (const char* value : {"1'bz", "1'bZ", "1'b?", "'z", "'Z"}) {
+    auto r = Parse(std::string("primitive dff(output reg q = ") + value +
+                   ", input d, input clk);\n"
+                   "  table\n"
+                   "    0 r : ? : 0;\n"
+                   "  endtable\n"
+                   "endprimitive\n");
+    EXPECT_TRUE(ReportedError(
+        r.diags, "a UDP's output starts as 0, 1 or x; z is no state of it", 1,
+        "29.2"))
+        << value;
+  }
+}
+
+TEST(UdpOutputValues, AHighImpedanceInitializerInThePortDeclarationIsRejected) {
   auto r = Parse(
-      "primitive dff(output reg q = 1'bz, input d, input clk);\n"
+      "primitive dff(q, d, clk);\n"
+      "  output reg q = 1'bz;\n"
+      "  input d, clk;\n"
       "  table\n"
       "    0 r : ? : 0;\n"
       "  endtable\n"
       "endprimitive\n");
   EXPECT_TRUE(ReportedError(
-      r.diags,
-      "UDP initial statement RHS shall be 0, 1, or a single-bit literal", 1,
-      "29.3.3"));
+      r.diags, "a UDP's output starts as 0, 1 or x; z is no state of it", 2,
+      "29.2"));
 }
 
 }  // namespace

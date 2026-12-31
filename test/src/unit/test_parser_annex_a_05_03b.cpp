@@ -660,4 +660,26 @@ TEST(UdpStateTable, ACurrentStateNotSetOffByAColonIsRejected) {
   EXPECT_TRUE(ParseOk(TwoInputUdp("reg ", "    0 1 : ? : 1;\n")));
 }
 
+TEST(UdpSymbolFields, AnEdgeWithoutItsClosingParenthesisIsRejected) {
+  ExpectRowReported("(0 : 0 : 1;", "expected ')', got ':'", "29.3.4");
+  auto r = Parse(
+      "primitive p(output reg q, input c, input d);\n"
+      "  table\n"
+      "    (0");
+  EXPECT_TRUE(ReportedError(r.diags, "expected ')', got EOF", 3, "29.3.4"));
+}
+
+TEST(UdpSymbolFields, TheEmptyEscapedIdentifierIsNoSymbol) {
+  ExpectRowReported("\\  0 : 0 : 1;", "a UDP input field is a level_symbol",
+                    "A.5.3");
+  ExpectRowReported("0 0 : \\  : 1;",
+                    "the current-state field holds a level symbol", "29.3.6");
+  ExpectRowReported("(\\ 1) 0 : 0 : 1;",
+                    "parenthesized edge endpoints shall be level symbols",
+                    "29.3.6");
+  ExpectRowReported("(\\ 01) 0 : 0 : 1;",
+                    "an edge in parentheses is two level symbols", "29.3");
+  EXPECT_TRUE(ParseOk(TwoInputUdp("reg ", "    ? (01) : ? : 1;\n")));
+}
+
 }  // namespace

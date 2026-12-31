@@ -64,12 +64,15 @@ void Parser::ValidateUdpTable(UdpDecl* udp) {
   }
 }
 
+static std::string_view UdpSymbolsOf(const Token& tok) {
+  return tok.text.empty() ? std::string_view(" ") : tok.text;
+}
+
 static char UdpCharFromToken(const Token& tok) {
   if (tok.kind == TokenKind::kStar) return '*';
   if (tok.kind == TokenKind::kMinus) return '-';
   if (tok.kind == TokenKind::kQuestion) return '?';
-  if (!tok.text.empty()) return tok.text[0];
-  return '?';
+  return UdpSymbolsOf(tok).front();
 }
 
 static bool UdpInputIsEdge(char c) {
@@ -101,22 +104,31 @@ static char UdpInitialLiteralBit(std::string_view text) {
   return last == 'X' ? 'x' : last;
 }
 
-static char UdpLiteralInitialBit(const Expr* expr) {
-  if (expr == nullptr || expr->kind != ExprKind::kIntegerLiteral) return 'x';
-  if (!expr->text.empty()) {
-    char last = expr->text.back();
-    if (last == 'x' || last == 'X' || last == 'z' || last == 'Z' ||
-        last == '?') {
-      return 'x';
-    }
-  }
-  return (expr->int_val & 1U) != 0 ? '1' : '0';
+static char LastDigitOfLiteral(const Expr& expr) {
+  const bool kLiteral = expr.kind == ExprKind::kIntegerLiteral ||
+                        expr.kind == ExprKind::kUnbasedUnsizedLiteral;
+  return kLiteral && !expr.text.empty() ? expr.text.back() : '\0';
+}
+
+static char UdpLiteralInitialBit(const Expr& expr) {
+  if (expr.kind != ExprKind::kIntegerLiteral) return 'x';
+  const char kLast = LastDigitOfLiteral(expr);
+  if (kLast == 'x' || kLast == 'X') return 'x';
+  return (expr.int_val & 1U) != 0 ? '1' : '0';
 }
 
 Expr* Parser::ParseUdpOutputInitialValue(bool declares_reg) {
   auto eq_tok = Consume();
   Expr* value = ParseExpr();
-  if (declares_reg) return value;
+  if (declares_reg) {
+    const char kLast = LastDigitOfLiteral(*value);
+    if (UdpSymbolIsZ(kLast) || kLast == '?') {
+      diag_.Error(value->range.start,
+                  "a UDP's output starts as 0, 1 or x; z is no state of it",
+                  Subclause("29.2"));
+    }
+    return value;
+  }
   diag_.Error(eq_tok.loc,
               "UDP output port takes an initial value only as 'output reg'",
               Subclause("A.5.2"));
@@ -149,7 +161,7 @@ void Parser::ParseUdpOutputDecl(UdpDecl* udp) {
     if (Expr* value = ParseUdpOutputInitialValue(declares_reg)) {
       udp->has_initial = true;
       udp->initial_expr = value;
-      udp->initial_value = UdpLiteralInitialBit(value);
+      udp->initial_value = UdpLiteralInitialBit(*value);
     }
   }
   Expect(TokenKind::kSemicolon, Subclause("29.3.2"));
@@ -318,7 +330,7 @@ static void ValidateUdpRowStateAndOutput(DiagEngine& diag,
   }
 
   for (const auto& pe : row.paren_edges) {
-    if (pe.first == 0 && pe.second == 0) continue;
+    if (pe.first == 0) continue;
     if (!UdpIsLevelSymbol(pe.first) || !UdpIsLevelSymbol(pe.second)) {
       diag.Error(row_loc, "parenthesized edge endpoints shall be level symbols",
                  Subclause("29.3.6"));
@@ -379,11 +391,11 @@ static void ValidateUdpRowWidth(DiagEngine& diag, const UdpDecl* udp,
 
 void Parser::AppendUdpInputSymbols(UdpTableRow& row, const Token& tok) {
   if (tok.kind == TokenKind::kStar || tok.kind == TokenKind::kMinus ||
-      tok.kind == TokenKind::kQuestion || tok.text.empty()) {
+      tok.kind == TokenKind::kQuestion) {
     row.inputs.push_back(UdpCharFromToken(tok));
     return;
   }
-  for (char c : tok.text) {
+  for (char c : UdpSymbolsOf(tok)) {
     if (!UdpIsLevelSymbol(c) && !UdpInputIsEdge(c) && !UdpSymbolIsZ(c)) {
       diag_.Error(tok.loc,
                   "a UDP input field is a level_symbol (0, 1, x, X, ?, b, B) "
@@ -408,12 +420,7 @@ void Parser::ParseUdpParenEdge(UdpTableRow& row) {
   SourceLoc loc = Consume().loc;
   std::string symbols;
   while (!Check(TokenKind::kRParen) && !Check(TokenKind::kColon) && !AtEnd()) {
-    Token tok = Consume();
-    if (tok.text.empty()) {
-      symbols.push_back(UdpCharFromToken(tok));
-    } else {
-      symbols.append(tok.text);
-    }
+    symbols.append(UdpSymbolsOf(Consume()));
   }
   Expect(TokenKind::kRParen, Subclause("29.3.4"));
   if (symbols.size() != 2) {
@@ -515,11 +522,8 @@ static void ReconcileUdpNonAnsiPortList(DiagEngine& diag, UdpDecl* udp,
                                         const Token& first,
                                         const std::vector<Token>& inputs) {
   MatchUdpNonAnsiPortList(diag, udp, first, inputs);
-  std::string_view first_name = first.text;
-  SourceLoc first_loc = first.loc;
-  if (!udp->output_name.empty() && !first_name.empty() &&
-      first_name != udp->output_name) {
-    diag.Error(first_loc,
+  if (!udp->output_name.empty() && first.text != udp->output_name) {
+    diag.Error(first.loc,
                "a UDP's output has to lead its port list, ahead of every input",
                Subclause("29.3.1"));
   }
@@ -613,7 +617,7 @@ static bool PlaceUdpAnsiPortEntry(DiagEngine& diag, UdpDecl* udp,
   if (entry.initial_expr != nullptr) {
     udp->has_initial = true;
     udp->initial_expr = entry.initial_expr;
-    udp->initial_value = UdpLiteralInitialBit(entry.initial_expr);
+    udp->initial_value = UdpLiteralInitialBit(*entry.initial_expr);
   }
   return true;
 }
