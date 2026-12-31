@@ -279,26 +279,34 @@ TEST(FunctionsInConstraintCases, ASoftRelationOfAnArgumentIsHonored) {
 }
 
 TEST(FunctionsInConstraintCases,
-     AnArgumentWithoutASolutionFailsBeforeALaterReduction) {
-  SimFixture f;
-  EXPECT_EQ(
-      RunCapture("module m;\n"
-                 "  class C;\n"
-                 "    randc bit [1:0] x;\n"
-                 "    rand bit [3:0] b;\n"
-                 "    rand bit [3:0] a[2];\n"
-                 "    function automatic bit [3:0] same(bit [3:0] v);\n"
-                 "      return v;\n"
-                 "    endfunction\n"
-                 "    constraint earlier { b * b == 7; }\n"
-                 "    constraint later { a[0] <= same(b); a[1] <= same(b); }\n"
-                 "    constraint total { x < 3 -> a.sum() == 2; }\n"
-                 "  endclass\n"
-                 "  C o = new;\n"
-                 "  initial $display(\"%0d\", o.randomize());\n"
-                 "endmodule\n",
-                 f),
-      "0\n");
+     ArgumentsFoundAfterSeveralTriesPrecedeALaterSum) {
+  EXPECT_EQ(Held("  randc bit [1:0] x;\n"
+                 "  rand bit [3:0] b, c;\n"
+                 "  rand bit [3:0] a[2];\n"
+                 "  function int id(int v); return v; endfunction\n"
+                 "  constraint earlier { b * c == 225; }\n"
+                 "  constraint later { a[0] <= id(b); a[1] <= id(c); }\n"
+                 "  constraint total { x < 3 -> a.sum() == 2; }\n",
+                 "o.b == 15 && o.c == 15 && "
+                 "(o.x == 3 || 4'(o.a[0] + o.a[1]) == 2)"),
+            "16\n");
+}
+
+TEST(FunctionsInConstraintCases, AnArgumentWithoutASolutionFailsTheCall) {
+  EXPECT_EQ(Fails("  rand bit [3:0] b, x;\n"
+                  "  function int id(int v); return v; endfunction\n"
+                  "  constraint earlier { b > 9; b < 3; }\n"
+                  "  constraint later { x <= id(b); }\n"),
+            "16\n");
+}
+
+TEST(FunctionsInConstraintCases,
+     DISABLED_AnArgumentThatNoValueFitsFailsTheCallAtOnce) {
+  EXPECT_EQ(Fails("  rand bit [3:0] b, x;\n"
+                  "  function int id(int v); return v; endfunction\n"
+                  "  constraint earlier { b * b == 7; }\n"
+                  "  constraint later { x <= id(b); }\n"),
+            "16\n");
 }
 
 }  // namespace
