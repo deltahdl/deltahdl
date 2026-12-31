@@ -51,7 +51,7 @@ session and the files are recalled by relevance.
 
 ## Coverage
 
-- [Coverage gaps are closed in batches](coverage-gaps-are-closed-in-batches.md) — work towards 1000 or more of the listed gaps of the unit and integration gates a push, or all that are left when fewer are; any of them will do, in no set order, so pick ones that go together and trace them together; a push with fewer is allowed when there is a reason, which the user is told.
+- [Coverage gaps are closed in batches](coverage-gaps-are-closed-in-batches.md) — work towards 500 or more of the listed gaps of the unit and integration gates a push, or all that are left when fewer are; any of them will do, in no set order, so pick ones that go together and trace them together; a push with fewer is allowed when there is a reason, which the user is told.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
 

@@ -13,7 +13,7 @@ Event = dict[str, Any]
 
 DECISION_LABEL = "needs decision"
 RESEARCH_HEADING = "## What each related clause gives"
-GAP_AIM = 1000
+GAP_AIM = 500
 TEXT_LIMIT = 10000
 CUT = "\n[Cut here: Claude Code shows less than 10000 characters of what a hook says.]"
 PUSH_STATE = "push_state.md"
