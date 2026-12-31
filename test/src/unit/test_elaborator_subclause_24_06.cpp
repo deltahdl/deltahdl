@@ -717,4 +717,23 @@ TEST(AnonymousProgramWideSpace,
   ExpectNoErrorOn(f.diag.Diagnostics(), {7, 8});
 }
 
+TEST(AnonymousProgramWideSpace, AParameterizedClassKeepsItsScopePrefixRule) {
+  ElabFixture f;
+  ElaborateSrc(
+      "program;\n"
+      "  class C #(int p = 1);\n"
+      "  endclass\n"
+      "endprogram\n"
+      "program top;\n"
+      "  int a = C::p;\n"
+      "  int b = C#()::p;\n"
+      "endprogram\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unadorned name 'C' used as scope resolution "
+                            "prefix for parameterized class",
+                            6, "8.25.1"));
+  ExpectNoErrorOn(f.diag.Diagnostics(), {7});
+}
+
 }  // namespace

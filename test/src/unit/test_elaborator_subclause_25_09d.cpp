@@ -438,4 +438,106 @@ TEST(StdObjectsOfInterfaces, AnInterfaceWithoutAnInstanceIsStillRead) {
       "v.");
 }
 
+TEST(VirtualInterfaceComponentUse,
+     NoExpressionOfAContinuousAssignmentHoldsOne) {
+  ElabFixture f;
+  const auto& d = Elab(f,
+                       "interface ifc; logic d; endinterface\n"
+                       "module m;\n"
+                       "  virtual ifc v;\n"
+                       "  logic a, x, z;\n"
+                       "  logic [1:0] y;\n"
+                       "  assign x = a & v.d;\n"
+                       "  assign y = {a, v.d};\n"
+                       "  initial z = a & v.d;\n"
+                       "endmodule\n");
+  ExpectErrorsOn(d, "virtual interface cannot be used in continuous assignment",
+                 {6, 7}, "25.9");
+  ExpectNoErrorOn(d, {8});
+}
+
+TEST(VirtualInterfaceNet, ItsTypeIsRefusedAndItsUsesAreNotJudgedAgain) {
+  ElabFixture f;
+  const auto& d = Elab(f,
+                       "interface ifc; endinterface\n"
+                       "module m;\n"
+                       "  ifc u();\n"
+                       "  virtual ifc a;\n"
+                       "  wire virtual ifc w;\n"
+                       "  bit r;\n"
+                       "  initial begin\n"
+                       "    r = a == w;\n"
+                       "    r = w == a;\n"
+                       "    r = w == u;\n"
+                       "    a = w;\n"
+                       "    w = a;\n"
+                       "    w = u;\n"
+                       "  end\n"
+                       "endmodule\n");
+  EXPECT_TRUE(ReportedError(d, "net data type must be 4-state", 5, "6.7.1"));
+  ExpectErrorsOn(d, "net 'w' cannot be the target of a procedural assignment",
+                 {12}, "10.4");
+  ExpectNoErrorOn(d, {8, 9, 10, 11});
+}
+
+TEST(VirtualInterfaceParameters, AValueWrittenOnOneSideMayBeTheOthersDefault) {
+  EXPECT_TRUE(
+      ElabOk("interface pbus #(parameter W = 8); endinterface\n"
+             "module top;\n"
+             "  virtual pbus #(8) a;\n"
+             "  virtual pbus b;\n"
+             "  initial a = b;\n"
+             "endmodule\n"));
+}
+
+TEST(VirtualInterfaceElaboration, AnIntTakesNoVirtualInterface) {
+  ElabFixture f;
+  EXPECT_TRUE(ReportedError(Elab(f,
+                                 "interface ifc; endinterface\n"
+                                 "module m;\n"
+                                 "  virtual ifc v;\n"
+                                 "  int x;\n"
+                                 "  initial x = v;\n"
+                                 "endmodule\n"),
+                            "virtual interface cannot be assigned to a "
+                            "non-virtual-interface variable",
+                            5, "25.9"));
+}
+
+TEST(VirtualInterfaceDefparam, ADefparamOnAModulesInstanceChangesNoInterface) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc; endinterface\n"
+             "module sub #(parameter int P = 1); endmodule\n"
+             "module m;\n"
+             "  ifc i();\n"
+             "  sub u();\n"
+             "  virtual ifc v;\n"
+             "  defparam u.P = 3;\n"
+             "  initial v = i;\n"
+             "endmodule\n"));
+}
+
+TEST(VirtualInterfaceElaboration, AModuleIsNoTypeOfAVirtualInterface) {
+  ElabFixture f;
+  EXPECT_TRUE(ReportedError(Elab(f,
+                                 "module m;\n"
+                                 "endmodule\n"
+                                 "module top;\n"
+                                 "  virtual m v;\n"
+                                 "endmodule\n"),
+                            "unknown interface 'm' in virtual interface "
+                            "declaration",
+                            4, "25.9"));
+}
+
+TEST(VirtualInterfaceElaboration, AnInterfaceWithANamelessPortIsAType) {
+  EXPECT_TRUE(
+      ElabOk("interface ifc({a, b});\n"
+             "  input a, b;\n"
+             "endinterface\n"
+             "module top;\n"
+             "  virtual ifc v;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

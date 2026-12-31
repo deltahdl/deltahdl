@@ -448,4 +448,24 @@ TEST(ConfigUseClause, AModportsInputIsNoTargetInACellAClauseBinds) {
                             3, "25.5"));
 }
 
+TEST(ConfigUseClause, ACellClauseBindsAPrimitiveOfAnotherLibrary) {
+  ConfigElaboration run;
+  auto* design = ElaborateWithPrimitives(
+      run,
+      "primitive prim(output y, input a); table 0:0; 1:1; endtable "
+      "endprimitive\n"
+      "extern primitive prim(output y, input a);\n"
+      "primitive prim(output y, input a); table 0:1; 1:0; endtable "
+      "endprimitive\n"
+      "module top; wire y, a; prim p(y, a); endmodule\n"
+      "config c; design top; cell libA.prim use libB.prim; endconfig\n",
+      {"libA", "libB", "libB"}, "libA");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(run.diag.HasErrors());
+  const RtlirModule* top = design->top_modules[0];
+  ASSERT_EQ(top->udp_insts.size(), 1u);
+  EXPECT_EQ(top->udp_insts[0].decl->library, "libB");
+  EXPECT_FALSE(top->udp_insts[0].decl->is_extern);
+}
+
 }  // namespace

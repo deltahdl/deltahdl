@@ -545,7 +545,8 @@ void ExpectEachReported(std::initializer_list<const char*> items,
 TEST(ChandleDataType, EveryOtherOperatorOnAChandleIsReported) {
   ExpectEachReported(
       {"initial r = !h;", "initial r = h && x;", "initial r = h || x;",
-       "initial r = -h;", "initial r = h << 1;", "initial h++;"},
+       "initial r = -h;", "initial r = h << 1;", "initial h++;",
+       "initial r = 1 + h;"},
       kOperator);
 }
 
@@ -561,6 +562,7 @@ TEST(ChandleDataType, BooleanTestsAndComparisonsOfChandlesAreAccepted) {
       ElabOk(InModule("initial begin\n    r = h ? 1 : 0;\n    r = h != g;\n"
                       "    r = h === null;\n    while (h) h = null;\n"
                       "    do h = g; while (h);\n    for (; h; ) h = null;\n"
+                      "    r = null == h;\n"
                       "    if (!(h == null)) r = 1;\n  end")));
 }
 
@@ -910,6 +912,10 @@ TEST(ChandleDataType, AlwaysCombAndAlwaysLatchComparingAChandleAreAccepted) {
   EXPECT_TRUE(
       ElabOk(InModule("always_comb r = (h == null);\n  always_latch if (en) x "
                       "= (h != null);")));
+}
+
+TEST(ChandleDataType, APatternGivesAnArrayOfChandlesItsElements) {
+  EXPECT_TRUE(ElabOk(InModule("chandle ca[2];\n  initial ca = '{h, g};")));
 }
 
 }  // namespace

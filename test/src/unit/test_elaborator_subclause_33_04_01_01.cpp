@@ -2,6 +2,7 @@
 
 #include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
+#include "helpers_config_params.h"
 #include "helpers_held_library.h"
 #include "helpers_reported_error.h"
 #include "parser/library_map.h"
@@ -156,6 +157,22 @@ TEST(ConfigDesignStatement, AMissingCellOfAConfigInNoLibraryNamesNoLibrary) {
   EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
                             "config 'cfg' design cell 'missing' not found", 3,
                             "33.4.1.1"));
+}
+
+TEST(ConfigDesignStatement, ACellNamedByTheEmptyEscapedIdentifierIsFound) {
+  ElabFixture f;
+  const RtlirModule* leaf = ConfigElabFirstChild(f,
+                                                 "module leaf;\n"
+                                                 "endmodule\n"
+                                                 "module \\ ;\n"
+                                                 "  leaf \\ ();\n"
+                                                 "endmodule\n"
+                                                 "config c;\n"
+                                                 "  design \\ ;\n"
+                                                 "endconfig\n");
+  ASSERT_NE(leaf, nullptr);
+  EXPECT_EQ(leaf->name, "leaf");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

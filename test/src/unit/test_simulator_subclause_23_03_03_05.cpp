@@ -313,15 +313,16 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,
       "  logic [5:0] a = 6'h25;\n"
       "  logic [1:0] b = 2'b10, c = 2'b01, d = 2'b10;\n"
       "  string s = \"hi\";\n"
-      "  wire [7:0] y, z;\n"
+      "  wire [7:0] y, z, q;\n"
       "  child u[1:0](.i({a, b}), .o(y));\n"
       "  child v[1:0](.i({c, d}), .o(z));\n"
       "  child w[1:0](.i({a, b}), .o());\n"
+      "  child x[1:0](.i({a[1:0], b}), .o(q));\n"
       "  name n[1:0](.s(s));\n"
-      "  initial #2 $display(\"%h %h\", y, z);\n"
+      "  initial #2 $display(\"%h %h %h\", y, z, q);\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(out, "hi hi 96 66\n");
+  EXPECT_EQ(out, "hi hi 96 66 66\n");
 }
 
 TEST(UnpackedArrayPortsAndArraysOfInstancesSimulation,

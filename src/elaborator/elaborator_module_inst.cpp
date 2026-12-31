@@ -50,7 +50,7 @@ static std::vector<DataType> OverrideSpecializationArgs(
   for (size_t i = 0; i < name->elements.size(); ++i) {
     DataType arg =
         TypeParamOverrideToDataType(name->elements[i], unit, diag, loc);
-    if (i < name->arg_names.size()) arg.param_arg_name = name->arg_names[i];
+    arg.param_arg_name = name->arg_names[i];
     args.push_back(arg);
   }
   return args;
@@ -204,14 +204,10 @@ void ResolveNamedInstParams(const ModuleItem* item,
 }
 
 void MarkConfigLockedParams(
-    RtlirModuleInst& inst, const std::vector<std::string_view>& config_locked) {
-  if (!inst.resolved) return;
-  for (auto pname : config_locked) {
-    for (auto& p : inst.resolved->params) {
-      if (p.name == pname) {
-        p.config_locked = true;
-        break;
-      }
+    RtlirModule& child, const std::vector<std::string_view>& config_locked) {
+  for (auto& p : child.params) {
+    if (std::ranges::find(config_locked, p.name) != config_locked.end()) {
+      p.config_locked = true;
     }
   }
 }
@@ -296,7 +292,7 @@ int64_t ConnPartSelectBase(const InstArrayDistribCtx& ctx,
 uint32_t ConcatConnWidth(const Expr* conn, const RtlirModule* mod) {
   uint32_t w = 0;
   for (const Expr* el : conn->elements) {
-    if (!el || el->kind != ExprKind::kIdentifier) return 0;
+    if (el->kind != ExprKind::kIdentifier) return 0;
     w += FindSignalWidth(el->text, mod);
   }
   return w;
@@ -327,7 +323,7 @@ std::optional<std::vector<int64_t>> UnpackedElementForInstance(
     const InstArrayDistribCtx& ctx, std::string_view name,
     const std::vector<int64_t>& from_left) {
   auto it = ctx.var_array_info.find(name);
-  if (it != ctx.var_array_info.end() && it->second.num_unpacked_dims > 0) {
+  if (it != ctx.var_array_info.end()) {
     std::vector<int64_t> indices = from_left;
     const auto& declared = it->second.declared_dims;
     for (std::size_t d = 0; d < indices.size() && d < declared.size(); ++d) {
@@ -697,7 +693,7 @@ void Elaborator::ElaborateChildInstance(RtlirModuleInst& inst,
   inst.resolved = ElaborateModule(child_decl, child_params);
   RestoreChildTypeParams(typedefs_, applied_type_params.saved);
   nested_module_decls_ = std::move(saved_nested);
-  MarkConfigLockedParams(inst, config_locked);
+  MarkConfigLockedParams(*inst.resolved, config_locked);
   if (delegated != nullptr) LeaveDelegatedConfig();
 }
 

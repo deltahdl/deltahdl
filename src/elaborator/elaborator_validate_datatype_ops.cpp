@@ -32,11 +32,8 @@ namespace delta {
 
 void Elaborator::ValidateRealUses(const ModuleItem* item,
                                   const RtlirModule& mod) {
-  static const std::vector<ModuleItem*> kNoItems;
-  const ModuleDecl* decl =
-      module_decl_path_.empty() ? nullptr : module_decl_path_.back();
   RealUseScope scope{unit_,           typedefs_,
-                     td_array_dims_,  decl == nullptr ? kNoItems : decl->items,
+                     td_array_dims_,  module_decl_path_.back()->items,
                      mod.class_decls, nullptr,
                      diag_,           nullptr};
   scope.outer = [this, item, &scope](std::string_view name) {
@@ -168,8 +165,8 @@ static void CheckChandleOperandUse(
         arrays,
     DiagEngine& diag) {
   if (e->kind == ExprKind::kBinary) {
-    bool lhs_ch = e->lhs && IsChandleVar(e->lhs, types);
-    bool rhs_ch = e->rhs && IsChandleVar(e->rhs, types);
+    bool lhs_ch = IsChandleVar(e->lhs, types);
+    bool rhs_ch = IsChandleVar(e->rhs, types);
     if ((lhs_ch || rhs_ch) && !IsAllowedChandleBinaryOp(e->op)) {
       diag.Error(e->range.start, "operator is not allowed on chandle",
                  Subclause("6.14"));
@@ -225,9 +222,8 @@ static bool CallYieldsChandle(
 
 void Elaborator::WalkStmtsForChandleOps(const Stmt* s) {
   if (!s) return;
-  if ((s->kind == StmtKind::kBlockingAssign ||
-       s->kind == StmtKind::kNonblockingAssign) &&
-      s->lhs && s->rhs) {
+  if (s->kind == StmtKind::kBlockingAssign ||
+      s->kind == StmtKind::kNonblockingAssign) {
     bool lhs_ch = YieldsChandle(s->lhs, var_types_, var_array_info_);
     bool rhs_ch = YieldsChandle(s->rhs, var_types_, var_array_info_) ||
                   CallYieldsChandle(s->rhs, chandle_result_funcs_);
@@ -290,7 +286,7 @@ static bool IsVirtualInterfaceVar(const Expr* e, const TypeMap& types) {
 static bool ExprUsesVirtualInterface(const Expr* e, const TypeMap& types) {
   if (!e) return false;
   if (IsVirtualInterfaceVar(e, types)) return true;
-  if (e->kind == ExprKind::kMemberAccess && e->lhs &&
+  if (e->kind == ExprKind::kMemberAccess &&
       IsVirtualInterfaceVar(e->lhs, types)) {
     return true;
   }
@@ -575,9 +571,8 @@ static void CheckViFromInstanceTypes(std::string_view lhs_name,
                                      const ViAssignContext& ctx, SourceLoc loc,
                                      DiagEngine& diag) {
   auto lit = ctx.vi_var_interface_types.find(lhs_name);
-  auto iit = ctx.interface_inst_types.find(rhs_name);
   if (lit != ctx.vi_var_interface_types.end() &&
-      iit != ctx.interface_inst_types.end() && lit->second != iit->second) {
+      lit->second != ctx.interface_inst_types.at(rhs_name)) {
     diag.Error(loc,
                "virtual interface assignment from interface instance of "
                "incompatible type",

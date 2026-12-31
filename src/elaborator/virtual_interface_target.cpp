@@ -123,7 +123,7 @@ void ValidateVirtualInterfaceTarget(const DataType& type, SourceLoc loc,
   } else if (!modport_name.empty()) {
     bool found = false;
     for (const auto* mp : iface_decl->modports) {
-      if (mp && mp->name == modport_name) {
+      if (mp->name == modport_name) {
         found = true;
         break;
       }

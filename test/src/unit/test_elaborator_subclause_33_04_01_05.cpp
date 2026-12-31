@@ -12,6 +12,7 @@
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_config_unit.h"
 #include "fixture_diagnosed.h"
 #include "helpers_config_reports.h"
 #include "helpers_reported_error.h"
@@ -527,6 +528,81 @@ TEST(ConfigLiblistClause, AListWithoutAPortsInterfaceLeavesThePortChecked) {
                             "interface port 'p' of module 'leaf' cannot be "
                             "left unconnected",
                             3, "23.3.3.4"));
+}
+
+TEST(ConfigLiblistClause, AListOfTwoLibrariesWithoutTheCellNamesBoth) {
+  SourceManager mgr;
+  Arena arena;
+  GuardedDiagEngine diag(mgr);
+  auto* bound = BindLeafUnderTop(
+      mgr, arena, diag,
+      BindLeafParams{"config c; design top; default liblist L1 L2; endconfig\n",
+                     "libA", "libB", "L1"});
+  EXPECT_EQ(bound, nullptr);
+  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+                            "unknown module 'leaf': the configuration's "
+                            "default library list (L1 L2) holds no cell 'leaf' "
+                            "for instance 'top.u'",
+                            3, "33.4.1.5"));
+}
+
+TEST(ConfigLiblistClause, AnEmptyInstanceListReportsTheParentsLibrary) {
+  SourceManager mgr;
+  Arena arena;
+  GuardedDiagEngine diag(mgr);
+  auto* bound = BindLeafUnderTop(
+      mgr, arena, diag,
+      BindLeafParams{"config c; design top; default liblist L2 L1;\n"
+                     "  instance top.u liblist; endconfig\n",
+                     "libA", "libB", "L1"});
+  EXPECT_EQ(bound, nullptr);
+  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+                            "unknown module 'leaf': the configuration's parent "
+                            "cell's library (L1) holds no cell 'leaf' for "
+                            "instance 'top.u'",
+                            3, "33.4.1.5"));
+}
+
+TEST(ConfigLiblistClause, OfTwoInstanceListsTheNearerGoverns) {
+  ConfigUnit u;
+  ASSERT_TRUE(
+      u.Parse("module leaf; endmodule\n"
+              "module leaf; endmodule\n"
+              "module mid; leaf x(); leaf x2(); endmodule\n"
+              "module top; mid m(); endmodule\n"
+              "config c; design top; default liblist libA;\n"
+              "  instance top.m.x liblist libB;\n"
+              "  instance top.m liblist libA;\n"
+              "endconfig\n"));
+  u.PlaceModulesInLibraries({"libA", "libB", "libA", "libA"});
+  const RtlirModule* top = SoleTopModule(u.ElaborateConfig(0));
+  ASSERT_NE(top, nullptr);
+  ASSERT_EQ(top->children.size(), 1u);
+  const RtlirModule* mid = top->children[0].resolved;
+  ASSERT_NE(mid, nullptr);
+  ASSERT_EQ(mid->children.size(), 2u);
+  ASSERT_NE(mid->children[0].resolved, nullptr);
+  EXPECT_EQ(mid->children[0].resolved->library, "libB");
+  ASSERT_NE(mid->children[1].resolved, nullptr);
+  EXPECT_EQ(mid->children[1].resolved->library, "libA");
+}
+
+TEST(ConfigLiblistClause, AnInstanceInANestedModuleSearchesTheDefaultList) {
+  ConfigUnit u;
+  ASSERT_TRUE(
+      u.Parse("module top;\n"
+              "  module inner;\n"
+              "    nosuch u();\n"
+              "  endmodule\n"
+              "  inner i();\n"
+              "endmodule\n"
+              "config c; design top; default liblist work; endconfig\n"));
+  u.ElaborateConfig(0);
+  EXPECT_TRUE(ReportedError(u.diag.Diagnostics(),
+                            "unknown module 'nosuch': the configuration's "
+                            "default library list (work) holds no cell "
+                            "'nosuch' for instance 'top.i.u'",
+                            3, "33.4.1.5"));
 }
 
 }  // namespace

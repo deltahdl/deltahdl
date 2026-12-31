@@ -615,4 +615,19 @@ TEST(ArrayedInterfaceDefparam, AnyFormOfAnElementRefersToTheArray) {
   }
 }
 
+TEST(InterfaceDefinitions, AnExternPrototypeOfOtherPortsIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "extern interface ifc(input logic a, input logic b);\n"
+      "interface ifc(input logic a);\n"
+      "endinterface\n"
+      "module top;\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface 'ifc' port count (1) does not match extern declaration (2)", 2,
+      "23.5"));
+}
+
 }  // namespace

@@ -537,4 +537,41 @@ TEST(ParameterOverride, ClassScopedOverrideNamingNoTypeOfTheClassIsReported) {
   EXPECT_EQ(f.diag.Diagnostics().size(), 1u);
 }
 
+TEST(ParameterOverride, ARangeWrittenAfterATypedefStandsBeforeItsOwn) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class Frame;\n"
+      "  typedef logic [3:0] nibble_t;\n"
+      "endclass\n"
+      "module child #(parameter type T = int)();\n"
+      "  T data;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  child #(.T(Frame::nibble_t [1:0])) u0();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ExpectVariableWidth(SoleChildInstance(design), "data", 8u);
+}
+
+TEST(ParameterOverride, ATypeOperatorMayStandAmongAClasssArguments) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class Buf #(type T = int, type U = int);\n"
+      "  typedef U elem_t;\n"
+      "endclass\n"
+      "module child #(parameter type P = longint)();\n"
+      "  P data;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic [6:0] x;\n"
+      "  child #(.P(Buf#(type(x), byte)::elem_t)) u0();\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ExpectVariableWidth(SoleChildInstance(design), "data", 8u);
+}
+
 }  // namespace

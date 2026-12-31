@@ -543,4 +543,25 @@ TEST(ExternModuleDefinition, AnInstanceOfADefinedModuleIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ExternModuleAgreement, PortsOfTwoNamedTypesUnlikeEachOtherAreReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef logic [7:0] a_t;\n"
+      "typedef logic [3:0] b_t;\n"
+      "extern module m(input a_t a);\n"
+      "module m(input b_t a);\nendmodule\n",
+      f, "m");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "module 'm' port 'a' type does not match extern declaration", 4, "23.5"));
+}
+
+TEST(ExternModuleAgreement, APortExpressionUnderThePortsNameIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("extern module m(input logic [1:0] p);\n"
+             "module m(.p({a, b}));\n"
+             "  input a, b;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

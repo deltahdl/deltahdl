@@ -424,7 +424,7 @@ void ClassifyCuScopeItem(ModuleItem* item, CuScope& scope) {
     scope.typedefs[item->name] = std::move(type);
     if (!item->unpacked_dims.empty())
       scope.aggregate_typedefs.insert(item->name);
-  } else if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
+  } else if (item->kind == ModuleItemKind::kClassDecl) {
     scope.class_names.insert(item->class_decl->name);
     if (!item->class_decl->params.empty())
       scope.parameterized_classes.insert(item->class_decl->name);
