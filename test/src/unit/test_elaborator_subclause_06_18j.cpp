@@ -77,4 +77,29 @@ TEST(TypeOperandThroughPortElaboration,
                  "'P' is used before its declaration", "6.5");
 }
 
+void ExpectReportedOnTheFirstLine(const std::string& src,
+                                  const std::string& message) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 1, "6.18"));
+}
+
+TEST(TypeLeadingBackThroughAPortElaboration,
+     DISABLED_ATypeTakenAboveItsOwnDeclarationIsReported) {
+  ExpectReportedOnTheFirstLine(
+      "interface i(i q); typedef q.t t; endinterface\n"
+      "module top; initial $display(\"ran\"); endmodule\n",
+      "declaration of type 't' does not precede this reference to it");
+}
+
+TEST(TypeLeadingBackThroughAPortElaboration,
+     DISABLED_TwoForwardTypesTakenFromEachOtherAreReported) {
+  ExpectReportedOnTheFirstLine(
+      "interface i(j q); typedef t; typedef q.t t; endinterface "
+      "interface j(i r); typedef t; typedef r.t t; endinterface\n"
+      "module top; initial $display(\"ran\"); endmodule\n",
+      "typedef 't' does not resolve to a data type");
+}
+
 }  // namespace
