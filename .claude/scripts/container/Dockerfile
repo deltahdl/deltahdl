@@ -17,5 +17,6 @@ RUN . /etc/os-release \
        "clang-${LLVM_MAJOR}" "clang-format-${LLVM_MAJOR}" "lld-${LLVM_MAJOR}" \
        "llvm-${LLVM_MAJOR}" "libclang-rt-${LLVM_MAJOR}-dev" \
     && rm -rf /var/lib/apt/lists/*
-RUN ln -s "/usr/lib/llvm-${LLVM_MAJOR}/bin/clang" /usr/bin/cc
+RUN ln -s "/usr/lib/llvm-${LLVM_MAJOR}/bin/clang" /usr/bin/cc \
+    && ln -s "/usr/lib/llvm-${LLVM_MAJOR}/bin/clang++" /usr/bin/c++
 ENV PATH="/usr/lib/llvm-${LLVM_MAJOR}/bin:${PATH}"
