@@ -261,9 +261,10 @@ const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(const Expr* e,
       ctx.FindLocalVariable(e->text) != nullptr)
     return nullptr;
   const ClassTypeInfo::PropertyInfo* prop = method_cls->FindProperty(e->text);
-  if (prop == nullptr) return StaticOfAContainingClass(method_cls, e->text);
   const ClassObject* self = ctx.CurrentThis();
-  return self != nullptr ? self->BoundProperty(prop) : prop;
+  if (prop == nullptr || self == nullptr)
+    return StaticOfAContainingClass(method_cls, e->text);
+  return self->BoundProperty(prop);
 }
 
 bool NamesMethodProperty(const Expr* e, SimContext& ctx) {
@@ -302,7 +303,7 @@ static void WriteConcatLhsElement(const Expr* el, Logic4Vec& slice,
     return;
   }
   if (NamesMethodProperty(el, ctx)) {
-    TryFuncClassPropertyWrite(el, slice, ctx, arena);
+    WriteMethodProperty(el, slice, ctx, arena);
     return;
   }
   auto* var = ResolveLhsVariable(el, ctx);

@@ -7,7 +7,6 @@
 #include "parser/ast_expr.h"
 #include "simulator/assoc_element.h"
 #include "simulator/eval_expr_internal.h"
-#include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
 #include "simulator/sim_context.h"
@@ -61,7 +60,7 @@ static void WriteIncDecTarget(const Expr* lhs, Logic4Vec& new_val,
   if (lhs->kind != ExprKind::kIdentifier) return;
   auto* var = NamedVariable(lhs, ctx);
   if (var == nullptr) {
-    TryFuncClassPropertyWrite(lhs, new_val, ctx, arena);
+    PerformBlockingAssign(lhs, new_val, ctx, arena);
     return;
   }
   StoreOperatorResult(var, new_val);
@@ -149,7 +148,7 @@ Logic4Vec EvalCompoundAssign(const Expr* expr, SimContext& ctx, Arena& arena) {
       result = ConvertRealOnAssign(result, *var, arena);
       StoreOperatorResult(var, result);
     } else {
-      TryFuncClassPropertyWrite(expr->lhs, result, ctx, arena);
+      PerformBlockingAssign(expr->lhs, result, ctx, arena);
     }
   } else if (expr->lhs->kind == ExprKind::kSelect) {
     TrySelectBlockingAssign(expr->lhs, result, ctx, arena);

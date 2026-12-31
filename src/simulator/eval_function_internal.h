@@ -51,8 +51,8 @@ const StructTypeInfo* NamedLayout(const DataType& type, SimContext& ctx);
 const StructTypeInfo* DeclaredTypeLayout(const DataType& type, SimContext& ctx);
 
 void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
-bool TryFuncClassPropertyWrite(const Expr* lhs, const Logic4Vec& val,
-                               SimContext& ctx, Arena& arena);
+void WriteMethodProperty(const Expr* name, const Logic4Vec& val,
+                         SimContext& ctx, Arena& arena);
 
 bool IsPrngSysCall(std::string_view name);
 Logic4Vec EvalPrngCall(const Expr* expr, SimContext& ctx, Arena& arena,

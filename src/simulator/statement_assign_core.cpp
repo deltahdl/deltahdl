@@ -759,7 +759,7 @@ void PerformBlockingAssign(const Expr* lhs, const Logic4Vec& rhs_val,
     return;
   }
   if (NamesMethodProperty(lhs, ctx)) {
-    TryFuncClassPropertyWrite(lhs, owned, ctx, arena);
+    WriteMethodProperty(lhs, owned, ctx, arena);
     return;
   }
   auto* var = ResolveLhsVariable(lhs, ctx);

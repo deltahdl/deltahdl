@@ -45,22 +45,17 @@ static void WriteSelfProperty(ClassObject* self, std::string_view name,
   ctx.NotifyClassHandleWatchers(self->handle);
 }
 
-bool TryFuncClassPropertyWrite(const Expr* lhs, const Logic4Vec& val,
-                               SimContext& ctx, Arena& arena) {
-  const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
-  const ClassTypeInfo* owner = method_cls != nullptr
-                                   ? method_cls->StaticPropertyOwner(lhs->text)
-                                   : nullptr;
-  if (owner != nullptr) {
-    owner->static_properties[std::string(lhs->text)] =
-        CoerceToPropertyType(owner, lhs->text, val, arena);
-    owner->NotifyStaticWatchers();
-    return true;
+void WriteMethodProperty(const Expr* name, const Logic4Vec& val,
+                         SimContext& ctx, Arena& arena) {
+  const ClassTypeInfo* owner =
+      ctx.CurrentMethodClass()->StaticPropertyOwner(name->text);
+  if (owner == nullptr) {
+    WriteSelfProperty(ctx.CurrentThis(), name->text, val, ctx, arena);
+    return;
   }
-  auto* self = ctx.CurrentThis();
-  if (self == nullptr) return false;
-  WriteSelfProperty(self, lhs->text, val, ctx, arena);
-  return true;
+  owner->static_properties[std::string(name->text)] =
+      CoerceToPropertyType(owner, name->text, val, arena);
+  owner->NotifyStaticWatchers();
 }
 
 static bool TryStaticClassNewAssign(const Stmt* stmt,
@@ -164,17 +159,14 @@ static bool TryFuncClassTargetWrite(const Expr* lhs, const Logic4Vec& val,
     WriteResolvedField(ResolveFieldTarget(lhs, ctx), val, ctx, arena);
     return true;
   }
-  if (lhs->kind == ExprKind::kIdentifier &&
-      !NameDenotesVariable(lhs->text, ctx)) {
-    return TryFuncClassPropertyWrite(lhs, val, ctx, arena);
-  }
-  return false;
+  if (!NamesMethodProperty(lhs, ctx)) return false;
+  WriteMethodProperty(lhs, val, ctx, arena);
+  return true;
 }
 
 static bool NamesFuncClassTarget(const Expr* lhs, SimContext& ctx) {
   return IsMemberAccessOn(lhs, "this") || IsMemberAccessOn(lhs, "super") ||
-         (lhs->kind == ExprKind::kIdentifier &&
-          !NameDenotesVariable(lhs->text, ctx));
+         NamesMethodProperty(lhs, ctx);
 }
 
 void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
