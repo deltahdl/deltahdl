@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -17,6 +18,7 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_randomize_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/expr_walk.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -103,13 +105,17 @@ SelectedIndexes IndexesOf(const Expr& select, RandomizeCtx& rc) {
   return {.low = std::min(kFirst, kSecond), .high = std::max(kFirst, kSecond)};
 }
 
-std::vector<std::string> UniqueMemberKeys(const Expr* item, RandomizeCtx& rc) {
+std::string PathFromThis(const Expr* e) {
   constexpr std::string_view kThisPrefix = "this.";
+  std::string path = OperandPath(e);
+  if (path.starts_with(kThisPrefix)) path.erase(0, kThisPrefix.size());
+  return path;
+}
+
+std::vector<std::string> UniqueMemberKeys(const Expr* item, RandomizeCtx& rc) {
   std::vector<std::string> keys;
   if (item->kind != ExprKind::kSelect) {
-    std::string path = OperandPath(item);
-    if (path.starts_with(kThisPrefix)) path.erase(0, kThisPrefix.size());
-    keys.push_back(std::move(path));
+    keys.push_back(PathFromThis(item));
     return keys;
   }
   const SelectedIndexes kIndexes = IndexesOf(*item, rc);
@@ -120,8 +126,8 @@ std::vector<std::string> UniqueMemberKeys(const Expr* item, RandomizeCtx& rc) {
   return keys;
 }
 
-void AddUniqueKey(const std::string& key, std::vector<RandInfo>& rands,
-                  const RandomizeCtx& rc, std::vector<std::string>& out) {
+void AddVariablesNamed(const std::string& key, std::vector<RandInfo>& rands,
+                       const RandomizeCtx& rc, std::vector<std::string>& out) {
   if (IsJointVariable(key, rc) || FindRand(rands, key) != nullptr) {
     out.push_back(key);
     return;
@@ -130,6 +136,29 @@ void AddUniqueKey(const std::string& key, std::vector<RandInfo>& rands,
   for (const RandInfo& ri : rc.joint != nullptr ? rc.joint->rands : rands) {
     if (ri.name.starts_with(kElements)) out.push_back(ri.name);
   }
+}
+
+bool NamesOwnMember(const Expr& access) {
+  return access.is_scope_resolution ||
+         (access.lhs->kind == ExprKind::kIdentifier &&
+          access.lhs->text == "super");
+}
+
+void AddVariablesRead(const Expr* e, std::vector<RandInfo>& rands,
+                      const RandomizeCtx& rc, std::vector<std::string>& out) {
+  bool done = false;
+  ForEachSubExprWhere(
+      e,
+      [&](const Expr* sub) {
+        const size_t kBefore = out.size();
+        AddVariablesNamed(PathFromThis(sub), rands, rc, out);
+        done = out.size() != kBefore;
+        if (done || sub->kind != ExprKind::kMemberAccess) return;
+        AddVariablesRead(NamesOwnMember(*sub) ? sub->rhs : sub->lhs, rands, rc,
+                         out);
+        done = true;
+      },
+      [&done](const Expr*) { return !done; });
 }
 
 }  // namespace
@@ -142,7 +171,7 @@ static void AddUniqueConstraints(const ClassMember* m,
     ce.kind = ConstraintKind::kUnique;
     for (const Expr* item : group) {
       for (const std::string& key : UniqueMemberKeys(item, rc))
-        AddUniqueKey(key, rands, rc, ce.unique_vars);
+        AddVariablesNamed(key, rands, rc, ce.unique_vars);
     }
     ce.ref_vars = ce.unique_vars;
     block.constraints.push_back(std::move(ce));
@@ -179,31 +208,25 @@ static void AddSolveBeforeOrderings(const ClassMember* m,
   }
 }
 
-static std::vector<std::string> FilterRandNames(
-    const std::unordered_set<std::string>& names,
-    const std::unordered_set<std::string>* excluded,
-    std::vector<RandInfo>& rands) {
-  std::vector<std::string> out;
-  for (const auto& n : names) {
-    if (excluded != nullptr && excluded->find(n) != excluded->end()) continue;
-    if (FindRand(rands, n)) out.push_back(n);
-  }
-  return out;
-}
-
 static void AddFunctionArgPriorities(const ClassMember* m,
                                      std::vector<RandInfo>& rands,
+                                     RandomizeCtx& rc,
                                      ConstraintSolver& solver) {
-  for (const Expr* rel : m->constraint_exprs) {
-    std::unordered_set<std::string> all_names;
-    std::unordered_set<std::string> arg_names;
-    CollectConstraintArgRefs(rel, false, all_names, arg_names);
-    std::vector<std::string> higher =
-        FilterRandNames(arg_names, nullptr, rands);
-    if (higher.empty()) continue;
-    std::vector<std::string> lower =
-        FilterRandNames(all_names, &arg_names, rands);
-    if (!lower.empty()) solver.AddFunctionArgPriority(higher, lower);
+  for (const Expr* written : m->constraint_exprs) {
+    const Expr* rel = ResolveArraySizes(written, rc);
+    std::vector<std::string> passed;
+    ForEachSubExpr(rel, [&](const Expr* call) {
+      if (call->kind != ExprKind::kCall || call->with_expr != nullptr) return;
+      for (const Expr* arg : call->args)
+        AddVariablesRead(arg, rands, rc, passed);
+    });
+    if (passed.empty()) continue;
+    std::vector<std::string> others;
+    AddVariablesRead(rel, rands, rc, others);
+    std::erase_if(others, [&passed](const std::string& name) {
+      return std::ranges::find(passed, name) != passed.end();
+    });
+    solver.AddFunctionArgPriority(passed, others);
   }
 }
 
@@ -227,7 +250,7 @@ void AddConstraintMember(const ClassMember* m, std::vector<RandInfo>& rands,
   AddSoftSteps(m, rands, rc, block);
   AddUniqueConstraints(m, rands, rc, block);
   AddSolveBeforeOrderings(m, rands, rc, solver);
-  AddFunctionArgPriorities(m, rands, solver);
+  AddFunctionArgPriorities(m, rands, rc, solver);
 
   solver.AddConstraintBlock(block);
 }

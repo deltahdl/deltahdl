@@ -71,4 +71,97 @@ TEST(FunctionsInConstraintsRun, TheArgumentIsSolvedFirstFromItsOwnSet) {
   EXPECT_EQ(out, "600 1 1\n");
 }
 
+std::string CallsLeavingZero(const std::string& members,
+                             const std::string& items, const std::string& bit) {
+  SimFixture f;
+  return RunCapture(
+      "class Sub;\n"
+      "  rand bit y;\n"
+      "  rand bit [7:0] x;\n"
+      "endclass\n"
+      "class C extends Sub;\n"
+      "  " +
+          members +
+          "\n"
+          "  constraint k { " +
+          items +
+          " }\n"
+          "  function int top(bit v);\n"
+          "    return v ? 255 : 0;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module t;\n"
+          "  int ok = 0, zeros = 0;\n"
+          "  initial begin\n"
+          "    static C o = new;\n"
+          "    repeat (200) begin\n"
+          "      if (o.randomize()) ok++;\n"
+          "      if (!(" +
+          bit +
+          ")) zeros++;\n"
+          "    end\n"
+          "    $display(\"%0d %s\", ok, zeros > 50 && zeros < 150 ? "
+          "\"half\" :\n"
+          "             zeros < 20 ? \"few\" : \"other\");\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(FunctionsInConstraintsRun, AnArrayElementTakesItsPlaceInTheOrder) {
+  EXPECT_EQ(CallsLeavingZero("rand bit b; rand bit [7:0] a[2];",
+                             "a[0] <= top(b);", "o.b"),
+            "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit a[2]; rand bit [7:0] w;",
+                             "w <= top(a[1]);", "o.a[1]"),
+            "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit [7:0] a[2];", "a[0] <= top(a[1] > 127);",
+                             "o.a[1] > 127"),
+            "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit b; rand bit [7:0] a[2];",
+                             "a.sum() <= top(b);", "o.b"),
+            "200 half\n");
+}
+
+TEST(FunctionsInConstraintsRun, AStructureMemberTakesItsPlaceInTheOrder) {
+  EXPECT_EQ(CallsLeavingZero("rand bit b; rand struct { rand bit [7:0] w; } s;",
+                             "s.w <= top(b);", "o.b"),
+            "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit [7:0] w; rand struct { rand bit b; } s;",
+                             "w <= top(s.b);", "o.s.b"),
+            "200 half\n");
+}
+
+TEST(FunctionsInConstraintsRun, AContainedVariableTakesItsPlaceInTheOrder) {
+  EXPECT_EQ(CallsLeavingZero("rand bit b; rand Sub s = new;", "s.x <= top(b);",
+                             "o.b"),
+            "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit [7:0] w; rand Sub s = new;",
+                             "w <= top(s.y);", "o.s.y"),
+            "200 half\n");
+}
+
+TEST(FunctionsInConstraintsRun, AVariableNamedThroughItsClassGoesFirst) {
+  EXPECT_EQ(CallsLeavingZero("", "x <= top(this.y);", "o.y"), "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("", "x <= top(super.y);", "o.y"), "200 half\n");
+  EXPECT_EQ(CallsLeavingZero("", "x <= top(Sub::y);", "o.y"), "200 half\n");
+}
+
+TEST(FunctionsInConstraintsRun, WhatIsNotPassedToTheFunctionHasNoOrder) {
+  EXPECT_EQ(CallsLeavingZero("", "x <= (y ? 255 : 0);", "o.y"), "200 few\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit [7:0] a[1];",
+                             "a.sum(y) with (y) <= 255; "
+                             "a[0] <= (y ? 255 : 0);",
+                             "o.y"),
+            "200 few\n");
+  EXPECT_EQ(CallsLeavingZero("rand bit d[];",
+                             "d.size() == 1; x <= top(d.size() == 1); "
+                             "x <= (d[0] ? 255 : 0);",
+                             "o.d[0]"),
+            "200 few\n");
+  EXPECT_EQ(CallsLeavingZero("struct { struct { bit y; } in; } held = '{'{1}};",
+                             "x <= top(held.in.y); x <= (y ? 255 : 0);", "o.y"),
+            "200 few\n");
+}
+
 }  // namespace

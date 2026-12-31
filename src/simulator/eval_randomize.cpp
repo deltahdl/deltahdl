@@ -413,32 +413,6 @@ void SetObjectRandActive(ClassObject* obj, std::string_view name, bool active) {
   modes[std::string(name)] = active;
 }
 
-void CollectConstraintArgRefs(const Expr* e, bool in_arg,
-                              std::unordered_set<std::string>& all_names,
-                              std::unordered_set<std::string>& arg_names) {
-  if (e == nullptr) return;
-  if (e->kind == ExprKind::kIdentifier) {
-    all_names.insert(std::string(e->text));
-    if (in_arg) arg_names.insert(std::string(e->text));
-  }
-  bool call = e->kind == ExprKind::kCall;
-  CollectConstraintArgRefs(e->lhs, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->rhs, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->condition, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->true_expr, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->false_expr, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->base, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->index, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->index_end, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->with_expr, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->stream_range, in_arg, all_names, arg_names);
-  CollectConstraintArgRefs(e->repeat_count, in_arg, all_names, arg_names);
-  for (const Expr* a : e->args)
-    CollectConstraintArgRefs(a, call || in_arg, all_names, arg_names);
-  for (const Expr* el : e->elements)
-    CollectConstraintArgRefs(el, in_arg, all_names, arg_names);
-}
-
 bool IsClassHandleMember(const ClassMember* m, SimContext& ctx) {
   return m->data_type.kind == DataTypeKind::kNamed &&
          ctx.FindClassType(m->data_type.type_name) != nullptr;

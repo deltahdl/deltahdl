@@ -209,9 +209,6 @@ bool BuildRealSet(const Expr* rel, RandomizeCtx& rc, ConstraintExpr& out);
 
 bool BuildDistConstraint(const ConstraintDistRef& ref, RandomizeCtx& rc,
                          ConstraintExpr& out);
-void CollectConstraintArgRefs(const Expr* e, bool in_arg,
-                              std::unordered_set<std::string>& all_names,
-                              std::unordered_set<std::string>& arg_names);
 bool IsClassHandleMember(const ClassMember* m, SimContext& ctx);
 ConstraintExpr TranslateRelation(const Expr* rel, std::vector<RandInfo>& rands,
                                  RandomizeCtx& rc, bool fold = true);
