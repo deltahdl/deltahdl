@@ -479,7 +479,7 @@ TEST(BnfClarificationParsing, NumbersWithoutWhiteSpaceOk) {
               "endmodule\n"));
 }
 
-TEST(BnfClarificationParsing, DISABLED_TwoUnsizedPackedDimsOnADpiImportFormal) {
+TEST(BnfClarificationParsing, TwoUnsizedPackedDimsOnADpiImportFormal) {
   for (const char* kind : {"function void f", "task t"}) {
     SCOPED_TRACE(kind);
     auto r = Parse(std::string("module m;\n  import \"DPI-C\" ") + kind +

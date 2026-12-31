@@ -137,9 +137,9 @@ void ValidateDpiImportOpenArrayPackedDims(DiagEngine& diag,
     }
     diag.Error(item->loc,
                std::format("formal argument '{}' gives a packed dimension no "
-                           "range alongside a sized one; a packed dimension "
-                           "left unspecified must be the only packed dimension "
-                           "of the argument",
+                           "range alongside another; a packed dimension left "
+                           "unspecified must be the only packed dimension of "
+                           "the argument",
                            arg.name),
                Subclause("35.5.6.1"));
   }

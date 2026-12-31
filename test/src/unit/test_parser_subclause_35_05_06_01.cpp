@@ -64,8 +64,8 @@ void ExpectUnsizedPackedBesideSizedRefused(const char* formal) {
   auto r = Parse(ImportWithFormal(formal));
   EXPECT_TRUE(ReportedError(
       r.diags,
-      "formal argument 'a' gives a packed dimension no range alongside a "
-      "sized one; a packed dimension left unspecified must be the only packed "
+      "formal argument 'a' gives a packed dimension no range alongside "
+      "another; a packed dimension left unspecified must be the only packed "
       "dimension of the argument",
       2, "35.5.6.1"));
 }

@@ -59,7 +59,7 @@ TEST_F(DpiParseTest, DpiImportFormalRejectsSizedPackedDimBeforeUnspecifiedOne) {
       "endmodule\n");
   EXPECT_TRUE(ReportedError(diag_.Diagnostics(),
                             "formal argument 'a' gives a packed dimension no "
-                            "range alongside a sized one",
+                            "range alongside another",
                             2, "35.5.6.1"));
 }
 
@@ -70,7 +70,7 @@ TEST_F(DpiParseTest, DpiImportFormalRejectsSizedPackedDimAfterUnspecifiedOne) {
       "endmodule\n");
   EXPECT_TRUE(ReportedError(diag_.Diagnostics(),
                             "formal argument 'a' gives a packed dimension no "
-                            "range alongside a sized one",
+                            "range alongside another",
                             2, "35.5.6.1"));
 }
 

@@ -205,7 +205,7 @@ void Parser::ParsePackedDims(DataType& dtype) {
 
   while (Check(TokenKind::kLBracket)) {
     if (AtUnsizedPackedDim(dtype)) {
-      if (dtype.has_unsized_packed_dim) return;
+      if (dtype.has_unsized_packed_dim) dtype.extra_packed_dims.emplace_back();
       TakeUnsizedPackedDim(dtype);
       continue;
     }
