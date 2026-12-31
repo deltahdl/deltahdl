@@ -290,8 +290,8 @@ else:
 """
 
 
-@pytest.fixture(name="on_github")
-def fixture_on_github(program: Callable[[str, str], Path]) -> Callable[..., None]:
+@pytest.fixture()
+def on_github(program: Callable[[str, str], Path]) -> Callable[..., None]:
     def leave(
         *about_hooks: int, started: Iterable[int] = (), gaps: Iterable[int] = (),
         bare: Iterable[int] = (),
