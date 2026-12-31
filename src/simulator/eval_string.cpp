@@ -415,8 +415,7 @@ static std::string PackageScopedKey(const Expr* scoped) {
   return std::string(scoped->lhs->text) + "." + std::string(scoped->rhs->text);
 }
 
-static bool ExtractScopedStringMethodParts(const Expr* expr, std::string& key,
-                                           std::string_view& method) {
+static bool ScopedStringMethodKey(const Expr* expr, std::string& key) {
   const Expr* access = expr->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
       access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
@@ -426,13 +425,10 @@ static bool ExtractScopedStringMethodParts(const Expr* expr, std::string& key,
   if (scoped != nullptr && scoped->kind == ExprKind::kIdentifier &&
       scoped->scope_prefix == "$unit") {
     key = DeclaredKindsKey(scoped);
-    method = access->rhs->text;
     return true;
   }
   key = PackageScopedKey(scoped);
-  if (key.empty()) return false;
-  method = access->rhs->text;
-  return true;
+  return !key.empty();
 }
 
 struct PropertyShape {
@@ -652,9 +648,10 @@ bool TryEvalStringMethodOnValue(const Logic4Vec& value, const Expr* call_expr,
   return DispatchReturningMethod(method, args, out);
 }
 
-static bool CallMethodOfVariable(Variable* var, std::string_view method,
-                                 const Expr* call, SimContext& ctx,
-                                 Arena& arena, Logic4Vec& out) {
+static bool CallMethodOfVariable(Variable* var, const Expr* call,
+                                 SimContext& ctx, Arena& arena,
+                                 Logic4Vec& out) {
+  std::string_view method = call->lhs->rhs->text;
   StringMethodArgs args{var,  nullptr, Logic4VecToString(var->value),
                         call, ctx,     arena};
   if (DispatchReturningMethod(method, args, out)) return true;
@@ -682,7 +679,7 @@ static bool TryEvalStringMethodOnReceiver(const Expr* expr, SimContext& ctx,
   const bool kAnswers = StringMethodAnswersAValue(method);
   if (!kAnswers && !StringMethodWritesItsObject(method)) return false;
   if (Variable* var = StringAtPath(access->lhs, ctx, arena))
-    return CallMethodOfVariable(var, method, expr, ctx, arena, out);
+    return CallMethodOfVariable(var, expr, ctx, arena, out);
   if (kAnswers) {
     std::string str;
     if (!ReadStringReceiver(access->lhs, ctx, arena, str)) return false;
@@ -738,7 +735,7 @@ bool TryEvalStringMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                              Logic4Vec& out) {
   MethodCallParts parts;
   std::string scoped_key;
-  if (ExtractScopedStringMethodParts(expr, scoped_key, parts.method_name)) {
+  if (ScopedStringMethodKey(expr, scoped_key)) {
     parts.var_name = scoped_key;
   } else if (!ExtractMethodCallParts(expr, parts)) {
     return TryEvalStringMethodOnReceiver(expr, ctx, arena, out);
@@ -749,8 +746,8 @@ bool TryEvalStringMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
     return TryEvalStringMethodOnReceiver(expr, ctx, arena, out);
   }
 
-  return CallMethodOfVariable(ctx.FindVariable(parts.var_name),
-                              parts.method_name, expr, ctx, arena, out);
+  return CallMethodOfVariable(ctx.FindVariable(parts.var_name), expr, ctx,
+                              arena, out);
 }
 
 bool TryEvalStringMethodWithoutParens(const Expr* access, SimContext& ctx,
