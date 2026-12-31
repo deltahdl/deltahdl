@@ -317,6 +317,77 @@ TEST(InterfaceTypeOfOwnNamesSim, AHandleMayBeGivenTheStructureThatHoldsIt) {
   ExpectTaken(kTypes);
 }
 
+struct HeldType {
+  std::string_view declared;
+  std::string_view type;
+  std::string_view run;
+  std::string_view output;
+};
+
+constexpr std::string_view kHolder =
+    "class K #(type T = int); T x; int n = 7;\n"
+    "  function int local_k(); T y; y.k = 5; return y.k; endfunction\n"
+    "  function int formal_k(T y); return y.k; endfunction\n"
+    "endclass\n";
+
+constexpr std::string_view kHeldByItsMembersClass =
+    "typedef struct s; typedef struct {K #(s) next; int k;} s;";
+
+constexpr HeldType kHeldTypes[] = {
+    {kHeldByItsMembersClass, "s",
+     "v.k = 5; v.next = new; v.next.x.k = 3;"
+     " $display(\"%0d %0d %0d\", v.k, v.next.n, v.next.x.k);",
+     "5 7 3\n"},
+    {kHeldByItsMembersClass, "s",
+     "v.next = new; $display(\"%0d\", v.next.local_k());", "5\n"},
+    {kHeldByItsMembersClass, "s",
+     "v.k = 5; v.next = new; $display(\"%0d\", v.next.formal_k(v));", "5\n"},
+    {kHeldByItsMembersClass, "s",
+     "v.k = 5; v.next = new; v.next.x = v;"
+     " $display(\"%0d %0d\", v.next.x.k, v.next.x.next == v.next);",
+     "5 1\n"},
+    {kHeldByItsMembersClass, "s",
+     "v.next = new; v.next.x.next = new; v.next.x.next.x.k = 6;"
+     " $display(\"%0d\", v.next.x.next.x.k);",
+     "6\n"},
+    {"typedef struct t; typedef struct {K #(t) next; int k;} t;", "t",
+     "v.k = 5; v.next = new; $display(\"%0d\", v.k);", "5\n"},
+    {"typedef struct s; typedef struct {K #(s) next; int k;} s; typedef s r;",
+     "r", "v.k = 5; v.next = new; $display(\"%0d\", v.k);", "5\n"},
+    {"typedef logic [6:0] u; typedef struct s;"
+     " typedef struct {K #(s) next; int k;} r; typedef struct {r x; u y;} s;",
+     "r",
+     "v.k = 5; v.next = new; v.next.x.y = '1; v.next.x.x.k = 3;"
+     " $display(\"%0d %0d %0d %0d\", v.k, v.next.n, v.next.x.y,"
+     " v.next.x.x.k);",
+     "5 7 127 3\n"},
+};
+
+TEST(StructureHeldByItsMembersClassSim, IsWholeInItsModule) {
+  for (const HeldType& held : kHeldTypes) {
+    std::string source(kHolder);
+    source.append("module top; ").append(held.declared).append(" ");
+    source.append(held.type).append(" v;\n  initial begin ");
+    source.append(held.run).append(" end\nendmodule\n");
+    ExpectRuns(source, held.output);
+  }
+}
+
+TEST(StructureHeldByItsMembersClassSim, IsTheInterfacesThroughAPort) {
+  constexpr std::string_view kOwn[] = {"", "typedef logic s;",
+                                       "typedef struct {logic [1:0] k;} s;"};
+  for (const HeldType& held : kHeldTypes) {
+    std::string declared(held.declared);
+    if (held.type != "t") {
+      declared.append(" typedef ").append(held.type).append(" t;");
+    }
+    for (std::string_view own : kOwn) {
+      ExpectRuns(DesignOf({kHolder, declared, held.run, held.output}, own),
+                 held.output);
+    }
+  }
+}
+
 TEST(InterfaceTypeOfOwnNamesSim, AMembersTypeMayBeAUnionOrATypeOperator) {
   constexpr TakenType kTypes[] = {
       {"",
