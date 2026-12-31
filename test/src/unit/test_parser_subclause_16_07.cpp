@@ -538,4 +538,33 @@ TEST(CycleDelayMinTypMax, DISABLED_EveryPlaceReportsANestedTriple) {
   ExpectPlacesReport(kMoreCycleDelayPlaces, kNestedTriples, AnyPlace);
 }
 
+TEST(SequenceExpressionParsing, AColonInADelaysOwnBracketsMakesNoTriple) {
+  for (const char* delay :
+       {"(P[1:0])", "({1'b0, P[1:0]})", "({2{1'b1}})", "(P[SEL ? 1 : 0])"}) {
+    auto r = Parse(
+        "module m;\n"
+        "  parameter bit [3:0] P = 1;\n"
+        "  parameter bit SEL = 0;\n"
+        "  sequence s;\n"
+        "    a ##" +
+        std::string(delay) +
+        " b;\n"
+        "  endsequence\n"
+        "endmodule\n");
+    ASSERT_NE(r.cu, nullptr);
+    EXPECT_FALSE(r.has_errors) << delay;
+  }
+}
+
+TEST(SequenceExpressionParsing, ABoundPastSixtyFourBitsIsAboveOne) {
+  auto r = Parse(
+      "module m;\n"
+      "  sequence s;\n"
+      "    a ##[1:99999999999999999999] b;\n"
+      "  endsequence\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+}
+
 }  // namespace

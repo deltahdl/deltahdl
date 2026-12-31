@@ -33,9 +33,7 @@ bool IsLocalVariableOfDecl(const ModuleItem* item, std::string_view name) {
     if (local == name) return true;
   }
   for (size_t i = 0; i < item->prop_formals.size(); ++i) {
-    if (item->prop_formals[i] == name &&
-        i < item->prop_formal_is_local.size() &&
-        item->prop_formal_is_local[i]) {
+    if (item->prop_formals[i] == name && item->prop_formal_is_local[i]) {
       return true;
     }
   }
@@ -124,7 +122,7 @@ static void CaptureInstanceArgs(Lexer& lexer, ModuleItem* item,
   InstanceArgScan scan;
   scan.info.callee = callee;
   lexer.Next();
-  while (scan.d > 0 && !lexer.Peek().Is(TokenKind::kEof)) {
+  while (!lexer.Peek().Is(TokenKind::kEof)) {
     if (!scan.Step(lexer, item)) break;
   }
   item->prop_instance_args.push_back(std::move(scan.info));
@@ -276,14 +274,11 @@ static LiteralRangeBounds ScanLiteralRange(Lexer& lexer) {
 
 static bool PlainDecimalMagnitude(const std::string& text, uint64_t& out) {
   uint64_t value = 0;
-  bool saw_digit = false;
   for (char c : text) {
     if (c == '_') continue;
-    if (c < '0' || c > '9') return false;
-    saw_digit = true;
+    if (c < '0') return false;
     value = value * 10 + static_cast<uint64_t>(c - '0');
   }
-  if (!saw_digit) return false;
   out = value;
   return true;
 }
@@ -411,9 +406,7 @@ static bool ScanOperatorToken(Lexer& lexer, DiagEngine& diag,
 static bool IsPropertyTypedFormal(const ModuleItem* item,
                                   std::string_view name) {
   for (size_t i = 0; i < item->prop_formals.size(); ++i) {
-    if (item->prop_formals[i] == name &&
-        i < item->prop_formal_is_property.size() &&
-        item->prop_formal_is_property[i]) {
+    if (item->prop_formals[i] == name && item->prop_formal_is_property[i]) {
       return true;
     }
   }

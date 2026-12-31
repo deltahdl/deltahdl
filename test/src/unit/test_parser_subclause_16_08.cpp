@@ -714,4 +714,26 @@ TEST(SequenceInstanceActuals, APropertyIsNoActualOfAnInstanceInAChain) {
   }
 }
 
+TEST(SequenceInstanceActuals, AnInstanceBeforeAMatchItemOrTheEndIsReadWhole) {
+  auto r = Parse(
+      "module m(input logic clk, a, b);\n"
+      "  sequence item;\n    int v;\n    (u(a ##1 b), v = 1);\n"
+      "  endsequence\n"
+      "  sequence last;\n    u(a ##1 b)\n  endsequence\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  for (const char* name : {"item", "last"}) {
+    auto* item = FindItemByName(r.cu->modules[0]->items, name);
+    ASSERT_NE(item, nullptr);
+    ASSERT_EQ(item->seq_linear.operands.size(), 1u) << name;
+    const Expr* instance = item->seq_linear.operands[0];
+    EXPECT_EQ(instance->callee, "u");
+    ASSERT_EQ(instance->args.size(), 1u) << name;
+    EXPECT_NE(instance->args[0]->property_actual, nullptr) << name;
+    EXPECT_EQ(item->seq_linear.match_items[0].size(),
+              std::string_view(name) == "item" ? 1u : 0u);
+  }
+}
+
 }  // namespace

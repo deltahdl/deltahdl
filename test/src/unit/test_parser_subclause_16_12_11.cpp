@@ -204,4 +204,31 @@ TEST(AlwaysRangeParsing, StrongSymbolicParameterBoundIsDeferred) {
   ASSERT_NE(item, nullptr);
 }
 
+TEST(AlwaysRangeParsing, AnUnderscoreInABoundIsNoDigit) {
+  auto r = Parse(
+      "module m;\n"
+      "  property p;\n    always[1_0:2] a;\n  endproperty\n"
+      "  property q;\n    always[1_0:1_2] a;\n  endproperty\n"
+      "endmodule\n");
+  ExpectErrorsOn(r.diags, "always range minimum must not exceed the maximum",
+                 {3}, "16.12.11");
+  ExpectNoErrorOn(r.diags, {6});
+}
+
+TEST(AlwaysRangeParsing, ANegatedParameterOrBasedBoundIsDeferred) {
+  for (const char* range : {"[-N:3]", "[1:-N]", "[1:'d3]"}) {
+    auto r = Parse(
+        "module m;\n"
+        "  parameter int N = -2;\n"
+        "  property p;\n"
+        "    always" +
+        std::string(range) +
+        " a;\n"
+        "  endproperty\n"
+        "endmodule\n");
+    ASSERT_NE(r.cu, nullptr);
+    EXPECT_FALSE(r.has_errors) << range;
+  }
+}
+
 }  // namespace

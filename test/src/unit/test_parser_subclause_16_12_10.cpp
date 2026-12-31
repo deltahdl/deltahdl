@@ -72,4 +72,16 @@ TEST(NexttimeIndexParsing, ASourceEndingInTheStrongFormsIndexEndsTheBody) {
       ReportedError(r.diags, "is not one the grammar admits", 3, "A.2.10"));
 }
 
+TEST(NexttimeIndexParsing, ANegatedParameterIndexIsDeferred) {
+  auto r = Parse(
+      "module m;\n"
+      "  parameter int N = -2;\n"
+      "  property p;\n"
+      "    nexttime[-N] s_nexttime[-N] a;\n"
+      "  endproperty\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+}
+
 }  // namespace

@@ -115,7 +115,7 @@ struct ParserSeqLinearHelpers {
     uint32_t value = 0;
     for (char c : tok.text) {
       if (c == '_') continue;
-      if (c < '0' || c > '9') break;
+      if (c < '0') break;
       value = value * 10 + static_cast<uint32_t>(c - '0');
     }
     return value;
@@ -465,7 +465,7 @@ struct ParserSeqLinearHelpers {
         continue;
       }
       clock = p.ParseEventList();
-      if (!p.Match(TokenKind::kRParen) || clock.empty()) return false;
+      if (!p.Match(TokenKind::kRParen)) return false;
     }
     return true;
   }
@@ -601,8 +601,7 @@ void Parser::CaptureLinearSequenceBody(ModuleItem* item) {
   bool clock_read = ok;
   if (ok) ok = ParserSeqLinearHelpers::ParseLinearSeqOperands(*this, item);
   if (ok) Match(TokenKind::kSemicolon);
-  ok = ok && Check(TokenKind::kKwEndsequence) &&
-       !item->seq_linear.operands.empty();
+  ok = ok && Check(TokenKind::kKwEndsequence);
   in_sequence_body_ = false;
   diag_.PopSuppress();
   lexer_.RestorePos(saved);
@@ -617,7 +616,7 @@ bool Parser::ParseSequenceExprInto(ModuleItem* item) {
   bool ok = ParserSeqLinearHelpers::ParseLinearSeqOperands(*this, item);
   in_sequence_body_ = was_in_sequence_body;
   if (StandingErrors() != kErrors) ok = false;
-  if (!ok || item->seq_linear.operands.empty()) {
+  if (!ok) {
     item->seq_linear = SeqLinearBody{};
     return false;
   }
@@ -634,7 +633,7 @@ bool Parser::ParseSequenceTermInto(ModuleItem* item) {
                       *this, item->seq_linear);
   in_sequence_body_ = was_in_sequence_body;
   if (StandingErrors() != kErrors) ok = false;
-  if (!ok || item->seq_linear.operands.empty()) {
+  if (!ok) {
     item->seq_linear = SeqLinearBody{};
     return false;
   }

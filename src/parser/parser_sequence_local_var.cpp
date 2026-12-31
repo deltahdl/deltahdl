@@ -19,7 +19,6 @@ namespace delta {
 namespace {
 
 bool TryParsePlainDecimal(std::string_view text, uint64_t& out) {
-  if (text.empty()) return false;
   uint64_t v = 0;
   for (char c : text) {
     if (c < '0' || c > '9') return false;
@@ -41,8 +40,7 @@ bool IsEventFormalOf(const ModuleItem* item, std::string_view name) {
 
 bool IsWholeInstanceActual(const ModuleItem* item, SourceLoc loc) {
   for (const auto& arg : item->assertion_instance_args) {
-    if (arg.loc.file_id == loc.file_id && arg.loc.line == loc.line &&
-        arg.loc.column == loc.column) {
+    if (arg.loc.line == loc.line && arg.loc.column == loc.column) {
       return true;
     }
   }
@@ -465,7 +463,7 @@ struct SequencePortScan {
   }
 
   void RecordDefault(ModuleItem* item) {
-    if (parser == nullptr || item->prop_formal_defaults.empty()) return;
+    if (item->prop_formal_defaults.empty()) return;
     item->prop_formal_defaults.back() =
         ParserPropertySpecHelpers::ParseFormalDefault(*parser);
   }
@@ -543,7 +541,7 @@ static void ParseSequencePortList(Parser& parser, Lexer& lexer,
   SequencePortScan scan;
   scan.parser = &parser;
   scan.item_start = lexer.Peek().loc;
-  while (scan.depth > 0 && !lexer.Peek().Is(TokenKind::kEof)) {
+  while (!lexer.Peek().Is(TokenKind::kEof)) {
     if (!scan.Step(lexer, diag, item)) break;
   }
 }

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -341,6 +342,123 @@ TEST(CoverStatementParsing, DISABLED_AnElseArmOnAModuleItemCoverIsReported) {
                               line, "16.14.3"));
   }
   EXPECT_EQ(r.diags.size(), 2u);
+}
+
+void ExpectBodiesNotAdmitted(const std::string& kind, const std::string& rest,
+                             std::initializer_list<const char*> bodies) {
+  for (const char* body : bodies) {
+    auto r = Parse("module m(input logic clk, a, b);\n  " + kind + " s;\n    " +
+                   body + rest);
+    EXPECT_TRUE(ReportedError(r.diags, kNotAdmitted, 3, "A.2.10")) << body;
+  }
+}
+
+TEST(DeclarationBodyGrammar, ASequenceIsReportedWhereverItBreaks) {
+  ExpectBodiesNotAdmitted(
+      "sequence", "\n  endsequence\nendmodule\n",
+      {"(a and );", "(a and b, 3);", "(a and b)[*1 2];", "(##1);",
+       "a throughout ;", "##1 @(posedge clk b) a;", "a within b ##;",
+       "a within ;", "a intersect b ##;", "a intersect ;", "a and ;", "a or ;",
+       "first_match(;"});
+}
+
+TEST(DeclarationBodyGrammar, ASequenceCutOffByTheEndOfTheTextIsReported) {
+  ExpectBodiesNotAdmitted("sequence", "",
+                          {"t(a", "(a ##1 b", "a ##(1", "t(a, (b)", "int v = 1",
+                           "int v = a[1", "int v = a)"});
+}
+
+TEST(DeclarationBodyGrammar, APropertyIsReportedWhereverItBreaks) {
+  ExpectBodiesNotAdmitted("property", "\n  endproperty\nendmodule\n",
+                          {"not [1] a;", "a s_until [1] b;"});
+  ExpectBodiesNotAdmitted("property", "", {"q(a, b", "q(a, (b)"});
+}
+
+TEST(AssertionPortItemParsing, ADefaultWithoutItsFormalIsReported) {
+  for (const char* value : {"1", "a", "$inferred_clock", "$inferred_disable"}) {
+    for (const std::string kPort : {"property", "sequence"}) {
+      auto r = Parse("module m(input logic a);\n  " + kPort + " p(= " + value +
+                     ");\n    a;\n  end" + kPort + "\nendmodule\n");
+      EXPECT_TRUE(ReportedError(
+          r.diags, kPort + " port item names a formal_port_identifier", 2,
+          "A.2.10"))
+          << kPort << " " << value;
+    }
+  }
+}
+
+TEST(AssertionPortItemParsing, APortListCutOffByTheEndOfTheTextIsReported) {
+  for (const char* ports : {"x = $rose(a) b", "x = a b", "local local int x"}) {
+    for (const std::string kPort : {"property", "sequence"}) {
+      auto r = Parse("module m(input logic a, b);\n  " + kPort + " p(" + ports);
+      EXPECT_TRUE(ReportedError(r.diags, kNotAdmitted, 2, "A.2.10"))
+          << kPort << " " << ports;
+    }
+  }
+}
+
+TEST(AssertionPortItemParsing, AnEscapedFormalIsNamedWithoutItsBackslash) {
+  auto r = Parse(
+      "module m(input logic a);\n"
+      "  property p(\\a+b , x);\n    \\a+b |-> x;\n  endproperty\n"
+      "  sequence s(\\a+b , x);\n    \\a+b ##1 x;\n  endsequence\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const std::vector<std::string_view> kFormals = {"a+b", "x"};
+  for (auto kind :
+       {ModuleItemKind::kPropertyDecl, ModuleItemKind::kSequenceDecl}) {
+    auto* item = FindItemByKind(r, kind);
+    ASSERT_NE(item, nullptr);
+    EXPECT_EQ(item->prop_formals, kFormals);
+  }
+}
+
+TEST(AssertionVariableDeclParsing, ABracedInitialValueKeepsItsCommas) {
+  auto r = Parse(
+      "module m(input logic clk, a, b);\n"
+      "  sequence s;\n"
+      "    bit [1:0] v = {a, b}, w;\n"
+      "    @(posedge clk) a ##1 b;\n"
+      "  endsequence\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* item = FindItemByKind(r, ModuleItemKind::kSequenceDecl);
+  ASSERT_NE(item, nullptr);
+  EXPECT_EQ(item->prop_seq_assert_vars,
+            (std::vector<std::string_view>{"v", "w"}));
+}
+
+TEST(AssertionVariableDeclParsing,
+     DISABLED_TextThatIsNoPartOfTheListOfNamesIsReported) {
+  for (const char* names :
+       {"v = a)", "v = a]", "v = a}", "v = a b", "v w", "v, , w", "3"}) {
+    for (const std::string kDecl : {"property", "sequence"}) {
+      auto r =
+          Parse("module m(input logic a, b);\n  " + kDecl + " d;\n    bit " +
+                names + ";\n    a;\n  end" + kDecl + "\nendmodule\n");
+      EXPECT_TRUE(ReportedError(r.diags, kNotAdmitted, 3, "A.2.10"))
+          << kDecl << " " << names;
+    }
+  }
+}
+
+TEST(AssertionPortItemParsing, DISABLED_ASecondLocalInOnePortItemIsReported) {
+  for (const std::string kPort : {"property", "sequence"}) {
+    auto r = Parse("module m;\n  " + kPort +
+                   " d(local local int x);\n    x == 1;\n  end" + kPort +
+                   "\nendmodule\n");
+    EXPECT_TRUE(ReportedError(r.diags, kPort + " port item", 2, "A.2.10"));
+  }
+}
+
+TEST(PropertyInstanceSpecParsing, AnArgumentListAfterASelectIsReported) {
+  auto r = Parse(
+      "module m(input logic [1:0] a, input logic x);\n"
+      "  assert property (a[0](x));\n"
+      "endmodule\n");
+  EXPECT_TRUE(ErrorOnLine(r.diags, 2));
 }
 
 }  // namespace

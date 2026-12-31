@@ -377,11 +377,10 @@ bool Parser::TryParsePropertyInstanceSpec(ModuleItem* item) {
   diag_.PopSuppress();
   instance = QualifiedInstanceName(instance, arena_);
   bool is_scoped =
-      instance != nullptr &&
       (instance->kind == ExprKind::kMemberAccess ||
        (instance->kind == ExprKind::kCall && instance->callee.empty())) &&
       !InstanceDeclName(instance).empty();
-  bool is_instance = instance != nullptr && Check(TokenKind::kRParen) &&
+  bool is_instance = Check(TokenKind::kRParen) &&
                      (instance->kind == ExprKind::kIdentifier ||
                       instance->kind == ExprKind::kCall || is_scoped);
   if (!is_instance) {

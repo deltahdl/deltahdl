@@ -169,4 +169,20 @@ TEST(SequenceActualParsing, AListOfNamesKeepsItsSequenceReading) {
   EXPECT_EQ(actuals[1]->sequence_reading, nullptr);
 }
 
+TEST(TypedSequenceFormalSyntax, EventFormalBesideItsUseAsAnActualRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "  sequence same_line(event e);\n    @(e) t(e) ##1 e;\n  endsequence\n"
+      "  sequence next_line(event e);\n    @(e) t(e) ##1\n"
+      "    e;\n  endsequence\n"
+      "  sequence only_actuals(event e);\n    @(e) t(e) ##1 t(e);\n"
+      "  endsequence\n"
+      "endmodule\n");
+  ExpectErrorsOn(r.diags,
+                 "formal argument 'e' of type event is referenced where no "
+                 "event expression may be written",
+                 {3, 7}, "16.8.1");
+  ExpectNoErrorOn(r.diags, {6, 10});
+}
+
 }  // namespace

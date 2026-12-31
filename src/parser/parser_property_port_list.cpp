@@ -175,7 +175,6 @@ struct PropertyPortScan {
     shape.BeginDefault();
     if (item->prop_formal_defaults.empty()) return;
     item->prop_formal_has_default.back() = true;
-    if (parser == nullptr) return;
     item->prop_formal_defaults.back() =
         ParserPropertySpecHelpers::ParseFormalDefault(*parser);
   }
@@ -254,7 +253,7 @@ void ParsePropertyPortList(Parser& parser, Lexer& lexer, DiagEngine& diag,
                            ModuleItem* item) {
   PropertyPortScan scan;
   scan.parser = &parser;
-  while (scan.depth > 0 && !lexer.Peek().Is(TokenKind::kEof)) {
+  while (!lexer.Peek().Is(TokenKind::kEof)) {
     if (!scan.Step(lexer, diag, item)) break;
   }
 }
