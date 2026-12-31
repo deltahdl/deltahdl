@@ -210,4 +210,55 @@ TEST(RandsequenceProductionArguments, AnItemThatGivesEveryArgumentIsAccepted) {
       {});
 }
 
+TEST(RandsequenceTopProductionArguments,
+     ANamedOneWithAFormalWithoutADefaultIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (gen)\n"
+      "      other : { total += 1; } ;\n"
+      "      gen (int a, int b = 5, string s) : { total += a + b; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{4, "missing argument 'a' in call to 'gen'", "13.5.3"},
+       {4, "missing argument 's' in call to 'gen'", "13.5.3"}});
+}
+
+TEST(RandsequenceTopProductionArguments,
+     TheFirstOneWithAFormalWithoutADefaultIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence ()\n"
+      "      gen (int a, int b = 5, string s) : { total += a + b; } ;\n"
+      "      other (int c) : { total += c; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{4, "missing argument 'a' in call to 'gen'", "13.5.3"},
+       {4, "missing argument 's' in call to 'gen'", "13.5.3"}});
+}
+
+TEST(RandsequenceTopProductionArguments,
+     OneWithADefaultForEveryFormalIsAccepted) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (gen)\n"
+      "      other (int c) : { total += c; } ;\n"
+      "      gen (int a = 7, string s = \"z\") : other(a) ;\n"
+      "    endsequence\n"
+      "    randsequence ()\n"
+      "      gen (int a = 7, string s = \"z\") : other(a) ;\n"
+      "      other (int c) : { total += c; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {});
+}
+
 }  // namespace

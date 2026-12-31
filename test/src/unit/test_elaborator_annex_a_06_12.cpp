@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -172,6 +173,19 @@ TEST(RandsequenceElaboration, IfOnlyNoElseElaborates) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(RandsequenceElaboration, AStatementWithoutAProductionIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  initial\n"
+      "    randsequence ()\n"
+      "    endsequence\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(ErrorsOf(f.diag.Diagnostics()),
+            "4: a randsequence statement holds at least one production\n");
 }
 
 }  // namespace

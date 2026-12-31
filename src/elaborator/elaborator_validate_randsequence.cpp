@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -139,18 +140,30 @@ void CheckCodeBlocks(const Stmt* s, const ReturnCtx& outer, DiagEngine& diag) {
   }
 }
 
+void CheckTopProduction(const Stmt* s, DiagEngine& diag) {
+  const std::string_view kNamed = s->rs_top_production;
+  const auto kTop = std::ranges::find_if(
+      s->rs_productions, [&](const RsProduction& production) {
+        return kNamed.empty() || production.name == kNamed;
+      });
+  if (kTop != s->rs_productions.end()) {
+    ReportArgumentsAgainstFormals({kTop->name, s->range.start, {}, {}},
+                                  kTop->ports, diag);
+    return;
+  }
+  if (kNamed.empty()) return;
+  diag.Error(s->range.start,
+             std::format("randsequence names '{}' as its top-level "
+                         "production, which is not one of the productions it "
+                         "declares",
+                         kNamed),
+             Subclause("18.17"));
+}
+
 void CheckRandsequence(const Stmt* s, const ReturnCtx& outer,
                        DiagEngine& diag) {
+  CheckTopProduction(s, diag);
   const ProductionsByName kDeclared = DeclaredProductions(s);
-  if (!s->rs_top_production.empty() &&
-      kDeclared.count(s->rs_top_production) == 0) {
-    diag.Error(s->range.start,
-               std::format("randsequence names '{}' as its top-level "
-                           "production, which is not one of the productions it "
-                           "declares",
-                           s->rs_top_production),
-               Subclause("18.17"));
-  }
   ForEachRandsequenceItem(s, [&](const RsProductionItem& item) {
     CheckProductionItem(item, kDeclared, diag);
   });

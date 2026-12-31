@@ -142,4 +142,27 @@ TEST(ValuePassingRun, AnAppearanceNotGeneratedStillHasItsElement) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ValuePassingRun, TheTopLevelProductionTakesItsDefaults) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int n = 4;\n"
+                       "  initial begin\n"
+                       "    randsequence (gen)\n"
+                       "      other : { $display(\"other\"); } ;\n"
+                       "      gen (int a = n * 2, string s = \"named\") : { "
+                       "$display(\"%0d %s\", a, s); } ;\n"
+                       "    endsequence\n"
+                       "    n = 5;\n"
+                       "    randsequence ()\n"
+                       "      gen (int a = n * 2, string s = \"first\") : { "
+                       "$display(\"%0d %s\", a, s); } ;\n"
+                       "      other : { $display(\"other\"); } ;\n"
+                       "    endsequence\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "8 named\n10 first\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
