@@ -39,7 +39,7 @@ const ClassDecl* ScopedClass(const CompilationUnit& unit, const TypeSite& site,
                              std::string_view scope_name,
                              std::string_view name);
 
-const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,
+const ClassDecl* BaseClassIn(const CompilationUnit& among,
                              const ClassDecl& cls);
 
 const CompilationUnit& UnitDeclaring(const ClassDecl& cls,

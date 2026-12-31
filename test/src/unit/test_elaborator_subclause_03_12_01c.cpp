@@ -493,6 +493,41 @@ TEST(SeparateCompilationUnits, BasesTakenFromPackagesMakeNoCycleAcrossUnits) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(SeparateCompilationUnits, APackagesClassNeverExtendsAnotherUnitsClass) {
+  const std::string kPackage =
+      "package P;\n"
+      "  class A extends B;\n"
+      "  endclass\n"
+      "endpackage\n"
+      "class B;\n"
+      "endclass\n";
+  ElabFixture assigned;
+  ElaborateUnits({kPackage,
+                  "class B extends P::A;\n"
+                  "endclass\n"
+                  "module top;\n"
+                  "  B b;\n"
+                  "  initial b.nope = '{1, 2};\n"
+                  "endmodule\n"},
+                 assigned, "top");
+  EXPECT_TRUE(ReportedError(assigned.diag.Diagnostics(),
+                            "class 'B' has no member named 'nope'", 5, "8.5"));
+  ElabFixture called;
+  ElaborateUnits({kPackage,
+                  "class B extends P::A;\n"
+                  "endclass\n"
+                  "module top;\n"
+                  "  class K extends B;\n"
+                  "    int q [$];\n"
+                  "  endclass\n"
+                  "  K b;\n"
+                  "  initial b.q.delete(b.nope.size());\n"
+                  "endmodule\n"},
+                 called, "top");
+  EXPECT_TRUE(ReportedError(called.diag.Diagnostics(),
+                            "class 'K' has no member named 'nope'", 8, "8.5"));
+}
+
 TEST(SeparateCompilationUnits, StructuresAtOnePlaceOfTwoFilesAreTwoTypes) {
   ElabFixture f;
   ElaborateUnits({"package p;\n"

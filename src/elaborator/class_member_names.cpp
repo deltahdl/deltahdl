@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -92,13 +93,24 @@ const ClassDecl* SoleClassIndex::Find(std::string_view name) const {
   return kFound == by_name_.end() ? nullptr : kFound->second;
 }
 
+const SoleClassIndex& SoleClassIndex::OfUnitDeclaring(
+    const ClassDecl& cls) const {
+  const CompilationUnit& unit = UnitDeclaring(cls, unit_);
+  if (&unit == &unit_) return *this;
+  std::unique_ptr<SoleClassIndex>& index = of_other_units_[&unit];
+  if (index == nullptr) index = std::make_unique<SoleClassIndex>(unit);
+  return *index;
+}
+
 const ClassDecl* SoleClassIndex::FindFrom(const ClassDecl& from,
                                           std::string_view name) const {
-  Build();
-  const auto kSite = sites_.find(&from);
-  const ClassDecl* seen =
-      kSite == sites_.end() ? nullptr : ClassIn(unit_, kSite->second, name);
-  return seen != nullptr ? seen : Find(name);
+  const SoleClassIndex& index = OfUnitDeclaring(from);
+  index.Build();
+  const auto kSite = index.sites_.find(&from);
+  const ClassDecl* seen = kSite == index.sites_.end()
+                              ? nullptr
+                              : ClassIn(index.unit_, kSite->second, name);
+  return seen != nullptr ? seen : index.Find(name);
 }
 
 const ClassDecl* SoleClassIndex::FindFrom(const ClassDecl& from,
@@ -106,6 +118,10 @@ const ClassDecl* SoleClassIndex::FindFrom(const ClassDecl& from,
                                           std::string_view name) const {
   const ClassDecl* in_package = FindClassInPackage(scope, name, &unit_);
   return in_package != nullptr ? in_package : FindFrom(from, name);
+}
+
+const ClassDecl* SoleClassIndex::BaseOf(const ClassDecl& cls) const {
+  return FindFrom(cls, cls.base_class_scope, cls.base_class);
 }
 
 bool SoleClassIndex::SelectableNames(
@@ -134,8 +150,7 @@ bool SoleClassIndex::SelectableNames(
 void SoleClassIndex::AddLocalTypes(
     const ClassDecl& cls, std::unordered_set<std::string_view>& names) const {
   for (const ClassDecl* walked = &cls; walked != nullptr;
-       walked =
-           FindFrom(*walked, walked->base_class_scope, walked->base_class)) {
+       walked = BaseOf(*walked)) {
     names.insert(walked->type_param_names.begin(),
                  walked->type_param_names.end());
     for (const ClassMember* member : walked->members) {
@@ -151,8 +166,7 @@ const ClassDecl* SoleClassIndex::PropertyClass(const ClassDecl& cls,
                                                std::string_view name,
                                                std::size_t selects) const {
   for (const ClassDecl* walked = &cls; walked != nullptr;
-       walked =
-           FindFrom(*walked, walked->base_class_scope, walked->base_class)) {
+       walked = BaseOf(*walked)) {
     for (const ClassMember* member : walked->members) {
       if (member->kind != ClassMemberKind::kProperty || member->name != name) {
         continue;

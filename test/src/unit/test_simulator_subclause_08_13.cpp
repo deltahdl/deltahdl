@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
@@ -750,6 +752,33 @@ TEST(InheritanceSimulation, AnInheritedEnumNameIsReadThroughEachHandle) {
                        f),
             "8 3 8\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(InheritanceSimulation, AClassMayBearTheNameOfItsBasesBase) {
+  for (const char* around : {"class B; endclass\n"
+                             "class A extends B; endclass\n"
+                             "module m;\n",
+                             "package p;\n"
+                             "  class B; endclass\n"
+                             "  class A extends B; endclass\n"
+                             "endpackage\n"
+                             "module m;\n"
+                             "  import p::A;\n"}) {
+    SCOPED_TRACE(around);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::string(around).append("  class B extends A;\n"
+                                              "    int x;\n"
+                                              "  endclass\n"
+                                              "  B b = new;\n"
+                                              "  initial begin\n"
+                                              "    b.x = 1;\n"
+                                              "    $display(\"%0d\", b.x);\n"
+                                              "  end\n"
+                                              "endmodule\n"),
+                   f),
+        "1\n");
+  }
 }
 
 }  // namespace

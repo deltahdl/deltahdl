@@ -150,9 +150,7 @@ ScopeMap SpecializedConstants(const ParamHeader& header,
 }
 
 ScopeMap ClassConstants(const ClassDecl& cls, const Specialization& spec,
-                        const ScopeMap& outer, const CompilationUnit* unit,
-                        std::vector<const ClassDecl*>& chain) {
-  chain.push_back(&cls);
+                        const ScopeMap& outer, const CompilationUnit* unit) {
   const ScopeMap kOwn =
       SpecializedConstants({.params = cls.params,
                             .types = cls.param_types,
@@ -160,10 +158,10 @@ ScopeMap ClassConstants(const ClassDecl& cls, const Specialization& spec,
                            spec, outer);
   ScopeMap constants = outer;
   const ClassDecl* base = FindBaseClass(&cls, unit);
-  if (base != nullptr && std::ranges::find(chain, base) == chain.end()) {
+  if (base != nullptr) {
     constants = ClassConstants(
         *base, {.actuals = &cls.base_class_type_params, .actual_scope = kOwn},
-        outer, unit, chain);
+        outer, unit);
   }
   for (const auto& [kName, kDefault] : cls.params) {
     constants.erase(kName);
@@ -179,12 +177,6 @@ ScopeMap ClassConstants(const ClassDecl& cls, const Specialization& spec,
     if (value) constants.emplace(m->name, *value);
   }
   return constants;
-}
-
-ScopeMap ClassConstants(const ClassDecl& cls, const Specialization& spec,
-                        const ScopeMap& outer, const CompilationUnit* unit) {
-  std::vector<const ClassDecl*> chain;
-  return ClassConstants(cls, spec, outer, unit, chain);
 }
 
 const ClassDecl* ClassNamed(std::string_view name,
@@ -215,11 +207,8 @@ std::optional<PatternTarget> PropertyTarget(const ClassDecl* cls,
                                             std::string_view name,
                                             const Specialization& spec,
                                             const PatternTargetScope& scope) {
-  std::vector<const ClassDecl*> chain;
-  for (const ClassDecl* c = cls;
-       c != nullptr && std::ranges::find(chain, c) == chain.end();
+  for (const ClassDecl* c = cls; c != nullptr;
        c = FindBaseClass(c, scope.unit)) {
-    chain.push_back(c);
     for (const ClassMember* m : c->members) {
       if (m->kind == ClassMemberKind::kProperty && !m->is_param &&
           m->name == name)
@@ -458,9 +447,7 @@ std::optional<int64_t> SliceWidth(const Expr* sel, const ScopeMap& constants) {
 void DeclareProperties(const ClassDecl& cls, const CompilationUnit* unit,
                        BodyDeclScopes& decls) {
   std::vector<const ClassDecl*> chain;
-  for (const ClassDecl* c = &cls;
-       c != nullptr && std::ranges::find(chain, c) == chain.end();
-       c = FindBaseClass(c, unit))
+  for (const ClassDecl* c = &cls; c != nullptr; c = FindBaseClass(c, unit))
     chain.push_back(c);
   for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
     for (const ClassMember* m : (*it)->members) {

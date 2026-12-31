@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -19,7 +20,7 @@ class SoleClassIndex {
  public:
   explicit SoleClassIndex(const CompilationUnit& unit) : unit_(unit) {}
 
-  const ClassDecl* Find(std::string_view name) const;
+  const ClassDecl* BaseOf(const ClassDecl& cls) const;
 
   bool SelectableNames(const ClassDecl& cls,
                        std::unordered_set<std::string_view>& names) const;
@@ -35,6 +36,10 @@ class SoleClassIndex {
 
   void AddSites(const std::vector<ModuleItem*>& items, SiteKind kind) const;
 
+  const SoleClassIndex& OfUnitDeclaring(const ClassDecl& cls) const;
+
+  const ClassDecl* Find(std::string_view name) const;
+
   const ClassDecl* FindFrom(const ClassDecl& from, std::string_view name) const;
 
   const ClassDecl* FindFrom(const ClassDecl& from, std::string_view scope,
@@ -44,6 +49,9 @@ class SoleClassIndex {
   mutable bool built_ = false;
   mutable std::unordered_map<std::string_view, const ClassDecl*> by_name_;
   mutable std::unordered_map<const ClassDecl*, TypeSite> sites_;
+  mutable std::unordered_map<const CompilationUnit*,
+                             std::unique_ptr<SoleClassIndex>>
+      of_other_units_;
   mutable std::unordered_set<std::string> generated_;
 };
 

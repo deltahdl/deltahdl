@@ -84,7 +84,7 @@ const ClassMember* ClassTypedefBefore(const ClassDecl& cls,
                                       const DataScope& scope) {
   bool reached = from == nullptr;
   for (const ClassDecl* walked = &cls; walked != nullptr;
-       walked = BaseClassIn(scope.unit, scope.Site(), *walked)) {
+       walked = BaseClassIn(scope.unit, *walked)) {
     const std::vector<ClassMember*>& members = walked->members;
     const auto kFrom = std::ranges::find(members, from);
     reached = reached || kFrom != members.end();
@@ -222,7 +222,7 @@ CalledFunction FunctionOfInstance(std::string_view instance,
 const ClassDecl* HolderClass(const Expr& holder, const DataScope& scope) {
   const bool kBase = holder.kind == ExprKind::kIdentifier &&
                      holder.text == "super" && scope.cls != nullptr;
-  return kBase ? BaseClassIn(scope.unit, scope.Site(), *scope.cls)
+  return kBase ? BaseClassIn(scope.unit, *scope.cls)
                : HandleClass(holder, scope);
 }
 

@@ -403,4 +403,80 @@ TEST(InheritanceElaboration,
   }
 }
 
+TEST(InheritanceElaboration, ABaseIsLookedForWhereItsSubclassStands) {
+  EXPECT_TRUE(
+      ElabOk("class B; endclass\n"
+             "class A extends B; endclass\n"
+             "module m;\n"
+             "  class B extends A;\n"
+             "    int x;\n"
+             "  endclass\n"
+             "  B b = new;\n"
+             "  initial b.x = 1;\n"
+             "endmodule\n"));
+  EXPECT_TRUE(
+      ElabOk("package p;\n"
+             "  class B; endclass\n"
+             "  class A extends B; endclass\n"
+             "endpackage\n"
+             "module m;\n"
+             "  import p::A;\n"
+             "  class B extends A;\n"
+             "    int x;\n"
+             "  endclass\n"
+             "  B b = new;\n"
+             "  initial b.x = 1;\n"
+             "endmodule\n"));
+}
+
+TEST(InheritanceElaboration, AnInnerClassTakesTheBaseOfTheModuleAroundIt) {
+  for (const char* inner :
+       {"class Out; class D extends B; endclass endclass\n"
+        "  Out::D d = new;\n"
+        "  initial d.x = 1;\n",
+        "class Out; class Mid; class D extends B; endclass endclass endclass\n"
+        "  Out::Mid::D d = new;\n"
+        "  initial d.x = 1;\n",
+        "if (1) begin : g\n"
+        "    class D extends B; endclass\n"
+        "    D d = new;\n"
+        "    initial d.x = 1;\n"
+        "  end\n",
+        "if (0) begin : h\n"
+        "  end else begin : g\n"
+        "    class D extends B; endclass\n"
+        "    D d = new;\n"
+        "    initial d.x = 1;\n"
+        "  end\n",
+        "case (1)\n"
+        "    1: begin : g\n"
+        "      class D extends B; endclass\n"
+        "      D d = new;\n"
+        "      initial d.x = 1;\n"
+        "    end\n"
+        "  endcase\n"}) {
+    SCOPED_TRACE(inner);
+    EXPECT_TRUE(ElabOk(std::string("class B; endclass\n"
+                                   "module m;\n"
+                                   "  class B; int x; endclass\n"
+                                   "  ")
+                           .append(inner)
+                           .append("endmodule\n")));
+  }
+}
+
+TEST(InheritanceElaboration, AnInnerClassOfAPackageTakesThePackagesBase) {
+  EXPECT_TRUE(
+      ElabOk("class B; endclass\n"
+             "package p;\n"
+             "  class B; int x; endclass\n"
+             "  class Out; class D extends B; endclass endclass\n"
+             "  function automatic void f();\n"
+             "    Out::D d = new;\n"
+             "    d.x = 1;\n"
+             "  endfunction\n"
+             "endpackage\n"
+             "module m; endmodule\n"));
+}
+
 }  // namespace

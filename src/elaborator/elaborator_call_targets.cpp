@@ -402,9 +402,8 @@ void DeclareModuleItems(const ModuleDecl& decl, const CompilationUnit& unit,
 }
 
 void DeclareClassProperties(const ClassDecl& cls, DataScope& scope) {
-  const TypeSite kSite = scope.Site();
   for (const ClassDecl* walked = &cls; walked != nullptr;
-       walked = BaseClassIn(scope.unit, kSite, *walked)) {
+       walked = BaseClassIn(scope.unit, *walked)) {
     for (const ClassMember* member : walked->members) {
       if (member->kind == ClassMemberKind::kProperty) {
         scope.properties.emplace(

@@ -51,12 +51,8 @@ void AddDeclaredMembers(const ClassDecl* cls, DeclaredMembers& out) {
 DeclaredMembers CollectDeclaredMembers(const ClassDecl* cls,
                                        const CompilationUnit* unit) {
   DeclaredMembers out;
-  std::unordered_set<const ClassDecl*> seen;
-  for (const auto* c = cls; c != nullptr && seen.insert(c).second;) {
+  for (const auto* c = cls; c != nullptr; c = FindBaseClass(c, unit))
     AddDeclaredMembers(c, out);
-    if (c->base_class.empty()) break;
-    c = FindBaseClass(c, unit);
-  }
   return out;
 }
 

@@ -108,14 +108,54 @@ FoundItem SiteItem(const CompilationUnit& unit, const TypeSite& site,
   return found;
 }
 
-void TakeDeclaringSite(const ClassDecl& cls,
-                       const std::vector<ModuleItem*>& items, SiteKind kind,
-                       TypeSite& found) {
-  for (const ModuleItem* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl == &cls) {
-      found = TypeSite{&items, items.size(), kind};
+bool Declares(const ModuleItem& item, const ClassDecl& cls) {
+  return item.kind == ModuleItemKind::kClassDecl && item.class_decl == &cls;
+}
+
+bool HoldsNested(const ClassDecl& outer, const ClassDecl& cls) {
+  return std::ranges::any_of(outer.members, [&cls](const ClassMember* member) {
+    const ClassDecl* nested = member->nested_class;
+    return nested != nullptr && (nested == &cls || HoldsNested(*nested, cls));
+  });
+}
+
+bool Holds(const ModuleItem& item, const ClassDecl& cls);
+
+bool HoldAny(const std::vector<ModuleItem*>& items, const ClassDecl& cls) {
+  return std::ranges::any_of(
+      items, [&cls](const ModuleItem* item) { return Holds(*item, cls); });
+}
+
+bool Holds(const ModuleItem& item, const ClassDecl& cls) {
+  if (item.kind == ModuleItemKind::kClassDecl)
+    return item.class_decl == &cls || HoldsNested(*item.class_decl, cls);
+  return HoldAny(item.gen_body, cls) ||
+         (item.gen_else != nullptr && Holds(*item.gen_else, cls)) ||
+         std::ranges::any_of(item.gen_case_items,
+                             [&cls](const GenerateCaseItem& branch) {
+                               return HoldAny(branch.body, cls);
+                             });
+}
+
+template <typename Claims>
+TypeSite SiteClaiming(const ClassDecl& cls, const CompilationUnit& unit,
+                      Claims claims) {
+  auto among = [&](const std::vector<ModuleItem*>& items) {
+    return std::ranges::any_of(
+        items, [&](const ModuleItem* item) { return claims(*item, cls); });
+  };
+  for (const auto* group :
+       {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
+    for (const ModuleDecl* decl : *group) {
+      if (among(decl->items))
+        return {&decl->items, decl->items.size(), SiteKind::kModule};
     }
   }
+  for (const PackageDecl* pkg : unit.packages) {
+    if (among(pkg->items))
+      return {&pkg->items, pkg->items.size(), SiteKind::kPackage};
+  }
+  return UnitSite(unit);
 }
 
 }  // namespace
@@ -126,22 +166,14 @@ TypeSite UnitSite(const CompilationUnit& unit) {
 
 const CompilationUnit& UnitDeclaring(const ClassDecl& cls,
                                      const CompilationUnit& among) {
-  auto declared = among.declaring_units.find(&cls);
-  return declared == among.declaring_units.end() ? among : *declared->second;
+  auto declared = among.declaring_units->find(&cls);
+  return declared == among.declaring_units->end() ? among : *declared->second;
 }
 
 TypeSite DeclaringSite(const ClassDecl& cls, const CompilationUnit& unit) {
-  TypeSite site = UnitSite(unit);
-  for (const auto* group :
-       {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
-    for (const auto* decl : *group) {
-      TakeDeclaringSite(cls, decl->items, SiteKind::kModule, site);
-    }
-  }
-  for (const auto* pkg : unit.packages) {
-    TakeDeclaringSite(cls, pkg->items, SiteKind::kPackage, site);
-  }
-  return site;
+  if (std::ranges::contains(unit.classes, &cls)) return UnitSite(unit);
+  const TypeSite kOwn = SiteClaiming(cls, unit, Declares);
+  return kOwn.kind == SiteKind::kUnit ? SiteClaiming(cls, unit, Holds) : kOwn;
 }
 
 const ClassDecl* ClassIn(const CompilationUnit& unit, const TypeSite& site,
@@ -167,13 +199,15 @@ const ClassDecl* ScopedClass(const CompilationUnit& unit, const TypeSite& site,
   return NestedClassInHierarchy(ClassIn(unit, site, scope_name), name, &unit);
 }
 
-const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,
+const ClassDecl* BaseClassIn(const CompilationUnit& among,
                              const ClassDecl& cls) {
+  const CompilationUnit& unit = UnitDeclaring(cls, among);
+  const TypeSite kSite = DeclaringSite(cls, unit);
   const ClassDecl* scoped =
       cls.base_class_scope.empty()
           ? nullptr
-          : ScopedClass(unit, site, cls.base_class_scope, cls.base_class);
-  return scoped != nullptr ? scoped : ClassIn(unit, site, cls.base_class);
+          : ScopedClass(unit, kSite, cls.base_class_scope, cls.base_class);
+  return scoped != nullptr ? scoped : ClassIn(unit, kSite, cls.base_class);
 }
 
 FoundItem NamedItemOf(const CompilationUnit& unit, const TypeSite& site,

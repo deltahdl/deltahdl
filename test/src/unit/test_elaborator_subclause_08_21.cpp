@@ -363,7 +363,7 @@ TEST(AbstractClassElaboration, PureVirtualRulesHoldInEveryPlace) {
   ElabFixture f;
   ElaborateSrc(kPureVirtualSrc, f);
   const auto& diags = f.diag.Diagnostics();
-  for (const int kLine : {2, 4, 9, 13, 15, 19, 23, 27}) {
+  for (const int kLine : {2, 4, 9, 13, 15, 19, 23, 26, 27}) {
     EXPECT_TRUE(ReportedError(diags, "does not implement pure virtual method",
                               kLine, "8.21"))
         << kLine;
@@ -374,7 +374,7 @@ TEST(AbstractClassElaboration, PureVirtualRulesHoldInEveryPlace) {
 }
 
 TEST(AbstractClassElaboration,
-     DISABLED_AGenerateBlockClassExtendingAnAbstractClassMustOverride) {
+     AGenerateBlockClassExtendingAnAbstractClassMustOverride) {
   ElabFixture f;
   ElaborateSrc(kPureVirtualSrc, f);
   EXPECT_TRUE(ReportedError(

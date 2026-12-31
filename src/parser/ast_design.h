@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -103,6 +104,11 @@ struct ScopePrefix {
   SourceLoc loc;
 };
 
+struct CompilationUnit;
+
+using DeclaringUnits =
+    std::unordered_map<const ClassDecl*, const CompilationUnit*>;
+
 struct CompilationUnit {
   std::vector<ModuleDecl*> modules;
   std::vector<PackageDecl*> packages;
@@ -159,7 +165,8 @@ struct CompilationUnit {
 
   std::vector<Expr*> unit_scoped_names;
 
-  std::unordered_map<const ClassDecl*, const CompilationUnit*> declaring_units;
+  std::shared_ptr<const DeclaringUnits> declaring_units =
+      std::make_shared<DeclaringUnits>();
 };
 
 inline void MarkCellModules(CompilationUnit* cu,

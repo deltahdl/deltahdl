@@ -219,9 +219,8 @@ const DeclaredVar* DataScope::DeclaredBy(const Expr& name) const {
 
 const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
                                std::string_view name, const DataScope& scope) {
-  const TypeSite kSite = scope.Site();
   for (const ClassDecl* walked = &cls; walked != nullptr;
-       walked = BaseClassIn(scope.unit, kSite, *walked)) {
+       walked = BaseClassIn(scope.unit, *walked)) {
     for (const ClassMember* member : walked->members) {
       if (member->kind == kind && member->name == name) return member;
     }

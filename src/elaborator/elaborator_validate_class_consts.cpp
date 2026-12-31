@@ -126,9 +126,8 @@ static void CollectInheritedConstProperties(ConstClassProps& props,
   for (const auto* m : props.cls->members) {
     if (m->kind == ClassMemberKind::kProperty) seen.insert(m->name);
   }
-  std::unordered_set<const ClassDecl*> visited{props.cls};
-  for (const ClassDecl* c = BaseOf(props.cls, unit);
-       c != nullptr && visited.insert(c).second; c = BaseOf(c, unit)) {
+  for (const ClassDecl* c = BaseOf(props.cls, unit); c != nullptr;
+       c = BaseOf(c, unit)) {
     AddBaseConstProperties(c, seen, props);
   }
 }
@@ -175,9 +174,7 @@ static void CheckConstClassPropsInMethod(const ModuleItem* method,
 static const ClassMember* FindPropertyInHierarchy(const ClassDecl* cls,
                                                   std::string_view name,
                                                   const CompilationUnit* unit) {
-  std::unordered_set<const ClassDecl*> visited;
-  for (const ClassDecl* c = cls; c != nullptr && visited.insert(c).second;
-       c = BaseOf(c, unit)) {
+  for (const ClassDecl* c = cls; c != nullptr; c = BaseOf(c, unit)) {
     for (const auto* m : c->members) {
       if (m->kind == ClassMemberKind::kProperty && m->name == name) return m;
     }

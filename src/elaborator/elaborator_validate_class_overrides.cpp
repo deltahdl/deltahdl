@@ -522,7 +522,7 @@ void ElaboratorClassRules::BreakClassInheritanceCycles() {
     std::unordered_set<const ClassDecl*> seen{cls};
     for (const ClassDecl* c = cls; !c->base_class.empty();) {
       const ClassDecl* found = FindBaseClass(c, unit_);
-      c = found != nullptr ? found : kClasses.Find(c->base_class);
+      c = found != nullptr ? found : kClasses.BaseOf(*c);
       if (c == cls) {
         diag_.Error(cls->range.start,
                     std::format("class '{}' inherits from itself through its "

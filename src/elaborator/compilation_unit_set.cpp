@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <initializer_list>
+#include <memory>
 #include <vector>
 
 #include "common/arena.h"
@@ -77,11 +78,14 @@ CompilationUnitSet PoolCompilationUnits(
   for (size_t k = 1; k < units.size(); ++k) {
     AppendUnitScope(*units[k], *set.merged);
   }
+  const auto kDeclaring = std::make_shared<DeclaringUnits>();
   for (size_t k = 0; k < units.size(); ++k) {
     for (const ClassDecl* cls : AllClassDecls(units[k])) {
-      set.merged->declaring_units[cls] = set.views[k];
+      (*kDeclaring)[cls] = set.views[k];
     }
+    set.views[k]->declaring_units = kDeclaring;
   }
+  set.merged->declaring_units = kDeclaring;
   set.tables.resize(units.size());
   set.current = units.size();
   return set;

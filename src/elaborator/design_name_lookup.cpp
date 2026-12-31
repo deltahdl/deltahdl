@@ -1,6 +1,5 @@
 #include "elaborator/design_name_lookup.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <string_view>
 #include <vector>
@@ -70,10 +69,7 @@ const ModuleItem* SubroutineAmong(const std::vector<ModuleItem*>& items,
 const ClassMember* ClassMemberOf(const ClassDecl* cls, std::string_view name,
                                  ClassMemberKind kind,
                                  const CompilationUnit* unit) {
-  std::vector<const ClassDecl*> lineage;
-  for (; cls != nullptr && std::ranges::find(lineage, cls) == lineage.end();
-       cls = FindBaseClass(cls, unit)) {
-    lineage.push_back(cls);
+  for (; cls != nullptr; cls = FindBaseClass(cls, unit)) {
     for (const ClassMember* m : cls->members) {
       if (m->kind == kind && m->name == name) return m;
     }
