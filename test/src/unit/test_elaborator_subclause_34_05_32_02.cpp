@@ -176,8 +176,10 @@ TEST(ViewportContainment, ObjectsWrittenAboveTheEnvelopeAreReported) {
       "  wire a;\n"
       "  secret s(.a(a));\n"
       "endmodule\n");
-  ExpectErrorsOn(design.diag.Diagnostics(), kContainsNothing,
-                 {15, 16, 17, 18, 19}, "34.5.32.2");
+  for (uint32_t line : {15U, 16U, 17U, 18U, 19U}) {
+    EXPECT_TRUE(ReportedError(design.diag.Diagnostics(), kContainsNothing, line,
+                              "34.5.32.2"));
+  }
   EXPECT_EQ(design.diag.ErrorCount(), 5U);
 }
 
@@ -219,8 +221,10 @@ TEST(ViewportContainment, PathsThatEndInNothingOfTheEnvelopeAreReported) {
       "  wire a, b, y;\n"
       "  secret s(a, b, y);\n"
       "endmodule\n");
-  ExpectErrorsOn(design.diag.Diagnostics(), kContainsNothing, {2, 3, 4, 5, 6},
-                 "34.5.32.2");
+  for (uint32_t line : {2U, 3U, 4U, 5U, 6U}) {
+    EXPECT_TRUE(ReportedError(design.diag.Diagnostics(), kContainsNothing, line,
+                              "34.5.32.2"));
+  }
   EXPECT_EQ(design.diag.ErrorCount(), 5U);
 }
 

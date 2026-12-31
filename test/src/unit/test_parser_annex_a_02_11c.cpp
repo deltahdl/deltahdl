@@ -349,7 +349,9 @@ TEST(CovergroupItemSyntax, ACrossCutOffByTheEndIsReported) {
     EXPECT_EQ(ReportedError(r.diags, "expected '}', got EOF", 4, "A.2.11"),
               *rest != '\0')
         << rest;
-    EXPECT_TRUE(r.has_errors) << rest;
+    EXPECT_TRUE(
+        ReportedError(r.diags, "expected 'endmodule', got EOF", 4, "23.2"))
+        << rest;
   }
 }
 
