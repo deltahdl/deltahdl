@@ -119,6 +119,75 @@ module top; i n(); sub s(n); endmodule
   ExpectOutputs(kDesigns);
 }
 
+TEST(TypeTakenThroughAPortSim,
+     ItMayTakeTheInterfacesNameBesideTypesOfTheModule) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; typedef logic [6:0] u; typedef u t; endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef p.t t; t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i; typedef logic [2:0] n; typedef enum n { A = 1, B = 6 } t;
+    endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C; typedef p.t t;
+    t v;
+  initial begin v = v.last(); $display("%s %0d %0d", v.name(), v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "B 6 3\n"},
+      {R"(interface i; typedef u; typedef u t; typedef logic [6:0] u;
+    endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C; typedef p.t t;
+    t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i; typedef logic [6:0] u; typedef u t; endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C;
+    if (1) begin : g typedef p.t t; t v; initial begin v='1;
+    #1 $display("g %0d", v); end end typedef p.t t; t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\ng 127\n"},
+      {R"(interface i; typedef logic [6:0] u; typedef u d [2]; typedef d t [3];
+    endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C; typedef p.t t;
+    t v;
+  initial begin v[2][1] = 99; $display("%0d %0d", v[2][1], $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "99 42\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, AnIndexIsCastToTheInterfacesIndexType) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; typedef logic [3:0] n; typedef int t [n]; endinterface
+module sub(i p);
+  typedef p.t t; t v;
+  initial begin v[20] = 3; $display("%0d %0d", v.exists(4), v.num()); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "1 1\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(TypeTakenThroughAPortSim, DISABLED_TheConnectedInstancesParameterSizesIt) {
   constexpr Design kDesigns[] = {
       {R"(interface i #(int W = 1); typedef logic [W-1:0] t; endinterface
@@ -232,6 +301,87 @@ module sub(i p); typedef p.t t; t v; initial begin p.w.a = 5; v = p.w;
 module top; i n(); sub s(n); endmodule
 )",
        "5\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, DISABLED_AConstantOfTheInterfaceSizesIt) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; localparam int W = 6; typedef logic [W-1:0] t;
+    endinterface
+module sub(i p);
+  typedef p.t t; t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "63 6\n"},
+      {R"(interface i; typedef logic [6:0] u; typedef logic [$bits(u)-1:0] t;
+    endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C; typedef p.t t;
+    t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim,
+     DISABLED_ATypeFromOutsideTheInterfaceSizesItUnderOneName) {
+  constexpr Design kDesigns[] = {
+      {R"(typedef logic [6:0] u;
+interface i; typedef u t; endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C; typedef p.t t;
+    t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+      {R"(package pk; typedef logic [6:0] u; endpackage
+interface i import pk::*; (); typedef u t; endinterface
+module sub(i p); typedef logic [1:0] u; typedef p.t t; t v; initial begin v='1;
+    $display("%0d %0d", v, $bits(t)); end endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+      {R"(package pk; typedef logic [6:0] u; endpackage
+interface i; import pk::u; typedef u t; endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C; typedef p.t t;
+    t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim,
+     DISABLED_AnEnumerationTheInterfaceNamesHasItsMethodsInAStructure) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; typedef enum logic [2:0] { A = 1, B = 6 } e;
+    typedef struct { e m; int k; } t; endinterface
+module sub(i p);
+  typedef p.t t; t v;
+  string s; int found;
+  initial begin
+    v.m = v.m.last();
+    s = $sformatf("%p", v);
+    for (int n = 0; n < s.len(); n++) if (s[n] == "B") found++;
+    $display("%s %0d %0d", v.m.name(), v.m, found);
+  end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "B 6 1\n"},
   };
   ExpectOutputs(kDesigns);
 }
