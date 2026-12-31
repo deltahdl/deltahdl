@@ -253,4 +253,33 @@ TEST(RandcModifierRun, ARelationOutsideADisabledBlockHolds) {
   EXPECT_EQ(out, "16 1\n");
 }
 
+TEST(RandcModifierRun, ASwitchedOffBlockLeavesTheCycleWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class C;\n"
+                       "    randc bit [1:0] x;\n"
+                       "    rand bit [3:0] a, b;\n"
+                       "    constraint off { x == 0; }\n"
+                       "    constraint product { a * b == 60; }\n"
+                       "  endclass\n"
+                       "  C o = new;\n"
+                       "  bit [3:0] seen;\n"
+                       "  int ok, whole;\n"
+                       "  initial begin\n"
+                       "    o.off.constraint_mode(0);\n"
+                       "    repeat (5) begin\n"
+                       "      seen = 0;\n"
+                       "      repeat (4) begin\n"
+                       "        if (o.randomize()) ok++;\n"
+                       "        seen[o.x] = 1;\n"
+                       "      end\n"
+                       "      if (seen == 4'b1111) whole++;\n"
+                       "    end\n"
+                       "    $display(\"%0d %0d\", ok, whole);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "20 5\n");
+}
+
 }  // namespace

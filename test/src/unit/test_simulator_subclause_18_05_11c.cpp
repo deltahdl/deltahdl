@@ -278,4 +278,27 @@ TEST(FunctionsInConstraintCases, ASoftRelationOfAnArgumentIsHonored) {
             "16\n");
 }
 
+TEST(FunctionsInConstraintCases,
+     AnArgumentWithoutASolutionFailsBeforeALaterReduction) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module m;\n"
+                 "  class C;\n"
+                 "    randc bit [1:0] x;\n"
+                 "    rand bit [3:0] b;\n"
+                 "    rand bit [3:0] a[2];\n"
+                 "    function automatic bit [3:0] same(bit [3:0] v);\n"
+                 "      return v;\n"
+                 "    endfunction\n"
+                 "    constraint earlier { b * b == 7; }\n"
+                 "    constraint later { a[0] <= same(b); a[1] <= same(b); }\n"
+                 "    constraint total { x < 3 -> a.sum() == 2; }\n"
+                 "  endclass\n"
+                 "  C o = new;\n"
+                 "  initial $display(\"%0d\", o.randomize());\n"
+                 "endmodule\n",
+                 f),
+      "0\n");
+}
+
 }  // namespace

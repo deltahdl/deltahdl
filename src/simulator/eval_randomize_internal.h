@@ -29,7 +29,7 @@ struct StructFieldInfo;
 class ConstraintEvalScope {
  public:
   ConstraintEvalScope(ClassObject* obj, SimContext& ctx)
-      : ctx_(ctx), bound_(obj != nullptr && obj->type != nullptr) {
+      : ctx_(ctx), bound_(obj != nullptr) {
     if (!bound_) return;
     caller_this_ = ctx_.SetConstraintCallerThis(ctx_.CurrentThis());
     ctx_.PushThis(obj);

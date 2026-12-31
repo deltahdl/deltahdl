@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "fixture_simulator.h"
 #include "helpers_constraint_places.h"
 
 using namespace delta;
@@ -253,6 +254,32 @@ TEST(ArrayReductionCases, AnUnsignedWithClauseIsReduced) {
                  "  constraint c { a.sum() with (item) == 20; z == 3; }\n",
                  "8'(o.a[0] + o.a[1]) == 20 && o.z == 3"),
             "16\n");
+}
+
+TEST(ArrayReductionCases, ASumItsElementsCannotReachFails) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class Out;\n"
+                       "    rand bit [3:0] a[3];\n"
+                       "    constraint c { a.sum() == 46; }\n"
+                       "  endclass\n"
+                       "  class In;\n"
+                       "    rand bit [3:0] a[3];\n"
+                       "    constraint c { a.sum() == 12; }\n"
+                       "  endclass\n"
+                       "  Out o = new;\n"
+                       "  In i = new;\n"
+                       "  int ok;\n"
+                       "  bit [3:0] total;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d\", o.randomize());\n"
+                       "    ok = i.randomize();\n"
+                       "    total = i.a[0] + i.a[1] + i.a[2];\n"
+                       "    $display(\"%0d %0d\", ok, total == 12);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0\n1 1\n");
 }
 
 }  // namespace

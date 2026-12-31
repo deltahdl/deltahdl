@@ -466,4 +466,43 @@ TEST(RandModeCases, ACallThroughANullVariableIsReported) {
       "method 'rand_mode' called through the null handle 'o'", 6, "8.4"));
 }
 
+TEST(RandModeCases, AnotherVariablesModeStaysWhenOneIsSet) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  class C;\n"
+          "    rand bit [3:0] a[2];\n"
+          "    rand struct { rand bit [3:0] f; } s;\n"
+          "    rand bit [3:0] z, zoom;\n"
+          "  endclass\n"
+          "  C o = new;\n"
+          "  int kept;\n"
+          "  initial begin\n"
+          "    o.a[0] = 5;\n"
+          "    o.s.f = 6;\n"
+          "    o.zoom = 7;\n"
+          "    o.a[0].rand_mode(0);\n"
+          "    o.s.f.rand_mode(0);\n"
+          "    o.zoom.rand_mode(0);\n"
+          "    o.z.rand_mode(0);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", o.a[0].rand_mode(),\n"
+          "             o.a[1].rand_mode(), o.s.f.rand_mode(),\n"
+          "             o.zoom.rand_mode(), o.z.rand_mode());\n"
+          "    o.z.rand_mode(1);\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", o.a[0].rand_mode(),\n"
+          "             o.a[1].rand_mode(), o.s.f.rand_mode(),\n"
+          "             o.zoom.rand_mode(), o.z.rand_mode());\n"
+          "    kept = 1;\n"
+          "    repeat (8) begin\n"
+          "      void'(o.randomize());\n"
+          "      if (o.a[0] != 5 || o.s.f != 6 || o.zoom != 7) kept = 0;\n"
+          "    end\n"
+          "    $display(\"%0d\", kept);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 1 0 0 0\n0 1 0 0 1\n1\n");
+}
+
 }  // namespace
