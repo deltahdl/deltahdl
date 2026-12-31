@@ -359,10 +359,10 @@ void SampleInstance(CovergroupInstance& inst, const Expr* call, SimContext& ctx,
 bool IsNamePath(const Expr* e) {
   if (e->kind == ExprKind::kIdentifier) return true;
   if (e->kind == ExprKind::kMemberAccess) {
-    return e->lhs != nullptr && IsNamePath(e->lhs);
+    return IsNamePath(e->lhs);
   }
   if (e->kind == ExprKind::kSelect && e->index_end == nullptr) {
-    return e->base != nullptr && IsNamePath(e->base);
+    return IsNamePath(e->base);
   }
   return false;
 }
@@ -923,11 +923,10 @@ bool TryEvalCovergroupMethodOnHandle(const Logic4Vec& handle, const Expr* expr,
 bool TryEvalCovergroupOptionRead(const Expr* expr, SimContext& ctx,
                                  Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
-  if (access != nullptr && access->is_scope_resolution) {
+  if (access->is_scope_resolution) {
     return TryEvalCovergroupTypeOptionRead(expr, ctx, arena, out);
   }
-  if (expr->rhs == nullptr || access == nullptr ||
-      access->kind != ExprKind::kMemberAccess || access->rhs == nullptr ||
+  if (access->kind != ExprKind::kMemberAccess ||
       (access->rhs->text != "option" && access->rhs->text != "type_option") ||
       ctx.Covergroups().Empty()) {
     return false;

@@ -43,8 +43,7 @@ namespace delta {
 bool ExtractMethodCallParts(const Expr* expr, MethodCallParts& out) {
   if (!expr->lhs || expr->lhs->kind != ExprKind::kMemberAccess) return false;
   auto* access = expr->lhs;
-  if (!access->lhs || access->lhs->kind != ExprKind::kIdentifier) return false;
-  if (!access->rhs || access->rhs->kind != ExprKind::kIdentifier) return false;
+  if (access->lhs->kind != ExprKind::kIdentifier) return false;
   out.var_name = access->lhs->text;
   out.method_name = access->rhs->text;
   out.loc = access->rhs->range.start;
@@ -395,10 +394,9 @@ static Logic4Vec SizedSpecializationActual(const Expr& access,
 
 static bool TryParameterizedScopeParam(const Expr* expr, SimContext& ctx,
                                        Arena& arena, Logic4Vec& out) {
-  if (!expr->lhs || expr->lhs->kind != ExprKind::kIdentifier ||
-      !expr->lhs->has_param_spec || expr->lhs->elements.empty())
+  if (expr->lhs->kind != ExprKind::kIdentifier || !expr->lhs->has_param_spec ||
+      expr->lhs->elements.empty())
     return false;
-  if (!expr->rhs || expr->rhs->kind != ExprKind::kIdentifier) return false;
   const ClassTypeInfo* cls = ctx.FindClassType(expr->lhs->text);
   if (!cls || !cls->decl) return false;
   const Expr* override_expr =
@@ -433,8 +431,7 @@ static bool TryInstanceTriggered(const Expr* expr, SimContext& ctx,
 
 static bool TryCheckerFormalEndPoint(const Expr* expr, SimContext& ctx,
                                      Arena& arena, Logic4Vec& out) {
-  if (expr->lhs == nullptr || expr->rhs == nullptr ||
-      expr->lhs->kind != ExprKind::kIdentifier) {
+  if (expr->lhs->kind != ExprKind::kIdentifier) {
     return false;
   }
   const ActualsByFormal* actuals =

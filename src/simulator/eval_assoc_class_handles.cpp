@@ -56,8 +56,7 @@ ClassObject* ElementObject(const Expr* sel, SimContext& ctx, Arena& arena) {
 
 bool SplitMemberOfSelect(const Expr* expr, const Expr*& sel) {
   if (expr == nullptr || expr->kind != ExprKind::kMemberAccess ||
-      expr->is_scope_resolution || expr->lhs == nullptr ||
-      expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier) {
+      expr->is_scope_resolution) {
     return false;
   }
   sel = expr->lhs;

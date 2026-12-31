@@ -257,7 +257,7 @@ UnpackedActual UnpackedActualOf(std::string_view name, bool from_left,
                                 SimContext& ctx) {
   UnpackedActual actual;
   const ArrayInfo* info = ctx.FindArrayInfo(name);
-  if (info == nullptr || info->is_dynamic || info->is_queue) return actual;
+  if (info == nullptr || info->is_dynamic) return actual;
   actual.ranges = DeclaredRanges(*info);
   std::vector<std::string> names = {std::string(name)};
   for (const DpiArrayRange& range : actual.ranges) {

@@ -99,8 +99,7 @@ static void BindLocalAggregateLayout(std::string_view name,
 static const StructTypeInfo* TaggedPatternMemberLayout(const DataType& type,
                                                        const Expr* init,
                                                        SimContext& ctx) {
-  if (init->kind != ExprKind::kTagged || init->rhs == nullptr ||
-      init->lhs == nullptr ||
+  if (init->kind != ExprKind::kTagged || init->lhs == nullptr ||
       UnwrapTypedPattern(init->lhs)->kind != ExprKind::kAssignmentPattern)
     return nullptr;
   const StructTypeInfo* layout = ctx.FindStructType(type.type_name);

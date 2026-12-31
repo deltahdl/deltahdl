@@ -125,9 +125,7 @@ static std::string_view ClassNewTargetKey(const Expr* lhs, Arena& arena) {
   if (!lhs->is_scope_resolution) {
     return *arena.Create<std::string>(HierarchicalReferenceName(lhs));
   }
-  if (!lhs->lhs || lhs->lhs->kind != ExprKind::kIdentifier || !lhs->rhs ||
-      lhs->rhs->kind != ExprKind::kIdentifier)
-    return {};
+  if (lhs->lhs->kind != ExprKind::kIdentifier) return {};
   return *arena.Create<std::string>(std::string(lhs->lhs->text) + "." +
                                     std::string(lhs->rhs->text));
 }
@@ -138,9 +136,8 @@ static bool NameHoldsAnArray(std::string_view name, SimContext& ctx) {
 }
 
 bool TryClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kCall) return false;
+  if (stmt->rhs->kind != ExprKind::kCall) return false;
   if (stmt->rhs->text != "new") return false;
-  if (!stmt->lhs) return false;
   std::string_view target = ClassNewTargetKey(stmt->lhs, arena);
   if (target.empty()) return false;
   auto type_name = ctx.GetVariableClassType(target);
@@ -187,11 +184,9 @@ static MemberNewBase MemberNewBaseClass(const Expr* base_expr,
 }
 
 bool TryMemberClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kCall) return false;
+  if (stmt->rhs->kind != ExprKind::kCall) return false;
   if (stmt->rhs->text != "new") return false;
-  if (!stmt->lhs || stmt->lhs->kind != ExprKind::kMemberAccess) return false;
-  if (!stmt->lhs->rhs || stmt->lhs->rhs->kind != ExprKind::kIdentifier)
-    return false;
+  if (stmt->lhs->kind != ExprKind::kMemberAccess) return false;
   MemberNewBase base =
       MemberNewBaseClass(stmt->lhs->lhs, stmt->lhs->rhs->text, ctx, arena);
   if (base.cls == nullptr ||

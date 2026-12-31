@@ -40,8 +40,7 @@ const Expr* SingleIndexSelect(const Expr* expr) {
 
 const Expr* SelectOfMemberAccess(const Expr* expr) {
   if (expr == nullptr || expr->kind != ExprKind::kMemberAccess ||
-      expr->is_scope_resolution || expr->rhs == nullptr ||
-      expr->rhs->kind != ExprKind::kIdentifier) {
+      expr->is_scope_resolution) {
     return nullptr;
   }
   return SingleIndexSelect(expr->lhs);

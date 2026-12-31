@@ -263,9 +263,8 @@ static Logic4Vec ElementBeforeMemberWrite(const Expr* select,
 SelectedElementMember ResolveSelectedElementMember(const Expr* lhs,
                                                    SimContext& ctx) {
   SelectedElementMember m;
-  if (lhs->kind != ExprKind::kMemberAccess || lhs->lhs == nullptr ||
-      lhs->lhs->kind != ExprKind::kSelect || lhs->lhs->index_end != nullptr ||
-      lhs->rhs == nullptr || lhs->rhs->kind != ExprKind::kIdentifier)
+  if (lhs->kind != ExprKind::kMemberAccess ||
+      lhs->lhs->kind != ExprKind::kSelect || lhs->lhs->index_end != nullptr)
     return m;
   m.layout = ContainerElementLayout(lhs->lhs->base, ctx);
   if (m.layout != nullptr)
@@ -604,7 +603,7 @@ void AssignToScalarLhs(const Stmt* stmt, Logic4Vec rhs_val, SimContext& ctx,
 }
 
 static bool TryEventVarAssign(const Stmt* stmt, SimContext& ctx) {
-  if (stmt->lhs->kind != ExprKind::kIdentifier || !stmt->rhs ||
+  if (stmt->lhs->kind != ExprKind::kIdentifier ||
       stmt->rhs->kind != ExprKind::kIdentifier) {
     return false;
   }

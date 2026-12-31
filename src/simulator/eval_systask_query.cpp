@@ -270,8 +270,7 @@ static QueryArgInfo ClassifyQueryArg(const Expr* arg0, SimContext& ctx,
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
   if (!found) ClassifyUnnamedArray(arg0, ctx, arena, info, class_array);
   info.dynamic_outer =
-      info.queue != nullptr ||
-      (info.arr != nullptr && (info.arr->is_dynamic || info.arr->is_queue));
+      info.queue != nullptr || (info.arr != nullptr && info.arr->is_dynamic);
   info.has_unpacked =
       info.assoc != nullptr || info.queue != nullptr || info.arr != nullptr;
 

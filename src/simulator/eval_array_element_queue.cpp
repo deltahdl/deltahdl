@@ -938,7 +938,7 @@ QueueObject* EmptyQueueLike(const QueueObject& sibling, Arena& arena) {
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena) {
   const QueueObject* src = ElementQueueOfSelect(stmt->rhs, ctx, arena, false);
-  if (src == nullptr || dst.is_dynamic || dst.is_queue) return false;
+  if (src == nullptr || dst.is_dynamic) return false;
   std::vector<Logic4Vec> leaves;
   CollectElementQueueLeaves(*src, arena, leaves);
   const uint32_t kCount = ArrayElementCount(dst);

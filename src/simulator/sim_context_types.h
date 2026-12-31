@@ -250,7 +250,6 @@ struct ArrayInfo {
   uint32_t elem_width = 32;
   bool is_descending = false;
   bool is_dynamic = false;
-  bool is_queue = false;
   bool is_4state = true;
   DataTypeKind elem_type_kind = DataTypeKind::kImplicit;
   std::string_view elem_type_name = {};

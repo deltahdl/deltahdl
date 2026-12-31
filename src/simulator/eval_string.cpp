@@ -406,10 +406,8 @@ static bool DispatchMutatingMethod(std::string_view method,
 }
 
 static std::string PackageScopedKey(const Expr* scoped) {
-  if (scoped == nullptr || scoped->kind != ExprKind::kMemberAccess ||
-      !scoped->is_scope_resolution || scoped->lhs == nullptr ||
-      scoped->rhs == nullptr || scoped->lhs->kind != ExprKind::kIdentifier ||
-      scoped->rhs->kind != ExprKind::kIdentifier) {
+  if (scoped->kind != ExprKind::kMemberAccess || !scoped->is_scope_resolution ||
+      scoped->lhs->kind != ExprKind::kIdentifier) {
     return {};
   }
   return std::string(scoped->lhs->text) + "." + std::string(scoped->rhs->text);
@@ -417,12 +415,11 @@ static std::string PackageScopedKey(const Expr* scoped) {
 
 static bool ScopedStringMethodKey(const Expr* expr, std::string& key) {
   const Expr* access = expr->lhs;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess) {
     return false;
   }
   const Expr* scoped = access->lhs;
-  if (scoped != nullptr && scoped->kind == ExprKind::kIdentifier &&
+  if (scoped->kind == ExprKind::kIdentifier &&
       scoped->scope_prefix == "$unit") {
     key = DeclaredKindsKey(scoped);
     return true;
@@ -589,16 +586,13 @@ static bool SelectsStringMember(const Expr* receiver, SimContext& ctx) {
 
 static bool ReadStringReceiver(const Expr* receiver, SimContext& ctx,
                                Arena& arena, std::string& str) {
-  if (receiver == nullptr) return false;
   if (SelectsStringElement(receiver, ctx)) {
     str = Logic4VecToString(EvalExpr(receiver, ctx, arena));
     return true;
   }
   if (receiver->kind == ExprKind::kIdentifier)
     return ReadBareStringProperty(receiver, ctx, arena, str);
-  if (receiver->kind != ExprKind::kMemberAccess || receiver->lhs == nullptr ||
-      receiver->rhs == nullptr ||
-      receiver->rhs->kind != ExprKind::kIdentifier) {
+  if (receiver->kind != ExprKind::kMemberAccess) {
     return false;
   }
   if (receiver->is_scope_resolution)
@@ -671,8 +665,7 @@ static Variable* StringAtPath(const Expr* receiver, SimContext& ctx,
 static bool TryEvalStringMethodOnReceiver(const Expr* expr, SimContext& ctx,
                                           Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess) {
     return false;
   }
   std::string_view method = access->rhs->text;
@@ -752,9 +745,7 @@ bool TryEvalStringMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
 
 bool TryEvalStringMethodWithoutParens(const Expr* access, SimContext& ctx,
                                       Arena& arena, Logic4Vec& out) {
-  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
-      access->with_expr != nullptr || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier ||
+  if (access->is_scope_resolution || access->with_expr != nullptr ||
       !StringMethodAnswersAValue(access->rhs->text)) {
     return false;
   }

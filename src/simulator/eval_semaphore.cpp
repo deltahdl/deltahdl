@@ -103,8 +103,7 @@ std::string_view ScopedOrBareTargetKey(const Expr* lhs, Arena& arena) {
     if (lhs->scope_prefix != "$unit") return lhs->text;
     return *arena.Create<std::string>(DeclaredKindsKey(lhs));
   }
-  if (lhs->kind != ExprKind::kMemberAccess || lhs->lhs == nullptr ||
-      lhs->rhs == nullptr || lhs->rhs->kind != ExprKind::kIdentifier) {
+  if (lhs->kind != ExprKind::kMemberAccess) {
     return {};
   }
   if (!lhs->is_scope_resolution) {
@@ -118,8 +117,7 @@ std::string_view ScopedOrBareTargetKey(const Expr* lhs, Arena& arena) {
 }
 
 bool TrySemaphoreNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kCall ||
-      stmt->rhs->text != "new")
+  if (stmt->rhs->kind != ExprKind::kCall || stmt->rhs->text != "new")
     return false;
   SyncProperty prop = ResolveSyncProperty(stmt->lhs, ctx, arena);
   if (prop.kind == SyncKind::kSemaphore) {

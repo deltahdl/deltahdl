@@ -407,7 +407,7 @@ static bool TryQueuePropertyReduction(const Expr* expr, SimContext& ctx,
                                       Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || !IsReductionMethod(access->rhs->text)) {
+      !IsReductionMethod(access->rhs->text)) {
     return false;
   }
   QueuePropertyReceiver receiver(expr, ctx, arena);
@@ -433,7 +433,7 @@ static bool TryElementQueueReduction(const Expr* expr, SimContext& ctx,
                                      Arena& arena, Logic4Vec& out) {
   const Expr* access = expr->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->rhs == nullptr || !IsReductionMethod(access->rhs->text))
+      !IsReductionMethod(access->rhs->text))
     return false;
   const QueueObject* q = ElementQueueOfSelect(access->lhs, ctx, arena, false);
   if (q == nullptr || q->elements_are_queues) return false;

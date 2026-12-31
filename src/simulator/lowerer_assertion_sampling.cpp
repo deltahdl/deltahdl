@@ -45,7 +45,7 @@ void AppendLeafElements(const std::string& prefix,
 
 void Lowerer::EnrollArrayElements(const std::string& name) {
   const ArrayInfo* info = ctx_.FindArrayInfo(name);
-  if (info == nullptr || info->is_dynamic || info->is_queue) return;
+  if (info == nullptr || info->is_dynamic) return;
   std::vector<std::string> elements;
   if (info->dim_sizes.empty()) {
     AppendLeafElements(name, {info->lo}, {info->size}, 0, elements);

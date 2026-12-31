@@ -284,7 +284,6 @@ static bool TryArrayEqualityOp(const Expr* expr, SimContext& ctx, Arena& arena,
   if (TryDynamicStructEquality(expr, ctx, arena, out)) return true;
   if (expr->op != TokenKind::kEqEq && expr->op != TokenKind::kBangEq)
     return false;
-  if (!expr->lhs || !expr->rhs) return false;
   if (expr->lhs->kind != ExprKind::kIdentifier) return false;
   if (expr->rhs->kind != ExprKind::kIdentifier) return false;
   auto* la = ctx.FindArrayInfo(expr->lhs->text);
@@ -360,12 +359,8 @@ static bool ResolveIdentityEqualityOperands(const Expr* expr, SimContext& ctx,
       expr->op != TokenKind::kEqEqEq && expr->op != TokenKind::kBangEqEq) {
     return false;
   }
-  ops.lhs_id = (expr->lhs && expr->lhs->kind == ExprKind::kIdentifier)
-                   ? expr->lhs
-                   : nullptr;
-  ops.rhs_id = (expr->rhs && expr->rhs->kind == ExprKind::kIdentifier)
-                   ? expr->rhs
-                   : nullptr;
+  ops.lhs_id = (expr->lhs->kind == ExprKind::kIdentifier) ? expr->lhs : nullptr;
+  ops.rhs_id = (expr->rhs->kind == ExprKind::kIdentifier) ? expr->rhs : nullptr;
   ops.lv = ops.lhs_id ? ctx.FindVariable(ops.lhs_id->text) : nullptr;
   ops.rv = ops.rhs_id ? ctx.FindVariable(ops.rhs_id->text) : nullptr;
   ops.lhs_is_event = ops.lv && ops.lv->is_event;
@@ -483,7 +478,6 @@ struct TypeRefRuntimeId {
 static TypeRefRuntimeId ResolveTypeRefRuntimeId(const Expr* op,
                                                 SimContext& ctx) {
   TypeRefRuntimeId id;
-  if (!op || op->kind != ExprKind::kTypeRef) return id;
   if (op->lhs && op->lhs->kind == ExprKind::kIdentifier) {
     std::string_view name = op->lhs->text;
     if (name == "this") {

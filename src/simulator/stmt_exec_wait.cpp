@@ -78,10 +78,7 @@ const ClassTypeInfo* ScopedClassOf(const Expr* e, SimContext& ctx,
 void CollectStaticPropertyReads(const Expr* cond, SimContext& ctx,
                                 std::unordered_set<std::string>& reads) {
   ForEachSubExpr(cond, [&](const Expr* e) {
-    if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution ||
-        e->lhs == nullptr || e->rhs == nullptr ||
-        e->rhs->kind != ExprKind::kIdentifier)
-      return;
+    if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution) return;
     std::string scope;
     const ClassTypeInfo* cls = ScopedClassOf(e, ctx, scope);
     if (cls == nullptr) return;
@@ -95,8 +92,7 @@ void CollectPackageScopedReads(const Expr* cond, SimContext& ctx,
                                std::unordered_set<std::string>& reads) {
   ForEachSubExpr(cond, [&](const Expr* e) {
     if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution ||
-        e->lhs == nullptr || e->lhs->kind != ExprKind::kIdentifier ||
-        e->rhs == nullptr || e->rhs->kind != ExprKind::kIdentifier)
+        e->lhs->kind != ExprKind::kIdentifier)
       return;
     std::string key =
         std::string(e->lhs->text) + "." + std::string(e->rhs->text);
@@ -169,13 +165,10 @@ static void CollectClockvarReads(const Expr* cond, SimContext& ctx,
   auto* mgr = ctx.GetClockingManager();
   if (mgr == nullptr) return;
   ForEachSubExpr(cond, [&](const Expr* e) {
-    if (e->kind != ExprKind::kMemberAccess || e->lhs == nullptr) return;
+    if (e->kind != ExprKind::kMemberAccess) return;
     const ClockingBlock* block = ResolveClockingBlockOf(e->lhs, ctx);
     if (block == nullptr) return;
-    std::string_view field =
-        e->rhs != nullptr && e->rhs->kind == ExprKind::kIdentifier
-            ? e->rhs->text
-            : e->text;
+    std::string_view field = e->rhs->text;
     if (mgr->FindBlockSignal(*block, field) == nullptr) return;
     reads.insert(ClockingManager::SampleVariableName(block->name, field));
   });

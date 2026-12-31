@@ -10,7 +10,7 @@
 using namespace delta;
 
 inline void MakeArray4(SimFixture& f, std::string_view name) {
-  f.ctx.RegisterArray(name, {0, 4, 8, false, false, false});
+  f.ctx.RegisterArray(name, {0, 4, 8, false, false});
   for (uint32_t i = 0; i < 4; ++i) {
     auto tmp = std::string(name) + "[" + std::to_string(i) + "]";
     auto* s = f.arena.AllocString(tmp.c_str(), tmp.size());

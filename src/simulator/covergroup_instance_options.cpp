@@ -470,9 +470,8 @@ const CovergroupInstance* CovergroupTable::AnyOf(
 bool TryCovergroupTypeOptionAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
   const Expr* lhs = stmt->lhs;
-  if (lhs == nullptr || stmt->rhs == nullptr ||
-      lhs->kind != ExprKind::kMemberAccess || lhs->rhs == nullptr ||
-      lhs->lhs == nullptr || lhs->lhs->kind != ExprKind::kMemberAccess) {
+  if (lhs->kind != ExprKind::kMemberAccess ||
+      lhs->lhs->kind != ExprKind::kMemberAccess) {
     return false;
   }
   TypeOptionWrite write;

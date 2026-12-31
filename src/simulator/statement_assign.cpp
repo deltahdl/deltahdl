@@ -329,8 +329,7 @@ static FieldTarget ResolveSpecializationStaticField(const Expr* lhs,
                                                     SimContext& ctx,
                                                     bool* handled) {
   *handled = false;
-  if (lhs->kind != ExprKind::kMemberAccess || !lhs->is_scope_resolution ||
-      lhs->rhs == nullptr || lhs->rhs->kind != ExprKind::kIdentifier) {
+  if (!lhs->is_scope_resolution) {
     return {};
   }
   const ClassTypeInfo* spec =
@@ -433,15 +432,11 @@ static FieldTarget ResolveVariableField(std::string_view base_name,
 
 static size_t FieldTargetSplit(const Expr* lhs, const std::string& name) {
   const Expr* root = lhs;
-  while (root->kind == ExprKind::kMemberAccess && !root->is_scope_resolution &&
-         root->lhs != nullptr) {
+  while (root->kind == ExprKind::kMemberAccess && !root->is_scope_resolution) {
     root = root->lhs;
   }
   bool scoped_root = root != lhs && root->kind == ExprKind::kMemberAccess &&
-                     root->is_scope_resolution && root->lhs != nullptr &&
-                     root->lhs->kind == ExprKind::kIdentifier &&
-                     root->rhs != nullptr &&
-                     root->rhs->kind == ExprKind::kIdentifier;
+                     root->lhs->kind == ExprKind::kIdentifier;
   if (scoped_root) return root->lhs->text.size() + 1 + root->rhs->text.size();
   return name.find('.');
 }

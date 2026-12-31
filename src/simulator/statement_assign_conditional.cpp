@@ -342,10 +342,9 @@ bool TryConditionalArrayAssign(const Stmt* stmt, SimContext& ctx,
   const ArrayInfo* dst = ctx.FindArrayInfo(stmt->lhs->text);
   const Expr* t = rhs->true_expr;
   const Expr* e = rhs->false_expr;
-  if (dst == nullptr || dst->is_dynamic || dst->is_queue ||
-      !dst->dim_sizes.empty() || t->kind != ExprKind::kIdentifier ||
-      e->kind != ExprKind::kIdentifier || !ctx.FindArrayInfo(t->text) ||
-      !ctx.FindArrayInfo(e->text))
+  if (dst == nullptr || dst->is_dynamic || !dst->dim_sizes.empty() ||
+      t->kind != ExprKind::kIdentifier || e->kind != ExprKind::kIdentifier ||
+      !ctx.FindArrayInfo(t->text) || !ctx.FindArrayInfo(e->text))
     return false;
   Logic4Vec cond = EvalExpr(rhs->condition, ctx, arena);
   if (!cond.IsKnown()) {

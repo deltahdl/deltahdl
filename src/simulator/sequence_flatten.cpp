@@ -306,7 +306,7 @@ void AddLocalFormalAssignments(const std::vector<LocalBinding>& formals,
       at_first.insert(at_first.begin(), init);
     }
     const Expr* target = f.actual;
-    if (target->kind == ExprKind::kCast && target->lhs != nullptr) {
+    if (target->kind == ExprKind::kCast) {
       target = target->lhs;
     }
     if (f.direction != Direction::kInput &&

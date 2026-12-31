@@ -154,9 +154,7 @@ const Expr* CallReceiver(const Expr* expr, std::string_view& method) {
   if (expr == nullptr || expr->kind != ExprKind::kCall || expr->lhs == nullptr)
     return nullptr;
   const Expr* access = expr->lhs;
-  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
-      access->lhs == nullptr || access->rhs == nullptr ||
-      access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution) {
     return nullptr;
   }
   method = access->rhs->text;
@@ -402,8 +400,7 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
     return ResolveBareClassArray(base, ctx, out);
   if (base->kind == ExprKind::kSelect)
     return ResolveClassSubarray(base, ctx, arena, out);
-  if (base->kind != ExprKind::kMemberAccess || base->lhs == nullptr ||
-      base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
+  if (base->kind != ExprKind::kMemberAccess) {
     return false;
   }
   if (base->is_scope_resolution)

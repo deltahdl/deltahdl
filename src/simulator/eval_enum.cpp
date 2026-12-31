@@ -385,10 +385,6 @@ static const EnumTypeInfo* EnumTypeOfReturnedMember(const Expr* e,
 static const EnumTypeInfo* EnumTypeOfMemberAccess(const Expr* e,
                                                   SimContext& ctx,
                                                   Arena& arena) {
-  if (e->lhs == nullptr || e->rhs == nullptr ||
-      e->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
   if (!e->is_scope_resolution) {
     if (ReturnsTheEnumType(e->rhs->text)) {
       if (const auto* info = EnumTypeOfExpr(e->lhs, ctx, arena)) return info;
@@ -409,10 +405,8 @@ static const EnumTypeInfo* EnumTypeOfMemberAccess(const Expr* e,
 
 static bool IsEnumTypedMethodCall(const Expr* e) {
   const Expr* callee = e->lhs;
-  return callee != nullptr && callee->kind == ExprKind::kMemberAccess &&
-         !callee->is_scope_resolution && callee->rhs != nullptr &&
-         callee->rhs->kind == ExprKind::kIdentifier &&
-         ReturnsTheEnumType(callee->rhs->text);
+  return callee->kind == ExprKind::kMemberAccess &&
+         !callee->is_scope_resolution && ReturnsTheEnumType(callee->rhs->text);
 }
 
 static const EnumTypeInfo* EnumTypeOfCast(const Expr* e, SimContext& ctx) {
@@ -478,8 +472,7 @@ static bool IsEnumMethodName(std::string_view method) {
 static bool TryEvalEnumMethod(const Expr* access, const Expr* call_expr,
                               SimContext& ctx, Arena& arena, Logic4Vec& out) {
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+      access->is_scope_resolution) {
     return false;
   }
   if (!IsEnumMethodName(access->rhs->text)) return false;

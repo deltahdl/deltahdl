@@ -204,13 +204,13 @@ static Logic4Vec EvalNbaRhs(const Stmt* stmt, SimContext& ctx, Arena& arena,
                             NbaUpdateTag& update) {
   update = NbaUpdateTag{};
   std::string key;
-  if (stmt->rhs == nullptr || !TaggedUnionTargetKey(stmt->lhs, ctx, key))
+  if (!TaggedUnionTargetKey(stmt->lhs, ctx, key))
     return EvalRhsWithStructContext(stmt, ctx, arena);
   std::string tag;
   Logic4Vec value = stmt->rhs->kind == ExprKind::kCall
                         ? EvalWithReturnedTag(stmt->rhs, ctx, arena, tag)
                         : EvalRhsWithStructContext(stmt, ctx, arena);
-  if (stmt->rhs->kind == ExprKind::kTagged && stmt->rhs->rhs != nullptr)
+  if (stmt->rhs->kind == ExprKind::kTagged)
     tag = std::string(stmt->rhs->rhs->text);
   if (tag.empty()) return value;
   update = NbaUpdateTag{*arena.Create<std::string>(key),

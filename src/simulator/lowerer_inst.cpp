@@ -634,8 +634,8 @@ static void BindCheckerClockvarFormal(const RtlirModuleInst& inst,
                                       const std::string& formal_name,
                                       SimContext& ctx) {
   const Expr* actual = binding.connection;
-  if (inst.resolved == nullptr || !inst.resolved->is_checker ||
-      actual->kind != ExprKind::kMemberAccess || actual->is_scope_resolution ||
+  if (!inst.resolved->is_checker || actual->kind != ExprKind::kMemberAccess ||
+      actual->is_scope_resolution ||
       actual->lhs->kind != ExprKind::kIdentifier) {
     return;
   }

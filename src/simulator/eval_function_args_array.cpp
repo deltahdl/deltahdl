@@ -405,9 +405,7 @@ bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
     key = ClassArrayRefElementKey(ref, static_cast<int64_t>(idx.ToUint64()));
     return obj->FindPropertyValue(key) != nullptr;
   }
-  if (actual->kind != ExprKind::kMemberAccess || actual->is_scope_resolution ||
-      actual->lhs == nullptr || actual->rhs == nullptr ||
-      actual->rhs->kind != ExprKind::kIdentifier) {
+  if (actual->kind != ExprKind::kMemberAccess || actual->is_scope_resolution) {
     return false;
   }
   obj = ObjectHoldingMember(actual->lhs, ctx, arena);

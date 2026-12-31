@@ -255,8 +255,7 @@ static std::string HierarchicalScopeName(const Expr* e) {
       return std::string(e->text);
     }
     case ExprKind::kMemberAccess:
-      return HierarchicalScopeName(e->lhs) + "." +
-             (e->rhs ? std::string(e->rhs->text) : std::string());
+      return HierarchicalScopeName(e->lhs) + "." + std::string(e->rhs->text);
     default:
       return std::string(e->text);
   }

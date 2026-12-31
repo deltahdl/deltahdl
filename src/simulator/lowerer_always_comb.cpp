@@ -95,7 +95,7 @@ std::vector<std::string_view> UnpackedElementNames(std::string_view name,
                                                    SimContext& ctx) {
   std::vector<std::string_view> names;
   const ArrayInfo* info = ctx.FindArrayInfo(name);
-  if (info == nullptr || info->is_dynamic || info->is_queue) return names;
+  if (info == nullptr || info->is_dynamic) return names;
   AppendElementNames(*info, 0, std::string(name), ctx.GetArena(), names);
   return names;
 }

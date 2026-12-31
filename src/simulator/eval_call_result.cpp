@@ -46,8 +46,7 @@ namespace delta {
 
 bool SelectsNamedMember(const Expr* expr) {
   return expr != nullptr && expr->kind == ExprKind::kMemberAccess &&
-         !expr->is_scope_resolution && expr->rhs != nullptr &&
-         expr->rhs->kind == ExprKind::kIdentifier;
+         !expr->is_scope_resolution;
 }
 
 namespace {
@@ -191,8 +190,7 @@ const StructTypeInfo* ElementLayoutOfCall(const Expr* call, SimContext& ctx,
   if (const StructTypeInfo* layout = CallResultStructLayout(call, ctx, arena))
     return layout;
   const Expr* access = call->lhs;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr ||
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
       access->lhs->kind != ExprKind::kIdentifier)
     return nullptr;
   return StructLayoutOfName(access->lhs->text, ctx);
@@ -201,10 +199,8 @@ const StructTypeInfo* ElementLayoutOfCall(const Expr* call, SimContext& ctx,
 bool TryElementOfCallResultMember(const Expr* expr, SimContext& ctx,
                                   Arena& arena, Logic4Vec& out) {
   const Expr* sel = expr->lhs;
-  if (expr->is_scope_resolution || expr->rhs == nullptr ||
-      expr->rhs->kind != ExprKind::kIdentifier || sel == nullptr ||
-      sel->kind != ExprKind::kSelect || sel->index_end != nullptr ||
-      sel->base == nullptr || sel->base->kind != ExprKind::kCall)
+  if (expr->is_scope_resolution || sel->kind != ExprKind::kSelect ||
+      sel->index_end != nullptr || sel->base->kind != ExprKind::kCall)
     return false;
   if (const StructTypeInfo* layout = ElementLayoutOfCall(sel->base, ctx, arena))
     return ReadLayoutMember(layout, expr, EvalExpr(sel, ctx, arena), arena,
@@ -372,15 +368,14 @@ FunctionBodyResultScope::~FunctionBodyResultScope() {
 void RecordReturnedAggregate(const Expr* returned, SimContext& ctx,
                              Arena& arena) {
   auto& reg = Register();
-  if (reg.evaluations == 0 || reg.bodies.empty()) return;
+  if (reg.evaluations == 0) return;
   reg.bodies.back().aggregate = CaptureAggregate(returned, ctx, arena);
 }
 
 void RecordReturnedTag(const Expr* returned) {
   auto& reg = Register();
-  if (reg.evaluations == 0 || reg.bodies.empty()) return;
-  if (returned == nullptr || returned->kind != ExprKind::kTagged ||
-      returned->rhs == nullptr) {
+  if (reg.evaluations == 0) return;
+  if (returned->kind != ExprKind::kTagged) {
     return;
   }
   reg.bodies.back().tag = std::string(returned->rhs->text);
@@ -388,8 +383,8 @@ void RecordReturnedTag(const Expr* returned) {
 
 void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx) {
   auto& reg = Register();
-  if (reg.evaluations == 0 || reg.bodies.empty()) return;
-  if (returned == nullptr || returned->kind != ExprKind::kIdentifier) return;
+  if (reg.evaluations == 0) return;
+  if (returned->kind != ExprKind::kIdentifier) return;
   const StructTypeInfo* layout = StructLayoutOfName(returned->text, ctx);
   if (layout == nullptr || !layout->is_union) return;
   std::string_view tag = ctx.GetVariableTag(TagKeyOfName(returned->text, ctx));
@@ -625,7 +620,6 @@ static Logic4Vec EvalRhsForTaggedMember(const Stmt* stmt, SimContext& ctx,
 
 Logic4Vec EvalRhsCarryingReturnedTag(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
-  if (stmt->rhs == nullptr) return EvalRhsWithStructContext(stmt, ctx, arena);
   if (stmt->lhs->kind == ExprKind::kStreamingConcat)
     return PackBitStreamOperand(stmt->rhs, ctx, arena);
   if (stmt->lhs->kind == ExprKind::kMemberAccess ||
@@ -788,8 +782,7 @@ static bool AssignCallResultTo(const Stmt* stmt,
   QueueObject* q = FindQueueOfBase(stmt->lhs, ctx, arena, &owner);
   const ArrayInfo* dst =
       q == nullptr ? ctx.FindArrayInfo(stmt->lhs->text) : nullptr;
-  if (q == nullptr && (dst == nullptr || dst->is_dynamic || dst->is_queue))
-    return false;
+  if (q == nullptr && (dst == nullptr || dst->is_dynamic)) return false;
   std::optional<ReturnedAggregate> returned;
   Logic4Vec value =
       row ? EvalCallResultRow(*row, ctx, arena, returned)

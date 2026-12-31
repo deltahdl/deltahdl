@@ -148,8 +148,7 @@ static const ClassTypeInfo* StaticPropertyClassOf(const Expr* base,
     return method_cls != nullptr ? method_cls->StaticPropertyOwner(name)
                                  : nullptr;
   }
-  if (base->kind != ExprKind::kMemberAccess || !base->is_scope_resolution ||
-      base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
+  if (base->kind != ExprKind::kMemberAccess || !base->is_scope_resolution) {
     return nullptr;
   }
   name = base->rhs->text;
@@ -184,9 +183,7 @@ bool ResolveStaticHandlePath(const Expr* access, SimContext& ctx, Arena& arena,
                              StaticPropertyRef& ref, std::string& path) {
   path.clear();
   const Expr* base = access;
-  while (base != nullptr && base->kind == ExprKind::kMemberAccess &&
-         !base->is_scope_resolution && base->rhs != nullptr &&
-         base->rhs->kind == ExprKind::kIdentifier) {
+  while (base->kind == ExprKind::kMemberAccess && !base->is_scope_resolution) {
     std::string member(base->rhs->text);
     if (!path.empty()) {
       member += '.';

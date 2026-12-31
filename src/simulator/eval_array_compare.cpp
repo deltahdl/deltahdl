@@ -145,10 +145,7 @@ bool TryDynamicStructEquality(const Expr* expr, SimContext& ctx, Arena& arena,
       expr->op == TokenKind::kEqEqEq || expr->op == TokenKind::kBangEqEq;
   bool logical_eq =
       expr->op == TokenKind::kEqEq || expr->op == TokenKind::kBangEq;
-  if ((!case_eq && !logical_eq) || expr->lhs == nullptr ||
-      expr->rhs == nullptr) {
-    return false;
-  }
+  if (!case_eq && !logical_eq) return false;
   const StructTypeInfo* layout = StructLayoutOfOperand(expr->lhs, ctx);
   const StructTypeInfo* other = StructLayoutOfOperand(expr->rhs, ctx);
   if (layout == nullptr || other == nullptr || layout->is_packed ||

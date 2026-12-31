@@ -17,10 +17,8 @@ namespace delta {
 
 static const ModportExpressionPort* PortNamedBy(const Expr* expr,
                                                 SimContext& ctx) {
-  if (expr == nullptr || !ctx.HasModportExpressions() ||
-      expr->kind != ExprKind::kMemberAccess || expr->is_scope_resolution ||
-      expr->lhs == nullptr || expr->lhs->kind != ExprKind::kIdentifier ||
-      expr->rhs == nullptr || expr->rhs->kind != ExprKind::kIdentifier) {
+  if (!ctx.HasModportExpressions() || expr->kind != ExprKind::kMemberAccess ||
+      expr->is_scope_resolution || expr->lhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
   return ctx.FindModportExpression(ctx.ActiveInstancePrefix() +

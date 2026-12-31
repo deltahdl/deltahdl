@@ -177,12 +177,10 @@ static bool ForInitNeedsScope(const Stmt* stmt) {
 static void ExecFuncForInits(const Stmt* stmt, const FuncExecCtx& exec) {
   for (size_t i = 0; i < stmt->for_inits.size(); ++i) {
     auto* init = stmt->for_inits[i];
-    if (i < stmt->for_init_types.size() &&
-        stmt->for_init_types[i].kind != DataTypeKind::kImplicit && init &&
-        init->lhs && init->lhs->kind == ExprKind::kIdentifier) {
+    if (stmt->for_init_types[i].kind != DataTypeKind::kImplicit) {
       CreateFuncLocalVar(init->lhs->text, stmt->for_init_types[i], init->rhs,
                          exec.ctx, exec.arena);
-    } else if (init) {
+    } else {
       ExecFuncStmt(init, exec);
     }
   }

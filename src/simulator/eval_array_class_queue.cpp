@@ -165,10 +165,8 @@ QueueObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
 }  // namespace
 
 std::string PackageQueueKey(const Expr* base) {
-  if (base == nullptr || base->kind != ExprKind::kMemberAccess ||
-      !base->is_scope_resolution || base->lhs == nullptr ||
-      base->rhs == nullptr || base->lhs->kind != ExprKind::kIdentifier ||
-      base->rhs->kind != ExprKind::kIdentifier) {
+  if (base->kind != ExprKind::kMemberAccess || !base->is_scope_resolution ||
+      base->lhs->kind != ExprKind::kIdentifier) {
     return {};
   }
   return std::string(base->lhs->text) + "." + std::string(base->rhs->text);
@@ -221,8 +219,7 @@ const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
       return nullptr;
     from = MethodScopeClass(ctx);
   } else if (base->kind == ExprKind::kMemberAccess &&
-             base->is_scope_resolution && base->rhs != nullptr &&
-             base->rhs->kind == ExprKind::kIdentifier) {
+             base->is_scope_resolution) {
     from = ScopeResolvedClass(base, ctx, name);
   }
   if (from == nullptr) return nullptr;
@@ -338,8 +335,7 @@ QueueObject* FindQueueOfBase(const Expr* base, SimContext& ctx, Arena& arena,
     return ElementQueueOfSelect(base, ctx, arena, false, owner);
   if (QueueObject* result = MethodResultQueue(base, ctx, arena)) return result;
   if (QueueObject* result = CallResultQueue(base, ctx, arena)) return result;
-  if (base->kind != ExprKind::kMemberAccess || base->lhs == nullptr ||
-      base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
+  if (base->kind != ExprKind::kMemberAccess) {
     return nullptr;
   }
   if (base->is_scope_resolution) return ScopeResolvedQueueProperty(base, ctx);
@@ -460,10 +456,8 @@ const Expr* CallOnReceiver(const Expr* call, const Expr* receiver,
 QueuePropertyReceiver::QueuePropertyReceiver(const Expr* call, SimContext& ctx,
                                              Arena& arena)
     : ctx_(ctx) {
-  const Expr* access =
-      call != nullptr && call->kind == ExprKind::kCall ? call->lhs : call;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr) {
+  const Expr* access = call->kind == ExprKind::kCall ? call->lhs : call;
+  if (access->is_scope_resolution) {
     return;
   }
   const Expr* receiver = access->lhs;

@@ -581,8 +581,7 @@ static bool TryArrayIdentifierCopy(SourceLoc report_loc,
   uint32_t src_size =
       src_resizable ? static_cast<uint32_t>(src_q->elements.size()) : src->size;
 
-  if (!dst->is_dynamic && !dst->is_queue && src_resizable &&
-      dst->size != src_size) {
+  if (!dst->is_dynamic && src_resizable && dst->size != src_size) {
     ctx.GetDiag().Error(report_loc,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));

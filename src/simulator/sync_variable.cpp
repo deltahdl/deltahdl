@@ -96,8 +96,7 @@ void CreateSyncObjectForLocal(const Stmt* stmt, Variable* v, SimContext& ctx,
 }
 
 bool TryLocalSyncNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->lhs == nullptr || stmt->lhs->kind != ExprKind::kIdentifier ||
-      !IsNewCall(stmt->rhs)) {
+  if (stmt->lhs->kind != ExprKind::kIdentifier) {
     return false;
   }
   Variable* v = ctx.FindLocalVariable(stmt->lhs->text);

@@ -29,7 +29,7 @@ static bool TryStoreIntoByteArray(std::string_view name,
                                   const std::string& output, SimContext& ctx,
                                   Arena& arena) {
   const ArrayInfo* ai = ctx.FindArrayInfo(name);
-  if (ai == nullptr || ai->is_dynamic || ai->is_queue ||
+  if (ai == nullptr || ai->is_dynamic ||
       ai->elem_type_kind != DataTypeKind::kByte) {
     return false;
   }

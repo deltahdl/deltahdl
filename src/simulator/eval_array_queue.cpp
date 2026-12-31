@@ -91,9 +91,7 @@ static bool DispatchQueueEval(std::string_view method, QueueObject* q,
 static const StructTypeInfo* QueueElementLayout(const Expr* call,
                                                 SimContext& ctx) {
   const Expr* access = call->lhs;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->lhs == nullptr || access->lhs->kind != ExprKind::kIdentifier)
-    return nullptr;
+  if (access->lhs->kind != ExprKind::kIdentifier) return nullptr;
   return StructLayoutOfName(access->lhs->text, ctx);
 }
 
@@ -217,13 +215,11 @@ struct QueueCall {
 static QueueCall ResolveQueueCall(const Expr* expr, SimContext& ctx,
                                   Arena& arena) {
   QueueCall call;
-  if (expr == nullptr || expr->lhs == nullptr ||
-      expr->lhs->kind != ExprKind::kMemberAccess) {
+  if (expr->lhs == nullptr || expr->lhs->kind != ExprKind::kMemberAccess) {
     return call;
   }
   const Expr* access = expr->lhs;
-  if (access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->is_scope_resolution) {
     return call;
   }
   call.receiver = access->lhs;

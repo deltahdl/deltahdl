@@ -46,9 +46,7 @@ std::string_view FormalLayoutKey(const FunctionArg& param, SimContext& ctx) {
 static bool TryEvalTaggedPatternActual(const FunctionArg& param,
                                        const Expr* actual, SimContext& ctx,
                                        Arena& arena, Logic4Vec& out) {
-  if (actual->kind != ExprKind::kTagged || actual->rhs == nullptr ||
-      actual->lhs == nullptr)
-    return false;
+  if (actual->kind != ExprKind::kTagged || actual->lhs == nullptr) return false;
   const Expr* pattern = UnwrapTypedPattern(actual->lhs);
   if (pattern->kind != ExprKind::kAssignmentPattern) return false;
   std::string_view key = FormalLayoutKey(param, ctx);
@@ -75,7 +73,7 @@ bool TryEvalPatternActual(const FunctionArg& param, const Expr* actual,
 
 bool TryBindTaggedActual(const FunctionArg& param, const Expr* actual,
                          SimContext& ctx) {
-  if (actual->kind != ExprKind::kTagged || actual->rhs == nullptr) return false;
+  if (actual->kind != ExprKind::kTagged) return false;
   std::string_view key = FormalLayoutKey(param, ctx);
   if (key.empty()) return false;
   ctx.SetVariableStructType(param.name, key);

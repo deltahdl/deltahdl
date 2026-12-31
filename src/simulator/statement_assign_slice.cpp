@@ -194,7 +194,7 @@ static bool ResolveSubarray(const Expr* expr, SimContext& ctx, Arena& arena,
   const std::string_view kRoot =
       e->kind == ExprKind::kIdentifier ? e->text : ArrayRootKey(e, arena);
   const ArrayInfo* info = ctx.FindArrayInfo(kRoot);
-  if (info == nullptr || info->is_dynamic || info->is_queue) return false;
+  if (info == nullptr || info->is_dynamic) return false;
   std::vector<DeclaredDim> dims = DeclaredDims(*info);
   if (indices.size() >= dims.size()) return false;
   std::string prefix(kRoot);

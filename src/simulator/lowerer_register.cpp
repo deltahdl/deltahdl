@@ -211,10 +211,8 @@ static bool HoldsXZLiteral(const Expr* expr) {
 }
 
 static const Variable* PackageVariableNamed(const Expr* e, SimContext& ctx) {
-  const bool kPackageName = e->is_scope_resolution && e->lhs != nullptr &&
-                            e->lhs->kind == ExprKind::kIdentifier &&
-                            e->rhs != nullptr &&
-                            e->rhs->kind == ExprKind::kIdentifier;
+  const bool kPackageName =
+      e->is_scope_resolution && e->lhs->kind == ExprKind::kIdentifier;
   if (!kPackageName) return nullptr;
   return ctx.FindVariable(std::string(e->lhs->text) + "." +
                           std::string(e->rhs->text));
@@ -222,9 +220,7 @@ static const Variable* PackageVariableNamed(const Expr* e, SimContext& ctx) {
 
 static bool IsUnknownClassConstant(const Expr* e, SimContext& ctx) {
   const ClassTypeInfo* cls =
-      e->is_scope_resolution && e->lhs != nullptr && e->rhs != nullptr
-          ? ctx.FindClassType(e->lhs->text)
-          : nullptr;
+      e->is_scope_resolution ? ctx.FindClassType(e->lhs->text) : nullptr;
   if (cls == nullptr) return false;
   auto shape = cls->enum_literal_shapes.find(std::string(e->rhs->text));
   return shape != cls->enum_literal_shapes.end() && shape->second.xz != 0;

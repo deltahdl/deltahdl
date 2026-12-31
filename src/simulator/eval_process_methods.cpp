@@ -26,20 +26,16 @@
 namespace delta {
 
 static bool NamesProcessClass(const Expr* scope) {
-  if (!scope) return false;
   if (scope->kind == ExprKind::kIdentifier) return scope->text == "process";
   return scope->kind == ExprKind::kMemberAccess && scope->is_scope_resolution &&
-         scope->lhs && scope->lhs->kind == ExprKind::kIdentifier &&
-         scope->lhs->text == "std" && scope->rhs &&
-         scope->rhs->kind == ExprKind::kIdentifier &&
-         scope->rhs->text == "process";
+         scope->lhs->kind == ExprKind::kIdentifier &&
+         scope->lhs->text == "std" && scope->rhs->text == "process";
 }
 
 static bool NamesProcessSelf(const Expr* callee) {
   if (!callee || callee->kind != ExprKind::kMemberAccess) return false;
   if (!NamesProcessClass(callee->lhs)) return false;
-  return callee->rhs && callee->rhs->kind == ExprKind::kIdentifier &&
-         callee->rhs->text == "self";
+  return callee->rhs->text == "self";
 }
 
 bool TryEvalProcessStaticCall(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -87,9 +83,7 @@ static bool ProcessTypedField(const StructTypeInfo& layout,
 
 static bool ProcessTypedMember(const Expr* access, SimContext& ctx,
                                Arena& arena) {
-  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution ||
-      access->lhs == nullptr || access->rhs == nullptr ||
-      access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution) {
     return false;
   }
   if (const StructTypeInfo* layout = StructLayoutOfOperand(access->lhs, ctx))
@@ -120,10 +114,9 @@ bool NamesProcessHandle(const Expr* recv, SimContext& ctx, Arena& arena) {
 bool ResolveProcessMethodCall(const Expr* call, SimContext& ctx, Arena& arena,
                               ProcessMethodCall& out) {
   const Expr* access = call;
-  if (call != nullptr && call->kind == ExprKind::kCall) access = call->lhs;
+  if (call->kind == ExprKind::kCall) access = call->lhs;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+      access->is_scope_resolution) {
     return false;
   }
   uint64_t handle = 0;

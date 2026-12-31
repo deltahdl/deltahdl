@@ -623,7 +623,7 @@ void Lowerer::LowerVarInit(std::string_view name, const RtlirVariable& var,
   auto* sinfo = ctx_.GetVariableStructType(name);
 
   auto* init = var.init_expr;
-  if (init->kind == ExprKind::kCast && init->lhs &&
+  if (init->kind == ExprKind::kCast &&
       init->lhs->kind == ExprKind::kAssignmentPattern)
     init = init->lhs;
   if (init->kind == ExprKind::kAssignmentPattern && sinfo) {
@@ -644,7 +644,7 @@ void Lowerer::LowerVarInit(std::string_view name, const RtlirVariable& var,
   }
   v->value = CoerceVarInitValue(var, val, width);
 
-  if (var.init_expr->kind == ExprKind::kTagged && var.init_expr->rhs)
+  if (var.init_expr->kind == ExprKind::kTagged)
     ctx_.SetVariableTag(name, var.init_expr->rhs->text);
 }
 

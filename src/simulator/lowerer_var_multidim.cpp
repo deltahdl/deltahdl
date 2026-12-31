@@ -51,7 +51,7 @@ static bool IsDimPattern(const Expr* item) {
 
 static const Expr* ArrayInitPattern(const Expr* init) {
   if (!init) return nullptr;
-  if (init->kind == ExprKind::kCast && init->lhs && IsDimPattern(init->lhs))
+  if (init->kind == ExprKind::kCast && IsDimPattern(init->lhs))
     return init->lhs;
   return IsDimPattern(init) ? init : nullptr;
 }

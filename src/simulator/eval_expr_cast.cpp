@@ -282,7 +282,7 @@ static bool TypeRefCastTarget(const Expr* ref, SimContext& ctx,
   std::string_view name;
   if (written != nullptr) {
     name = written->type_name;
-  } else if (ref->lhs != nullptr) {
+  } else {
     if (ref->lhs->kind != ExprKind::kIdentifier)
       return OperandCastTarget(ref->lhs, ctx, out);
     name = ref->lhs->text;
@@ -392,7 +392,7 @@ static Logic4Vec StreamIntoUnboundedType(const Expr* expr,
 
 static std::optional<UnboundedCastType> UnboundedArrayCastType(
     const Expr* expr, SimContext& ctx) {
-  if (expr->kind != ExprKind::kCast || expr->lhs == nullptr ||
+  if (expr->kind != ExprKind::kCast ||
       expr->lhs->kind == ExprKind::kAssignmentPattern)
     return std::nullopt;
   std::optional<UnboundedCastType> type = UnboundedCastTarget(expr, ctx);
@@ -434,7 +434,6 @@ static bool TryArrayBitStreamCast(const Expr* expr, SimContext& ctx,
   ArrayInfo synth;
   if (!arr_info) {
     if (auto* q = ctx.FindQueue(name)) {
-      synth.is_queue = true;
       synth.elem_width = q->elem_width;
       synth.size = static_cast<uint32_t>(q->elements.size());
       arr_info = &synth;
@@ -442,8 +441,7 @@ static bool TryArrayBitStreamCast(const Expr* expr, SimContext& ctx,
   }
 
   Logic4Vec inner;
-  if (arr_info &&
-      (arr_info->size > 0 || arr_info->is_queue || arr_info->is_dynamic)) {
+  if (arr_info) {
     inner = PackArrayBitStream(name, *arr_info, ctx, arena);
   } else if (auto* aa = ctx.FindAssocArray(name)) {
     inner = PackAssocBitStream(*aa, arena);
@@ -485,8 +483,7 @@ static void WriteSizeCastWord(const Logic4Vec& inner, uint32_t tw,
 
 static bool TrySizeCast(const Expr* expr, SimContext& ctx, Arena& arena,
                         Logic4Vec& out) {
-  if (!expr->text.empty() || expr->rhs == nullptr || expr->lhs == nullptr)
-    return false;
+  if (!expr->text.empty()) return false;
   if (expr->lhs->kind == ExprKind::kAssignmentPattern ||
       expr->rhs->kind == ExprKind::kTypeRef)
     return false;
@@ -566,8 +563,7 @@ static std::vector<uint32_t> PackedDimSpans(const DataType& dtype,
 
 static bool TryTypedPatternCast(const Expr* expr, SimContext& ctx, Arena& arena,
                                 Logic4Vec& out) {
-  if (expr->lhs == nullptr || expr->lhs->kind != ExprKind::kAssignmentPattern)
-    return false;
+  if (expr->lhs->kind != ExprKind::kAssignmentPattern) return false;
   std::string key = CastTypeKey(expr, ctx);
   if (const StructTypeInfo* layout = ctx.FindStructType(key)) {
     out = EvalStructPatternValue(expr->lhs, layout, ctx, arena);

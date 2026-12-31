@@ -305,7 +305,7 @@ bool PackMemberArraySource(const Stmt* stmt, SimContext& ctx, Arena& arena,
 
 bool TryFillArrayFromValue(const Stmt* stmt, const ArrayInfo& dst,
                            SimContext& ctx, Arena& arena) {
-  if (dst.is_dynamic || dst.is_queue || dst.dim_sizes.size() > 1) return false;
+  if (dst.is_dynamic || dst.dim_sizes.size() > 1) return false;
   return TryStringLiteralToArray(stmt, dst, ctx, arena);
 }
 

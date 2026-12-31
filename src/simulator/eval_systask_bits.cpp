@@ -55,7 +55,7 @@ static uint64_t FixedArrayBits(const Expr* arg, SimContext& ctx, Arena& arena) {
   std::string name = ArrayArgPath(arg, arena);
   if (name.empty()) return 0;
   const ArrayInfo* info = ctx.FindArrayInfo(name);
-  if (info == nullptr || info->is_dynamic || info->is_queue ||
+  if (info == nullptr || info->is_dynamic ||
       info->elem_type_kind == DataTypeKind::kString) {
     return 0;
   }
@@ -69,9 +69,7 @@ static uint64_t FixedArrayBits(const Expr* arg, SimContext& ctx, Arena& arena) {
 
 static std::string ScopedTypeName(const Expr* arg) {
   if (arg->kind == ExprKind::kIdentifier) return std::string(arg->text);
-  if (arg->kind != ExprKind::kMemberAccess || !arg->is_scope_resolution ||
-      arg->lhs == nullptr || arg->rhs == nullptr ||
-      arg->rhs->kind != ExprKind::kIdentifier)
+  if (arg->kind != ExprKind::kMemberAccess || !arg->is_scope_resolution)
     return {};
   std::string scope = ScopedTypeName(arg->lhs);
   if (scope.empty()) return {};

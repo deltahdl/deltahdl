@@ -25,10 +25,8 @@
 namespace delta {
 
 static bool IsMemberAccessOn(const Expr* lhs, std::string_view base_name) {
-  return lhs->kind == ExprKind::kMemberAccess && lhs->lhs &&
-         lhs->lhs->kind == ExprKind::kIdentifier &&
-         lhs->lhs->text == base_name && lhs->rhs &&
-         lhs->rhs->kind == ExprKind::kIdentifier;
+  return lhs->kind == ExprKind::kMemberAccess &&
+         lhs->lhs->kind == ExprKind::kIdentifier && lhs->lhs->text == base_name;
 }
 
 static void WriteSelfProperty(ClassObject* self, std::string_view name,
@@ -77,7 +75,7 @@ static bool TryStaticClassNewAssign(const Stmt* stmt,
 
 static bool TrySelfClassNewAssign(const Stmt* stmt, std::string_view field_name,
                                   SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kCall) return false;
+  if (stmt->rhs->kind != ExprKind::kCall) return false;
   if (stmt->rhs->text != "new") return false;
   if (PropertyIsArray(ctx.CurrentMethodClass(), field_name, ctx))
     return TryQueueBlockingAssign(stmt, ctx, arena);

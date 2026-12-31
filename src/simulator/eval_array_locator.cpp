@@ -211,8 +211,7 @@ static bool ExtractLocatorParts(const Expr* expr, Arena& arena,
 static const Expr* LocatorReceiver(const Expr* expr) {
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->rhs == nullptr ||
-      access->rhs->kind != ExprKind::kIdentifier) {
+      access->is_scope_resolution) {
     return nullptr;
   }
   return access->lhs;

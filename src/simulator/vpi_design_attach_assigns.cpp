@@ -482,8 +482,7 @@ bool DottedName(const Expr* expr, std::string& out) {
     out += WithoutScopeMark(expr->text);
     return expr->scope_prefix.empty();
   }
-  if (expr->kind != ExprKind::kMemberAccess || expr->rhs == nullptr ||
-      expr->rhs->kind != ExprKind::kIdentifier || !DottedName(expr->lhs, out)) {
+  if (expr->kind != ExprKind::kMemberAccess || !DottedName(expr->lhs, out)) {
     return false;
   }
   out += '.';

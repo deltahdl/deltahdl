@@ -277,8 +277,7 @@ static SyncProperty ResolveSyncPropertyThroughHandle(const Expr* recv,
 
 static SyncProperty ResolveScopedSyncProperty(const Expr* recv,
                                               SimContext& ctx) {
-  if (recv->lhs == nullptr || recv->lhs->kind != ExprKind::kIdentifier)
-    return {};
+  if (recv->lhs->kind != ExprKind::kIdentifier) return {};
   const ClassTypeInfo* cls = ctx.FindClassType(recv->lhs->text);
   if (cls == nullptr) return {};
   SyncMember member = SyncPropertyMember(cls, recv->rhs->text, ctx);
@@ -292,8 +291,7 @@ SyncProperty ResolveSyncProperty(const Expr* recv, SimContext& ctx,
   if (recv->kind == ExprKind::kIdentifier && recv->text != "this") {
     return ResolveBareSyncProperty(recv->text, ctx);
   }
-  if (recv->kind != ExprKind::kMemberAccess || recv->rhs == nullptr ||
-      recv->rhs->kind != ExprKind::kIdentifier) {
+  if (recv->kind != ExprKind::kMemberAccess) {
     return {};
   }
   if (recv->is_scope_resolution) return ResolveScopedSyncProperty(recv, ctx);
@@ -515,7 +513,6 @@ static void RebindScopedSyncHandle(const Stmt* stmt, bool is_null,
 }
 
 bool TrySyncHandleAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->rhs == nullptr) return false;
   SyncProperty target = ResolveSyncProperty(stmt->lhs, ctx, arena);
   bool is_null =
       stmt->rhs->kind == ExprKind::kIdentifier && stmt->rhs->text == "null";
@@ -593,8 +590,7 @@ static ClassObject* BuiltinBaseReceiver(const Expr* expr,
   }
   const Expr* access = expr->kind == ExprKind::kCall ? expr->lhs : expr;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->rhs == nullptr ||
-      access->rhs->text != method) {
+      access->is_scope_resolution) {
     return nullptr;
   }
   ClassObject* obj = HandleSideObject(access->lhs, ctx, arena);

@@ -280,8 +280,7 @@ const Expr* DottedCallee(const Expr* call) {
   const Expr* callee =
       call->kind == ExprKind::kCall && call->callee.empty() ? call->lhs : call;
   if (callee == nullptr || callee->kind != ExprKind::kMemberAccess ||
-      callee->is_scope_resolution || callee->lhs == nullptr ||
-      callee->rhs == nullptr || callee->rhs->kind != ExprKind::kIdentifier) {
+      callee->is_scope_resolution) {
     return nullptr;
   }
   return callee;
@@ -318,7 +317,7 @@ bool TryPackageScopedCallee(const Expr* call, SimContext& ctx, Arena& arena,
     scoped = call->lhs;
   } else if (call->kind == ExprKind::kMemberAccess &&
              call->is_scope_resolution) {
-    if (call->lhs == nullptr || !call->lhs->elements.empty()) return true;
+    if (!call->lhs->elements.empty()) return true;
     scoped = call;
   } else {
     return false;
@@ -604,11 +603,6 @@ const Stmt* FindStaticLocalDecl(const std::vector<Stmt*>& stmts,
 
 Variable* FunctionStaticLocal(const Expr* member, SimContext& ctx,
                               Arena& arena) {
-  if (member == nullptr || member->kind != ExprKind::kMemberAccess ||
-      member->lhs == nullptr || member->rhs == nullptr ||
-      member->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
   Expr call;
   call.kind = ExprKind::kCall;
   call.lhs = member->lhs;

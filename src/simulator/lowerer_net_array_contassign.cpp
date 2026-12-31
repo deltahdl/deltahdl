@@ -95,8 +95,7 @@ std::optional<ArrayRef> ResolveArrayRef(Expr* e, SimContext& ctx) {
   }
   if (root->kind != ExprKind::kIdentifier) return std::nullopt;
   const ArrayInfo* info = ctx.FindArrayInfo(root->text);
-  if (info == nullptr || info->is_dynamic || info->is_queue)
-    return std::nullopt;
+  if (info == nullptr || info->is_dynamic) return std::nullopt;
   ArrayRef ref{root, info->elem_width, DeclaredSpans(*info), {}};
   ref.fixed.assign(ref.spans.size(), false);
   if (chain.size() > ref.spans.size()) return std::nullopt;

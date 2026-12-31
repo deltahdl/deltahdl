@@ -159,8 +159,7 @@ const ArrayInfo* FixedArrayInfo(const Expr* name, SimContext& ctx,
                                 Arena& arena) {
   if (FindQueueOfBase(name, ctx, arena) != nullptr) return nullptr;
   const ArrayInfo* info = ctx.FindArrayInfo(ArrayRootKey(name, arena));
-  if (info == nullptr || info->is_dynamic || info->is_queue ||
-      info->elements_are_queues)
+  if (info == nullptr || info->is_dynamic || info->elements_are_queues)
     return nullptr;
   return info;
 }
@@ -217,7 +216,7 @@ bool NamedArrayMatches(const Expr* value, const SubarrayType& sub,
 
 bool ValueMatchesSubarray(const Expr* value, const SubarrayType& sub,
                           SimContext& ctx, Arena& arena) {
-  if (value->kind == ExprKind::kCast && value->lhs != nullptr &&
+  if (value->kind == ExprKind::kCast &&
       value->lhs->kind == ExprKind::kAssignmentPattern)
     return TypedefMatches(CastTypeKey(value, ctx), sub, ctx, arena);
   return NamedArrayMatches(value, sub, ctx, arena);

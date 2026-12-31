@@ -212,8 +212,7 @@ static AssocArrayObject* CallReceiverAssoc(const Expr* expr,
     return nullptr;
   }
   const Expr* access = expr->lhs;
-  if (access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->is_scope_resolution) {
     return nullptr;
   }
   method = access->rhs->text;
