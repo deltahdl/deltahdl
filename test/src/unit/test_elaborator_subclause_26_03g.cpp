@@ -108,4 +108,19 @@ endpackage
         "26.3"}});
 }
 
+TEST(EmptyEscapedNameImport, ANameThePackageLacksIsReported) {
+  ExpectReports(R"(package p;
+  int v;
+endpackage
+module top;
+  import p::v;
+  import p::\ ;
+endmodule
+)",
+                {{6,
+                  "explicit import of 'p::', which package 'p' neither "
+                  "declares nor exports",
+                  "26.3"}});
+}
+
 }  // namespace

@@ -552,13 +552,14 @@ const char kDirect[] = "assert property (@(posedge clk) @@);";
 
 TEST(NonStaticMemberInAssertion, EveryStaticMemberIsAccepted) {
   for (const char* form : {"h.sv", "H::sv", "h.sget()", "H::sget()", "H::sh.sv",
-                           "pk::ph.sv", "gh.sv"}) {
+                           "pk::ph.sv", "gh.sv", "{h.sv, a}"}) {
     ExpectMemberAccepted(kDirect, form);
   }
 }
 
 TEST(NonStaticMemberInAssertion, EveryNonStaticMemberHandleIsReported) {
-  for (const char* form : {"h.v", "h.get()", "h.i.v", "h.i.sv"}) {
+  for (const char* form :
+       {"h.v", "h.get()", "h.i.v", "h.i.sv", "{h.v, a}", "{a, {a, h.v}}"}) {
     ExpectMemberReported(kDirect, form);
   }
 }

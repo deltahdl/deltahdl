@@ -21,7 +21,6 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/rtlir_scopes.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -181,16 +180,7 @@ bool RangeHasName(const Range& range, Proj proj, std::string_view name) {
 }
 
 bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
-  auto ptr_name = [](const auto* d) {
-    return d ? d->name : std::string_view{};
-  };
-  auto declares_module_level_param = [&] {
-    for (const auto& p : m->params) {
-      if (p.name != name) continue;
-      if (ParamVisibleFromScopes(p.gen_block_prefix, {})) return true;
-    }
-    return false;
-  };
+  auto ptr_name = [](const auto* d) { return d->name; };
   bool selected_by_a_port =
       std::any_of(m->ports.begin(), m->ports.end(),
                   [&](const RtlirPort& p) { return PortSelectsFrom(p, name); });
@@ -199,7 +189,9 @@ bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
              m->ports, [](const RtlirPort& p) { return p.name; }, name) ||
          RangeHasName(
              m->nets, [](const RtlirNet& n) { return n.name; }, name) ||
-         TakesVariable(m, name, false) || declares_module_level_param() ||
+         TakesVariable(m, name, false) ||
+         RangeHasName(
+             m->params, [](const RtlirParamDecl& p) { return p.name; }, name) ||
          RangeHasName(m->function_decls, ptr_name, name) ||
          RangeHasName(m->let_decls, ptr_name, name) ||
          RangeHasName(m->dpi_import_decls, ptr_name, name) ||
@@ -214,7 +206,6 @@ bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
 bool ChildDeclAllowsMemberCheck(const ModuleDecl* child) {
   if (!child) return false;
   if (child->decl_kind != ModuleDeclKind::kModule) return false;
-  if (!child->modports.empty()) return false;
   for (const auto* item : child->items) {
     if (IsProceduralItemKind(item->kind)) return false;
     if (item->kind == ModuleItemKind::kGenerateFor ||
@@ -490,7 +481,7 @@ void AddConditionalBlock(std::string_view name, bool name_is_generated,
     AddConstructBlocks(body[0], blocks);
     return;
   }
-  if (name.empty() || name_is_generated) return;
+  if (name_is_generated) return;
   ScopeNameSet& names = blocks[name];
   for (const ModuleItem* sub : body) names.AddItem(sub);
 }
@@ -567,10 +558,7 @@ void ReportUndeclaredGenerateBlockMembers(const ModuleDecl* decl,
   std::vector<const Expr*> accesses;
   CollectModuleMemberAccesses(decl, accesses);
   for (const Expr* ma : accesses) {
-    if (ma->is_scope_resolution || ma->rhs == nullptr ||
-        ma->rhs->kind != ExprKind::kIdentifier) {
-      continue;
-    }
+    if (ma->is_scope_resolution) continue;
     std::string_view block;
     const Expr* select_index = nullptr;
     if (!DecodeInstanceArrayBase(ma, block, select_index)) continue;

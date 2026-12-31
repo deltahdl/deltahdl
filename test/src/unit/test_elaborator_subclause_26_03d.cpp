@@ -474,6 +474,20 @@ TEST(ImportedNameVisibility, AHierarchicalReferenceIntoAnInterfaceIsRefused) {
                 4, "26.3");
 }
 
+TEST(ImportedNameVisibility, AGenerateBlocksOwnConstantLeavesTheNameHidden) {
+  const std::string kImporting = std::string(kPackages) +
+                                 "module sub; import p::K;\n"
+                                 "  if (1) begin : g localparam K = 5; end\n"
+                                 "endmodule\n";
+  ExpectRefused(
+      kImporting + "module top; sub u(); int y; initial y = u.K; endmodule\n",
+      "hierarchical reference 'u.K' targets a name imported into 'sub' from a "
+      "package",
+      6, "26.3");
+  ExpectAccepted(kImporting +
+                 "module top; sub u(); int y; initial y = u.g.K; endmodule\n");
+}
+
 TEST(ImportedNameVisibility, DISABLED_AnInterfacePortReferenceIsRefused) {
   ExpectRefused(std::string(kPackages) +
                     "interface ifc; import p::*; endinterface\n"

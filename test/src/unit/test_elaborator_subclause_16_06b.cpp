@@ -127,6 +127,13 @@ TEST(ChandleInAssertion, ASampledValueFunctionOfAChandleIsReported) {
   }
 }
 
+TEST(ChandleInAssertion, AnOperandOfAConcatenationIsReported) {
+  const char kPlace[] = "assert property (@(posedge clk) @@);";
+  ExpectChandleReported(kPlace, "{h != null, a}");
+  ExpectChandleReported(kPlace, "{a, {g, h != null}}");
+  ExpectChandleAccepted(kPlace, "{g, a}");
+}
+
 TEST(ChandleInAssertion, AChandleInTheActionBlockIsAccepted) {
   ExpectChandleAccepted(
       "assert property (@(posedge clk) a) else $display(\"%0d\", @@);",

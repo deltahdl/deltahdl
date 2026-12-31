@@ -566,4 +566,40 @@ TEST(PackageExport, AnImportedCandidateIsACandidateForANamedExport) {
   }
 }
 
+TEST(PackageExport, StarExportHandsOnTheStdNamesItImports) {
+  const std::string kPackages =
+      "package p; import std::process; export *::*; endpackage\n"
+      "package q; import std::*; export *::*; int v = 1; endpackage\n";
+  EXPECT_TRUE(ElabOk(kPackages + "module m; import p::process; import q::*;\n"
+                                 "  int y; initial y = v;\n"
+                                 "endmodule\n"));
+  ElabFixture f;
+  ElaborateSrc(kPackages + "module m;\n  import p::mailbox;\nendmodule\n", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "explicit import of 'p::mailbox', which package "
+                            "'p' neither declares nor exports",
+                            4, "26.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PackageExport, StarExportHandsOnANameImportedByNameAndByWildcard) {
+  const std::string kPackages =
+      "package q; int x = 1; int z = 2; int u = 3; endpackage\n"
+      "package p; import q::*; import q::x; export *::*; int w = z;\n"
+      "endpackage\n";
+  EXPECT_TRUE(ElabOk(kPackages + "module m; import p::*;\n"
+                                 "  int y; initial y = x + z + w;\n"
+                                 "endmodule\n"));
+  ElabFixture f;
+  ElaborateSrc(kPackages +
+                   "module m; import p::*;\n"
+                   "  int y; initial y = u;\n"
+                   "endmodule\n",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved identifier 'u'", 5,
+                            "23.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

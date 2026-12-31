@@ -56,7 +56,6 @@ bool IsBuiltinMethodName(std::string_view method) {
 }  // namespace
 
 const Expr* BuiltinMethodMember(const Expr* expr) {
-  if (!expr) return nullptr;
   const Expr* member = nullptr;
   if (expr->kind == ExprKind::kCall && expr->lhs &&
       expr->lhs->kind == ExprKind::kMemberAccess) {
@@ -66,9 +65,7 @@ const Expr* BuiltinMethodMember(const Expr* expr) {
   } else {
     return nullptr;
   }
-  if (member->is_scope_resolution || !member->rhs ||
-      member->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
+  if (member->is_scope_resolution) return nullptr;
   if (!IsBuiltinMethodName(member->rhs->text)) return nullptr;
   return member;
 }
@@ -76,7 +73,7 @@ const Expr* BuiltinMethodMember(const Expr* expr) {
 namespace {
 
 const std::vector<RtlirEnumMember>* EnumMembers(const Expr* operand) {
-  if (!operand || operand->kind != ExprKind::kIdentifier) return nullptr;
+  if (operand->kind != ExprKind::kIdentifier) return nullptr;
   const RtlirVariable* var = RegisteredDeclarationNamed(operand->text).variable;
   if (!var || var->enum_type_name.empty()) return nullptr;
   return EnumerationNamed(*RegisteredModule(), var->enum_type_name);

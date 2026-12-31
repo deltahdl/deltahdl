@@ -504,4 +504,26 @@ TEST(TypenameConstEval, DISABLED_AVariablySizedArrayFoldsWithItsDimension) {
   EXPECT_EQ(FoldedChars(design, "I"), "int$[int]");
 }
 
+std::string KindOf(const std::string& operand) {
+  return "function string kind();\n"
+         "  return $typename(" +
+         operand +
+         ");\n"
+         "endfunction\n"
+         "module m;\n"
+         "  string k;\n"
+         "  initial k = kind();\n"
+         "endmodule\n";
+}
+
+TEST(TypenameArguments, AUnitsFunctionMayNameABuiltInClass) {
+  EXPECT_TRUE(ElabOk(KindOf("process")));
+  ElabFixture f;
+  ElaborateSrc(KindOf("nosuch"), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved identifier 'nosuch'", 2,
+                            "23.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

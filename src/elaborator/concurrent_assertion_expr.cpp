@@ -2,7 +2,6 @@
 
 #include <string>
 #include <string_view>
-#include <unordered_set>
 
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/rtlir.h"
@@ -15,7 +14,7 @@ namespace delta {
 namespace {
 
 bool NamesChandleVariable(std::string_view name, const RtlirModule* mod) {
-  if (name.empty() || mod == nullptr) return false;
+  if (name.empty()) return false;
   for (const auto& v : mod->variables) {
     if (v.name == name) return v.is_chandle;
   }
@@ -48,7 +47,7 @@ std::string_view FindChandleRef(const Expr* e, const RtlirModule* mod) {
 
 const ClassDecl* HandleClass(std::string_view name, const RtlirModule* mod,
                              const CompilationUnit* unit) {
-  if (name.empty() || mod == nullptr || unit == nullptr) return nullptr;
+  if (name.empty()) return nullptr;
   for (const auto& v : mod->variables) {
     if (v.name != name) continue;
     if (v.class_type_name.empty()) return nullptr;
@@ -59,8 +58,7 @@ const ClassDecl* HandleClass(std::string_view name, const RtlirModule* mod,
 
 bool DeclaresNonStaticMember(const ClassDecl* cls, std::string_view member,
                              const CompilationUnit* unit) {
-  std::unordered_set<const ClassDecl*> seen;
-  while (cls != nullptr && seen.insert(cls).second) {
+  while (cls != nullptr) {
     for (const ClassMember* m : cls->members) {
       std::string_view name = m->method != nullptr ? m->method->name : m->name;
       if (name == member) return !m->is_static;
@@ -74,8 +72,7 @@ bool FindNonStaticMemberRef(const Expr* e, const RtlirModule* mod,
                             const CompilationUnit* unit, std::string& out) {
   if (e == nullptr) return false;
   if (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution &&
-      e->lhs != nullptr && e->lhs->kind == ExprKind::kIdentifier &&
-      e->rhs != nullptr && e->rhs->kind == ExprKind::kIdentifier &&
+      e->lhs->kind == ExprKind::kIdentifier &&
       DeclaresNonStaticMember(HandleClass(e->lhs->text, mod, unit),
                               e->rhs->text, unit)) {
     out = std::string(e->lhs->text) + "." + std::string(e->rhs->text);

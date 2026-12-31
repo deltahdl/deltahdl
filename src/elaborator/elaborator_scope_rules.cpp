@@ -112,7 +112,7 @@ void CollectScopeWalk(const Stmt* s, ScopeWalk& out) {
   }
   if ((s->kind == StmtKind::kBlockingAssign ||
        s->kind == StmtKind::kNonblockingAssign) &&
-      s->lhs && s->lhs->kind == ExprKind::kIdentifier &&
+      s->lhs->kind == ExprKind::kIdentifier &&
       std::find(out.active_loop_vars.begin(), out.active_loop_vars.end(),
                 s->lhs->text) == out.active_loop_vars.end()) {
     out.proc_lhs.emplace_back(s->lhs->text, s->range.start);
@@ -549,7 +549,6 @@ template <typename Provided>
 void ReportUnprovidedPackageMember(const Expr* ref, Provided provided,
                                    DiagEngine& diag) {
   const Expr* member = ref->rhs;
-  if (member == nullptr || member->kind != ExprKind::kIdentifier) return;
   if (provided(ref->lhs->text, member->text)) return;
   diag.Error(ref->lhs->range.start,
              std::format("reference to '{}::{}', which package '{}' neither "

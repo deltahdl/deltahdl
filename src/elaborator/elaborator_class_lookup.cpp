@@ -188,12 +188,11 @@ void RecordNestedClassNames(const ClassDecl& cls, std::string_view scope,
 static std::vector<std::string_view> ScopeChainNames(const Expr* prefix) {
   std::vector<std::string_view> names;
   const Expr* e = prefix;
-  while (e && e->kind == ExprKind::kMemberAccess && e->is_scope_resolution) {
-    if (!e->rhs || e->rhs->kind != ExprKind::kIdentifier) return {};
+  while (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution) {
     names.push_back(e->rhs->text);
     e = e->lhs;
   }
-  if (!e || e->kind != ExprKind::kIdentifier) return {};
+  if (e->kind != ExprKind::kIdentifier) return {};
   names.push_back(e->text);
   return {names.rbegin(), names.rend()};
 }

@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cstddef>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
@@ -17,7 +16,6 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
-#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -48,21 +46,9 @@ static bool StmtRefsThisOrSuper(const Stmt* s) {
   return found;
 }
 
-static void CollectForHeaderNames(const Stmt* s,
-                                  std::unordered_set<std::string_view>& out) {
-  for (size_t k = 0; k < s->for_inits.size() && k < s->for_init_types.size();
-       ++k) {
-    if (s->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
-    const Stmt* init = s->for_inits[k];
-    if (init && init->lhs && init->lhs->kind == ExprKind::kIdentifier) {
-      out.insert(init->lhs->text);
-    }
-  }
-}
-
 std::unordered_set<std::string_view> NamesDeclaredUnder(const Stmt* s) {
-  std::unordered_set<std::string_view> declared;
-  CollectForHeaderNames(s, declared);
+  const std::vector<std::string_view> kHeader = ForHeaderDeclaredNames(s);
+  std::unordered_set<std::string_view> declared(kHeader.begin(), kHeader.end());
   for (auto v : s->foreach_vars) {
     if (!v.empty()) declared.insert(v);
   }
@@ -73,11 +59,9 @@ std::unordered_set<std::string_view> NamesDeclaredUnder(const Stmt* s) {
 }
 
 static bool IsAccessThroughAHandle(const Expr* e) {
-  if (e->kind != ExprKind::kMemberAccess || e->is_scope_resolution) {
-    return false;
-  }
+  if (e->kind != ExprKind::kMemberAccess) return false;
   const Expr* base = e->lhs;
-  return base == nullptr || base->kind != ExprKind::kIdentifier ||
+  return base->kind != ExprKind::kIdentifier ||
          (base->text != "this" && base->text != "super");
 }
 

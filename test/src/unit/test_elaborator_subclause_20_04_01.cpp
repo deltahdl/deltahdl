@@ -113,4 +113,18 @@ TEST(TimescaleRetrievalElab, APrecisionArgumentNamingNothingIsReported) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(TimescaleRetrievalElab, ANameBehindAnEmptyArgumentIsLookedUp) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module top;\n"
+      "  int u;\n"
+      "  initial u = $timeunit(, nosuch);\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "hierarchical name 'nosuch' resolves to no "
+                            "declaration",
+                            3, "23.8"));
+}
+
 }  // namespace

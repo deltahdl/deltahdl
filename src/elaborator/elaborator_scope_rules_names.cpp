@@ -15,7 +15,6 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "lexer/token.h"
-#include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -72,10 +71,6 @@ void AddItemName(std::string_view name, std::string_view origin,
 void AddPackageItemNames(const PackageDecl* pkg, const ModuleItem* pi,
                          ProvidedNames& names) {
   if (!pi->name.empty()) AddItemName(pi->name, pkg->name, names);
-  if (pi->kind == ModuleItemKind::kClassDecl && pi->class_decl &&
-      !pi->class_decl->name.empty()) {
-    names.emplace(pi->class_decl->name, pkg->name);
-  }
   if (pi->kind == ModuleItemKind::kNestedModuleDecl) {
     names.emplace(pi->nested_module_decl->name, pkg->name);
   }
@@ -554,13 +549,9 @@ static void CollectProcRhsIdentsIn(
 
 std::vector<std::string_view> ForHeaderDeclaredNames(const Stmt* s) {
   std::vector<std::string_view> names;
-  for (size_t k = 0; k < s->for_inits.size() && k < s->for_init_types.size();
-       ++k) {
-    const Stmt* fi = s->for_inits[k];
+  for (size_t k = 0; k < s->for_inits.size(); ++k) {
     if (s->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
-    if (fi && fi->lhs && fi->lhs->kind == ExprKind::kIdentifier) {
-      names.push_back(fi->lhs->text);
-    }
+    names.push_back(s->for_inits[k]->lhs->text);
   }
   return names;
 }
@@ -620,8 +611,8 @@ void CollectSubroutineLocalNames(const ModuleItem* item,
     InsertEnumConstantNames(arg.data_type, names);
   }
   for (const auto* stmt : item->func_body_stmts) {
-    if (stmt != nullptr && stmt->kind == StmtKind::kBlockItemDecl &&
-        stmt->decl_item != nullptr && !stmt->decl_item->name.empty()) {
+    if (stmt->kind == StmtKind::kBlockItemDecl &&
+        !stmt->decl_item->name.empty()) {
       names.insert(stmt->decl_item->name);
     }
     CollectProcReadableNames(stmt, names);

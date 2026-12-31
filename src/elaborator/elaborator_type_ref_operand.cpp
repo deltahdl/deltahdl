@@ -216,9 +216,8 @@ static const std::vector<DataType>& NoArguments() {
 
 std::optional<DataType> ElaboratorOperationRules::ClassScopedCallType(
     const Expr* scoped) const {
-  if (unit_ == nullptr || scoped == nullptr ||
-      scoped->kind != ExprKind::kMemberAccess || !scoped->is_scope_resolution ||
-      scoped->rhs == nullptr) {
+  if (scoped == nullptr || scoped->kind != ExprKind::kMemberAccess ||
+      !scoped->is_scope_resolution) {
     return std::nullopt;
   }
   std::vector<const ClassDecl*> chain =

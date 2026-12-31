@@ -892,4 +892,65 @@ TEST(StdObjectPaths, AnUnresolvedInstanceHoldsNothingToJudge) {
   }
 }
 
+TEST(HierarchicalNameElaboration,
+     ABlockLocalNamedLikeAnInstanceIsNoPathIntoItsModule) {
+  EXPECT_TRUE(
+      ElabOk("module c;\n"
+             "  class C; endclass\n"
+             "endmodule\n"
+             "module m;\n"
+             "  c u();\n"
+             "  typedef struct { int C; } s_t;\n"
+             "  int y;\n"
+             "  initial begin\n"
+             "    s_t u;\n"
+             "    u.C = 1;\n"
+             "    y = u.C;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(HierarchicalNameElaboration, ABlockACaseGenerateSelectsIsPartOfAPath) {
+  EXPECT_TRUE(
+      ElabOk("module c #(parameter int P = 1);\n"
+             "  case (P)\n"
+             "    1: begin : g\n"
+             "      int b = 5;\n"
+             "    end\n"
+             "    default: begin : h\n"
+             "    end\n"
+             "  endcase\n"
+             "endmodule\n"
+             "module m;\n"
+             "  c u();\n"
+             "  int y;\n"
+             "  initial y = u.g.b;\n"
+             "endmodule\n"));
+}
+
+TEST(InstanceSelectRules, AConstantFunctionSelectsAndZeroIsBelowTheRange) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module c; int a; endmodule\n"
+      "module m;\n"
+      "  function int pick();\n"
+      "    bit [1:0] r;\n"
+      "    r[0] = 1'b1;\n"
+      "    return r;\n"
+      "  endfunction\n"
+      "  c u [3:1] ();\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    y = u[pick()].a;\n"
+      "    y = u[0].a;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "instance select [0] is out of range for instance array 'u' [3:1]", 12,
+      "23.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

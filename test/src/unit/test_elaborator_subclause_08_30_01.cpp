@@ -489,4 +489,21 @@ TEST(ClassConstraintElaboration,
   }
 }
 
+TEST(ClassConstraintElaboration,
+     AModulesOwnWeakReferenceClassTakesItsConstructor) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  class weak_reference;\n"
+      "    function new(int a, int b); endfunction\n"
+      "  endclass\n"
+      "  initial begin\n"
+      "    automatic weak_reference w = new(4, 5);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

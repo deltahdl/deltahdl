@@ -89,7 +89,6 @@ static const ClassDecl* SpecializedParamClass(const Expr* expr) {
   if (!g_param_class_registry) return nullptr;
   const Expr* base = expr->lhs;
   if (!ArgumentsWrittenAlong(base)) return nullptr;
-  if (!expr->rhs || expr->rhs->kind != ExprKind::kIdentifier) return nullptr;
   const ClassDecl* cls = ClassNamedBy(base);
   if (cls == nullptr) return nullptr;
   return WritesArguments(*base) && cls->params.empty() ? nullptr : cls;
