@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "elaborator/rtlir.h"
 #include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
 #include "helpers_config_params.h"
