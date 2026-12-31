@@ -75,6 +75,16 @@
     ],
     "PostToolUse": [
       {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/started_label.py\"",
+            "timeout": 90
+          }
+        ]
+      },
+      {
         "matcher": "TaskCreate|TaskUpdate",
         "hooks": [
           {

@@ -9,7 +9,7 @@ import rules
 
 BEGAN = "bf7434407c89908112372057bb747372f96eec2d"
 REFS = re.compile(r"^Refs #(\d+)$", re.MULTILINE)
-OPEN = "OPEN"
+OPEN, CLOSED = "OPEN", "CLOSED"
 HOOKS_LABEL = "hooks"
 STARTED_LABEL = "already started"
 LABELS = "labels(first: 20) { nodes { name } }"
@@ -48,9 +48,12 @@ def answers(
     return {number: found[key] for number, key in keys.items()}
 
 
+def labels(answer: Answer) -> set[str]:
+    return {label["name"] for label in answer["labels"]["nodes"]}
+
+
 def for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
-    labels = {label["name"] for label in answer["labels"]["nodes"]}
-    return bool(labels & (skipped | {rules.DECISION_LABEL}))
+    return bool(labels(answer) & (skipped | {rules.DECISION_LABEL}))
 
 
 def open_blockers(answer: Answer) -> list[Answer]:
@@ -67,10 +70,10 @@ def to_work(number: str, answer: Answer, skipped: frozenset[str]) -> list[str]:
     return [str(held["number"]) for held in open_blockers(answer)] or [number]
 
 
-def with_label(root: Path, label: str) -> list[Answer]:
+def with_label(root: Path, label: str, state: str = OPEN) -> list[Answer]:
     found, after = list[Answer](), ""
     while True:
-        listed = f'issues(labels: ["{label}"], states: {OPEN}, first: 100{after})'
+        listed = f'issues(labels: ["{label}"], states: {state}, first: 100{after})'
         wanted = f"pageInfo {{ hasNextPage endCursor }} nodes {{ number {FIELDS} }}"
         told = github.told_of(root, f"{listed} {{ {wanted} }}")["issues"]
         found += told["nodes"]

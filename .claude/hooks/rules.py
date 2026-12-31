@@ -51,8 +51,10 @@ assert-coverage-unit-tests alone left out; fourth what is started, every open is
 'already started' and not 'needs decision', until it is closed; fifth the open issues without a \
 label; then the other tasks in the task list; and last autopilot. In the fifth an issue that waits \
 for a person's decision holds nothing up, and one that another open issue blocks has that one \
-worked in its place. The label alone marks an issue as started, whatever commits name it, so put \
-it on an issue when its work begins. A fix that waits for its run finishes nothing, so once a push \
+worked in its place. The label alone marks an issue as started, whatever commits name it, and \
+.claude/hooks/started_label.py puts it on: on the issue that the task in progress names once a \
+file of the repository is changed, and on one that a commit not pushed yet names. It takes the \
+label off when the issue is closed. A fix that waits for its run finishes nothing, so once a push \
 is out nothing new is begun until a run shows every issue it names solved and each is closed. A \
 change to deltahdl is declared with python3 .claude/scripts/lrm.py work --for <name> <clause> ..., \
 and its commit names the same: the failed job by its name, an issue that is started, or once none \

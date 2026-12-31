@@ -255,6 +255,25 @@ def test_a_task_holds_one_issue_unless_it_only_closes_them(
     assert [allowed(tool, **given) for tool, given in asked] == [False, True, False]
 
 
+def test_an_issue_is_labelled_once_a_file_is_changed_for_it(
+    claude_code: Callable[..., list[str]], project: Path, program: Callable[[str, str], Path],
+    listed: Callable[..., None], tmp_path: Path,
+) -> None:
+    listed(1, "Task #1 · Mend #70")
+    bare = {"state": "OPEN", "labels": {"nodes": []}, "blockedBy": {"nodes": []}}
+    held, edits = json.dumps({"data": {"repository": {"i70": bare}}}), tmp_path / "edits.txt"
+    program("gh", f"""
+if sys.argv[1] == "issue":
+    open({str(edits)!r}, "a").write(" ".join(sys.argv[1:]))
+else:
+    print({held!r})
+""")
+    path = project / "README.md"
+    path.write_text("Changed.\n")
+    claude_code("PostToolUse", "Edit", tool_name="Edit", tool_input={"file_path": str(path)})
+    assert edits.read_text() == "issue edit 70 --add-label already started"
+
+
 @pytest.mark.parametrize("name", SKILLS)
 def test_a_skill_is_short_enough_to_outlive_a_compaction_whole(name: str) -> None:
     assert len((CLAUDE / "skills" / name / "SKILL.md").read_text()) < KEPT_OF_A_SKILL

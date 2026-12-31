@@ -7,7 +7,7 @@ metadata:
 
 # Finish what is started
 
-What is begun is brought to an end before anything else is begun. An issue is started while it carries the label `already started` and not `needs decision`, by the user's choice of 2026-12-31; commits that name it count for nothing here, so the label goes on when its work begins. `.claude/hooks/priorities.py` refuses work on deltahdl for any other issue while a started one is open. A fix that waits for CI finishes nothing: nobody knows yet whether it solves its issue. This note holds what the hook can't:
+What is begun is brought to an end before anything else is begun. An issue is started while it carries the label `already started` and not `needs decision`, by the user's choice of 2026-12-31; commits that name it count for nothing here. `.claude/hooks/started_label.py` puts the label on once files are changed for the issue and takes it off when the issue is closed. `.claude/hooks/priorities.py` refuses work on deltahdl for any other issue while a started one is open. A fix that waits for CI finishes nothing: nobody knows yet whether it solves its issue. This note holds what the hook can't:
 
 - Among the started ones, take first those nearest to done: one a passing run already shows solved is closed, then one short of a test or a few gaps, then the rest.
 - A problem met on the way is filed as an issue the moment it is found, and so is a trace or lead put down unfinished, with what it found and what is still to find out. Its fix waits. Neither a task nor a commit is made for it to get it past the hook. A lint error is the exception, by the user's choice of 2026-12-27: it gets no issue and is fixed as the failing job it is.
