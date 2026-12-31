@@ -87,6 +87,27 @@ TEST(RandsequenceProductionArguments,
        {9, "missing argument 'a' in call to 'mix'", "13.5.3"}});
 }
 
+TEST(RandsequenceProductionArguments,
+     AnArgumentOfAnItemNamedAndLeftEmptyIsReported) {
+  ExpectOnly(
+      "module t;\n"
+      "  int total;\n"
+      "  initial begin\n"
+      "    randsequence (main)\n"
+      "      main : gen(.a(), .s(\"x\"))\n"
+      "             gen(1, .s())\n"
+      "             gen(.s(\"x\"), .a(1))\n"
+      "             opt(.s(), .a())\n"
+      "             opt(.a(1), .s()) ;\n"
+      "      gen (int a, string s) : { total += a; } ;\n"
+      "      opt (int a = 7, string s = \"z\") : { total += a; } ;\n"
+      "    endsequence\n"
+      "  end\n"
+      "endmodule\n",
+      {{5, "missing argument 'a' in call to 'gen'", "13.5.3"},
+       {6, "missing argument 's' in call to 'gen'", "13.5.3"}});
+}
+
 TEST(RandsequenceProductionArguments, ANameThatIsNoFormalIsReported) {
   ExpectOnly(
       "module t;\n"

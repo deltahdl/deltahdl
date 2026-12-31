@@ -131,6 +131,39 @@ TEST(ArgumentBindingElaboration, ANamedTaskCallOmittingAFormalWithoutADefault) {
       ErrorOnLine(f.diag.Diagnostics(), LineHolding(kSrc, "t(.a(1));")));
 }
 
+TEST(ArgumentBindingElaboration, ANamedAndEmptyArgumentNeedsADefault) {
+  const std::string kSrc =
+      "module m;\n"
+      "  int x;\n"
+      "  function automatic int f(int j); return j; endfunction\n"
+      "  function automatic int g(int j, int d = 2); return j + d; "
+      "endfunction\n"
+      "  task automatic t(int j, int k = 1); endtask\n"
+      "  initial begin\n"
+      "    x = f(.j());\n"
+      "    x = g(.d(), .j());\n"
+      "    t(.j(), .k(2));\n"
+      "    x = f(.j(4));\n"
+      "    x = g(.d(), .j(4));\n"
+      "    x = g(4, .d());\n"
+      "    t(.k(), .j(3));\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (const auto& [kText, kCallee] :
+       {std::pair<const char*, const char*>{"x = f(.j());", "f"},
+        {"x = g(.d(), .j());", "g"},
+        {"t(.j(), .k(2));", "t"}}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::string("missing argument 'j' in call to '") + kCallee + "'",
+        LineHolding(kSrc, kText), "13.5.3"))
+        << kText;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3U);
+}
+
 TEST(ArgumentBindingElaboration,
      DISABLED_ANamedScopedCallOmittingAFormalWithoutADefault) {
   const std::string kSrc = ScopedCalleesSrc(

@@ -284,12 +284,37 @@ TEST(DefaultArgumentElaboration,
   }
 }
 
+constexpr ArrayMethodCase kBuiltInCallsNamingAnEmptyArgument[] = {
+    {.declared = "int a [int];",
+     .statement = "void'({A}.exists(.index()));",
+     .message = "missing argument 'index' in call to 'exists'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.insert(.index(), .item(3));",
+     .message = "missing argument 'index' in call to 'insert'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.insert(.index(0), .item());",
+     .message = "missing argument 'item' in call to 'insert'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.insert(0, .item());",
+     .message = "missing argument 'item' in call to 'insert'",
+     .subclause = "13.5.3"}};
+
+TEST(DefaultArgumentElaboration,
+     ABuiltInArrayMethodsNamedAndEmptyArgumentIsReportedInEveryPlace) {
+  for (const ArrayMethodCase& wrong : kBuiltInCallsNamingAnEmptyArgument) {
+    ExpectReportedInEveryPlace(wrong);
+  }
+}
+
 TEST(DefaultArgumentElaboration,
      ABuiltInArrayMethodGivenItsArgumentsIsAcceptedInEveryPlace) {
   for (const char* statement :
-       {"void'({A}.exists(1));", "void'({A}.first(k));", "void'({A}.last(k));",
-        "void'({A}.next(k));", "void'({A}.prev(k));", "{A}.delete();",
-        "{A}.delete(1);"}) {
+       {"void'({A}.exists(1));", "void'({A}.exists(.index(1)));",
+        "void'({A}.first(k));", "void'({A}.last(k));", "void'({A}.next(k));",
+        "void'({A}.prev(k));", "{A}.delete();", "{A}.delete(1);"}) {
     ExpectAcceptedInEveryPlace("int a [int];", statement);
   }
   for (const char* statement :

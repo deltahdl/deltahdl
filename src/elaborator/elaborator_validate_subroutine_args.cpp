@@ -44,7 +44,9 @@ static bool IsValidOutputArg(const Expr* e) {
 bool IsArgProvided(const GivenArguments& given, size_t i,
                    std::string_view name) {
   if (i < given.PositionalCount()) return given.args[i] != nullptr;
-  return std::ranges::find(given.names, name) != given.names.end();
+  const auto kNamed = std::ranges::find(given.names, name);
+  if (kNamed == given.names.end()) return false;
+  return *(given.args.end() - (given.names.end() - kNamed)) != nullptr;
 }
 
 static void CheckRequiredArgs(const GivenArguments& given,
