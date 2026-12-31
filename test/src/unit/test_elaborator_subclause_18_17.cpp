@@ -425,6 +425,23 @@ TEST(RandsequenceProductionReturns,
 }
 
 TEST(RandsequenceProductionReturns,
+     AForeachVariableOverAnArrayAroundTheGenerateBlockHidesAPort) {
+  EXPECT_TRUE(
+      ElabOk("class C; endclass\n"
+             "module t;\n"
+             "  int arr[4];\n"
+             "  if (1) begin : g\n"
+             "    initial\n"
+             "      randsequence (main)\n"
+             "        main : mk(null) ;\n"
+             "        int mk (C v) : { foreach (arr[v]) return v; "
+             "return 0; } ;\n"
+             "      endsequence\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(RandsequenceProductionReturns,
      AVariableOfTheBlockAroundTheRandsequenceIsChecked) {
   ElabFixture f;
   EXPECT_FALSE(
