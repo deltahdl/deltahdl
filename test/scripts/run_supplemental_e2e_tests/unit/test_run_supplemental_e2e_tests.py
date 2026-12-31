@@ -100,9 +100,9 @@ def test_a_differing_artifact_fails_a_case_that_matches_otherwise(
 
 
 def test_a_blank_line_names_no_argument(rst: ModuleType) -> None:
-    with _files(rst, args="--lint-only\n\n--synth\n"):
+    with _files(rst, args="--lint-only\n\n--dump-ir\n"):
         command = rst.command_line(CASE)
-    assert command[2:] == ["--lint-only", "--synth"]
+    assert command[2:] == ["--lint-only", "--dump-ir"]
 
 
 def test_a_case_without_an_args_file_runs_the_source_path_alone(

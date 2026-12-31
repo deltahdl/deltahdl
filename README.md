@@ -30,14 +30,6 @@ deltahdl [options] <source-files...>
 | `--dump-ast` | Print AST to stdout |
 | `--dump-ir` | Print RTLIR to stdout |
 
-### Synthesis Options
-
-| Option | Description |
-| --- | --- |
-| `--synth` | Enable synthesis mode |
-| `--no-opt` | Skip optimization passes |
-| `--dump-aig` | Print AIG to stdout |
-
 ### Viewport Access Values
 
 A decryption envelope's `viewport` pragma expression (IEEE 1800-2023 §34.5.32) names an object of the envelope and an access value that relaxes the object's protection. The standard leaves the access values to the implementation; DeltaHDL defines two:
@@ -61,12 +53,6 @@ Lint-only (parse and elaborate without simulating):
 
 ```sh
 deltahdl --lint-only design.sv
-```
-
-Synthesize a design to an and-inverter graph and print its size:
-
-```sh
-deltahdl --synth --top alu alu.sv
 ```
 
 Use an options file:
