@@ -53,6 +53,30 @@ TEST(ModportExpressionSim, NonblockingWriteReachesTheExpression) {
             "before=16\nafter=21\n");
 }
 
+TEST(ModportExpressionSim, AnIntraAssignmentDelayHoldsTheWriteBack) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface I;\n"
+                       "  logic [7:0] r = 8'h03;\n"
+                       "  modport B(output .P(r[7:4]));\n"
+                       "endinterface\n"
+                       "module MB(I.B i);\n"
+                       "  logic [3:0] v = 4'd5;\n"
+                       "  initial i.P = #2 v;\n"
+                       "  initial #1 v = 4'd9;\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  I i1();\n"
+                       "  MB u1(i1.B);\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"before=%h\", i1.r);\n"
+                       "    #2 $display(\"after=%h\", i1.r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "before=03\nafter=53\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 std::string RunWithoutErrors(const std::string& src) {
   SimFixture f;
   auto out = RunCapture(src, f);

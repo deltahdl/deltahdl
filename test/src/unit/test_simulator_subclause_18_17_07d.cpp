@@ -165,4 +165,20 @@ TEST(ValuePassingRun, TheTopLevelProductionTakesItsDefaults) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ValuePassingRun, AnEmptyStringReachesAStringFormal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  string none;\n"
+                       "  initial\n"
+                       "    randsequence (main)\n"
+                       "      main : gen(none) gen(\"abc\") gen ;\n"
+                       "      gen (string s = none) : { $display(\"<%s> %0d\", "
+                       "s, s == \"\"); } ;\n"
+                       "    endsequence\n"
+                       "endmodule\n",
+                       f),
+            "<> 1\n<abc> 0\n<> 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

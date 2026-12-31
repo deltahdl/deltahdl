@@ -767,8 +767,6 @@ void PerformBlockingAssign(const Expr* lhs, const Logic4Vec& rhs_val,
     AssignResolvedVariable(var, owned, arena);
   } else if (lhs->kind == ExprKind::kMemberAccess) {
     WriteStructField(lhs, owned, ctx);
-  } else if (lhs->kind == ExprKind::kIdentifier) {
-    TryFuncClassPropertyWrite(lhs, owned, ctx, arena);
   }
 }
 

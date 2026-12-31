@@ -57,19 +57,13 @@ void BindProductionFormals(const RsProduction* production,
     const auto& port = production->ports[i];
     uint32_t w = DeclaredTypeWidth(port.data_type, ctx);
     const std::optional<Logic4Vec>& actual = actuals[i];
-    Logic4Vec val;
-    if (actual.has_value()) {
-      val = *actual;
-    } else if (port.default_value != nullptr) {
-      val = EvalExpr(port.default_value, ctx, arena, w);
-    } else {
-      val = MakeLogic4VecVal(arena, w ? w : 32, 0);
-    }
-    val = ResizeToWidth(val, w, arena);
-    uint32_t vw = val.width ? val.width : (w ? w : 32);
+    const Logic4Vec kVal = ResizeToWidth(
+        actual.has_value() ? *actual
+                           : EvalExpr(port.default_value, ctx, arena, w),
+        w, arena);
     auto* var = ctx.CreateLocalVariable(
-        port.name, vw, DeclaredTypeIsSigned(port.data_type, ctx));
-    var->value = val;
+        port.name, kVal.width, DeclaredTypeIsSigned(port.data_type, ctx));
+    var->value = kVal;
   }
 }
 

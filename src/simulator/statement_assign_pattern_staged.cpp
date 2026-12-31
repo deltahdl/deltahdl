@@ -27,11 +27,6 @@ struct StagedQueue {
   QueueObject* staged = nullptr;
 };
 
-struct StagedArray {
-  std::vector<StagedLeaf> leaves;
-  std::vector<StagedQueue> queues;
-};
-
 void EmptyLike(const QueueObject& target, QueueObject& queue) {
   queue = target;
   queue.elements.clear();
@@ -51,31 +46,18 @@ StagedLeaf StageLeaf(const std::string& target_name,
   return StagedLeaf{.target = target, .staged = leaf};
 }
 
-void StageQueue(const std::string& target_name, const std::string& staged_name,
-                StagedArray& staged, SimContext& ctx, Arena& arena) {
-  QueueObject* target = ctx.FindQueue(target_name);
-  QueueObject* queue =
-      ctx.CreateQueue(*arena.Create<std::string>(staged_name),
-                      target->elem_width, target->max_size, target->is_4state);
-  EmptyLike(*target, *queue);
-  staged.queues.push_back(StagedQueue{.target = target, .staged = queue});
-}
-
-StagedArray StageArray(std::string_view arr_name, const ArrayInfo& info,
-                       SimContext& ctx, Arena& arena) {
-  StagedArray staged;
+std::vector<StagedLeaf> StageArray(std::string_view arr_name,
+                                   const ArrayInfo& info, SimContext& ctx,
+                                   Arena& arena) {
+  std::vector<StagedLeaf> staged;
   ctx.RegisterArrayInScope(kStagedPattern, info);
   const uint32_t kCount = ArrayElementCount(info);
+  staged.reserve(kCount);
   for (uint32_t k = 0; k < kCount; ++k) {
     const std::string kSuffix = ArrayElementSuffixAt(info, k);
-    const std::string kTarget = std::string(arr_name) + kSuffix;
-    const std::string kStaged = std::string(kStagedPattern) + kSuffix;
-    if (info.elements_are_queues) {
-      StageQueue(kTarget, kStaged, staged, ctx, arena);
-    } else {
-      staged.leaves.push_back(
-          StageLeaf(kTarget, kStaged, info.elem_width, ctx, arena));
-    }
+    staged.push_back(StageLeaf(std::string(arr_name) + kSuffix,
+                               std::string(kStagedPattern) + kSuffix,
+                               info.elem_width, ctx, arena));
   }
   return staged;
 }
@@ -86,14 +68,12 @@ void InstallStagedQueue(QueueObject& target, const QueueObject& staged) {
   target.generation = kGeneration + 1;
 }
 
-void InstallStagedArray(const StagedArray& staged) {
-  for (const StagedLeaf& leaf : staged.leaves) {
+void InstallStagedArray(const std::vector<StagedLeaf>& staged) {
+  for (const StagedLeaf& leaf : staged) {
     if (leaf.target->is_forced) continue;
     leaf.target->value = leaf.staged->value;
     leaf.target->NotifyWatchers();
   }
-  for (const StagedQueue& queue : staged.queues)
-    InstallStagedQueue(*queue.target, *queue.staged);
 }
 
 }  // namespace
@@ -102,7 +82,8 @@ void AssignPatternToArray(std::string_view arr_name, const ArrayInfo& info,
                           const Expr* rhs, SimContext& ctx, Arena& arena) {
   const StructTypeInfo* layout = StructLayoutOfName(arr_name, ctx);
   ctx.PushScope();
-  const StagedArray kStaged = StageArray(arr_name, info, ctx, arena);
+  const std::vector<StagedLeaf> kStaged =
+      StageArray(arr_name, info, ctx, arena);
   DistributePatternWithLayout(
       {.name = kStagedPattern, .info = info, .layout = layout}, rhs, ctx,
       arena);
