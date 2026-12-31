@@ -124,7 +124,6 @@ static void CollectInterfacePureVirtualMethods(
   if (!visited.insert(spec.key).second) return;
   for (const auto* m : iface->members) {
     if (m->kind != ClassMemberKind::kMethod || !m->is_pure_virtual) continue;
-    if (!m->method) continue;
     out[m->method->name].push_back({spec, m->method});
   }
   ForEachInterfaceParent(
@@ -240,9 +239,8 @@ static const ModuleItem* FindMethodNameConflictImpl(
     const ClassDecl* cls, std::string_view method_name,
     const CompilationUnit* unit) {
   for (const auto* cm : cls->members) {
-    if (cm->kind == ClassMemberKind::kMethod && cm->method &&
-        cm->method->name == method_name &&
-        (cm->is_virtual || cm->is_pure_virtual)) {
+    if (cm->kind == ClassMemberKind::kMethod &&
+        cm->method->name == method_name && cm->is_virtual) {
       return cm->method;
     }
   }
@@ -340,7 +338,6 @@ static void CheckInterfaceMethods(const ClassDecl* cls,
                                   DiagEngine& diag) {
   for (const auto* im : iface.decl->members) {
     if (im->kind != ClassMemberKind::kMethod || !im->is_pure_virtual) continue;
-    if (!im->method) continue;
     const auto* impl =
         FindConcreteMethodInHierarchy(cls, im->method->name, unit);
     if (!impl) {
@@ -378,9 +375,8 @@ static bool VirtualClassAddressesPrototype(const ClassDecl* cls,
                                            const CompilationUnit* unit) {
   for (const auto* walk = cls; walk; walk = FindBaseClass(walk, unit)) {
     for (const auto* m : walk->members) {
-      if (m->kind == ClassMemberKind::kMethod && m->method &&
-          m->method->name == method_name &&
-          (m->is_virtual || m->is_pure_virtual)) {
+      if (m->kind == ClassMemberKind::kMethod &&
+          m->method->name == method_name && m->is_virtual) {
         return true;
       }
     }
@@ -390,8 +386,7 @@ static bool VirtualClassAddressesPrototype(const ClassDecl* cls,
 
 void ElaboratorClassRules::ValidateVirtualClassInterfaceObligations(
     const ClassDecl* cls, const ScopeMap& params) {
-  if (!cls->is_virtual || cls->is_interface || cls->implements_types.empty())
-    return;
+  if (!cls->is_virtual || cls->implements_types.empty()) return;
   std::unordered_set<std::string> seen_iface;
   TypeSubst outer;
   ClassLookup look{unit_, params};
@@ -569,7 +564,7 @@ CollectImplementedTypedefOwners(const ClassDecl* cls, const ClassLookup& look) {
 
 void ElaboratorClassRules::ValidateImplementsTypeAccess(
     const ClassDecl* cls, const ScopeMap& params) {
-  if (cls->is_interface || cls->implements_types.empty()) return;
+  if (cls->implements_types.empty()) return;
 
   ClassLookup look{unit_, params};
   std::unordered_map<std::string_view, std::string_view> owning_iface =

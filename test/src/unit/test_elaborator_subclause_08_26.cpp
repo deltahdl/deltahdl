@@ -525,4 +525,23 @@ TEST(InterfaceClassElaboration,
   }
 }
 
+TEST(InterfaceClassContent, AnImplementingClassOwesNoMethodThatIsNotPure) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class I;\n"
+      "  pure virtual function void f();\n"
+      "  function void g(); endfunction\n"
+      "endclass\n"
+      "class C implements I;\n"
+      "  virtual function void f(); endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface class 'I' has a method that is not pure virtual", 3, "8.26"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

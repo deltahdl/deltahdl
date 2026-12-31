@@ -460,4 +460,40 @@ TEST(InterfaceClassDiamondElaboration,
   }
 }
 
+TEST(InterfaceClassDiamondInheritance, OneInterfaceClassImplementedTwice) {
+  EXPECT_TRUE(
+      ElabOk("interface class I;\n"
+             "  pure virtual function void f();\n"
+             "endclass\n"
+             "class B implements I;\n"
+             "  virtual function void f(); endfunction\n"
+             "endclass\n"
+             "class D extends B implements I;\n"
+             "endclass\n"
+             "virtual class V implements I, I;\n"
+             "  pure virtual function void f();\n"
+             "endclass\n"
+             "module m;\n"
+             "endmodule\n"));
+}
+
+TEST(InterfaceClassDiamondInheritance, AClassImplementsATypedefsDiamond) {
+  EXPECT_TRUE(
+      ElabOk("interface class A;\n"
+             "  typedef int t;\n"
+             "endclass\n"
+             "interface class B extends A;\n"
+             "endclass\n"
+             "interface class C extends A;\n"
+             "endclass\n"
+             "interface class D extends B, C;\n"
+             "endclass\n"
+             "class X #(type T = int) implements D;\n"
+             "  typedef byte own_t;\n"
+             "  own_t v;\n"
+             "endclass\n"
+             "module m;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

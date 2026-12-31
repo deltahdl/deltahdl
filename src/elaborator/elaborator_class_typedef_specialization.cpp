@@ -210,7 +210,7 @@ struct SpecializationCtx {
 
 std::optional<SpecializedClassType> SpecializeType(
     const DataType& type, const std::vector<Expr*>& unpacked_dims,
-    const SpecializationCtx& ctx, std::size_t followed);
+    const SpecializationCtx& ctx);
 
 void SetMemberType(StructMember& m, const SpecializedClassType& spec,
                    Arena& arena) {
@@ -231,11 +231,9 @@ void SetMemberType(StructMember& m, const SpecializedClassType& spec,
   m.unpacked_dims = spec.unpacked_dims;
 }
 
-bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx,
-                       std::size_t followed) {
+bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx) {
   for (StructMember& m : type.struct_members) {
-    auto spec =
-        SpecializeType(MemberWrittenType(m), m.unpacked_dims, ctx, followed);
+    auto spec = SpecializeType(MemberWrittenType(m), m.unpacked_dims, ctx);
     if (!spec) return false;
     SetMemberType(m, *spec, ctx.arena);
   }
@@ -243,29 +241,28 @@ bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx,
 }
 
 std::optional<SpecializedClassType> FollowClassTypedef(
-    const DataType& type, const SpecializationCtx& ctx, std::size_t followed) {
+    const DataType& type, const SpecializationCtx& ctx) {
   bool names_typedef = type.kind == DataTypeKind::kNamed &&
                        type.scope_name.empty() &&
                        ctx.bound.types.count(type.type_name) == 0;
   const ModuleItem* td =
       names_typedef ? ClassTypedefItem(ctx.cls, type.type_name) : nullptr;
   if (td == nullptr) return SpecializedClassType{type, {}};
-  if (type.packed_dim_left != nullptr || followed == ctx.cls->members.size())
-    return std::nullopt;
-  return SpecializeType(td->typedef_type, td->unpacked_dims, ctx, followed + 1);
+  if (type.packed_dim_left != nullptr) return std::nullopt;
+  return SpecializeType(td->typedef_type, td->unpacked_dims, ctx);
 }
 
 std::optional<SpecializedClassType> SpecializeType(
     const DataType& type, const std::vector<Expr*>& unpacked_dims,
-    const SpecializationCtx& ctx, std::size_t followed) {
-  auto named = FollowClassTypedef(type, ctx, followed);
+    const SpecializationCtx& ctx) {
+  auto named = FollowClassTypedef(type, ctx);
   if (!named) return std::nullopt;
   SpecializedClassType spec = *named;
   if (!SubstituteTypeParam(spec, ctx.bound)) return std::nullopt;
   if (!FoldPackedDims(spec.type, ctx.bound.scope, ctx.arena))
     return std::nullopt;
   FoldEnumValues(spec.type, ctx.bound.scope, ctx.arena);
-  if (!SpecializeMembers(spec.type, ctx, followed)) return std::nullopt;
+  if (!SpecializeMembers(spec.type, ctx)) return std::nullopt;
   auto own = FoldUnpackedDims(unpacked_dims, ctx.bound.scope, ctx.arena);
   if (!own) return std::nullopt;
   if (own->empty()) return spec;
@@ -310,7 +307,7 @@ std::optional<SpecializedClassType> SpecializeClassScopedType(
   auto bound = BindSpecialization(kCls, *kArgs, module_scope, typedefs);
   if (!bound) return std::nullopt;
   auto spec = SpecializeType(td->typedef_type, td->unpacked_dims,
-                             {kCls, *bound, arena}, 0);
+                             {kCls, *bound, arena});
   if (spec) spec->type.is_const = dtype.is_const;
   return spec;
 }
@@ -387,7 +384,7 @@ std::optional<SpecializedClassType> SpecializedMemberType(
       BindSpecialization(handle.cls, *handle.args, module_scope, typedefs);
   if (!bound) return std::nullopt;
   return SpecializeType(written.type, written.unpacked_dims,
-                        {handle.cls, *bound, arena}, 0);
+                        {handle.cls, *bound, arena});
 }
 
 static std::optional<DataType> ExtendsArgument(
@@ -402,7 +399,7 @@ static std::optional<DataType> ExtendsArgument(
     return arg;
   }
   std::optional<SpecializedClassType> type =
-      SpecializeType(written, {}, {cls, bound, arena}, 0);
+      SpecializeType(written, {}, {cls, bound, arena});
   if (!type) return std::nullopt;
   type->type.param_arg_name = written.param_arg_name;
   return std::move(type->type);

@@ -390,4 +390,39 @@ TEST(InterfaceClassPartialElaboration,
   }
 }
 
+TEST(InterfaceClassPartialImplementation,
+     AnOverrideWithoutTheKeywordIsVirtualAndImplements) {
+  EXPECT_TRUE(
+      ElabOk("interface class I;\n"
+             "  pure virtual function void f();\n"
+             "endclass\n"
+             "virtual class B;\n"
+             "  pure virtual function void f();\n"
+             "endclass\n"
+             "virtual class V extends B implements I;\n"
+             "  int p;\n"
+             "  function void f(); endfunction\n"
+             "endclass\n"
+             "module m;\n"
+             "endmodule\n"));
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class I;\n"
+      "  pure virtual function void f();\n"
+      "endclass\n"
+      "virtual class V implements I;\n"
+      "  int p;\n"
+      "  function void f(); endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual class 'V' implements interface 'I' but neither implements nor "
+      "re-declares as pure virtual the method 'f'",
+      4, "8.26.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -727,4 +727,66 @@ TEST(CoverpointNameVisibility, ACoverpointNamedInEachAllowedPlaceIsAccepted) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(RealCoverpointBins, ARealLeftOperandMakesTheExpressionReal) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  real r;\n"
+      "  int i;\n"
+      "  covergroup cg;\n"
+      "    left: coverpoint r * i;\n"
+      "    kept: coverpoint r * i { bins a = {[0.0:1.0]}; }\n"
+      "    whole: coverpoint i * i;\n"
+      "  endgroup\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "nothing creates bins for a coverpoint of a real "
+                            "expression, so declare at least one 'bins' for it",
+                            5, "19.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(CoverpointTypes, EmbeddedCoverpointsOfNamedTypesAreJudgedByTheType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class D; endclass\n"
+      "module m;\n"
+      "  localparam int M = 2;\n"
+      "  class C;\n"
+      "    localparam int N = 3;\n"
+      "    typedef bit [3:0] nib_t;\n"
+      "    bit [3:0] x;\n"
+      "    nib_t n;\n"
+      "    D h;\n"
+      "    const int fp [N] = '{1, 2, 3};\n"
+      "    const int fm [M] = '{1, 2};\n"
+      "    const int lo [2] = '{1, 2};\n"
+      "    covergroup cg;\n"
+      "      a: coverpoint x { bins s[] = fp; }\n"
+      "      b: coverpoint x { bins s[] = fm; }\n"
+      "      c: coverpoint x { bins lo = {1}; }\n"
+      "      d: coverpoint x { bins s[] = lo; }\n"
+      "      coverpoint n;\n"
+      "      nib_t t: coverpoint x;\n"
+      "      coverpoint h;\n"
+      "      D k: coverpoint x;\n"
+      "    endgroup\n"
+      "    function new; cg = new; endfunction\n"
+      "  endclass\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a coverpoint covers an integral or real expression, and this "
+      "expression is neither",
+      20, "19.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "coverpoint 'k' is declared with a data type that is neither integral "
+      "nor real",
+      21, "19.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

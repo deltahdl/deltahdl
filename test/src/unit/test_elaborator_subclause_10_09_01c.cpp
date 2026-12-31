@@ -578,4 +578,104 @@ TEST(ArrayPatternCounts, ATargetIsSizedInTheScopeThatDeclaresIt) {
   }
 }
 
+TEST(ArrayPatternCounts, TargetsReachedThroughAnInterfaceOrAnExport) {
+  for (const char* source : {"interface ifc;\n"
+                             "  if (1) begin : g\n"
+                             "    int ga [2];\n"
+                             "  end\n"
+                             "endinterface\n"
+                             "module t;\n"
+                             "  ifc i ();\n"
+                             "  virtual ifc v;\n"
+                             "  initial begin\n"
+                             "    v = i;\n"
+                             "    v.g.ga = '{1, 2};\n"
+                             "  end\n"
+                             "endmodule\n",
+                             "module t;\n"
+                             "  interface nif;\n"
+                             "    int ia [2];\n"
+                             "  endinterface\n"
+                             "  nif n ();\n"
+                             "  virtual nif w;\n"
+                             "  initial begin\n"
+                             "    w = n;\n"
+                             "    w.ia = '{1, 2};\n"
+                             "  end\n"
+                             "endmodule\n",
+                             "package q;\n"
+                             "  int qa [2];\n"
+                             "endpackage\n"
+                             "package pk;\n"
+                             "  import q::qa;\n"
+                             "  export q::qa;\n"
+                             "endpackage\n"
+                             "module t;\n"
+                             "  initial pk::qa = '{1, 2};\n"
+                             "endmodule\n"}) {
+    EXPECT_TRUE(ElabOk(source)) << source;
+  }
+}
+
+TEST(ArrayPatternCounts, AnUnknownMemberIsReportedAndItsPatternLeft) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module top;\n"
+      "  typedef struct { int a [2]; } s_t;\n"
+      "  s_t s;\n"
+      "  initial s.a = '{1, 2};\n"
+      "  initial s.nope = '{1, 2};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 's_t' has no member named 'nope'", 5,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ArrayPatternCounts, ARangeOfInstancesIsReportedAndItsPatternLeft) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module leaf;\n"
+      "  int ua [2];\n"
+      "endmodule\n"
+      "module top;\n"
+      "  leaf u [0:3] ();\n"
+      "  initial u[1].ua = '{1, 2};\n"
+      "  initial u[0:1].ua = '{1, 2};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "instance select of 'u' is a range; an instance "
+                            "select names one instance",
+                            7, "23.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ArrayPatternCounts, ASliceMayBeBoundByQueriesOfAVector) {
+  EXPECT_TRUE(
+      ElabOk("module t;\n"
+             "  logic [1:0] v;\n"
+             "  int a [1:0];\n"
+             "  initial begin\n"
+             "    a[$left(v):0] = '{1, 2};\n"
+             "    a[1:$right(v)] = '{1, 2};\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(ArrayPatternCounts, ASelectBehindASliceIsReportedAlone) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module m;\n"
+      "  int a [4][2];\n"
+      "  initial a[0:1][0] = '{1, 2, 3};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a part-select ends a select; no bracket follows it", 3, "A.8.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

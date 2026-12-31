@@ -175,4 +175,22 @@ TEST(CoverageOptionWrites,
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
+TEST(CoverageOptionWrites, AnOptionOfAnArrayElementsInstanceIsWritable) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  bit v;\n"
+      "  covergroup cg;\n"
+      "    a: coverpoint v;\n"
+      "  endgroup\n"
+      "  cg arr [2];\n"
+      "  initial begin\n"
+      "    arr[0] = new;\n"
+      "    arr[0].option.weight = 2;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

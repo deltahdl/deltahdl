@@ -670,4 +670,29 @@ TEST(PackedBoundFolding, AnInfiniteRealIsNoBound) {
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
 }
 
+TEST(PackedBoundFolding, AVariableBoundReachedThroughASpecialization) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int x;\n"
+      "class C #(int N = 2);\n"
+      "  typedef logic [1:0][x:0] l;\n"
+      "  typedef logic [1:0][0:x] r;\n"
+      "  typedef logic [1:0][N:0] ok;\n"
+      "endclass\n"
+      "module m;\n"
+      "  C#(5)::l v;\n"
+      "  C#(5)::r w;\n"
+      "  C#(5)::ok z;\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {3, 4}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "packed dimension range shall be a constant integer expression", kLine,
+        "7.4.1"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

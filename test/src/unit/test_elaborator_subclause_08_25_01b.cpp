@@ -5,6 +5,7 @@
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
+#include "helpers_rtlir_lookup.h"
 #include "helpers_std_object_paths.h"
 
 namespace {
@@ -113,6 +114,133 @@ TEST(ParameterizedScopeResolutionElaboration,
              "module m;\n"
              "  E#()::T v;\n"
              "endmodule\n"));
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     ATypedefIsReachedWhateverKindOfTypeIsGiven) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class K;\n"
+      "  typedef byte u;\n"
+      "endclass\n"
+      "class E #(int A = 1, localparam int B = 2, parameter type T = int);\n"
+      "  typedef logic [3:0] t;\n"
+      "endclass\n"
+      "module m;\n"
+      "  typedef shortint my_t;\n"
+      "  E#(5, byte)::t a;\n"
+      "  E#(5, my_t)::t b;\n"
+      "  E#(5, K::u)::t c;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  for (const char* name : {"a", "b", "c"}) {
+    const auto* v = FindVar(design, "m", name);
+    ASSERT_NE(v, nullptr) << name;
+    EXPECT_EQ(v->width, 4U) << name;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     AnAssociativeTypedefKeepsItsIndexType) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class K;\n"
+      "  typedef byte u;\n"
+      "endclass\n"
+      "class C #(int N = 2);\n"
+      "  typedef int c [K::u];\n"
+      "endclass\n"
+      "module m;\n"
+      "  C#(5)::c x;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  const auto* x = FindVar(design, "m", "x");
+  ASSERT_NE(x, nullptr);
+  EXPECT_TRUE(x->is_assoc);
+  EXPECT_EQ(x->assoc_index_width, 8U);
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     ATypedefMayBeSizedByAConstantOfTheClassBody) {
+  EXPECT_TRUE(
+      ElabOk("class C #(int N = 2);\n"
+             "  localparam int K = 3;\n"
+             "  typedef int a [0:K];\n"
+             "  typedef int b [K + 1];\n"
+             "endclass\n"
+             "module m;\n"
+             "  C#(5)::a x;\n"
+             "  C#(5)::b y;\n"
+             "endmodule\n"));
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     AStructuresNestedTypesTakeTheSpecializationsValues) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class C #(int N = 2);\n"
+      "  typedef struct packed {\n"
+      "    union packed { logic [N-1:0] a; logic [N-1:0] b; } u;\n"
+      "    enum logic [1:0] {R, G} e;\n"
+      "  } s;\n"
+      "endclass\n"
+      "module m;\n"
+      "  C#(5)::s v;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  const auto* v = FindVar(design, "m", "v");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(v->width, 7U);
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     AVariableMayAddADimensionToAnArrayTypedef) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "class C #(int N = 2);\n"
+      "  typedef int r [N];\n"
+      "endclass\n"
+      "module m;\n"
+      "  C#(5)::r x [3];\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  const auto* x = FindVar(design, "m", "x");
+  ASSERT_NE(x, nullptr);
+  EXPECT_EQ(x->unpacked_size, 3U);
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     AStaticPropertyIsDrivenThroughAnySpecialization) {
+  for (const char* source : {"class R #(real V = 1.0);\n"
+                             "  static int x;\n"
+                             "endclass\n"
+                             "module m;\n"
+                             "  assign R#(2)::x = 1;\n"
+                             "  assign R#(1.5)::x = 2;\n"
+                             "  assign R#(3)::x = 3;\n"
+                             "endmodule\n",
+                             "class B #(real R = 1.0);\n"
+                             "  static int x;\n"
+                             "endclass\n"
+                             "class D #(int N = 1) extends B #(1.5);\n"
+                             "endclass\n"
+                             "module m;\n"
+                             "  assign D#(2)::x = 1;\n"
+                             "endmodule\n",
+                             "class B #(type U = int);\n"
+                             "  static int x;\n"
+                             "endclass\n"
+                             "class D #(type T = logic) extends B #(T [3:0]);\n"
+                             "endclass\n"
+                             "module m;\n"
+                             "  assign D#(logic)::x = 1;\n"
+                             "endmodule\n"}) {
+    EXPECT_TRUE(ElabOk(source)) << source;
+  }
 }
 
 }  // namespace

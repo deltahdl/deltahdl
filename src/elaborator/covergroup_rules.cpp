@@ -273,9 +273,9 @@ void CheckSetExpressionArray(const Expr* name,
                            name->text),
                Subclause("19.5.1.2"));
   }
-  std::optional<DataTypeKind> element = s.scope.TypeOf(name->text);
-  if (coverpoint.has_value() && element.has_value() &&
-      !ElementsAssignable(*coverpoint, *element)) {
+  const std::optional<DataTypeKind> kElement = s.scope.TypeOf(name->text);
+  if (coverpoint.has_value() &&
+      !ElementsAssignable(*coverpoint, kElement.value_or(*coverpoint))) {
     diag.Error(name->range.start,
                std::format("the elements of '{}' are not assignment "
                            "compatible with the coverpoint's type",
@@ -348,7 +348,7 @@ void ReportUnresolvedSetExpressionReads(const CovergroupDecl& cg,
 std::string_view CovergroupOptionWritten(
     const Expr* target,
     const std::unordered_set<std::string_view>& covergroup_vars) {
-  if (target == nullptr || target->kind != ExprKind::kMemberAccess) return {};
+  if (target->kind != ExprKind::kMemberAccess) return {};
   const Expr* option = target->lhs;
   if (option->kind != ExprKind::kMemberAccess || option->rhs->text != "option")
     return {};
@@ -394,13 +394,11 @@ void CheckOptionWrites(
 std::string_view CovergroupTypeScoped(const Expr* access,
                                       const CovergroupTypeVisible& visible) {
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      !access->is_scope_resolution || access->lhs == nullptr) {
+      !access->is_scope_resolution) {
     return {};
   }
   const Expr* scope = access->lhs;
-  if (scope->kind == ExprKind::kMemberAccess && scope->is_scope_resolution) {
-    scope = scope->lhs;
-  }
+  if (scope->kind == ExprKind::kMemberAccess) scope = scope->lhs;
   if (scope->kind != ExprKind::kIdentifier || !visible(scope->text)) return {};
   return scope->text;
 }
@@ -619,12 +617,8 @@ ValueKind KindOfDeclaredType(const DataType& type,
 }
 
 bool IsRefCovergroupFormal(const CovergroupDecl& cg, std::string_view name) {
-  Direction dir = Direction::kInput;
-  for (const FunctionArg& formal : cg.formals) {
-    if (formal.direction != Direction::kNone) dir = formal.direction;
-    if (formal.name == name) return dir == Direction::kRef;
-  }
-  return false;
+  const FunctionArg* formal = FindCovergroupFormal(cg, name);
+  return formal != nullptr && formal->direction == Direction::kRef;
 }
 
 std::string_view CoverpointName(const CoverPointDecl& cp) {

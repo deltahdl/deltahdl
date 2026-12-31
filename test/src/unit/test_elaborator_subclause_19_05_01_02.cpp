@@ -398,4 +398,40 @@ TEST(CoverpointBinSetExpression, UndeclaredNameInClassCovergroupIsError) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(CoverpointBinSetExpression, EnumElementsFitTheirEnumAndAnIntegralType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  const enum {A, B} e = A, ea [2] = '{A, B};\n"
+      "  bit [3:0] x;\n"
+      "  covergroup cg;\n"
+      "    a: coverpoint e { bins s[] = ea; }\n"
+      "    b: coverpoint x { bins s[] = ea; }\n"
+      "  endgroup\n"
+      "  function new; cg = new; endfunction\n"
+      "endclass\n"
+      "module m; endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CoverpointBinSetExpression, AnArrayBinsTheValuesOfAnExpression) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  bit [3:0] x;\n"
+      "  int vals [2];\n"
+      "  covergroup cg (int q [2]);\n"
+      "    sum: coverpoint x + 1 { bins s[] = q; }\n"
+      "  endgroup\n"
+      "  cg cv;\n"
+      "  initial begin\n"
+      "    vals = '{1, 2};\n"
+      "    cv = new(vals);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace
