@@ -98,9 +98,6 @@ static bool TryCastClassHandle(const CastRequest& req, SimContext& ctx,
 }
 
 Logic4Vec EvalCastSysFunc(const Expr* expr, SimContext& ctx, Arena& arena) {
-  if (expr->args.size() < 2 || !expr->args[0]) {
-    return MakeLogic4VecVal(arena, 32, 0);
-  }
   auto* dest_expr = expr->args[0];
   auto src = EvalExpr(expr->args[1], ctx, arena);
   uint64_t src_val = src.ToUint64();

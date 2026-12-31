@@ -9,6 +9,7 @@
 
 #include "common/diagnostic.h"
 #include "parser/ast_expr.h"
+#include "parser/expr_parser_internal.h"
 
 namespace delta {
 
@@ -26,6 +27,9 @@ struct SystemCallForm {
 };
 
 constexpr SystemCallForm kSystemCallForms[] = {
+    {"$cast", 2, 2,
+     "$cast takes a destination variable and a source expression",
+     Subclause("6.24.2")},
     {"$rtoi", 1, 1, "$rtoi takes exactly one argument", Subclause("20.5")},
     {"$itor", 1, 1, "$itor takes exactly one argument", Subclause("20.5")},
     {"$realtobits", 1, 1, "$realtobits takes exactly one argument",
@@ -176,22 +180,31 @@ constexpr SystemCallForm kSystemCallForms[] = {
 constexpr std::string_view kNeverWithAnEmptyList[] = {
     "$dumpvars", "$dumpoff", "$dumpon", "$dumpall", "$dumpflush"};
 
+bool IsWrittenAsAVariable(const Expr* e) {
+  return e->kind == ExprKind::kIdentifier || e->kind == ExprKind::kSelect ||
+         e->kind == ExprKind::kMemberAccess;
+}
+
 struct SystemCallDestination {
   std::string_view callee;
   size_t index;
+  bool (*fits)(const Expr*);
   std::string_view rule;
   Subclause subclause;
 };
 
 constexpr SystemCallDestination kSystemCallDestinations[] = {
-    {"$fgets", 0, "the destination of $fgets must be a variable",
+    {"$cast", 0, HasLvalueForm, "the destination of $cast must be a variable",
+     Subclause("6.24.2")},
+    {"$fgets", 0, IsWrittenAsAVariable,
+     "the destination of $fgets must be a variable", Subclause("21.3.4")},
+    {"$fread", 0, IsWrittenAsAVariable,
+     "the destination of $fread must be a variable or a memory",
      Subclause("21.3.4")},
-    {"$fread", 0, "the destination of $fread must be a variable or a memory",
-     Subclause("21.3.4")},
-    {"$ferror", 1,
+    {"$ferror", 1, IsWrittenAsAVariable,
      "$ferror takes a file descriptor and a variable for the description",
      Subclause("21.3.7")},
-    {"$value$plusargs", 1,
+    {"$value$plusargs", 1, IsWrittenAsAVariable,
      "the second argument of $value$plusargs must be a variable",
      Subclause("21.6")},
 };
@@ -225,15 +238,10 @@ bool IsASystemCallOfAnotherShape(const Expr& call) {
           }));
 }
 
-bool IsWrittenAsAVariable(const Expr& e) {
-  return e.kind == ExprKind::kIdentifier || e.kind == ExprKind::kSelect ||
-         e.kind == ExprKind::kMemberAccess;
-}
-
 void CheckDumpvarsList(const Expr& call, DiagEngine& diag) {
   if (call.callee != "$dumpvars") return;
   for (size_t i = 1; i < call.args.size(); ++i) {
-    if (IsWrittenAsAVariable(*call.args[i])) continue;
+    if (IsWrittenAsAVariable(call.args[i])) continue;
     diag.Error(call.range.start,
                "$dumpvars names only modules and variables after its level",
                Subclause("21.7.1.2"));
@@ -258,7 +266,7 @@ void CheckSystemCallArguments(const Expr& call, DiagEngine& diag) {
   const auto* written = std::ranges::find(kSystemCallDestinations, call.callee,
                                           &SystemCallDestination::callee);
   if (written == std::end(kSystemCallDestinations)) return;
-  if (IsWrittenAsAVariable(*call.args[written->index])) return;
+  if (written->fits(call.args[written->index])) return;
   diag.Error(call.range.start, std::string(written->rule), written->subclause);
 }
 

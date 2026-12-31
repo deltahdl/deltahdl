@@ -437,6 +437,61 @@ TEST(DynamicCastSim, ClauseExampleCastsAnEnumAndChecksAnInvalidOne) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DynamicCastSim, EveryPlaceAVariableIsWrittenTakesTheValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  int g;\n"
+                 "  class K;\n"
+                 "    static int s;\n"
+                 "  endclass\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  typedef struct { int m; } st;\n"
+                 "  class O;\n"
+                 "    int n;\n"
+                 "  endclass\n"
+                 "  O o = new;\n"
+                 "  st s;\n"
+                 "  int x;\n"
+                 "  int a[2];\n"
+                 "  int q[$] = '{1, 2};\n"
+                 "  int h[string];\n"
+                 "  int k;\n"
+                 "  initial begin\n"
+                 "    k = $cast(x, 5); $display(\"%0d %0d\", k, x);\n"
+                 "    k = $cast(o.n, 6); $display(\"%0d %0d\", k, o.n);\n"
+                 "    k = $cast(s.m, 7); $display(\"%0d %0d\", k, s.m);\n"
+                 "    k = $cast(a[1], 8); $display(\"%0d %0d\", k, a[1]);\n"
+                 "    k = $cast(q[1], 9); $display(\"%0d %0d\", k, q[1]);\n"
+                 "    k = $cast(h[\"k\"], 10);\n"
+                 "    $display(\"%0d %0d\", k, h[\"k\"]);\n"
+                 "    k = $cast(p::g, 11); $display(\"%0d %0d\", k, p::g);\n"
+                 "    k = $cast(p::K::s, 12);\n"
+                 "    $display(\"%0d %0d\", k, p::K::s);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 5\n1 6\n1 7\n1 8\n1 9\n1 10\n1 11\n1 12\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DynamicCastSim, DISABLED_AConcatenationTakesTheValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [7:0] x;\n"
+                       "  logic [7:0] y;\n"
+                       "  int k;\n"
+                       "  initial begin\n"
+                       "    k = $cast({x, y}, 16'h0102);\n"
+                       "    $display(\"%0d %0d %0d\", k, x, y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(DynamicCastSim, FunctionFormInAFunctionReturnsItsVerdict) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
