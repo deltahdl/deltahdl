@@ -141,19 +141,16 @@ template <typename Visit>
 void ForEachBlockDeclaration(const Stmt* s, Visit visit) {
   for (const auto* list : {&s->stmts, &s->fork_stmts}) {
     for (const Stmt* sub : *list) {
-      if (sub == nullptr || sub->kind != StmtKind::kVarDecl) continue;
+      if (sub->kind != StmtKind::kVarDecl) continue;
       visit(BlockDeclaration{sub->var_name, sub->var_decl_type,
                              sub->var_unpacked_dims});
     }
   }
   static const std::vector<Expr*> kNoDims;
-  for (size_t k = 0; k < s->for_inits.size() && k < s->for_init_types.size();
-       ++k) {
-    const Stmt* init = s->for_inits[k];
-    if (s->for_init_types[k].kind == DataTypeKind::kImplicit ||
-        init->lhs == nullptr || init->lhs->kind != ExprKind::kIdentifier)
-      continue;
-    visit(BlockDeclaration{init->lhs->text, s->for_init_types[k], kNoDims});
+  for (size_t k = 0; k < s->for_inits.size(); ++k) {
+    if (s->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
+    visit(BlockDeclaration{s->for_inits[k]->lhs->text, s->for_init_types[k],
+                           kNoDims});
   }
 }
 
@@ -357,7 +354,7 @@ void CheckAggregateOperandNode(const Expr* e, const AggregateOperandNames& n,
   CheckUnpackedArrayOperand(e, n, diag);
   CheckConditionalStructOperands(e, n, diag);
   CheckStructComparison(e, n, diag);
-  if (e->kind == ExprKind::kInside && e->lhs != nullptr &&
+  if (e->kind == ExprKind::kInside &&
       (UnpackedArrayOperand(e->lhs, n.declared) != nullptr ||
        NamesIn(e->lhs, n.structs) || IsUnpackedMemberOperand(e->lhs, n))) {
     diag.Error(e->lhs->range.start,

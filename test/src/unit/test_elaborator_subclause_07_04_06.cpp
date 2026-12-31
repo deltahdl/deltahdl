@@ -502,4 +502,34 @@ TEST(
   EXPECT_EQ(f.diag.ErrorCount(), 6u);
 }
 
+TEST(AssocArrayOperandElaboration, EveryIntegerIndexTypeMakesABlocksArrayOne) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int r;\n"
+      "  initial begin\n"
+      "    int a [integer];\n"
+      "    int b [shortint];\n"
+      "    int c [longint];\n"
+      "    r = a + 1;\n"
+      "    r = b + 1;\n"
+      "    r = c + 1;\n"
+      "    r = a[1] + b[2] + c[3];\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "associative array operand requires an element", {7, 8, 9},
+                 "7.4.6");
+}
+
+TEST(UnpackedArrayOperandElaboration, AnAssignedArrayIsComparedWithAnArray) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  int a [2], b [2], c [2];\n"
+             "  bit r;\n"
+             "  initial r = a == (b = c);\n"
+             "endmodule\n"));
+}
+
 }  // namespace

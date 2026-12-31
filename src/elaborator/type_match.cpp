@@ -159,9 +159,8 @@ static bool IsPackedOrIntegral(const DataType& dtype) {
 
 static bool Is4stateForEquivalence(const DataType& dtype) {
   if (Is4stateType(dtype.kind)) return true;
-  if ((dtype.kind == DataTypeKind::kStruct ||
-       dtype.kind == DataTypeKind::kUnion) &&
-      (dtype.is_packed || dtype.is_soft)) {
+  if (dtype.kind == DataTypeKind::kStruct ||
+      dtype.kind == DataTypeKind::kUnion) {
     for (const auto& m : dtype.struct_members) {
       if (Is4stateType(m.type_kind)) return true;
     }
@@ -187,8 +186,7 @@ static bool IsUnpackedAggregateElement(const ElementTypeInfo& e) {
 }
 
 static bool IsPackedElement(const ElementTypeInfo& e) {
-  return IsIntegralType(e.kind) ||
-         (e.aggregate != nullptr && IsPackedOrIntegral(*e.aggregate));
+  return IsIntegralType(e.kind) || e.aggregate != nullptr;
 }
 
 static bool SameElementShape(const ElementTypeInfo& a,
@@ -236,11 +234,8 @@ bool IsAssignmentCompatible(const DataType& a, const DataType& b) {
 }
 
 bool IsCastCompatible(const DataType& a, const DataType& b) {
-  if (IsAssignmentCompatible(a, b)) return true;
-
-  if (IsIntegralType(a.kind) && b.kind == DataTypeKind::kEnum) return true;
-  if (IsIntegralType(b.kind) && a.kind == DataTypeKind::kEnum) return true;
-  return false;
+  return IsAssignmentCompatible(a, b) ||
+         (IsIntegralType(a.kind) && b.kind == DataTypeKind::kEnum);
 }
 
 }  // namespace delta

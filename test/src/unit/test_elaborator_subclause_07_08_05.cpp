@@ -594,4 +594,18 @@ TEST(UserDefinedIndexAssocArrayElaboration,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UserDefinedTypeAssocArrayElaboration, AnArrayIndexesAnArrayOfItsType) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  typedef int pair_t [2];\n"
+             "  int w [*];\n"
+             "  int by_pair [pair_t];\n"
+             "  pair_t k;\n"
+             "  initial begin\n"
+             "    w[3] = 1;\n"
+             "    by_pair[k] = 1;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

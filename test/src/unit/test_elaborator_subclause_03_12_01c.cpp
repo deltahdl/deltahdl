@@ -493,4 +493,22 @@ TEST(SeparateCompilationUnits, BasesTakenFromPackagesMakeNoCycleAcrossUnits) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(SeparateCompilationUnits, StructuresAtOnePlaceOfTwoFilesAreTwoTypes) {
+  ElabFixture f;
+  ElaborateUnits({"package p;\n"
+                  "  typedef struct { int a; } s_t;\n"
+                  "endpackage\n",
+                  "module top;\n"
+                  "  typedef struct { int a; } t_t;\n"
+                  "  p::s_t x, z;\n"
+                  "  t_t y;\n"
+                  "  initial x = y;\n"
+                  "  initial x = z;\n"
+                  "endmodule\n"},
+                 f, "top");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment between non-equivalent aggregate types", {5},
+                 "6.22.2");
+}
+
 }  // namespace

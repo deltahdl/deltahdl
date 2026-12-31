@@ -554,4 +554,38 @@ TEST(StringIndexAssocArrayElaboration,
   EXPECT_EQ(ReportsUnder(accepted.diag.Diagnostics(), "7.8.2"), 0u);
 }
 
+TEST(StringIndexAssocArrayElaboration, MembersAndPartsThatAreNoStringRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  class C; endclass\n"
+      "  typedef union packed { int a; bit [31:0] b; } u_t;\n"
+      "  typedef struct { int k; } q_t;\n"
+      "  typedef struct { u_t u; q_t q; C h; int p [2]; string t; } s_t;\n"
+      "  int st [string];\n"
+      "  s_t s;\n"
+      "  s_t sa [2];\n"
+      "  int a [2][2];\n"
+      "  int v [4];\n"
+      "  initial begin\n"
+      "    st[s.u] = 1;\n"
+      "    st[s.q] = 1;\n"
+      "    st[s.q.k] = 1;\n"
+      "    st[s.h] = 1;\n"
+      "    st[s.p] = 1;\n"
+      "    st[a[0]] = 1;\n"
+      "    st[v[0:1]] = 1;\n"
+      "    st[v[0][3:0]] = 1;\n"
+      "    st[sa[0]] = 1;\n"
+      "    st[s.t] = 1;\n"
+      "    st[sa[1].t] = 1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "string-indexed associative array 'st' shall be indexed by a "
+                 "string or string literal",
+                 {12, 13, 14, 15, 16, 17, 18, 19, 20}, "7.8.2");
+}
+
 }  // namespace

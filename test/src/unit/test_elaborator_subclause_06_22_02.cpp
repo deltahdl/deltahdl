@@ -335,6 +335,18 @@ constexpr NonEquivalentPair kNonEquivalentPairs[] = {
      "sa = ta;", kElementMismatch, "7.6"},
     {"  typedef struct {int A;} s_t;\n  s_t sa [2];\n  int ia [2];\n",
      "sa = ia;", kElementMismatch, "7.6"},
+    {"  typedef struct {int A;} s_t;\n  s_t sa [2];\n  int ia [2];\n",
+     "ia = sa;", kElementMismatch, "7.6"},
+    {"  int a [2];\n  int unsigned u [2];\n", "a = u;", kElementMismatch,
+     "7.6"},
+    {"  typedef struct packed {bit [7:0] a;} b_t;\n"
+     "  typedef struct packed {logic [7:0] a;} l_t;\n"
+     "  b_t ba [2];\n  l_t la [2];\n",
+     "ba = la;", kElementMismatch, "7.6"},
+    {"  typedef union tagged packed {void V;} v_t;\n"
+     "  typedef union tagged packed signed {void V;} w_t;\n"
+     "  v_t va [2];\n  w_t wa [2];\n",
+     "va = wa;", kElementMismatch, "7.6"},
     {"  int dd [];\n  int qq [$];\n  bit r;\n", "r = (dd == qq);",
      kArrayCompare, "6.22.2"},
     {"  int q1 [$];\n  shortint q3 [$];\n  bit r;\n", "r = (q1 == q3);",

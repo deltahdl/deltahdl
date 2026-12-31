@@ -181,4 +181,21 @@ TEST(InsideOperatorElaboration,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(InsideElaboration, AWholeStructureIsNoLeftOperand) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  struct { int a; } s;\n"
+      "  bit r;\n"
+      "  initial begin\n"
+      "    r = s inside {1, 2};\n"
+      "    r = s.a inside {1, 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "the left operand of inside shall be singular", {5},
+                 "11.4.13");
+}
+
 }  // namespace

@@ -771,4 +771,17 @@ TEST(LetActualScopeElaboration, AHandleIsABitStreamCastsSource) {
   }
 }
 
+TEST(LetActualScopeElaboration, AnIntegerIsNoActualForAChandleFormal) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  let h(chandle x) = x;\n"
+      "  int i;\n"
+      "  initial $display(\"%0d\", h(i) == null);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 4, "11.12"));
+}
+
 }  // namespace

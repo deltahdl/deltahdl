@@ -333,4 +333,17 @@ TEST(AssignmentCompatibleElaboration, NoNumberConvertsToAnEnumeration) {
   }
 }
 
+TEST(AssignmentCompatibleElaboration,
+     PackedStructuresWithABoundThatNamesAParameterAreIntegral) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  localparam int N = 2;\n"
+             "  typedef struct packed { bit [3:0] a; } [N-1:0] s_t;\n"
+             "  typedef struct packed { bit [3:0] b; } [N-1:0] u_t;\n"
+             "  function automatic u_t f(input s_t x);\n"
+             "    return x;\n"
+             "  endfunction\n"
+             "endmodule\n"));
+}
+
 }  // namespace
