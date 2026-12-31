@@ -76,6 +76,10 @@ TEST(Preprocessor, UsageNeverClosedLeavesTheLinesAfterItAlone) {
       "int x = `PAIR(1,\n"
       "int y;\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "actual argument list of macro 'PAIR' is never "
+                            "closed",
+                            2, "22.5.1"));
   EXPECT_NE(result.find("int x = `PAIR(1,\nint y;\n"), std::string::npos);
 }
 
@@ -85,6 +89,10 @@ TEST(Preprocessor, UsageOpenOnTheLastLineIsLeftAsWritten) {
       "`define PAIR(a, b) a b\n"
       "int x = `PAIR(1,",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "actual argument list of macro 'PAIR' is never "
+                            "closed",
+                            2, "22.5.1"));
   EXPECT_NE(result.find("int x = `PAIR(1,"), std::string::npos);
 }
 
@@ -119,6 +127,10 @@ TEST(Preprocessor, DirectiveLineAfterAnOpenUsageIsNotReadAsAnArgument) {
       "  2);\n"
       "`endif\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "actual argument list of macro 'PAIR' is never "
+                            "closed",
+                            2, "22.5.1"));
   EXPECT_NE(result.find("int x = `PAIR(1,\n"), std::string::npos);
   EXPECT_EQ(result.find("2);"), std::string::npos);
 }

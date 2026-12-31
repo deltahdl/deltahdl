@@ -310,7 +310,13 @@ size_t Preprocessor::ExpandInlineFunctionMacro(const MacroDef& def,
                                                std::string& result) {
   auto rest = line.substr(name_end);
   auto balanced = ExtractBalancedArgs(rest);
-  if (balanced.empty()) return 0;
+  if (balanced.empty()) {
+    diag_.Error(loc,
+                "actual argument list of macro '" + std::string(def.name) +
+                    "' is never closed",
+                Subclause("22.5.1"));
+    return 0;
+  }
   auto args_text = balanced.substr(1, balanced.size() - 2);
   if (!ValidateMacroArgCount(def, args_text, loc, def.name)) return 0;
   size_t advance =

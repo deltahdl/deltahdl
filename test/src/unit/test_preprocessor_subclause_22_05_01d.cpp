@@ -52,15 +52,17 @@ TEST(MacroActualList, AListAfterAnArgumentlessMacroStaysInTheSource) {
   EXPECT_TRUE(Holds(out, "5(3);")) << out;
 }
 
-TEST(MacroActualList, DISABLED_AnUnclosedOrUnbalancedListIsReported) {
-  for (const char* usage : {"`M(1;", "`M((1);", "`M([1);", "`M({1);"}) {
+TEST(MacroActualList, AnUnclosedOrUnbalancedListIsReported) {
+  for (const char* usage :
+       {"`M(1;", "`M((1);", "`M([1);", "`M({1);", "x = `M(1;", "x = `M((1);",
+        "x = `M([1);", "x = `M({1);"}) {
     PreprocFixture f;
-    Preprocess(std::string("`define M(a) a\nx = ") + usage + "\n", f);
-    bool reported = false;
-    for (const auto& d : f.diag.Diagnostics()) {
-      reported = reported || (d.loc.line == 2 && d.subclause == "22.5.1");
-    }
-    EXPECT_TRUE(reported) << usage;
+    Preprocess(std::string("`define M(a) a\n") + usage + "\n", f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "actual argument list of macro 'M' is never closed", 2, "22.5.1"))
+        << usage;
+    EXPECT_EQ(f.diag.ErrorCount(), 1U) << usage;
   }
 }
 
