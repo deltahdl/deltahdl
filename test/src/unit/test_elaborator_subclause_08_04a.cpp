@@ -862,4 +862,24 @@ TEST(ClassObjectElaboration,
   EXPECT_TRUE(ElabOk(WithHandleWritesIn("good")));
 }
 
+TEST(ClassObjectElaboration, AHandleTakesAnInnerAssignmentAndACastOfNull) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; endclass\n"
+      "module m;\n"
+      "  C a, b, c;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    a = (b = c);\n"
+      "    a = C'(null);\n"
+      "    a = C'(5);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(
+      diags, "cannot cast non-class value to a class type", 8, "8.4"));
+  ExpectNoErrorOn(diags, {5, 6, 7});
+}
+
 }  // namespace

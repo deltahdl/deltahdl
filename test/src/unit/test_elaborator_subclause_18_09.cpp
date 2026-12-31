@@ -726,4 +726,30 @@ TEST(ConstraintModeForms, DISABLED_AnInnerObjectPropertyAsTheObjectAccepted) {
              "endmodule\n"));
 }
 
+TEST(ConstraintModeNamedBlock, TheClassOfTheHandlesOwnModuleHoldsTheBlock) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module a;\n"
+      "  class K;\n"
+      "    rand int x;\n"
+      "    constraint k { x > 0; }\n"
+      "  endclass\n"
+      "  K h = new;\n"
+      "  initial h.k.constraint_mode(0);\n"
+      "  initial h.nope.constraint_mode(0);\n"
+      "endmodule\n"
+      "module b;\n"
+      "  class K;\n"
+      "  endclass\n"
+      "endmodule\n"
+      "module m;\n"
+      "  a ua();\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(
+      ReportedError(diags, "class 'K' has no member named 'nope'", 8, "8.5"));
+  ExpectNoErrorOn(diags, {7});
+}
+
 }  // namespace

@@ -502,4 +502,21 @@ TEST(InterfaceClassTypeUsageElaboration,
   }
 }
 
+TEST(InterfaceClassTypeUsageRestrictions,
+     ATypedefOfADeclaredInterfaceClassMayBeExtended) {
+  EXPECT_TRUE(
+      ElabOk("interface class IB;\n"
+             "  pure virtual function void f();\n"
+             "endclass\n"
+             "typedef IB ib_t;\n"
+             "interface class X extends ib_t;\n"
+             "endclass\n"
+             "class C implements X;\n"
+             "  virtual function void f();\n"
+             "  endfunction\n"
+             "endclass\n"
+             "module m;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

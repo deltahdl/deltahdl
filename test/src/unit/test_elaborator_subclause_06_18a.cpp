@@ -798,4 +798,25 @@ TEST(UserDefinedTypeElaboration, ResolvedTypeKindFollowsAChainOfNames) {
   EXPECT_EQ(ResolvedTypeKind(to_a, kCycle), DataTypeKind::kNamed);
 }
 
+TEST(UserDefinedTypeElaboration, ForwardTypedefsOfTheUnitShareOneDefinition) {
+  EXPECT_TRUE(
+      ElabOk("typedef enum color_e;\n"
+             "typedef enum color_e;\n"
+             "typedef enum {RED, GREEN, BLUE} color_e;\n"
+             "module m;\n"
+             "  color_e c;\n"
+             "endmodule\n"));
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef enum color_e;\n"
+      "typedef enum color_e;\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "forward typedef 'color_e' is never resolved by a definition "
+                 "in the same scope",
+                 {1, 2}, "6.18");
+}
+
 }  // namespace

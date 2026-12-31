@@ -53,11 +53,9 @@ static void ReportConstPropertyWrite(std::string_view name, bool is_global,
 
 static std::string_view OwnPropertyTargetName(const Expr* lhs,
                                               const ClassDecl* cls) {
-  if (!lhs) return {};
   if (lhs->kind == ExprKind::kIdentifier) return lhs->text;
-  if (lhs->kind != ExprKind::kMemberAccess || !lhs->lhs || !lhs->rhs) return {};
-  if (lhs->lhs->kind != ExprKind::kIdentifier ||
-      lhs->rhs->kind != ExprKind::kIdentifier) {
+  if (lhs->kind != ExprKind::kMemberAccess ||
+      lhs->lhs->kind != ExprKind::kIdentifier) {
     return {};
   }
   std::string_view self = lhs->is_scope_resolution ? cls->name : "this";
@@ -184,10 +182,8 @@ static const ClassMember* FindPropertyInHierarchy(const ClassDecl* cls,
 
 static const ClassMember* ConstPropertyOfQualifiedTarget(
     const Expr* lhs, const HandleTypes& handles, const CompilationUnit* unit) {
-  if (!lhs || lhs->kind != ExprKind::kMemberAccess || !lhs->lhs || !lhs->rhs)
-    return nullptr;
-  if (lhs->lhs->kind != ExprKind::kIdentifier ||
-      lhs->rhs->kind != ExprKind::kIdentifier) {
+  if (lhs->kind != ExprKind::kMemberAccess ||
+      lhs->lhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
   std::string_view class_name = lhs->lhs->text;
@@ -268,7 +264,6 @@ void ElaboratorClassRules::ValidateConstClassProperties() {
 
 void ElaboratorClassRules::ValidateConstPropertyWritesFromOutside(
     const ModuleDecl* decl) {
-  if (class_names_.empty()) return;
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kFunctionDecl ||
         item->kind == ModuleItemKind::kTaskDecl) {
@@ -280,7 +275,7 @@ void ElaboratorClassRules::ValidateConstPropertyWritesFromOutside(
                                             unit_, diag_);
       continue;
     }
-    if (!IsProceduralItemKind(item->kind) || !item->body) continue;
+    if (!IsProceduralItemKind(item->kind)) continue;
     HandleTypes handles = class_var_types_;
     WalkStmtsForQualifiedConstWrites(item->body, nullptr, handles, unit_,
                                      diag_);

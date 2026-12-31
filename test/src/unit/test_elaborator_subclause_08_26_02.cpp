@@ -449,4 +449,20 @@ TEST(InterfaceClassInheritance, ASecondBaseTwoPackagesDeclareIsAccepted) {
              "module m; endmodule\n"));
 }
 
+TEST(InterfaceClassInheritance, APlainClassDeclaredLaterIsNoInterfaceClass) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class D extends X;\n"
+      "endclass\n"
+      "class X;\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "interface class 'D' cannot extend non-interface class 'X'",
+                    1, "8.26.2"));
+}
+
 }  // namespace

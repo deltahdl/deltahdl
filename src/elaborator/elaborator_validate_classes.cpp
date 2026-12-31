@@ -69,7 +69,6 @@ static void ReportHiddenMember(const OwnedMember& found, SourceLoc loc,
 
 static OwnedMember ScopedClassMember(const Expr* e,
                                      const CompilationUnit* unit) {
-  if (e->rhs->kind != ExprKind::kIdentifier) return {};
   const std::vector<const ClassDecl*> kChain =
       ClassChainOfScopePrefix(e->lhs, unit);
   return kChain.empty() ? OwnedMember{}
@@ -85,15 +84,12 @@ static const ClassDecl* HandleClassOfBase(
     if (it != var_types.end()) return FindClassDecl(it->second, unit);
     return site.ClassNamedBy(base->text, unit);
   }
-  if (base->kind != ExprKind::kMemberAccess || !base->is_scope_resolution ||
-      !base->lhs || !base->rhs) {
+  if (base->kind != ExprKind::kMemberAccess || !base->is_scope_resolution) {
     return nullptr;
   }
   const std::vector<const ClassDecl*> kChain =
       ClassChainOfScopePrefix(base->lhs, unit);
-  if (kChain.empty() || base->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (kChain.empty()) return nullptr;
   const ClassMember* m =
       FindMemberInClass(kChain.back(), base->rhs->text, unit);
   if (!m || m->kind != ClassMemberKind::kProperty) return nullptr;
@@ -104,7 +100,6 @@ static void CheckMemberAccessVisibility(
     const Expr* e,
     const std::unordered_map<std::string_view, std::string_view>& var_types,
     const AccessSite& site, const CompilationUnit* unit, DiagEngine& diag) {
-  if (e->rhs->kind != ExprKind::kIdentifier) return;
   const auto* cls = HandleClassOfBase(e->lhs, var_types, site, unit);
   if (!cls) return;
 
@@ -179,12 +174,10 @@ static void CheckRandomizeArgVisibility(
     const std::unordered_map<std::string_view, std::string_view>& var_types,
     const AccessSite& site, const CompilationUnit* unit, DiagEngine& diag) {
   const Expr* recv = e->lhs;
-  if (!recv || recv->kind != ExprKind::kMemberAccess || !recv->lhs ||
-      !recv->rhs)
+  if (!recv || recv->kind != ExprKind::kMemberAccess ||
+      recv->rhs->text != "randomize") {
     return;
-  if (recv->rhs->kind != ExprKind::kIdentifier ||
-      recv->rhs->text != "randomize")
-    return;
+  }
   if (recv->lhs->kind != ExprKind::kIdentifier) return;
   auto it = var_types.find(recv->lhs->text);
   if (it == var_types.end()) return;
@@ -285,12 +278,10 @@ static void CollectBlockClassVarDecls(
 
 void ElaboratorClassRules::ValidateLocalProtectedAccess(
     const ModuleDecl* decl) {
-  if (class_names_.empty()) return;
   const AccessSite kOutside;
   for (const auto* item : decl->items) {
     CheckVarInitConstructorAccess(*item);
-    bool is_proc = IsProceduralItemKind(item->kind);
-    if (!is_proc || !item->body) continue;
+    if (!IsProceduralItemKind(item->kind)) continue;
     auto var_types = class_var_types_;
     CollectBlockClassVarDecls(item->body, class_names_, var_types);
     WalkStmtsForVisibility(item->body, var_types, kOutside, unit_, diag_);
@@ -468,8 +459,8 @@ static void CheckRestrictedScopePrefixExpr(const Expr* e,
                                            const RestrictedScopePrefixes& r,
                                            DiagEngine& diag) {
   if (!e) return;
-  if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution && e->lhs &&
-      e->rhs && e->lhs->kind == ExprKind::kIdentifier) {
+  if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution &&
+      e->lhs->kind == ExprKind::kIdentifier) {
     ReportRestrictedScopePrefix(e->lhs->text, e->lhs->range.start, r, diag);
   }
   CheckRestrictedScopePrefixExpr(e->lhs, r, diag);
@@ -539,7 +530,7 @@ static void CheckClassPropertyScopePrefixes(const ClassDecl* cls,
       ReportRestrictedScopePrefix(member->data_type.scope_name, member->loc, r,
                                   diag);
     }
-    if (member->kind == ClassMemberKind::kClassDecl && member->nested_class) {
+    if (member->kind == ClassMemberKind::kClassDecl) {
       CheckClassPropertyScopePrefixes(member->nested_class, r, diag);
     }
   }

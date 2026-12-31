@@ -62,9 +62,8 @@ static OwnedMethod FindBaseMethod(
 static OwnedMethod FindBaseVirtualMethod(const ClassDecl* cls,
                                          std::string_view method_name,
                                          const CompilationUnit* unit) {
-  return FindBaseMethod(cls, method_name, unit, [](const ClassMember* m) {
-    return m->is_virtual || m->is_pure_virtual;
-  });
+  return FindBaseMethod(cls, method_name, unit,
+                        [](const ClassMember* m) { return m->is_virtual; });
 }
 
 static const ClassMember* FindBaseFinalMethod(const ClassDecl* cls,
@@ -407,31 +406,19 @@ void ElaboratorClassRules::ValidateInterfaceClassMembers(const ClassDecl* cls) {
   }
 }
 
-static bool IsForwardTypedefOnly(std::string_view name,
-                                 const ClassDecl* before_cls,
-                                 const ClassScope& scope) {
-  bool has_forward = false;
-  for (const auto* item : *scope.items) {
-    if (item->kind == ModuleItemKind::kTypedef && item->name == name &&
-        item->typedef_type.kind == DataTypeKind::kImplicit) {
-      has_forward = true;
-    }
-  }
-  if (!has_forward) return false;
-  for (const auto* c : scope.classes) {
-    if (c == before_cls) return true;
-    if (c->name == name) return false;
-  }
-  return true;
+static bool HasForwardTypedef(std::string_view name, const ClassScope& scope) {
+  return std::ranges::any_of(*scope.items, [name](const ModuleItem* item) {
+    return item->kind == ModuleItemKind::kTypedef && item->name == name &&
+           item->typedef_type.kind == DataTypeKind::kImplicit;
+  });
 }
 
 static bool IsDeclaredBefore(std::string_view name, const ClassDecl* before_cls,
                              const ClassScope& scope) {
-  for (const auto* c : scope.classes) {
-    if (c == before_cls) return false;
-    if (c->name == name) return true;
-  }
-  return false;
+  const auto kFirst = std::ranges::find_if(
+      scope.classes,
+      [&](const ClassDecl* c) { return c == before_cls || c->name == name; });
+  return *kFirst != before_cls;
 }
 
 namespace {
@@ -451,7 +438,8 @@ bool ValidateInheritedInterfaceName(const ClassDecl* cls, std::string_view name,
                Subclause("8.26.4"));
     return true;
   }
-  if (IsForwardTypedefOnly(name, cls, scope)) {
+  if (IsDeclaredBefore(name, cls, scope)) return false;
+  if (HasForwardTypedef(name, scope)) {
     diag.Error(cls->range.start,
                std::format("{} '{}' reaches '{}' only through a forward "
                            "typedef, but the interface class's full "
@@ -461,16 +449,14 @@ bool ValidateInheritedInterfaceName(const ClassDecl* cls, std::string_view name,
                Subclause("8.26.4"));
     return true;
   }
-  if (!IsDeclaredBefore(name, cls, scope)) {
-    const auto* target = FindClassDecl(name, scope.unit);
-    if (target && target->is_interface) {
-      diag.Error(cls->range.start,
-                 std::format("interface class '{}' has to be declared ahead "
-                             "of '{}', which {}s it",
-                             name, cls->name, wording.verb),
-                 Subclause("8.26.4"));
-      return true;
-    }
+  const auto* target = FindClassDecl(name, scope.unit);
+  if (target && target->is_interface) {
+    diag.Error(cls->range.start,
+               std::format("interface class '{}' has to be declared ahead "
+                           "of '{}', which {}s it",
+                           name, cls->name, wording.verb),
+               Subclause("8.26.4"));
+    return true;
   }
   return false;
 }

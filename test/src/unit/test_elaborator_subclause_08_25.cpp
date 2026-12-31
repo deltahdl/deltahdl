@@ -925,4 +925,22 @@ TEST(ParameterizedClassElaboration, AStringParameterWithNoValueIsReported) {
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
 }
 
+TEST(ParameterizedClassElaboration,
+     ATypeParametersNameIsNoClassOfAnotherScope) {
+  EXPECT_TRUE(
+      ElabOk("class Base;\n"
+             "  function int f(); return 1; endfunction\n"
+             "endclass\n"
+             "module m;\n"
+             "  function automatic int f(int a); return a; endfunction\n"
+             "  class T;\n"
+             "  endclass\n"
+             "  class C #(type T = Base) extends T;\n"
+             "    function int g(); return f(); endfunction\n"
+             "  endclass\n"
+             "  C #(Base) c = new;\n"
+             "  initial $display(\"%0d\", c.g());\n"
+             "endmodule\n"));
+}
+
 }  // namespace

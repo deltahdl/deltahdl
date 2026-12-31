@@ -711,4 +711,36 @@ TEST(ClassScopeResolutionElaboration,
   EXPECT_EQ(FindDiag(f, "enclosing class"), nullptr);
 }
 
+TEST(ClassScopeResolutionElaboration, AChainOfClassesIsNoInterfaceBasedType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface ifc;\n"
+      "  typedef int t;\n"
+      "endinterface\n"
+      "class Outer;\n"
+      "  class Inner;\n"
+      "    static int x;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module sub(ifc p);\n"
+      "  typedef p.t my_t;\n"
+      "  class K;\n"
+      "    localparam int W = 3;\n"
+      "    int n;\n"
+      "  endclass\n"
+      "  my_t v;\n"
+      "  initial v = Outer::Inner::x;\n"
+      "  initial v = my_t::q;\n"
+      "endmodule\n"
+      "module m;\n"
+      "  ifc i();\n"
+      "  sub u(i);\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(
+      diags, "type 'my_t' defined by an interface-based typedef", 17, "8.23"));
+  ExpectNoErrorOn(diags, {11, 12, 13, 14, 15, 16});
+}
+
 }  // namespace

@@ -138,9 +138,7 @@ bool SoleClassIndex::SelectableNames(
     AddOwnMemberNames(*walked, names, generated_);
     for (const auto& [kScope, kName] : BaseNames(*walked)) {
       const ClassDecl* base = FindFrom(*walked, kScope, kName);
-      if (base == nullptr || walked->type_param_names.contains(kName)) {
-        return false;
-      }
+      if (base == nullptr) return false;
       work.push_back(base);
     }
   }

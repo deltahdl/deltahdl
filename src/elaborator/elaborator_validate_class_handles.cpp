@@ -178,10 +178,8 @@ static void CheckClassHandleBinary(const Expr* e, const ClassHandleTables& t,
   const auto& class_vars = t.class_vars;
   const auto& class_var_types = t.class_var_types;
   const CompilationUnit* unit = t.unit;
-  bool lhs_class =
-      e->lhs && IsHandleOperand(e->lhs, class_vars, class_var_types, unit);
-  bool rhs_class =
-      e->rhs && IsHandleOperand(e->rhs, class_vars, class_var_types, unit);
+  bool lhs_class = IsHandleOperand(e->lhs, class_vars, class_var_types, unit);
+  bool rhs_class = IsHandleOperand(e->rhs, class_vars, class_var_types, unit);
   if (!lhs_class && !rhs_class) return;
   if (e->op == TokenKind::kEq) {
     CheckClassHandleAssignExpr(e, t, lhs_class, diag);
@@ -214,14 +212,14 @@ static void CheckClassHandleCast(const Expr* e, const ClassHandleTables& t,
                                  DiagEngine& diag) {
   const auto& class_vars = t.class_vars;
   const CompilationUnit* unit = t.unit;
-  if (e->lhs && IsClassVar(e->lhs, class_vars) && !e->text.empty() &&
+  if (IsClassVar(e->lhs, class_vars) && !e->text.empty() &&
       !FindClassDecl(e->text, unit) && !t.names_class_type(e->text)) {
     diag.Error(e->range.start,
                "cannot cast class object handle to a non-class type",
                Subclause("8.4"));
   }
 
-  if (!e->text.empty() && FindClassDecl(e->text, unit) != nullptr && e->lhs &&
+  if (!e->text.empty() && FindClassDecl(e->text, unit) != nullptr &&
       !IsClassVar(e->lhs, class_vars) &&
       (e->lhs->kind != ExprKind::kIdentifier || e->lhs->text != "null")) {
     diag.Error(e->range.start, "cannot cast non-class value to a class type",
@@ -340,8 +338,7 @@ static void CheckInterfaceHandleRandConstraintMode(
   if (!call) return;
   const Expr* callee = call->lhs;
   if (!callee || callee->kind != ExprKind::kMemberAccess) return;
-  if (!callee->lhs || callee->lhs->kind != ExprKind::kIdentifier) return;
-  if (!callee->rhs || callee->rhs->kind != ExprKind::kIdentifier) return;
+  if (callee->lhs->kind != ExprKind::kIdentifier) return;
   auto method_name = callee->rhs->text;
   if (method_name != "rand_mode" && method_name != "constraint_mode") return;
   auto var_name = callee->lhs->text;
@@ -491,16 +488,6 @@ static std::string_view DeclaredHandleType(const DataType& type,
   return dims.empty() ? type.type_name : std::string_view();
 }
 
-static void CheckNewOnUnconstructibleHandle(
-    const Stmt* s,
-    const std::unordered_map<std::string_view, std::string_view>&
-        class_var_types,
-    const CompilationUnit* unit, DiagEngine& diag) {
-  auto lt = class_var_types.find(ExprIdent(s->lhs));
-  if (lt == class_var_types.end()) return;
-  CheckConstruction(lt->second, s->rhs, s->range.start, unit, diag);
-}
-
 static bool ConstructsForTarget(
     const Expr* init, std::string_view target,
     const std::unordered_set<std::string_view>& class_names,
@@ -548,8 +535,7 @@ static bool IsNonClassLiteral(const Expr* e) {
 }
 
 static void CheckCompoundAssignOnClassHandle(const Stmt* s, DiagEngine& diag) {
-  if (s->rhs && s->rhs->kind == ExprKind::kBinary &&
-      IsCompoundAssignOp(s->rhs->op)) {
+  if (s->rhs->kind == ExprKind::kBinary && IsCompoundAssignOp(s->rhs->op)) {
     diag.Error(s->range.start,
                "operator is not allowed on class object handles",
                Subclause("8.4"));
@@ -568,7 +554,8 @@ static void CheckClassHandleAssignTarget(
     const Stmt* s, const std::unordered_set<std::string_view>& class_names,
     const ClassHandleTables& t, DiagEngine& diag) {
   CheckCompoundAssignOnClassHandle(s, diag);
-  CheckNewOnUnconstructibleHandle(s, t.class_var_types, t.unit, diag);
+  CheckConstruction(t.class_var_types.at(ExprIdent(s->lhs)), s->rhs,
+                    s->range.start, t.unit, diag);
   CheckTypedConstructorCompatibility(s, class_names, t, diag);
   CheckClassHandleAssignCompatibility(s, t, diag);
   CheckNonClassLiteralAssign(s, diag);
@@ -700,7 +687,6 @@ static std::unordered_set<std::string_view> KeywordTypedParams(
 }
 
 void ElaboratorClassRules::ValidateClassHandleOps(const ModuleDecl* decl) {
-  if (class_names_.empty()) return;
   keyword_typed_params_ = KeywordTypedParams(*decl);
   item_typedefs_.clear();
   const ClassHandleTables kTables{
@@ -725,8 +711,7 @@ void ElaboratorClassRules::ValidateClassHandleOps(const ModuleDecl* decl) {
           item->init_expr, item->loc, unit_, diag_);
       CheckShallowCopySource(item->init_expr, kTables, diag_);
     }
-    bool is_proc = IsProceduralItemKind(item->kind);
-    if (is_proc && item->body) {
+    if (IsProceduralItemKind(item->kind)) {
       WalkStmtsForClassHandleOps(item->body);
     }
   }

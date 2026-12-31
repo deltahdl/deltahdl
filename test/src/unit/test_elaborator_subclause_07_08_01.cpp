@@ -373,4 +373,20 @@ TEST(WildcardIndexElaboration, RealSelectCastAndCallIndexRejected) {
   }
 }
 
+TEST(WildcardIndexElaboration, AMemberOfAnInnerStructureIsAnIntegralIndex) {
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  typedef struct {\n"
+             "    struct { int x; } in;\n"
+             "    bit [3:0] n;\n"
+             "  } s_t;\n"
+             "  s_t s;\n"
+             "  int w [*];\n"
+             "  initial begin\n"
+             "    w[s.in.x] = 3;\n"
+             "    w[s.n] = 4;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 }  // namespace

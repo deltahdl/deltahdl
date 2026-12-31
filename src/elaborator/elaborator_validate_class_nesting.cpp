@@ -38,7 +38,6 @@ std::string_view MemberName(const ClassMember* m) {
 
 void AddDeclaredMembers(const ClassDecl* cls, DeclaredMembers& out) {
   for (const auto* m : cls->members) {
-    if (m == nullptr) continue;
     std::string_view name = MemberName(m);
     if (name.empty() || !out.all.insert(name).second) continue;
     if (m->kind == ClassMemberKind::kProperty && !m->is_static &&

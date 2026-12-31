@@ -468,4 +468,30 @@ TEST(InterfaceClassRandomizeElaboration,
   }
 }
 
+TEST(InterfaceClassRandomize, AnInterfaceHandleNamesNoConstraintBlock) {
+  ElabFixture f;
+  ElaborateSrc(
+      "interface class IC;\n"
+      "  pure virtual function void foo();\n"
+      "endclass\n"
+      "class C implements IC;\n"
+      "  rand int x;\n"
+      "  constraint c { x > 0; }\n"
+      "  virtual function void foo(); endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  C obj;\n"
+      "  IC h;\n"
+      "  initial begin\n"
+      "    obj.c.constraint_mode(0);\n"
+      "    h.c.constraint_mode(0);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(
+      ReportedError(diags, "class 'IC' has no member named 'c'", 14, "8.5"));
+  ExpectNoErrorOn(diags, {13});
+}
+
 }  // namespace
