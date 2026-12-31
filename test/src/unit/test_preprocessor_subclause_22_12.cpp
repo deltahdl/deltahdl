@@ -447,3 +447,15 @@ TEST(Preprocessor, Line_AcceptedAndAppliedInsideEveryBody) {
     EXPECT_NE(out.find("L = 77;"), std::string::npos) << h.opener << out;
   }
 }
+
+TEST(Preprocessor, ReportBelowTheSecondLineDirectiveOfOneNameTakesItsNumber) {
+  PreprocFixture f;
+  Arena arena;
+  PreprocessAndParseUnder("generated.sv",
+                          "`line 3 \"orig.v\" 2\n"
+                          "module m; endmodule\n"
+                          "`line 40 \"orig.v\" 2\n"
+                          "%\n",
+                          f, arena);
+  EXPECT_EQ(FirstErrorLocation(f), "orig.v:40:1");
+}

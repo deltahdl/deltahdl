@@ -421,4 +421,11 @@ TEST(EnvelopeEncryption, ARegionLeftOpenGoesBackWhenTheRunFinishes) {
   EXPECT_EQ(encryptor.Finish(), kOpens);
 }
 
+TEST(EnvelopeEncryption, ATextEndingInsideAStringsEscapeIsCarriedAcross) {
+  std::string src =
+      "module m;\n"
+      "  string s = \"ab\\";
+  EXPECT_EQ(Encrypted(src), src);
+}
+
 }  // namespace

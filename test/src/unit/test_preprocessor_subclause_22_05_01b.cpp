@@ -660,3 +660,61 @@ TEST(Preprocessor, ElsifInMacroTextSelectsItsGroup) {
   EXPECT_NE(line_of("b").find('3'), std::string::npos) << out;
   EXPECT_EQ(line_of("c").find_first_of("24"), std::string::npos) << out;
 }
+
+TEST(Preprocessor, LoneQuoteEndingTheSourceLeavesATripleQuotedStringOpen) {
+  PreprocFixture f;
+  Preprocess("`define T \"\"\"ab\"", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unterminated string literal in macro body", 1,
+                            "22.5.1"));
+}
+
+TEST(Preprocessor, DefineWithAStringInPlaceOfItsNameEndsWithItsLine) {
+  for (const char* directive :
+       {"`define \"\"\"a\"\"\"\n", "`define \"a/*b\"\n"}) {
+    PreprocFixture f;
+    auto out = Preprocess(std::string(directive) + "wire after;\n", f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "`define is missing its macro name", 1, "22.5.1"))
+        << directive;
+    EXPECT_NE(out.find("wire after;"), std::string::npos) << directive << out;
+  }
+}
+
+TEST(Preprocessor, SlashesOnAContinuedLineThatOpenNoCommentAreKept) {
+  PreprocFixture f;
+  auto out = Preprocess(
+      "`define M \\\n"
+      "\"x//y\" \\\n"
+      "\"x\\\"//y\" \\\n"
+      "a /\\\n"
+      "b\n"
+      "`M\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_NE(out.find("\"x//y\" \n\"x\\\"//y\" \na /\nb"), std::string::npos)
+      << out;
+}
+
+TEST(Preprocessor, CommentOpenedBehindASplitUsageClosesOnALaterLine) {
+  PreprocFixture f;
+  auto out = Preprocess(
+      "`define F(a) [a]\n"
+      "x = `F(1\n"
+      ") /* opens\n"
+      "closes */ wire after;\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_NE(out.find("x = [1]"), std::string::npos) << out;
+  EXPECT_NE(out.find("wire after;"), std::string::npos) << out;
+}
+
+TEST(Preprocessor, MacroUsedAgainBehindTheDirectiveItOpensWithIsRecursive) {
+  PreprocFixture f;
+  Preprocess(
+      "`define A `celldefine `A\n"
+      "`A\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "recursive expansion of macro 'A'", 2, "22.5.1"));
+}

@@ -69,7 +69,6 @@ std::vector<std::string_view> SplitSubkeywordList(std::string_view list) {
 }
 
 bool ParseCount(std::string_view text, size_t* value) {
-  if (text.empty()) return false;
   size_t count = 0;
   for (char c : text) {
     if (c < '0' || c > '9') return false;

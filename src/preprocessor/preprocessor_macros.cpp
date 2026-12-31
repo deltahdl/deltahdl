@@ -59,8 +59,7 @@ bool Preprocessor::EvalIfdefExpr(std::string_view expr, SourceLoc loc) {
   auto e = Trim(expr);
   ifdef_expr_malformed_ = false;
   bool result = EvalIfdefEquiv(e);
-  SkipSpaces(e);
-  if (ifdef_expr_malformed_ || !e.empty()) {
+  if (ifdef_expr_malformed_) {
     diag_.Error(
         loc,
         "malformed ifdef_macro_expression '" + std::string(Trim(expr)) + "'",

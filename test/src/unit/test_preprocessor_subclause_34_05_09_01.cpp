@@ -446,4 +446,17 @@ TEST(ProtectEncodingSyntax, TheKeywordAsAnEscapedIdentifierIsRejected) {
                             "22.11"));
 }
 
+TEST(ProtectEncodingSyntax, AnIllFormedListBesideAMacroUsageStatesNothing) {
+  EXPECT_EQ(StatedForARegionWriting("(enctype=\"base64\"), `NOTE"),
+            "`pragma protect encoding=(enctype=\"base64\")");
+  for (std::string_view list : {
+           "(enctype=\"base64), `NOTE",
+           "(enctype=\"base64\\), `NOTE",
+           "(enctype=\"base64\")), `NOTE",
+           "(enctype=\"base64\", `NOTE",
+       }) {
+    EXPECT_EQ(StatedForARegionWriting(list), kStatesNothingTaken) << list;
+  }
+}
+
 }  // namespace

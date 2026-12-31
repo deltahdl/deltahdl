@@ -262,4 +262,49 @@ TEST(ProtectDecryptLicenseDescription, AMalformedLicenceIsReportedNotAsked) {
                             "34.5.28.1"));
 }
 
+TEST(ProtectDecryptLicenseDescription, ANegativeAnswerEqualsNoMatchValue) {
+  Asked asked;
+  ReadSource run(
+      EnvelopeOf("`pragma protect decrypt_license=(library=\"liblic.so\", "
+                 "entry=\"checkout\", feature=\"decrypt\", "
+                 "match=18446744073709551615)\n"),
+      Answering(Returning(-1), &asked));
+  EXPECT_FALSE(Holds(run.text, kEncodingSealedDesign)) << run.text;
+  EXPECT_TRUE(ReportedError(
+      run.diag.Diagnostics(),
+      "protect pragma decrypt_license entry function \"checkout\" in "
+      "\"liblic.so\" returned -1 for feature \"decrypt\", not the match value "
+      "18446744073709551615",
+      3, "34.5.28.2"));
+}
+
+std::string WithTheBlockOf(std::string envelope, const std::string& other) {
+  constexpr std::string_view kCloses = "`pragma protect end_protected";
+  size_t opens = other.rfind("`pragma protect encoding=");
+  size_t closes = other.find(kCloses);
+  EXPECT_LT(opens, closes) << other;
+  return envelope.insert(envelope.find(kCloses),
+                         other.substr(opens, closes - opens));
+}
+
+TEST(ProtectDecryptLicenseDescription, TheRefusalHoldsForEveryBlockOfTheModel) {
+  constexpr std::string_view kSecondDesign = "module second_m; endmodule\n";
+  const std::string kEnvelope =
+      WithTheBlockOf(EnvelopeOf(kLicense), EnvelopeOf("", kSecondDesign));
+  Asked granted;
+  ReadSource licensed(kEnvelope, Answering(Returning(1), &granted));
+  EXPECT_TRUE(Holds(licensed.text, kEncodingSealedDesign)) << licensed.text;
+  EXPECT_TRUE(Holds(licensed.text, kSecondDesign)) << licensed.text;
+
+  Asked refused;
+  ReadSource run(kEnvelope, Answering(Returning(7), &refused));
+  EXPECT_FALSE(Holds(run.text, kEncodingSealedDesign)) << run.text;
+  EXPECT_FALSE(Holds(run.text, kSecondDesign)) << run.text;
+  EXPECT_TRUE(ReportedError(
+      run.diag.Diagnostics(),
+      "protect pragma decrypt_license entry function \"checkout\" in "
+      "\"liblic.so\" returned 7 for feature \"decrypt\", not the match value 1",
+      3, "34.5.28.2"));
+}
+
 }  // namespace

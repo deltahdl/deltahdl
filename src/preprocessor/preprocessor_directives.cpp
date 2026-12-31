@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <optional>
@@ -12,6 +13,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "lexer/keywords.h"
 #include "preprocessor/preprocessor.h"
 
@@ -239,32 +241,32 @@ void Preprocessor::TakeLineFileOverrideId() {
   line_file_override_id_ = it->second;
 }
 
+bool IncludeFileExists(const std::string& path) {
+  return std::ifstream(path).good();
+}
+
+WholeFile ReadIncludeFile(const std::string& path) {
+  return ReadWholeFile(std::fopen(path.c_str(), "rb"));
+}
+
 std::string Preprocessor::ResolveInclude(std::string_view filename,
                                          const std::string& src_dir,
                                          bool quoted) {
+  const auto& exists = config_.include_files.exists;
+  std::string as_written{filename};
   if (filename[0] == '/') {
-    std::string path{filename};
-    std::ifstream ifs(path);
-    if (ifs.good()) return path;
+    if (exists(as_written)) return as_written;
     return "";
   }
 
-  if (quoted) {
-    std::string path{filename};
-    std::ifstream ifs(path);
-    if (ifs.good()) return path;
-  }
+  if (quoted && exists(as_written)) return as_written;
   if (!src_dir.empty()) {
-    auto path = src_dir + "/" + std::string(filename);
-    std::ifstream ifs(path);
-    if (ifs.good()) return path;
+    auto path = src_dir + "/" + as_written;
+    if (exists(path)) return path;
   }
   for (const auto& dir : config_.include_dirs) {
-    auto path = dir + "/" + std::string(filename);
-    std::ifstream ifs(path);
-    if (ifs.good()) {
-      return path;
-    }
+    auto path = dir + "/" + as_written;
+    if (exists(path)) return path;
   }
   return "";
 }

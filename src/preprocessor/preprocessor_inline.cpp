@@ -2,7 +2,6 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -661,7 +660,7 @@ void Preprocessor::ResolveAndReadInclude(std::string_view fn, SourceLoc loc,
                 Subclause::None());
     return;
   }
-  const WholeFile kFile = ReadWholeFile(std::fopen(resolved.c_str(), "rb"));
+  const WholeFile kFile = config_.include_files.read(resolved);
   if (!kFile.Read()) {
     diag_.Error(loc, kFile.Failure("include file '" + resolved + "'"),
                 Subclause::None());

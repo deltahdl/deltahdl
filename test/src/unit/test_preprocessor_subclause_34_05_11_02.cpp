@@ -494,4 +494,20 @@ TEST(ProtectDataMethodCipher, KeysDifferingOnlyInParityAreOneKey) {
   EXPECT_EQ(recovered, kText);
 }
 
+TEST(ProtectDataMethodEncryptionInput,
+     ACipherNameLeftOpenBesideAMacroUsageNamesNone) {
+  std::string left_open = "\"";
+  left_open.append(kDesCbcMethod).append(", `NOTE");
+  std::string src = "`pragma protect begin\n`pragma protect data_method=";
+  src.append(left_open).append("\n").append(kAskedDesign);
+  src += "`pragma protect end\n";
+  SealingRun run(src);
+  EXPECT_TRUE(ReportedError(run.f.diag.Diagnostics(),
+                            AsksFor(left_open, kTableAdmitsWithoutRequiring), 2,
+                            "34.5.11.2"))
+      << run.text;
+  EXPECT_FALSE(Holds(run.text, Writes(kDataMethodKeyword, kDesCbcMethod)))
+      << run.text;
+}
+
 }  // namespace

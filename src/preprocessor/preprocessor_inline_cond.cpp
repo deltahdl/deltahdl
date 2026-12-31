@@ -98,9 +98,11 @@ static bool NoteInlineDirective(std::string_view jr, size_t j, int& depth,
   } else if (depth == 1 && MatchesDirective(jr, "elsif")) {
     bounds.elsif_pos.push_back(j);
   } else if (depth == 1 && MatchesDirective(jr, "else")) {
-    bounds.second_else =
-        bounds.second_else || bounds.else_pos != std::string::npos;
-    if (bounds.else_pos == std::string::npos) bounds.else_pos = j;
+    if (bounds.else_pos == std::string::npos) {
+      bounds.else_pos = j;
+    } else {
+      bounds.second_else = true;
+    }
   }
   return depth == 0;
 }

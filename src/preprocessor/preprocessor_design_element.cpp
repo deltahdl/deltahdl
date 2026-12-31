@@ -60,9 +60,7 @@ static bool IsDesignElementStart(std::string_view trimmed) {
   if (!IsDesignElementKeyword(word)) return false;
 
   auto rest = Preprocessor::Trim(trimmed.substr(word.size()));
-  if (rest.empty()) return false;
-  if (word == "interface" && StartsWithWord(rest, "class")) return false;
-  return true;
+  return word != "interface" || !StartsWithWord(rest, "class");
 }
 
 static std::string_view AfterAttributeInstances(std::string_view trimmed,

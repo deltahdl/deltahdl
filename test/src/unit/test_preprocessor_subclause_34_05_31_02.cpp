@@ -332,4 +332,13 @@ TEST(ProtectResetDescription, AResetWrittenWithAValueResetsNothing) {
       Holds(Encrypted(valued + RegionAround(kSealedDesign)), kBlockOpening));
 }
 
+TEST(ProtectResetDescription, AResetPragmaListingNoKeywordLeavesTheNames) {
+  for (std::string_view reset :
+       {"`pragma reset =protect\n", "`pragma reset (protect\n"}) {
+    std::string source = ReachesTheKey();
+    source.append(reset).append(RegionAround(kSealedDesign));
+    EXPECT_TRUE(Holds(Encrypted(source), kBlockOpening)) << reset;
+  }
+}
+
 }  // namespace

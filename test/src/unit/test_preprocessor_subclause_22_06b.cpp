@@ -363,8 +363,8 @@ TEST(Preprocessor, NegationOutsideParenthesesIsNoIfdefCondition) {
 }
 
 TEST(Preprocessor, MalformedIfdefExpressionIsReported) {
-  for (const char* condition :
-       {"(A & B)", "(A | B)", "(A - B)", "(A <- B)", "(A &&)", "()", "(A"}) {
+  for (const char* condition : {"(A & B)", "(A | B)", "(A - B)", "(A <- B)",
+                                "(A &&)", "()", "(A", "(A &&"}) {
     PreprocFixture f;
     Preprocess(std::string("`ifdef ") + condition + "\nx\n`endif\n", f);
     EXPECT_TRUE(ReportedError(
@@ -415,4 +415,25 @@ TEST(Preprocessor, WellFormedIgnoredBlockIsNotReported) {
       "`endif\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(Preprocessor, InlineIfdefExpressionTakingInTheOnlyEndifIsReported) {
+  PreprocFixture f;
+  Preprocess("wire w = 1 `ifdef (A `endif ) ;\n", f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "malformed ifdef_macro_expression '(A `endif )'", 1,
+                            "22.6"));
+}
+
+TEST(Preprocessor, QuoteInAnEscapedIdentifierEndingAnIgnoredLine) {
+  PreprocFixture f;
+  Preprocess(
+      "`ifdef NOT_DEFINED\n"
+      "wire \\a\"b\n"
+      "wire a\"b\n"
+      "`endif\n",
+      f);
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 2));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unterminated string literal",
+                            3, "22.6"));
 }

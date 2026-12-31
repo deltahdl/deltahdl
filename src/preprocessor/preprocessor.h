@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,6 +15,7 @@
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "lexer/keywords.h"
 #include "preprocessor/macro_table.h"
 #include "preprocessor/protect_digest_block.h"
@@ -41,12 +43,22 @@ struct PragmaReading {
 
 PragmaReading ReadPragmaDirective(std::string_view rest);
 
+bool IncludeFileExists(const std::string& path);
+
+WholeFile ReadIncludeFile(const std::string& path);
+
+struct IncludeFiles {
+  std::function<bool(const std::string& path)> exists = IncludeFileExists;
+  std::function<WholeFile(const std::string& path)> read = ReadIncludeFile;
+};
+
 struct PreprocConfig {
   std::vector<std::string> include_dirs;
   std::vector<std::pair<std::string, std::string>> defines;
   std::string protect_key;
   ProtectKeyList protect_keys;
   ProtectLicenseAsk ask_license;
+  IncludeFiles include_files;
 };
 
 struct CondState {
