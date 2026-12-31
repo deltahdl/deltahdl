@@ -277,9 +277,8 @@ void Elaborator::ValidateChandleOps(const ModuleDecl* decl) {
 }
 
 static bool IsVirtualInterfaceVar(const Expr* e, const TypeMap& types) {
-  auto name = ExprIdent(e);
-  if (name.empty()) return false;
-  auto it = types.find(name);
+  if (e->kind != ExprKind::kIdentifier) return false;
+  auto it = types.find(e->text);
   return it != types.end() && it->second == DataTypeKind::kVirtualInterface;
 }
 
@@ -353,6 +352,8 @@ void Elaborator::ValidateVirtualInterfaceSensitivity(const ModuleItem* item) {
   }
 }
 
+using ViStringMap = std::unordered_map<std::string_view, std::string_view>;
+
 static bool IsAllowedVirtualInterfaceBinaryOp(TokenKind op) {
   return op == TokenKind::kEqEq || op == TokenKind::kBangEq;
 }
@@ -372,10 +373,14 @@ static bool IsLiteralExpr(const Expr* e) {
 
 static bool IsNonVirtualInterfaceVar(const Expr* e, const TypeMap& types) {
   if (e->kind != ExprKind::kIdentifier) return false;
-  auto name = ExprIdent(e);
-  if (name.empty()) return false;
-  auto it = types.find(name);
+  auto it = types.find(e->text);
   return it != types.end() && it->second != DataTypeKind::kVirtualInterface;
+}
+
+static ViStringMap::const_iterator InstanceNamed(const Expr& e,
+                                                 const ViStringMap& instances) {
+  return e.kind == ExprKind::kIdentifier ? instances.find(e.text)
+                                         : instances.end();
 }
 
 static void CheckViPairSameInterface(
@@ -422,9 +427,7 @@ static void CheckViEqualityOperands(
   const Expr* other = lhs_vi ? e->rhs : e->lhs;
   const Expr* vi_side = lhs_vi ? e->lhs : e->rhs;
   if (IsNullLiteral(other)) return;
-  auto other_name = ExprIdent(other);
-  auto inst_it = other_name.empty() ? interface_inst.end()
-                                    : interface_inst.find(other_name);
+  auto inst_it = InstanceNamed(*other, interface_inst);
   if (inst_it != interface_inst.end()) {
     CheckViAgainstInstance(e, vi_side, inst_it->second, vi_iface, diag);
     return;
@@ -502,7 +505,6 @@ static void CheckVirtualInterfaceExpr(const Expr* e, const ViExprTables& tables,
   }
 }
 
-using ViStringMap = std::unordered_map<std::string_view, std::string_view>;
 using ViParamMap = std::unordered_map<std::string_view, std::vector<int64_t>>;
 
 static void CheckViToViInterfaceTypes(std::string_view lhs_name,
@@ -624,8 +626,8 @@ static void CheckVirtualInterfaceAssignStmt(const Stmt* s,
   bool lhs_vi = IsVirtualInterfaceVar(s->lhs, ctx.var_types);
   bool rhs_vi = IsVirtualInterfaceVar(s->rhs, ctx.var_types);
   auto rhs_name = ExprIdent(s->rhs);
-  bool rhs_is_iface_inst =
-      !rhs_name.empty() && ctx.interface_inst_types.count(rhs_name) != 0;
+  bool rhs_is_iface_inst = InstanceNamed(*s->rhs, ctx.interface_inst_types) !=
+                           ctx.interface_inst_types.end();
   bool rhs_plainly_not_vi = !IsNullLiteral(s->rhs) &&
                             (IsLiteralExpr(s->rhs) ||
                              IsNonVirtualInterfaceVar(s->rhs, ctx.var_types));

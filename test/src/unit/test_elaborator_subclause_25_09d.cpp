@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
@@ -438,6 +439,10 @@ TEST(StdObjectsOfInterfaces, AnInterfaceWithoutAnInstanceIsStillRead) {
       "v.");
 }
 
+constexpr const char* kNotFromOther =
+    "virtual interface can only be assigned from another virtual interface, "
+    "an interface instance, or null";
+
 TEST(VirtualInterfaceComponentUse,
      NoExpressionOfAContinuousAssignmentHoldsOne) {
   ElabFixture f;
@@ -474,6 +479,43 @@ TEST(VirtualInterfaceOperators, CaseEqualityIsNoneOfThem) {
   ExpectErrorsOn(d, "operator is not allowed on virtual interface", {7, 8},
                  "25.9");
   ExpectNoErrorOn(d, {9, 10});
+}
+
+std::string WithTwoInterfaces(std::string_view items) {
+  return std::string(
+             "interface ifc #(parameter W = 8); endinterface\n"
+             "interface jfc; endinterface\n"
+             "module m; bit r;\n  ")
+      .append(items)
+      .append("\nendmodule\n");
+}
+
+TEST(VirtualInterfaceNames, TheEmptyEscapedNameIsCheckedAsAnyOther) {
+  const struct {
+    const char* items;
+    const char* message;
+  } kRefused[] = {
+      {"int \\ ; virtual ifc v; initial v = \\ ;", kNotFromOther},
+      {"virtual ifc \\ ; initial \\ = 5;", kNotFromOther},
+      {"int \\ ; virtual ifc v; initial r = v == \\ ;",
+       "virtual interface can only be compared with another virtual interface, "
+       "an interface instance, or null"},
+      {"jfc \\ (); virtual ifc v; initial v = \\ ;",
+       "virtual interface assignment from interface instance of incompatible "
+       "type"},
+      {"ifc \\ (); virtual ifc v; defparam \\ .W = 16; initial v = \\ ;",
+       kDefparamMsg}};
+  for (const auto& refused : kRefused) {
+    SCOPED_TRACE(refused.items);
+    ElabFixture f;
+    EXPECT_TRUE(ReportedError(Elab(f, WithTwoInterfaces(refused.items)),
+                              refused.message, 4, "25.9"));
+  }
+  for (const char* items : {"ifc \\ (); virtual ifc v; initial v = \\ ;",
+                            "virtual ifc \\ , v; initial v = \\ ;"}) {
+    SCOPED_TRACE(items);
+    EXPECT_TRUE(ElabOk(WithTwoInterfaces(items)));
+  }
 }
 
 TEST(VirtualInterfaceNet, ItsTypeIsRefusedAndItsUsesAreNotJudgedAgain) {
