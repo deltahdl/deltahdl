@@ -354,8 +354,7 @@ void Elaborator::ValidateVirtualInterfaceSensitivity(const ModuleItem* item) {
 }
 
 static bool IsAllowedVirtualInterfaceBinaryOp(TokenKind op) {
-  return op == TokenKind::kEqEq || op == TokenKind::kBangEq ||
-         op == TokenKind::kEqEqEq || op == TokenKind::kBangEqEq;
+  return op == TokenKind::kEqEq || op == TokenKind::kBangEq;
 }
 
 static bool IsLiteralExpr(const Expr* e) {

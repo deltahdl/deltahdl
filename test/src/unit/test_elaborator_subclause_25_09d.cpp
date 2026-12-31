@@ -456,6 +456,26 @@ TEST(VirtualInterfaceComponentUse,
   ExpectNoErrorOn(d, {8});
 }
 
+TEST(VirtualInterfaceOperators, CaseEqualityIsNoneOfThem) {
+  ElabFixture f;
+  const auto& d = Elab(f,
+                       "interface ifc; endinterface\n"
+                       "module m;\n"
+                       "  ifc u();\n"
+                       "  virtual ifc v;\n"
+                       "  bit r;\n"
+                       "  initial begin\n"
+                       "    r = v === u;\n"
+                       "    r = v !== null;\n"
+                       "    r = v == null;\n"
+                       "    r = v != u;\n"
+                       "  end\n"
+                       "endmodule\n");
+  ExpectErrorsOn(d, "operator is not allowed on virtual interface", {7, 8},
+                 "25.9");
+  ExpectNoErrorOn(d, {9, 10});
+}
+
 TEST(VirtualInterfaceNet, ItsTypeIsRefusedAndItsUsesAreNotJudgedAgain) {
   ElabFixture f;
   const auto& d = Elab(f,
