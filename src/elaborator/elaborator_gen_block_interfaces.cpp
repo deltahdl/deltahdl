@@ -75,7 +75,7 @@ void BlockInterfaceWalk::AddBlock(std::string_view name, bool name_is_generated,
     AddConstruct(body[0], prefix);
     return;
   }
-  if (name.empty() || name_is_generated) return;
+  if (name_is_generated) return;
   std::string block_prefix = std::format("{}{}_", prefix, name);
   for (const ModuleItem* sub : body) {
     if (!AddInterfaceInstance(sub, block_prefix))
@@ -85,7 +85,7 @@ void BlockInterfaceWalk::AddBlock(std::string_view name, bool name_is_generated,
 
 void BlockInterfaceWalk::AddLoop(const ModuleItem* item,
                                  std::string_view prefix) {
-  if (item->name.empty() || item->name_is_generated) return;
+  if (item->name_is_generated) return;
   std::string template_prefix = std::format("{}{}[]_", prefix, item->name);
   for (const ModuleItem* sub : item->gen_body) {
     AddInterfaceInstance(sub, template_prefix);
@@ -136,9 +136,8 @@ std::optional<std::string> FlattenBlockPath(const Expr* head,
   if (head->kind == ExprKind::kIdentifier) {
     return std::format("{}_{}", head->text, member);
   }
-  if (head->kind != ExprKind::kSelect || head->base == nullptr ||
-      head->base->kind != ExprKind::kIdentifier || head->index == nullptr ||
-      head->index_end != nullptr) {
+  if (head->kind != ExprKind::kSelect ||
+      head->base->kind != ExprKind::kIdentifier || head->index_end != nullptr) {
     return std::nullopt;
   }
   std::optional<int64_t> index = ConstEvalInt(head->index, scope);
@@ -184,9 +183,7 @@ Expr* ResolvedActual(Expr* conn, const GenBlockPrefixes& prefixes,
     if (key.empty() || key == conn->text) return nullptr;
     return MakeInstanceIdent(key, conn, scope.arena);
   }
-  if (conn->kind != ExprKind::kMemberAccess || conn->is_scope_resolution ||
-      conn->lhs == nullptr || conn->rhs == nullptr ||
-      conn->rhs->kind != ExprKind::kIdentifier) {
+  if (conn->kind != ExprKind::kMemberAccess || conn->is_scope_resolution) {
     return nullptr;
   }
   if (conn->lhs->kind == ExprKind::kIdentifier) {

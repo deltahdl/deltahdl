@@ -630,4 +630,20 @@ TEST(InterfaceDefinitions, AnExternPrototypeOfOtherPortsIsReported) {
       "23.5"));
 }
 
+TEST(InterfaceInstantiationGrammar, AnInstanceInABlockNamedByNoCharacter) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "interface ifc; endinterface\n"
+      "module m;\n"
+      "  if (1) begin : g\n"
+      "    ifc \\ ();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_EQ(design->top_modules[0]->children.size(), 1u);
+  EXPECT_TRUE(design->top_modules[0]->children[0].resolved->is_interface);
+}
+
 }  // namespace

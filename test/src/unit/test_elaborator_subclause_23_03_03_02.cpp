@@ -7,6 +7,7 @@
 #include "fixture_elaborator.h"
 #include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
 using namespace delta;
@@ -821,6 +822,31 @@ TEST(PortConnectionRulesForVariablesElaboration,
       "ref port 'Y' requires an equivalent variable data type (port width 32, "
       "connection width 16)",
       "23.3.3.2");
+}
+
+TEST(PortConnectionRulesForVariablesElaboration,
+     AMemberOfASelectIsConnectedAsItIsWritten) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module sub(input logic x, input logic y, input var int z);\n"
+      "endmodule\n"
+      "module m;\n"
+      "  typedef struct packed {logic f;} t;\n"
+      "  t arr[2];\n"
+      "  t mat[2][2];\n"
+      "  int nums[4];\n"
+      "  int i;\n"
+      "  sub s(arr[i].f, mat[0][1].f, nums[0:1].sum);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto& bindings = design->top_modules[0]->children[0].port_bindings;
+  ASSERT_EQ(bindings.size(), 3u);
+  for (const auto& binding : bindings) {
+    EXPECT_EQ(binding.connection->kind, ExprKind::kMemberAccess)
+        << binding.port_name;
+  }
 }
 
 }  // namespace
