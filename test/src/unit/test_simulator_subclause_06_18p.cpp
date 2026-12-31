@@ -188,6 +188,21 @@ module top; i n(); sub s(n); endmodule
   ExpectOutputs(kDesigns);
 }
 
+TEST(TypeTakenThroughAPortSim,
+     ALocalTypeParameterIsNotTheModulesTypeOfItsName) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; localparam type T = logic [6:0]; typedef T t;
+    endinterface
+module sub(i p); typedef logic [1:0] T; typedef logic u; typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(TypeTakenThroughAPortSim, DISABLED_TheConnectedInstancesParameterSizesIt) {
   constexpr Design kDesigns[] = {
       {R"(interface i #(int W = 1); typedef logic [W-1:0] t; endinterface
@@ -382,6 +397,128 @@ endmodule
 module top; i n(); sub s(n); endmodule
 )",
        "B 6 1\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, DISABLED_ATypeParameterOfTheInterfaceSizesIt) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i #(type T = logic [6:0]); typedef T t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [6:0]); typedef T t; endinterface
+module sub(i p); typedef logic [1:0] T; typedef logic u; typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); typedef T t; endinterface
+module sub(interface p); typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); typedef T t; endinterface
+module sub(interface p); typedef logic [1:0] T; typedef logic u; typedef p.t w;
+    w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [6:0]); typedef T t; endinterface
+module sub(i p);
+  typedef p.t t; t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, DISABLED_ATypeParameterInTheBodySizesIt) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; parameter type T = logic [2:0]; typedef T t; endinterface
+module sub(interface p); typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(.T(logic [6:0])) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i; parameter type T = logic [2:0]; typedef T t; endinterface
+module sub(interface p); typedef logic [1:0] T; typedef logic u; typedef p.t w;
+    w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(.T(logic [6:0])) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim,
+     DISABLED_ATypeBuiltFromATypeParameterIsSizedByIt) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i #(type T = logic [2:0]); typedef struct packed {T a;} t;
+    endinterface
+module sub(interface p); typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); typedef struct packed {T a;} t;
+    endinterface
+module sub(interface p); typedef logic [1:0] T; typedef logic u; typedef p.t w;
+    w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); typedef T u; typedef u t;
+    endinterface
+module sub(interface p); typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); typedef T u; typedef u t;
+    endinterface
+module sub(interface p); typedef logic [1:0] T; typedef logic u; typedef p.t w;
+    w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); localparam type L = T;
+    typedef L t; endinterface
+module sub(interface p); typedef p.t w; w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
+      {R"(interface i #(type T = logic [2:0]); localparam type L = T;
+    typedef L t; endinterface
+module sub(interface p); typedef logic [1:0] T; typedef logic u; typedef p.t w;
+    w v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(w)); end
+endmodule
+module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
+)",
+       "127 7\n"},
   };
   ExpectOutputs(kDesigns);
 }
