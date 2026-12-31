@@ -98,7 +98,7 @@ void CollectBoundNames(const std::vector<BindDirective*>& binds,
 bool MayBeAnImplicitTop(
     const ModuleDecl* decl,
     const std::unordered_set<std::string_view>& instantiated) {
-  return !instantiated.contains(decl->name) &&
+  return !decl->is_extern && !instantiated.contains(decl->name) &&
          !HasParamPortWithoutDefault(decl);
 }
 
@@ -120,8 +120,7 @@ std::vector<ModuleDecl*> CollectAutoTopModules(const CompilationUnit* unit) {
   for (auto* mod : unit->modules)
     if (MayBeAnImplicitTop(mod, instantiated)) tops.push_back(mod);
   for (auto* prog : unit->programs)
-    if (!prog->is_extern && MayBeAnImplicitTop(prog, instantiated))
-      tops.push_back(prog);
+    if (MayBeAnImplicitTop(prog, instantiated)) tops.push_back(prog);
   return tops;
 }
 

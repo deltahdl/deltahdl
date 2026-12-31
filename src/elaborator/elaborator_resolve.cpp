@@ -98,20 +98,14 @@ static void AppendNamedDecls(const Decls& decls, std::string_view name,
   }
 }
 
-void CollectModuleCandidates(std::string_view name, CompilationUnit* unit,
-                             std::vector<ModuleDecl*>& candidates,
-                             ModuleDecl*& extern_decl) {
-  for (auto* mod : unit->modules) {
-    if (mod->name != name) continue;
-    if (mod->is_extern) {
-      if (!extern_decl) extern_decl = mod;
-    } else {
-      candidates.push_back(mod);
-    }
-  }
-  AppendNamedDecls(unit->interfaces, name, candidates);
-  AppendNamedDecls(unit->programs, name, candidates);
-  AppendNamedDecls(unit->checkers, name, candidates);
+std::vector<ModuleDecl*> DefinitionsNamed(std::string_view name,
+                                          const CompilationUnit& unit) {
+  std::vector<ModuleDecl*> candidates;
+  AppendNamedDecls(unit.modules, name, candidates);
+  AppendNamedDecls(unit.interfaces, name, candidates);
+  AppendNamedDecls(unit.programs, name, candidates);
+  AppendNamedDecls(unit.checkers, name, candidates);
+  return candidates;
 }
 
 std::vector<ModuleDecl*> FilterCandidatesByLibrary(
@@ -142,24 +136,6 @@ ModuleDecl* PickByLibraryOrder(const std::vector<ModuleDecl*>& candidates,
     }
   }
   return best;
-}
-
-ModuleDecl* FindNonModuleDesign(std::string_view name, CompilationUnit* unit) {
-  auto pit = std::find_if(
-      unit->programs.begin(), unit->programs.end(),
-      [name](auto* p) { return p->name == name && !p->is_extern; });
-  if (pit != unit->programs.end()) return *pit;
-
-  auto iit = std::find_if(
-      unit->interfaces.begin(), unit->interfaces.end(),
-      [name](auto* i) { return i->name == name && !i->is_extern; });
-  if (iit != unit->interfaces.end()) return *iit;
-
-  auto cit = std::find_if(unit->checkers.begin(), unit->checkers.end(),
-                          [name](auto* c) { return c->name == name; });
-  if (cit != unit->checkers.end()) return *cit;
-
-  return nullptr;
 }
 
 void RecordPackageConstant(std::string_view pkg_name, std::string_view name,
@@ -891,9 +867,7 @@ ModuleDecl* Elaborator::FindModule(std::string_view name) const {
 }
 
 ModuleDecl* Elaborator::SearchModule(std::string_view name) const {
-  ModuleDecl* extern_decl = nullptr;
-  std::vector<ModuleDecl*> candidates;
-  CollectModuleCandidates(name, unit_, candidates, extern_decl);
+  std::vector<ModuleDecl*> candidates = DefinitionsNamed(name, *unit_);
 
   const std::vector<std::string>* override_liblist = SelectedLiblist(name);
   const std::vector<std::string> kParentLibrary{current_library_};
@@ -905,23 +879,13 @@ ModuleDecl* Elaborator::SearchModule(std::string_view name) const {
     override_liblist = &kParentLibrary;
   }
 
-  bool selected_list_governed =
-      SelectedLibraryListInForce(library_order_, library_order_strict_);
-  if (override_liblist != nullptr) {
-    candidates = FilterCandidatesByLibrary(candidates, *override_liblist);
-    if (!candidates.empty()) {
-      return PickByLibraryOrder(candidates, *override_liblist);
-    }
-    return extern_decl;
+  if (override_liblist == nullptr) {
+    return PickCandidateByGlobalOrder(std::move(candidates), library_order_,
+                                      library_order_strict_);
   }
-  if (ModuleDecl* picked = PickCandidateByGlobalOrder(
-          std::move(candidates), library_order_, library_order_strict_)) {
-    return picked;
-  }
-  if (extern_decl) return extern_decl;
-  if (selected_list_governed) return nullptr;
-
-  return FindNonModuleDesign(name, unit_);
+  candidates = FilterCandidatesByLibrary(candidates, *override_liblist);
+  if (candidates.empty()) return nullptr;
+  return PickByLibraryOrder(candidates, *override_liblist);
 }
 
 ModuleDecl* Elaborator::FindDesignCell(std::string_view library,

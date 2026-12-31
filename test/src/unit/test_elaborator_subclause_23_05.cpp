@@ -523,8 +523,7 @@ TEST(ExternModuleVisibility, AWildcardHeaderWithItsExternIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(ExternModuleDefinition,
-     DISABLED_AnInstanceOfAnExternOnlyModuleIsReported) {
+TEST(ExternModuleDefinition, AnInstanceOfAnExternOnlyModuleIsReported) {
   ElabFixture f;
   ElaborateSrc(
       "extern module m(input logic a);\n"

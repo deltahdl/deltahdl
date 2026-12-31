@@ -223,7 +223,7 @@ TEST(ExternWildcardRun, ADifferentParameterDefaultIsAccepted) {
             "y 5\n");
 }
 
-TEST(ExternTopRun, DISABLED_ANonAnsiExternBesideItsDefinitionIsNoTop) {
+TEST(ExternTopRun, ANonAnsiExternBesideItsDefinitionIsNoTop) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops("extern module m (a, b);\n"
                               "module m (a, b);\n  input a;\n  output b;\n"
