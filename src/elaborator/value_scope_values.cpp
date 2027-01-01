@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "elaborator/expression_self_type.h"
+#include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -20,6 +21,9 @@ ScopedValue PlainValue(DataTypeKind kind) {
 
 using Names = std::initializer_list<std::string_view>;
 
+constexpr Names kIndexLocators = {"unique_index", "find_index",
+                                  "find_first_index", "find_last_index"};
+
 bool Among(std::string_view name, Names names) {
   return std::ranges::find(names, name) != names.end();
 }
@@ -32,6 +36,12 @@ const Expr& QueueDimension() {
     return queue;
   }();
   return kQueue;
+}
+
+void AddQueueDimension(ScopedValue& element) {
+  ++element.dims;
+  element.unpacked.insert(element.unpacked.begin(),
+                          {&QueueDimension(), nullptr});
 }
 
 void DropOutermostDimension(ScopedValue& array) {
@@ -49,16 +59,13 @@ MethodResult ArrayMethod(const ScopedValue& array, std::string_view name,
   ScopedValue queue = element;
   if (Among(name,
             {"min", "max", "unique", "find", "find_first", "find_last"})) {
-    ++queue.dims;
-    queue.unpacked.insert(queue.unpacked.begin(), {&QueueDimension(), nullptr});
+    AddQueueDimension(queue);
     return {true, queue};
   }
-  if (Among(name, {"unique_index", "find_index", "find_first_index",
-                   "find_last_index", "map"})) {
-    queue = PlainValue(name == "map" ? DataTypeKind::kImplicit
-                                     : DataTypeKind::kInt);
-    queue.dims = 1;
-    return {true, queue};
+  if (name == "map") {
+    ScopedValue mapped;
+    mapped.dims = 1;
+    return {true, mapped};
   }
   if (Among(name, {"size", "num"}))
     return {true, PlainValue(DataTypeKind::kInt)};
@@ -135,8 +142,26 @@ bool IsBuiltinMethodNameWithoutArguments(std::string_view name) {
   array.dims = 1;
   return Among(name, {"index", "triggered", "randomize", "get_randstate",
                       "rand_mode", "constraint_mode", "status", "try_get"}) ||
+         Among(name, kIndexLocators) ||
          ArrayMethod(array, name, false).is_method ||
          StringMethod(name).is_method || EnumMethod(array, name).is_method;
+}
+
+ScopedValue ValueScopes::IndexQueueOf(const ScopedValue& array) const {
+  static const DataType kInt = TypeNameToDataType("int");
+  const bool kHasASize =
+      !array.unpacked.empty() && array.unpacked.front().size != nullptr;
+  std::optional<ScopedValue> index;
+  if (kHasASize) {
+    const auto& [kSize, kWhere] = array.unpacked.front();
+    index = IndexTypeOf(*kSize, *kWhere);
+  }
+  if (!index) {
+    index = PlainValue(DataTypeKind::kInt);
+    index->written = &kInt;
+  }
+  AddQueueDimension(*index);
+  return *index;
 }
 
 MethodResult ValueScopes::MethodOn(const ScopedValue& receiver,
@@ -148,6 +173,8 @@ MethodResult ValueScopes::MethodOn(const ScopedValue& receiver,
   if (!receiver.mode.empty() && receiver.mode == name) {
     return {true, PlainValue(DataTypeKind::kInt)};
   }
+  if (receiver.dims != 0 && Among(name, kIndexLocators))
+    return {true, IndexQueueOf(receiver)};
   if (receiver.dims != 0) return ArrayMethod(receiver, name, has_with);
   if (receiver.packed != 0) return {};
   switch (receiver.kind) {

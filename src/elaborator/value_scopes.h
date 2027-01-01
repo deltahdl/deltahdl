@@ -373,6 +373,8 @@ class ValueScopes {
   void HandOnGiven(const GivenSpecialization& holder,
                    const RtlirModule* instance, ScopedValue& value) const;
 
+  ScopedValue IndexQueueOf(const ScopedValue& array) const;
+
   ScopedValue ObjectDeclaring(const ScopedValue& object,
                               std::string_view name) const;
 
