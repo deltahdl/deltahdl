@@ -78,6 +78,7 @@ struct ClassTypeInfo {
     bool is_unpacked_array = false;
     bool holds_events = false;
     const DataType* ranged_by_its_value = nullptr;
+    bool is_param = false;
 
     bool IsArray() const { return array_size > 0 || is_dynamic; }
   };

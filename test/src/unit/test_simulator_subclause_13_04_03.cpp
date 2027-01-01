@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
+#include "common/diagnostic.h"
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -387,6 +390,61 @@ TEST(ConstantFunctionSim,
                        f),
             "127\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantFunctionSim, SystemTasksOfAClassParametersFunctionAreIgnored) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(function automatic int id(int k);
+  $display("called with %0d", k);
+  return k;
+endfunction
+class c_t #(int K = 0, int D = id(2));
+  localparam int L = id(3);
+  function void show();
+    $display("%0d %0d %0d", K, D, L);
+  endfunction
+endclass
+module t;
+  c_t #(id(1)) x, y;
+  initial begin
+    x = new;
+    y = new;
+    x.show();
+    y.show();
+    $display("%0d", id(7));
+  end
+endmodule
+)",
+                       f),
+            "1 2 3\n1 2 3\ncalled with 7\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ConstantFunctionSim, AnInfoOfAClassParametersFunctionSpeaksAtElaboration) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class c_t #(int K = 0);
+  function int k();
+    return K;
+  endfunction
+endclass
+module t;
+  function automatic int one();
+    $info("one");
+    return 1;
+  endfunction
+  c_t #(one()) y = new;
+  initial $display("%0d", y.k());
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_EQ(
+      std::ranges::count_if(f.diag.Diagnostics(),
+                            [](const Diagnostic& each) {
+                              return each.message.contains(
+                                  "elaboration INFO in scope 't.one': one");
+                            }),
+      1);
 }
 
 }  // namespace

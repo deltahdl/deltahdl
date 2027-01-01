@@ -443,6 +443,11 @@ class SimContext : public DeclaredNameTables,
   const ClassTypeInfo* CurrentMethodClass() const;
   bool MethodPropertyHides(std::string_view name) const;
 
+  bool EvaluatesAConstant() const { return evaluates_a_constant_; }
+  void EvaluateAConstant(bool is_constant) {
+    evaluates_a_constant_ = is_constant;
+  }
+
   ImmediateCoverResults& ImmediateCovers() { return immediate_covers_; }
   ConcurrentCoverResults& ConcurrentCovers() { return concurrent_covers_; }
 
@@ -626,6 +631,7 @@ class SimContext : public DeclaredNameTables,
   std::optional<std::string> deferred_binding_scope_;
 
   ImmediateCoverResults immediate_covers_;
+  bool evaluates_a_constant_ = false;
   ConcurrentCoverResults concurrent_covers_;
 
   AssertControlLog assert_controls_;
@@ -639,6 +645,23 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<std::string, std::vector<Process*>> outermost_scope_map_;
   static const std::vector<Process*> kEmptyNamedScopeList;
   std::vector<std::string_view> active_scope_stack_;
+};
+
+class ConstantEvaluation {
+ public:
+  ConstantEvaluation(SimContext& ctx, bool is_constant)
+      : ctx_(ctx), before_(ctx.EvaluatesAConstant()) {
+    ctx_.EvaluateAConstant(before_ || is_constant);
+  }
+  ~ConstantEvaluation() { ctx_.EvaluateAConstant(before_); }
+  ConstantEvaluation(const ConstantEvaluation&) = delete;
+  ConstantEvaluation& operator=(const ConstantEvaluation&) = delete;
+  ConstantEvaluation(ConstantEvaluation&&) = delete;
+  ConstantEvaluation& operator=(ConstantEvaluation&&) = delete;
+
+ private:
+  SimContext& ctx_;
+  bool before_;
 };
 
 }  // namespace delta

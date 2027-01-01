@@ -203,6 +203,7 @@ static DataType UnderEnclosingTypes(const DataType& type,
 Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
                                  const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
+  const ConstantEvaluation kConstant(ctx, true);
   Logic4Vec val =
       type == nullptr
           ? ParamValueOfType(DataType(), expr, 0, ctx, arena)

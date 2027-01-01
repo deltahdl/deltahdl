@@ -324,6 +324,13 @@ static FuncFlow ExecFuncRandsequence(const Stmt* stmt,
   return FuncFlow::kNext;
 }
 
+static void ExecFuncExprStmt(const Expr& call, const FuncExecCtx& exec) {
+  const bool kIsSystemTask = call.kind == ExprKind::kSystemCall;
+  if (kIsSystemTask && exec.ctx.EvaluatesAConstant()) return;
+  if (!TryExecSystemCallTask(&call, exec.ctx, exec.arena))
+    ExecCallStmtExpr(&call, exec.ctx, exec.arena);
+}
+
 FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
   if (!stmt) return FuncFlow::kNext;
   NoteStatementExecuted(stmt, exec.ctx);
@@ -346,9 +353,7 @@ FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
       ExecNonblockingAssignImpl(stmt, exec.ctx, exec.arena);
       return FuncFlow::kNext;
     case StmtKind::kExprStmt:
-      if (!TryExecSystemCallTask(stmt->expr, exec.ctx, exec.arena)) {
-        ExecCallStmtExpr(stmt->expr, exec.ctx, exec.arena);
-      }
+      ExecFuncExprStmt(*stmt->expr, exec);
       return FuncFlow::kNext;
     case StmtKind::kVarDecl:
       ExecFuncVarDecl(stmt, {exec.static_frame, exec.is_static_sub}, exec.ctx,

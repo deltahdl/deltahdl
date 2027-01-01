@@ -381,7 +381,8 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
                              : IsSignedType(type, {}),
           .type_name = type_key,
           .is_virtual_interface = type.kind == DataTypeKind::kVirtualInterface,
-          .ranged_by_its_value = TypeRangedByItsValue(*member)};
+          .ranged_by_its_value = TypeRangedByItsValue(*member),
+          .is_param = member->is_param};
 }
 
 static ClassTypeInfo::PropertyInfo NestedClassHandle(
@@ -397,7 +398,8 @@ static ClassTypeInfo::PropertyInfo NestedClassHandle(
           .is_signed = false,
           .type_name = member.data_type.type_name,
           .is_virtual_interface = false,
-          .ranged_by_its_value = nullptr};
+          .ranged_by_its_value = nullptr,
+          .is_param = false};
 }
 
 struct PropertyKeyScope {

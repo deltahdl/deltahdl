@@ -254,6 +254,7 @@ static bool TryInitClassAssocProperty(const ClassTypeInfo* info,
 static Logic4Vec WrittenPropertyValue(const ClassTypeInfo* info,
                                       const ClassTypeInfo::PropertyInfo& prop,
                                       Construction& c) {
+  const ConstantEvaluation kConstant(c.ctx, prop.is_param);
   if (prop.ranged_by_its_value != nullptr) {
     return OwnRhsWords(ClassParamSizer(info->decl)
                            .Value(prop.name, prop.ranged_by_its_value,
