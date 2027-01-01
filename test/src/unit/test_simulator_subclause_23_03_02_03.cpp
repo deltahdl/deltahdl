@@ -436,4 +436,25 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitNamedConnectionRun, APortIsConnectedByTheStatesItsBodyDeclares) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module c(n, k);
+  input [31:0] n;
+  input [7:0] k;
+  bit [31:0] n;
+  wire logic [7:0] k;
+  initial #1 $display("%0d %0d", n, k);
+endmodule
+module t;
+  bit [31:0] n = 5;
+  logic [7:0] k = 6;
+  c u(.n, .k);
+  c v(.*);
+endmodule
+)",
+                       f),
+            "5 6\n5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

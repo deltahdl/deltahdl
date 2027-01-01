@@ -827,7 +827,7 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
 
   RtlirVariable var = VariableDeclaredBy(item, adopted_array_typedef, mod);
   var.is_signed =
-      ReconcilePartialPort(item->name, var.is_signed, NetType::kNone, mod);
+      ReconcilePartialPort(*item, var.is_signed, NetType::kNone, mod);
   if (item->init_expr) var_init_names_.insert(var.name);
   BindCovergroupVariable(*item, var, mod, unit_, arena_);
   ValidateUnpackedDimRange(item->unpacked_dims, item->loc, mod);

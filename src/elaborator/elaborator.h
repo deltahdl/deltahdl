@@ -306,7 +306,7 @@ class Elaborator : public ElaboratorClassRules {
   void CarryTakenOperandDims(DataType& type, SourceLoc loc, RtlirModule* mod);
   void CarryLocalOperandDims(Stmt* s, RtlirModule* mod);
   void CarryClassOperandDims(ClassDecl& cls, RtlirModule* mod);
-  bool ReconcilePartialPort(std::string_view name, bool decl_signed,
+  bool ReconcilePartialPort(const ModuleItem& item, bool decl_signed,
                             NetType net_type, RtlirModule* mod);
   void SetVariableTypeInfo(const ModuleItem* item, RtlirVariable& var,
                            const ScopeMap& scope);

@@ -93,13 +93,20 @@ void Elaborator::DeclareInModuleNameSpace(std::string_view name,
   declared_names_.insert(ScopedName(name));
 }
 
-bool Elaborator::ReconcilePartialPort(std::string_view name, bool decl_signed,
+static void TakeTypeOfBody(const DataType& type, const TypedefMap& typedefs,
+                           RtlirPort& port) {
+  port.is_4state = IsNetTypeKind(type.kind) || Is4stateType(type, typedefs);
+}
+
+bool Elaborator::ReconcilePartialPort(const ModuleItem& item, bool decl_signed,
                                       NetType net_type, RtlirModule* mod) {
+  const std::string_view name = item.name;
   if (non_ansi_partial_ports_.count(name) == 0) return decl_signed;
   bool effective = decl_signed || non_ansi_signed_ports_.count(name) != 0;
   if (effective) non_ansi_signed_ports_.insert(name);
   for (auto& p : mod->ports) {
     if (p.name != name) continue;
+    TakeTypeOfBody(item.data_type, typedefs_, p);
     if (effective) p.is_signed = true;
     p.is_var = net_type == NetType::kNone;
     p.net_type = net_type;

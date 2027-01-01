@@ -586,8 +586,7 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
   RecordWrittenNetType(*item, net);
   RecordNetEnumeration(*item, *mod, net);
   net.is_signed = IsSignedType(item->data_type, typedefs_);
-  net.is_signed =
-      ReconcilePartialPort(item->name, net.is_signed, net.net_type, mod);
+  net.is_signed = ReconcilePartialPort(*item, net.is_signed, net.net_type, mod);
 
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
   net.gen_block_consts = gen_loop_consts_;
