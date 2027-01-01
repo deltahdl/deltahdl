@@ -3,7 +3,6 @@
 #include <format>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <unordered_set>
 #include <vector>
 
@@ -37,16 +36,11 @@ bool IsUnpackedStructure(const ScopedValue& value) {
          !value.written->is_soft;
 }
 
-auto PlaceOf(const ScopedValue& structure) {
-  const SourceLoc& at = structure.written->decl_loc;
-  return std::make_tuple(at.file_id, at.line, at.column);
-}
-
 std::string TypeLabel(const Side& side, bool by_its_value) {
-  const bool kAnonymous = side.value.type_name.empty() &&
-                          side.value.written->origin.specialization == nullptr;
-  if (!kAnonymous && !by_its_value)
-    return std::format("'{}'", side.value.type_name);
+  const bool kNamed = !side.value.type_name.empty();
+  if (kNamed && !by_its_value) return std::format("'{}'", side.value.type_name);
+  const bool kAnonymous =
+      !kNamed && side.value.written->origin.specialization == nullptr;
   return std::format("the {}type of '{}'", kAnonymous ? "anonymous " : "",
                      side.written == nullptr ? std::string(side.name)
                                              : Spelling(*side.written));
@@ -99,7 +93,8 @@ class StructureAssignmentWalk : public ScopedWalk {
   void Check(const Side& target, const Side& source, SourceLoc loc) {
     if (!IsUnpackedStructure(target.value) ||
         !IsUnpackedStructure(source.value) ||
-        !AreUnlike(target.value, source.value) ||
+        !specializations_.AreOtherDeclarations(InItsInstance(target.value),
+                                               InItsInstance(source.value)) ||
         !reported_
              .insert(std::format("{}:{}:{}", loc.file_id, loc.line, loc.column))
              .second) {
@@ -114,10 +109,8 @@ class StructureAssignmentWalk : public ScopedWalk {
         Subclause("6.22.2"));
   }
 
-  bool AreUnlike(const ScopedValue& a, const ScopedValue& b) const {
-    const bool kInClasses = a.where->cls != nullptr && b.where->cls != nullptr;
-    return PlaceOf(a) != PlaceOf(b) || (kInClasses && a.where != b.where) ||
-           specializations_.AreKnownToDiffer(a, b, Elaborated());
+  TypeInInstance InItsInstance(const ScopedValue& value) const {
+    return {value, value.instance == nullptr ? Elaborated() : value.instance};
   }
 
   DiagEngine& diag_;

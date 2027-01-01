@@ -11,7 +11,7 @@
 
 namespace delta {
 
-static bool HasPredefinedWidth(DataTypeKind kind) {
+bool HasPredefinedWidth(DataTypeKind kind) {
   switch (kind) {
     case DataTypeKind::kByte:
     case DataTypeKind::kShortint:

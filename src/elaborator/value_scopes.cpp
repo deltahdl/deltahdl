@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "elaborator/aggregate_shape.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_spelled_by.h"
@@ -790,12 +791,31 @@ static void HandOnGiven(const ScopedValue& holder, const NameScope* declaring,
   value.instance = holder.instance;
 }
 
+const PackedOver* ValueScopes::AddPackedOver(const DataType& type,
+                                             const NameScope& where,
+                                             const PackedOver* inner) const {
+  return &packed_over_
+              .insert_or_assign({&type, &where},
+                                PackedOver{&type, &where, inner})
+              .first->second;
+}
+
+const DataType& ValueScopes::TypeWrittenFor(const StructMember& member) const {
+  const auto [kAt, kFresh] = member_types_.try_emplace(&member);
+  if (kFresh) {
+    kAt->second = MemberWrittenType(member);
+    kAt->second.type_params = member.type_params;
+  }
+  return kAt->second;
+}
+
 ScopedValue ValueScopes::ResolveName(const DataType& type,
                                      const NameScope& where) const {
   const ValueSymbol kNamed = FindQualified(type, where);
   ScopedValue value = TypeOfSymbol(kNamed, type.type_name);
   if (type.packed_dim_left != nullptr) {
     value.packed += 1 + type.extra_packed_dims.size();
+    value.packed_over = AddPackedOver(type, where, value.packed_over);
   }
   const bool kOfTheScope =
       type.scope_param_assignment_written && !type.param_assignment_written;
@@ -879,26 +899,8 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
   const auto kFound =
       std::ranges::find(*holder.members, name, &StructMember::name);
   if (kFound == holder.members->end()) return std::nullopt;
-  const std::size_t kDims = kFound->unpacked_dims.size();
-  if (kFound->nested_type != nullptr) {
-    ScopedValue nested = Resolve(*kFound->nested_type, kDims, *holder.where);
-    HandOnGiven(holder, holder.where, nested);
-    return nested;
-  }
-  DataType written;
-  written.kind = kFound->type_kind;
-  written.type_name = kFound->type_name;
-  written.scope_name = kFound->scope_name;
-  written.outer_scope_names = kFound->outer_scope_names;
-  written.packed_dim_left = kFound->packed_dim_left;
-  written.extra_packed_dims = kFound->extra_packed_dims;
-  written.type_params = kFound->type_params;
-  ScopedValue value = Resolve(written, kDims, *holder.where);
-  if (value.written == &written) {
-    value.members = nullptr;
-    value.written = nullptr;
-  }
-  if (value.given == &written.type_params) value.given = &kFound->type_params;
+  ScopedValue value = Resolve(TypeWrittenFor(*kFound),
+                              kFound->unpacked_dims.size(), *holder.where);
   HandOnGiven(holder, holder.where, value);
   return value;
 }

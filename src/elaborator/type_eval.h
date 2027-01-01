@@ -210,6 +210,8 @@ bool IsIntegralType(DataTypeKind kind);
 
 bool IsIntegerVectorType(DataTypeKind kind);
 
+bool HasPredefinedWidth(DataTypeKind kind);
+
 bool IsMemberlessKind(DataTypeKind kind);
 
 bool IsNetTypeKind(DataTypeKind kind);

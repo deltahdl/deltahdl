@@ -39,6 +39,12 @@ struct HandleClass {
   const NameScope* inside = nullptr;
 };
 
+struct PackedOver {
+  const DataType* type;
+  const NameScope* where;
+  const PackedOver* inner;
+};
+
 struct ScopedValue {
   DataTypeKind kind = DataTypeKind::kImplicit;
   std::size_t dims = 0;
@@ -48,6 +54,7 @@ struct ScopedValue {
   const NameScope* inside = nullptr;
   bool iterator = false;
   std::size_t packed = 0;
+  const PackedOver* packed_over = nullptr;
   std::string_view std_class = {};
   std::string_view mode = {};
   const DataType* written = nullptr;
@@ -308,6 +315,11 @@ class ValueScopes {
   const ValueSymbol* FindInClass(std::string_view name,
                                  const NameScope& members) const;
 
+  const PackedOver* AddPackedOver(const DataType& type, const NameScope& where,
+                                  const PackedOver* inner) const;
+
+  const DataType& TypeWrittenFor(const StructMember& member) const;
+
   const ValueSymbol* FindInPackage(std::string_view name,
                                    const NameScope& package) const;
 
@@ -463,6 +475,9 @@ class ValueScopes {
   mutable std::unordered_map<const ClassDecl*, NameScope> classes_;
   mutable std::set<std::pair<const DataType*, const NameScope*>> resolving_;
   mutable std::vector<OpenDefault> open_defaults_;
+  mutable std::map<std::pair<const DataType*, const NameScope*>, PackedOver>
+      packed_over_;
+  mutable std::unordered_map<const StructMember*, DataType> member_types_;
   bool binds_ = false;
   mutable std::unordered_map<const NameScope*,
                              std::vector<std::unique_ptr<BoundScope>>>

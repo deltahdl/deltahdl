@@ -447,4 +447,65 @@ endmodule
                            {15, 16});
 }
 
+TEST(SpecializationArgumentElaboration, ANamedTypeArgumentIsTheTypeItNames) {
+  ExpectUnlikeStructuresAt(R"(typedef byte b_t;
+typedef byte d_t;
+typedef int i_t;
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t#(b_t)::u_t v;
+  c_t#(d_t)::u_t w;
+  c_t#(i_t)::u_t x;
+  c_t#(int)::u_t y;
+  c_t #(b_t) h;
+  initial begin
+    h = new;
+    v = w;
+    x = y;
+    y = x;
+    v = h.u;
+    v = x;
+    y = v;
+    v = y;
+    x = h.u;
+  end
+endmodule
+)",
+                           {20, 21, 22, 23});
+  ExpectUnlikeStructuresAt(R"(class a_t;
+endclass
+class b_t;
+endclass
+typedef a_t n_t;
+class c_t #(type T = a_t);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(a_t) x;
+  c_t #(n_t) y;
+  c_t #(b_t) z;
+  c_t#(a_t)::u_t v;
+  c_t#(b_t)::u_t w;
+  initial begin
+    x = new;
+    y = new;
+    z = new;
+    x.u = y.u;
+    v = x.u;
+    v = y.u;
+    w = z.u;
+    x.u = z.u;
+    v = z.u;
+    w = y.u;
+    v = w;
+  end
+endmodule
+)",
+                           {24, 25, 26, 27});
+}
+
 }  // namespace

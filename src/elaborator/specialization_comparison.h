@@ -8,13 +8,18 @@
 
 namespace delta {
 
-struct ClassDecl;
 struct ConstantsOfDesign;
 struct RtlirModule;
 
+struct TypeInInstance {
+  const ScopedValue& value;
+  const RtlirModule* instance;
+};
+
 struct KnownArguments {
-  std::vector<std::optional<ParameterValue>> values;
-  std::vector<DataType> types;
+  std::vector<std::optional<ParameterValue>> values = {};
+  std::vector<ScopedValue> types = {};
+  const RtlirModule* instance = nullptr;
 };
 
 class SpecializationComparison {
@@ -23,19 +28,21 @@ class SpecializationComparison {
                            const ConstantsOfDesign& design)
       : scopes_(scopes), design_(design) {}
 
-  bool AreKnownToDiffer(const ScopedValue& a, const ScopedValue& b,
-                        const RtlirModule* elaborated) const;
+  bool AreOtherDeclarations(const TypeInInstance& a,
+                            const TypeInInstance& b) const;
 
  private:
-  KnownArguments ArgumentsOf(const ScopedValue& structure,
-                             const RtlirModule* elaborated) const;
+  KnownArguments ArgumentsAround(const TypeInInstance& declared) const;
 
-  KnownArguments ArgumentsGivenTo(const ClassDecl& cls,
-                                  const ScopedValue& structure,
-                                  const RtlirModule* instance) const;
+  KnownArguments ArgumentsGivenTo(const NameScope& members,
+                                  const TypeInInstance& named) const;
 
   const DataType& TypeDeclaredBy(const DataType& written,
                                  const NameScope& members) const;
+
+  bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) const;
+
+  bool AreOtherTypes(const TypeInInstance& a, const TypeInInstance& b) const;
 
   const ValueScopes& scopes_;
   const ConstantsOfDesign& design_;

@@ -375,20 +375,6 @@ void Elaborator::TrackEnumVariable(const ModuleItem* item) {
   }
 }
 
-static bool HasPredefinedWidth(DataTypeKind kind) {
-  switch (kind) {
-    case DataTypeKind::kByte:
-    case DataTypeKind::kShortint:
-    case DataTypeKind::kInt:
-    case DataTypeKind::kLongint:
-    case DataTypeKind::kInteger:
-    case DataTypeKind::kTime:
-      return true;
-    default:
-      return false;
-  }
-}
-
 NamesXzConstant Elaborator::ModuleNamesXz(const RtlirModule& mod) const {
   return [this, &mod](const Expr* e) {
     return ModuleConstantHoldsXZ(e, mod, gen_prefix_scopes_);

@@ -4,9 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
+#include <tuple>
+#include <unordered_map>
 
+#include "common/source_loc.h"
 #include "elaborator/argument_place.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
+#include "elaborator/packed_levels.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -16,14 +21,23 @@ namespace delta {
 
 namespace {
 
+auto PlaceOf(const DataType& declared) {
+  const SourceLoc& at = declared.decl_loc;
+  return std::make_tuple(at.file_id, at.line, at.column);
+}
+
+bool IsDeclaredBody(const DataType& type) {
+  return type.kind == DataTypeKind::kStruct ||
+         type.kind == DataTypeKind::kUnion || type.kind == DataTypeKind::kEnum;
+}
+
+bool IsResolved(const ScopedValue& type) {
+  return type.written != nullptr || !type.std_class.empty();
+}
+
 bool IsOtherValue(const std::optional<ParameterValue>& a,
                   const std::optional<ParameterValue>& b) {
   return a.has_value() && b.has_value() && *a != *b;
-}
-
-bool IsOtherType(const DataType& a, const DataType& b) {
-  return a.kind != DataTypeKind::kNamed && b.kind != DataTypeKind::kNamed &&
-         !TypesMatch(a, b);
 }
 
 }  // namespace
@@ -35,23 +49,31 @@ const DataType& SpecializationComparison::TypeDeclaredBy(
 }
 
 KnownArguments SpecializationComparison::ArgumentsGivenTo(
-    const ClassDecl& cls, const ScopedValue& structure,
-    const RtlirModule* instance) const {
+    const NameScope& members, const TypeInInstance& named) const {
+  if (named.value.given == nullptr) return {};
   const ArgumentSurroundings kAtArguments =
-      SurroundingsOf(*structure.given_in, instance, scopes_, design_);
+      SurroundingsOf(*named.value.given_in, named.instance, scopes_, design_);
   ArgumentSurroundings in_class =
-      SurroundingsOf(*structure.where, instance, scopes_, design_);
-  KnownArguments known;
+      SurroundingsOf(members, named.instance, scopes_, design_);
+  const ClassDecl& cls = *members.cls;
+  std::unordered_map<std::string_view, const DataType*> types;
+  KnownArguments known{.instance = named.instance};
   for (std::size_t i = 0; i < cls.params.size(); ++i) {
     const auto& [kName, kDefaultValue] = cls.params[i];
-    const DataType* arg = ArgumentFor(*structure.given, i, kName);
+    const DataType* arg = ArgumentFor(*named.value.given, i, kName);
+    const bool kGiven = GivesArgument(arg);
     if (cls.type_param_names.contains(kName)) {
-      known.types.push_back(TypeParamActual(&cls, i, arg));
+      known.types.push_back(kGiven ? scopes_.TypeOf(*arg, *named.value.given_in)
+                                   : members.names.at(kName).value);
+      types.emplace(kName, known.types.back().written);
       continue;
     }
-    const bool kGiven = GivesArgument(arg);
     const ArgumentPlace kPlace(kGiven ? kAtArguments : in_class);
-    const DataType& type = TypeDeclaredBy(cls.param_types[i], *structure.where);
+    const DataType& declared = cls.param_types[i];
+    const auto kTyped = types.find(declared.type_name);
+    const DataType& type = kTyped == types.end() || kTyped->second == nullptr
+                               ? TypeDeclaredBy(declared, members)
+                               : *kTyped->second;
     const std::optional<ParameterValue> kValue =
         kGiven ? ArgumentHeldBy(type, in_class.constants, *arg,
                                 kAtArguments.constants)
@@ -64,33 +86,60 @@ KnownArguments SpecializationComparison::ArgumentsGivenTo(
   return known;
 }
 
-KnownArguments SpecializationComparison::ArgumentsOf(
-    const ScopedValue& structure, const RtlirModule* elaborated) const {
+KnownArguments SpecializationComparison::ArgumentsAround(
+    const TypeInInstance& declared) const {
+  const ScopedValue& value = declared.value;
   const SpecializedScope* const kResolved =
-      structure.written->origin.specialization;
-  if (kResolved != nullptr) {
-    return {.values = {kResolved->values.begin(), kResolved->values.end()},
-            .types = kResolved->types};
-  }
-  if (structure.given == nullptr) return {};
-  return ArgumentsGivenTo(
-      *structure.where->cls, structure,
-      structure.instance == nullptr ? elaborated : structure.instance);
+      value.written->origin.specialization;
+  if (kResolved == nullptr) return ArgumentsGivenTo(*value.where, declared);
+  KnownArguments known{
+      .values = {kResolved->values.begin(), kResolved->values.end()},
+      .instance = declared.instance};
+  known.types.reserve(kResolved->types.size());
+  for (const DataType& type : kResolved->types)
+    known.types.push_back(scopes_.TypeOf(type, *value.where));
+  return known;
 }
 
-bool SpecializationComparison::AreKnownToDiffer(
-    const ScopedValue& a, const ScopedValue& b,
-    const RtlirModule* elaborated) const {
-  const KnownArguments kA = ArgumentsOf(a, elaborated);
-  const KnownArguments kB = ArgumentsOf(b, elaborated);
-  for (std::size_t i = 0; i < std::min(kA.values.size(), kB.values.size());
-       ++i) {
-    if (IsOtherValue(kA.values[i], kB.values[i])) return true;
+bool SpecializationComparison::AreKnownToDiffer(const KnownArguments& a,
+                                                const KnownArguments& b) const {
+  for (std::size_t i = 0; i < std::min(a.values.size(), b.values.size()); ++i) {
+    if (IsOtherValue(a.values[i], b.values[i])) return true;
   }
-  for (std::size_t i = 0; i < std::min(kA.types.size(), kB.types.size()); ++i) {
-    if (IsOtherType(kA.types[i], kB.types[i])) return true;
+  for (std::size_t i = 0; i < std::min(a.types.size(), b.types.size()); ++i) {
+    if (AreOtherTypes({a.types[i], a.instance}, {b.types[i], b.instance}))
+      return true;
   }
   return false;
+}
+
+bool SpecializationComparison::AreOtherTypes(const TypeInInstance& a,
+                                             const TypeInInstance& b) const {
+  const ScopedValue& x = a.value;
+  const ScopedValue& y = b.value;
+  if (!IsResolved(x) || !IsResolved(y)) return false;
+  if (x.dims != y.dims || x.cls != y.cls) return true;
+  if (x.cls != nullptr) {
+    return AreKnownToDiffer(ArgumentsGivenTo(scopes_.MembersOf(x), a),
+                            ArgumentsGivenTo(scopes_.MembersOf(y), b));
+  }
+  if (x.written == nullptr || y.written == nullptr)
+    return x.std_class != y.std_class;
+  if (x.written->kind == y.written->kind && IsDeclaredBody(*x.written))
+    return x.packed != y.packed || AreOtherDeclarations(a, b);
+  if (IsPackedVector(*x.written) && IsPackedVector(*y.written)) {
+    return AreOtherLevels(PackedLevelsOf(x, a.instance, scopes_, design_),
+                          PackedLevelsOf(y, b.instance, scopes_, design_));
+  }
+  return !TypesMatch(*x.written, *y.written) ||
+         (x.written->kind == DataTypeKind::kVirtualInterface &&
+          x.written->type_name != y.written->type_name);
+}
+
+bool SpecializationComparison::AreOtherDeclarations(
+    const TypeInInstance& a, const TypeInInstance& b) const {
+  return PlaceOf(*a.value.written) != PlaceOf(*b.value.written) ||
+         AreKnownToDiffer(ArgumentsAround(a), ArgumentsAround(b));
 }
 
 }  // namespace delta
