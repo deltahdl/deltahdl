@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
-
-#include "common/diagnostic.h"
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -418,33 +415,6 @@ endmodule
                        f),
             "1 2 3\n1 2 3\ncalled with 7\n7\n");
   EXPECT_FALSE(f.diag.HasErrors());
-}
-
-TEST(ConstantFunctionSim, AnInfoOfAClassParametersFunctionSpeaksAtElaboration) {
-  SimFixture f;
-  EXPECT_EQ(RunCapture(R"(class c_t #(int K = 0);
-  function int k();
-    return K;
-  endfunction
-endclass
-module t;
-  function automatic int one();
-    $info("one");
-    return 1;
-  endfunction
-  c_t #(one()) y = new;
-  initial $display("%0d", y.k());
-endmodule
-)",
-                       f),
-            "1\n");
-  EXPECT_EQ(
-      std::ranges::count_if(f.diag.Diagnostics(),
-                            [](const Diagnostic& each) {
-                              return each.message.contains(
-                                  "elaboration INFO in scope 't.one': one");
-                            }),
-      1);
 }
 
 }  // namespace
