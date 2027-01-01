@@ -346,6 +346,7 @@ std::optional<int64_t> PositionalItemCount(const Expr* pattern,
 
 struct StructPatternTarget {
   const TypedefMap& typedefs;
+  const std::unordered_set<std::string_view>& aggregate_typedefs;
   PatternConstants constants;
   SourceLoc loc;
   DiagEngine& diag;
@@ -361,6 +362,8 @@ std::optional<int64_t> FoldPackedStructPattern(const Expr* pattern,
                                                const ScopeMap& scope);
 void CheckStructPatternFor(const Expr* value, const DataType* target_type,
                            const StructPatternTarget& target);
+bool CheckStructKeyValue(const Expr* value, std::string_view key,
+                         const StructPatternTarget& target);
 void CheckStructOrUnionPatternFor(const Expr* value,
                                   const DataType* target_type,
                                   const StructPatternTarget& target);

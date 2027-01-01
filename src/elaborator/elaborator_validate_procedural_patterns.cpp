@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -245,6 +246,7 @@ namespace {
 struct StructPatternScope {
   const StructTargetTypes& module_types;
   const TypedefMap& typedefs;
+  const std::unordered_set<std::string_view>& aggregate_typedefs;
   const ScopeMap& constants;
   DiagEngine& diag;
 };
@@ -269,6 +271,7 @@ static void CheckBodyStructPattern(const Expr* value, const DataType* type,
   const ScopeMap kConstants = decls.ConstantsWithin(scope.constants);
   CheckStructOrUnionPatternFor(value, type,
                                {scope.typedefs,
+                                scope.aggregate_typedefs,
                                 {kConstants, kConstants},
                                 value->range.start,
                                 scope.diag});
@@ -379,7 +382,8 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
     if (IsProceduralItemKind(item->kind))
       CheckBodyPatterns({kNoFormals, {item->body}}, kPlace, kRules);
     CheckItemStructPatterns(
-        item, {struct_targets, typedefs_, replicate_multiplier_scope_, diag_});
+        item, {struct_targets, typedefs_, aggregate_typedef_names_,
+               replicate_multiplier_scope_, diag_});
     CheckScopeItemPatterns(*item, {decl->items, nullptr}, kPlace, kRules);
   }
 }

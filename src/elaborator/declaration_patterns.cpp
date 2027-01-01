@@ -251,8 +251,8 @@ void CheckDeclPattern(const DeclPatternSite& site,
   }
   kCheck.Check(site.init, site.type, site.dims, site.loc);
   if (site.dims.empty()) {
-    const StructPatternTarget kTarget{scope.typedefs, scope.constants, site.loc,
-                                      rules.diag};
+    const StructPatternTarget kTarget{scope.typedefs, rules.aggregate_typedefs,
+                                      scope.constants, site.loc, rules.diag};
     if (includes_unions)
       CheckStructOrUnionPatternFor(site.init, &site.type, kTarget);
     else

@@ -49,9 +49,8 @@ void CheckMemberItem(const Expr* item, const StructMember& member,
     CheckStructPatternFor(item, &kType, target);
     return;
   }
-  static const std::unordered_set<std::string_view> kNoAggregates;
   static const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  ArrayPatternCheck{target.typedefs, kNoAggregates, kNoVariables,
+  ArrayPatternCheck{target.typedefs, target.aggregate_typedefs, kNoVariables,
                     target.constants, target.diag}
       .Check(item, kType, member.unpacked_dims, target.loc);
 }
@@ -76,6 +75,7 @@ void CheckPatternKeys(const Expr* pattern,
     }
     if (IsTypeKey(names[i], target.typedefs)) {
       type_keys.push_back(names[i]);
+      CheckStructKeyValue(pattern->elements[i], names[i], target);
       continue;
     }
     auto member = by_name.find(key);
@@ -178,6 +178,16 @@ void CheckStructPatternFor(const Expr* value, const DataType* target_type,
   const DataType* owner = OwnerOfPattern(value, target_type, target, pattern);
   if (owner != nullptr && owner->kind != DataTypeKind::kUnion)
     CheckStructPattern(pattern, owner->struct_members, target);
+}
+
+bool CheckStructKeyValue(const Expr* value, std::string_view key,
+                         const StructPatternTarget& target) {
+  auto it = target.typedefs.find(key);
+  if (it == target.typedefs.end() || target.aggregate_typedefs.contains(key) ||
+      MemberOwnerOf(it->second, target.typedefs) == nullptr)
+    return false;
+  CheckStructPatternFor(value, &it->second, target);
+  return true;
 }
 
 void CheckStructOrUnionPatternFor(const Expr* value,

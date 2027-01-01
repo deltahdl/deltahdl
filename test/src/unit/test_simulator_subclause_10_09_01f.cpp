@@ -521,4 +521,80 @@ endmodule
                "2 7 7\n2 7 7\n");
 }
 
+TEST(KeyOfAStructureSim, GivesEachElementItsValue) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2];
+  initial begin
+    m = '{s_t: '{1, 4}};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "1 4, 1 4\n1 4, 1 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2];
+  initial begin
+    m = '{s_t: '{b: 4, a: 1}};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "1 4, 1 4\n1 4, 1 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][3] = '{s_t: '{1, 4}};
+  initial begin
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][2].a, m[0][2].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][2].a, m[1][2].b);
+  end
+endmodule
+)",
+               "1 4, 1 4\n1 4, 1 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2][2];
+  initial begin
+    m = '{s_t: '{1, 4}};
+    $display("%0d %0d, %0d %0d", m[0][0][0].a, m[0][0][0].b, m[0][1][1].a,
+        m[0][1][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0][1].a, m[1][0][1].b, m[1][1][1].a,
+        m[1][1][1].b);
+  end
+endmodule
+)",
+               "1 4, 1 4\n1 4, 1 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2];
+  initial begin
+    m = '{0: '{'{5, 6}, '{7, 8}}, s_t: '{1, 4}};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "5 6, 7 8\n1 4, 1 4\n");
+}
+
+TEST(KeyOfAStructureSim, GivesEachMemberItsValue) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { s_t in; int n; } o_t;
+  o_t m [2];
+  o_t k [2][2];
+  initial begin
+    m = '{s_t: '{2, 5}, int: 8};
+    k = '{s_t: '{3, 6}, int: 9};
+    $display("%0d %0d %0d", m[1].in.a, m[1].in.b, m[1].n);
+    $display("%0d %0d %0d", k[1][0].in.a, k[1][0].in.b, k[1][0].n);
+  end
+endmodule
+)",
+               "2 5 8\n3 6 9\n");
+}
+
 }  // namespace

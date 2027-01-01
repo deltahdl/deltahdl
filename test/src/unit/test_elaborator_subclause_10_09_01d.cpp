@@ -737,3 +737,46 @@ endmodule
       {{"keyed array pattern does not cover all elements", 8, "10.9.1"},
        {"member 'u' not covered by assignment pattern", 9, "10.9.2"}});
 }
+
+TEST(ArrayPatternKeyElaboration,
+     ATypeKeysValueWithAnItemTooManyForItsStructureIsReported) {
+  ExpectReported(
+      R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2];
+  initial begin
+    m = '{s_t: '{1, 4, 9}};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+      {{"positional struct pattern has 3 elements, but struct has 2 members", 5,
+        "10.9.2"}});
+  ExpectReported(
+      R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { s_t in; int n; } o_t;
+  o_t m [2];
+  initial begin
+    m = '{s_t: '{2, 5, 9}, int: 8};
+    $display("%0d", m[1].n);
+  end
+endmodule
+)",
+      {{"positional struct pattern has 3 elements, but struct has 2 members", 6,
+        "10.9.2"}});
+  ExpectReported(
+      R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { s_t in; int n; } o_t;
+  o_t o;
+  initial begin
+    o = '{s_t: '{2, 5, 9}, int: 8};
+    $display("%0d", o.n);
+  end
+endmodule
+)",
+      {{"positional struct pattern has 3 elements, but struct has 2 members", 6,
+        "10.9.2"}});
+}

@@ -268,24 +268,48 @@ static void CollectPatternItems(const std::vector<Expr*>& written,
 
 static void CheckPatternDims(const ArrayPatternCheck& check,
                              const Expr* pattern, const DataType& elem_type,
+                             std::span<const PatternDim> dims, SourceLoc loc);
+
+static void CheckPatternItem(const ArrayPatternCheck& check, const Expr* item,
+                             const DataType& elem_type,
+                             std::span<const PatternDim> inner, SourceLoc loc) {
+  if (inner.empty()) {
+    CheckStructPatternFor(item, &elem_type,
+                          {check.typedefs, check.aggregate_typedefs,
+                           check.constants, loc, check.diag});
+  } else {
+    CheckPatternDims(check, item, elem_type, inner, loc);
+  }
+}
+
+static void CheckKeyedItems(const ArrayPatternCheck& check, const Expr* pattern,
+                            const DataType& elem_type,
+                            std::span<const PatternDim> inner, SourceLoc loc) {
+  const StructPatternTarget kTarget{check.typedefs, check.aggregate_typedefs,
+                                    check.constants, loc, check.diag};
+  for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
+    const Expr* item = pattern->elements[i];
+    if (!CheckStructKeyValue(item, TypeKeyName(pattern->pattern_keys[i]),
+                             kTarget))
+      CheckPatternItem(check, item, elem_type, inner, loc);
+  }
+}
+
+static void CheckPatternDims(const ArrayPatternCheck& check,
+                             const Expr* pattern, const DataType& elem_type,
                              std::span<const PatternDim> dims, SourceLoc loc) {
   if (pattern->kind != ExprKind::kAssignmentPattern || dims.empty()) return;
   if (!pattern->pattern_keys.empty()) {
     CheckArrayPatternIndexKeys(check, pattern, loc);
     CheckArrayPatternCoverage(check, pattern, elem_type, dims[0], loc);
-  } else if (!CheckPositionalPattern(check, pattern, elem_type, dims[0], loc)) {
+    CheckKeyedItems(check, pattern, elem_type, dims.subspan(1), loc);
     return;
   }
+  if (!CheckPositionalPattern(check, pattern, elem_type, dims[0], loc)) return;
   std::vector<const Expr*> items;
   CollectPatternItems(pattern->elements, items);
-  for (const Expr* e : items) {
-    if (dims.size() == 1) {
-      CheckStructPatternFor(e, &elem_type,
-                            {check.typedefs, check.constants, loc, check.diag});
-    } else {
-      CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
-    }
-  }
+  for (const Expr* e : items)
+    CheckPatternItem(check, e, elem_type, dims.subspan(1), loc);
 }
 
 static void CheckAgainstUnpackedDims(const ArrayPatternCheck& check,
