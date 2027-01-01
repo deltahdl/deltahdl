@@ -26,7 +26,7 @@ std::string GenBlockObjectKey(const std::string& inst_prefix,
                               const GenBlockPrefixes& gen_blocks,
                               std::string_view name, SimContext& ctx);
 
-void JoinInoutPortBits(const Expr& connection, Net& port_net,
+void JoinInoutPortBits(const Expr& connection, const Expr& inside,
                        const std::string& inst_prefix,
                        const GenBlockPrefixes& gen_blocks, SimContext& ctx);
 

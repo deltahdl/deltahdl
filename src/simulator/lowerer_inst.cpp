@@ -606,17 +606,18 @@ static void JoinInoutPortBinding(const RtlirPortBinding& binding,
 }
 
 static void LinkOrJoinSharedPortBinding(const RtlirPortBinding& binding,
+                                        const Expr& inside,
                                         const InoutJoinScope& scope,
                                         bool link) {
-  std::string local =
-      scope.local_prefix + std::string(PortStorageName(binding));
-  if (binding.connection->kind != ExprKind::kIdentifier) {
+  if (binding.connection->kind != ExprKind::kIdentifier ||
+      inside.kind != ExprKind::kIdentifier) {
     if (binding.direction != Direction::kInout) return;
-    JoinInoutPortBits(*binding.connection, *scope.ctx.FindNet(local),
-                      scope.parent_prefix, scope.inst.gen_block_prefixes,
-                      scope.ctx);
+    JoinInoutPortBits(*binding.connection, inside, scope.parent_prefix,
+                      scope.inst.gen_block_prefixes, scope.ctx);
     return;
   }
+  std::string local =
+      scope.local_prefix + std::string(PortStorageName(binding));
   std::string target =
       GenBlockObjectKey(scope.parent_prefix, scope.inst.gen_block_prefixes,
                         binding.connection->text, scope.ctx);
@@ -711,7 +712,7 @@ void Lowerer::LowerPortBindings(const RtlirModuleInst& inst,
     if (binding.direction == Direction::kInout ||
         binding.direction == Direction::kRef ||
         BoundPortType(inst, binding) == DataTypeKind::kEvent) {
-      LinkOrJoinSharedPortBinding(binding,
+      LinkOrJoinSharedPortBinding(binding, *local_id,
                                   {ctx_, arena_, inst_prefix_ + inst_seg,
                                    inst_prefix_, inst, inout_joins},
                                   interconnect_annotatable_);

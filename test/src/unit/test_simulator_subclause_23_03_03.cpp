@@ -625,4 +625,91 @@ endmodule
   });
 }
 
+TEST(InoutStandingForParts, PassesTheBitsOfEach) {
+  ExpectEachPrints({
+      {R"(module mid(.w({a, b}));
+  inout a, b;
+  assign a = 1;
+endmodule
+module t;
+  wire [1:0] p;
+  assign p = 2'b01;
+  mid m(.w(p));
+  initial #1 $display("%b %b %b", p, m.b, m.a);
+endmodule
+)",
+       "x1 1 x\n"},
+      {R"(module mid(.w(x[1]), .v(x[3:2]));
+  inout [3:0] x;
+  assign x[1] = 1;
+  assign x[0] = 0;
+endmodule
+module t;
+  wire p;
+  wire [1:0] q;
+  assign q = 2'b01;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b %b", p, {q[0], q[1]}, m.x);
+endmodule
+)",
+       "1 10 0110\n"},
+      {R"(module mid(inout .w({a, b}));
+  wire [1:0] a;
+  wire b;
+  assign a = 2'b01;
+endmodule
+module t;
+  wire p;
+  wire [1:0] q;
+  assign q[0] = 1;
+  mid m(.w({p, q}));
+  initial #1 $display("%b %b %b %b %b", p, q, m.a[1], m.a[0], m.b);
+endmodule
+)",
+       "0 11 0 1 1\n"},
+      {R"(module mid(inout .w({a, b}));
+  wire a, b;
+  logic d = 0;
+  assign a = d;
+  initial #10 d = 1;
+endmodule
+module t;
+  wire [1:0] p;
+  logic o = 1'bz;
+  assign p[0] = o;
+  mid m(.w(p));
+  initial begin
+    #5 $write("%b%b ", p[1], m.b);
+    #10 $write("%b%b ", p[1], m.b);
+    o = 0;
+    #1 $display("%b%b", m.a, m.b);
+  end
+endmodule
+)",
+       "0z 1z 10\n"},
+      {R"(module mid(inout .w(s.hi), inout .v(s.lo));
+  wire struct packed {logic [7:0] hi; logic [7:0] lo;} s;
+  assign s = {8'hA5, 8'hzz};
+endmodule
+module t;
+  wire [7:0] p, q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%h %h", p, q);
+endmodule
+)",
+       "a5 zz\n"},
+      {R"(module mid(inout .w(x[1]), inout .v(x[0]));
+  wire x [0:1];
+  assign x[1] = 1;
+endmodule
+module t;
+  wire p, q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b", p, q);
+endmodule
+)",
+       "1 z\n"},
+  });
+}
+
 }  // namespace

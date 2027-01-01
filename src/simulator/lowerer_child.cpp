@@ -267,7 +267,7 @@ static void LowerBitAlias(const RtlirAlias& alias, const std::string& prefix,
   JoinOperandBits(operands, arena);
 }
 
-void JoinInoutPortBits(const Expr& connection, Net& port_net,
+void JoinInoutPortBits(const Expr& connection, const Expr& inside,
                        const std::string& inst_prefix,
                        const GenBlockPrefixes& gen_blocks, SimContext& ctx) {
   Arena& arena = ctx.GetArena();
@@ -276,15 +276,23 @@ void JoinInoutPortBits(const Expr& connection, Net& port_net,
                        arena, outside)) {
     return;
   }
-  std::vector<AliasBit> inside;
-  for (uint32_t off = port_net.resolved->value.width; off-- > 0;)
-    inside.push_back({&port_net, off});
+  const GenBlockPrefixes kNoBlocks;
+  std::vector<AliasBit> within;
+  if (!AppendAliasBits(&inside, AliasScope{inst_prefix, kNoBlocks}, ctx, arena,
+                       within)) {
+    return;
+  }
   const auto kJoined =
-      static_cast<std::ptrdiff_t>(std::min(inside.size(), outside.size()));
-  inside.erase(inside.begin(), inside.end() - kJoined);
+      static_cast<std::ptrdiff_t>(std::min(within.size(), outside.size()));
+  within.erase(within.begin(), within.end() - kJoined);
   outside.erase(outside.begin(), outside.end() - kJoined);
-  JoinOperandBits({std::move(inside), std::move(outside)}, arena);
-  port_net.Resolve(arena, &ctx.GetScheduler());
+  std::vector<Net*> nets;
+  for (const AliasBit& bit : within) {
+    if (bit.net != nullptr && !std::ranges::contains(nets, bit.net))
+      nets.push_back(bit.net);
+  }
+  JoinOperandBits({std::move(within), std::move(outside)}, arena);
+  for (Net* net : nets) net->Resolve(arena, &ctx.GetScheduler());
 }
 
 static std::string AliasGroupRoot(
