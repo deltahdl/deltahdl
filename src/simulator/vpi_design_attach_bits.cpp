@@ -25,7 +25,9 @@ namespace delta {
 std::vector<RtlirNet> VpiDeclaredNets(const RtlirModule& mod) {
   std::vector<RtlirNet> nets = mod.nets;
   for (const RtlirPort& port : mod.ports) {
-    if (port.net_type == NetType::kNone || port.is_interconnect) continue;
+    if (port.is_explicit_named || port.net_type == NetType::kNone ||
+        port.is_interconnect)
+      continue;
     const bool kDeclared = std::ranges::any_of(
         mod.nets, [&](const RtlirNet& net) { return net.name == port.name; });
     if (kDeclared) continue;
@@ -52,7 +54,9 @@ bool VpiNetIsInterconnect(const RtlirNet& net) {
 std::vector<RtlirVariable> VpiDeclaredVariables(const RtlirModule& mod) {
   std::vector<RtlirVariable> vars = mod.variables;
   for (const RtlirPort& port : mod.ports) {
-    if (port.net_type != NetType::kNone || port.is_interface_port) continue;
+    if (port.is_explicit_named || port.net_type != NetType::kNone ||
+        port.is_interface_port)
+      continue;
     const bool kDeclared = std::ranges::any_of(
         mod.variables,
         [&](const RtlirVariable& var) { return var.name == port.name; });

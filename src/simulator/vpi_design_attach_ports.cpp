@@ -58,7 +58,7 @@ void ConnectLowConns(VpiHandle module, const std::string& instance,
                      const VpiObjectMap& objects, const VpiAttachBuild& build) {
   for (VpiObject* port : module->children) {
     if (port->type != kVpiPort || port->low_conn != nullptr ||
-        port->name.empty()) {
+        port->name.empty() || port->explicit_name) {
       continue;
     }
     port->low_conn =
@@ -69,6 +69,24 @@ void ConnectLowConns(VpiHandle module, const std::string& instance,
     if (port->direction == vpiInput) {
       VpiHangOnVariablesNamed(port, port->low_conn);
     }
+  }
+}
+
+void ConnectExplicitPorts(const RtlirModule& mod, VpiHandle module,
+                          const VpiExprNames& names, SimContext& ctx,
+                          const VpiAttachBuild& build) {
+  const std::vector<VpiObject*> kMembers = module->children;
+  for (VpiObject* port : kMembers) {
+    if (port->type != kVpiPort || !port->explicit_name) continue;
+    const Expr* inside = mod.ports[port->index].port_expr;
+    if (inside == nullptr) continue;
+    VpiObject* ref_obj = PortRefObj(module, port->name);
+    port->low_conn = ref_obj != nullptr
+                         ? ref_obj
+                         : VpiGenBlockExpression(inside, names, ctx, build);
+    VpiMakePortBits(port, build);
+    if (port->direction == vpiInput)
+      VpiHangOnVariablesNamed(port, port->low_conn);
   }
 }
 
@@ -194,6 +212,11 @@ void AttachPortConnections(const RtlirDesign* design,
         if (instance->top_module) {
           ConnectLowConns(instance, prefix, objects, build);
         }
+        const std::vector<std::string_view> kNoBlocks;
+        ConnectExplicitPorts(*mod, instance,
+                             {objects, prefix, kNoBlocks, nullptr,
+                              &mod->node_attrs, nullptr, mod, instance},
+                             ctx, build);
         for (const RtlirModuleInst& inst : mod->children) {
           const VpiCallStand kStand{
               VpiGenScopeOf(instance, inst.gen_block_path), mod};

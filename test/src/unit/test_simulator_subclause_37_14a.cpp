@@ -576,5 +576,64 @@ TEST_F(PortsOfARun, APortOverASliceKeepsItsNameDirectionAndIndex) {
   EXPECT_EQ(TypespecKindOf(PortOfU("q")), vpiLogicTypespec);
 }
 
+TEST_F(PortsOfARun, AnExplicitPortReachesWhatItStandsFor) {
+  Run(R"(module sub(.p(x), .q(y[1]), .r({a, b}), .s(), .v(w));
+  input x, w;
+  output [1:0] y;
+  output a, b;
+  wire v;
+endmodule
+module top;
+  wire c, d, f;
+  wire [1:0] e;
+  sub u(.p(c), .q(d), .r(e), .s(), .v(f));
+endmodule
+)");
+  const auto low_of = [](const char* port) {
+    return vpi_handle(vpiLowConn, PortOfU(port));
+  };
+  EXPECT_EQ(VpiObjectOf(low_of("p")), VpiObjectOf(By("top.u.x")));
+  EXPECT_EQ(VpiObjectOf(low_of("v")), VpiObjectOf(By("top.u.w")));
+  EXPECT_NE(By("top.u.v"), nullptr);
+  EXPECT_EQ(VpiObjectOf(low_of("q")),
+            VpiObjectOf(vpi_handle_by_index(By("top.u.y"), 1)));
+  ASSERT_NE(low_of("r"), nullptr);
+  EXPECT_EQ(vpi_get(vpiType, low_of("r")), vpiOperation);
+  EXPECT_EQ(vpi_get(vpiOpType, low_of("r")), vpiConcatOp);
+  EXPECT_EQ(low_of("s"), nullptr);
+  for (const char* outside : {"p", "q", "r", "s"}) {
+    EXPECT_EQ(Named(vpiNet, By("top.u"), outside), nullptr) << outside;
+    EXPECT_EQ(Named(vpiVariables, By("top.u"), outside), nullptr) << outside;
+  }
+  EXPECT_NE(Named(vpiNet, By("top.u"), "x"), nullptr);
+}
+
+TEST_F(PortsOfARun, AnExplicitPortOfAnAnsiHeaderReachesWhatItStandsFor) {
+  Run(R"(module sub(input .p(x), output .q(y), output .r(z[1:0]), output .s());
+  wire x;
+  logic y;
+  wire [2:0] z;
+endmodule
+module top;
+  wire c, d;
+  wire [1:0] e;
+  sub u(.p(c), .q(d), .r(e), .s());
+endmodule
+)");
+  const auto low_of = [](const char* port) {
+    return vpi_handle(vpiLowConn, PortOfU(port));
+  };
+  EXPECT_EQ(VpiObjectOf(low_of("p")), VpiObjectOf(By("top.u.x")));
+  EXPECT_EQ(VpiObjectOf(low_of("q")), VpiObjectOf(By("top.u.y")));
+  ASSERT_NE(low_of("r"), nullptr);
+  EXPECT_EQ(vpi_get(vpiType, low_of("r")), vpiPartSelect);
+  EXPECT_EQ(low_of("s"), nullptr);
+  for (const char* outside : {"p", "q", "r", "s"}) {
+    EXPECT_EQ(Named(vpiNet, By("top.u"), outside), nullptr) << outside;
+    EXPECT_EQ(Named(vpiVariables, By("top.u"), outside), nullptr) << outside;
+  }
+  EXPECT_NE(Named(vpiNet, By("top.u"), "x"), nullptr);
+}
+
 }  // namespace
 }  // namespace delta
