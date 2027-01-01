@@ -738,4 +738,109 @@ endmodule
             "2 3 4\n");
 }
 
+TEST(ElementBehindAnIndexedScopeSim,
+     APackedMemberOfABlocksElementIsReadAndWritten) {
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  for (genvar i = 0; i < 2; i++) begin : g
+    p_t k [2];
+  end
+  initial begin
+    g[1].k[1] = 8'h34;
+    g[1].k[0].b = 7;
+    $display("%0h %0h, %0h %h", g[1].k[1].a, g[1].k[1].b, g[1].k[0].b,
+        g[1].k[0]);
+  end
+endmodule
+)"),
+            "3 4, 7 07\n");
+}
+
+TEST(ElementBehindAnIndexedScopeSim,
+     AnUnpackedMemberOfABlocksElementIsReadAndWritten) {
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int a; int b; } u_t;
+  for (genvar i = 0; i < 2; i++) begin : g
+    u_t k [2];
+  end
+  initial begin
+    g[1].k[1].a = 3;
+    g[1].k[1].b = 4;
+    $display("%0d %0d", g[1].k[1].a, g[1].k[1].b);
+  end
+endmodule
+)"),
+            "3 4\n");
+}
+
+TEST(ElementBehindAnIndexedScopeSim,
+     AnArrayOfInstancesGivesItsElementsMembers) {
+  EXPECT_EQ(RunClean(R"(typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+module sub;
+  p_t k [2];
+endmodule
+module t;
+  sub x [1:0] ();
+  initial begin
+    x[1].k[1] = 8'h34;
+    x[1].k[0].b = 7;
+    $display("%0h %0h, %0h %h", x[1].k[1].a, x[1].k[1].b, x[1].k[0].b,
+        x[1].k[0]);
+  end
+endmodule
+)"),
+            "3 4, 7 07\n");
+}
+
+TEST(ElementBehindAnIndexedScopeSim,
+     AnInstanceInABlockGivesItsElementsMembers) {
+  EXPECT_EQ(RunClean(R"(typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+module sub;
+  p_t k [2];
+endmodule
+module t;
+  for (genvar i = 0; i < 2; i++) begin : g
+    sub x ();
+  end
+  initial begin
+    g[1].x.k[1] = 8'h34;
+    g[1].x.k[0].b = 7;
+    $display("%0h %0h, %0h %h", g[1].x.k[1].a, g[1].x.k[1].b, g[1].x.k[0].b,
+        g[1].x.k[0]);
+  end
+endmodule
+)"),
+            "3 4, 7 07\n");
+}
+
+TEST(ElementBehindAnIndexedScopeSim,
+     ABlockWithoutAnIndexAndAPlainVariableDoSoToo) {
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  if (1) begin : g
+    p_t k [2];
+  end
+  initial begin
+    g.k[1] = 8'h34;
+    g.k[0].b = 7;
+    $display("%0h %0h, %0h %h", g.k[1].a, g.k[1].b, g.k[0].b, g.k[0]);
+  end
+endmodule
+)"),
+            "3 4, 7 07\n");
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  for (genvar i = 0; i < 2; i++) begin : g
+    p_t v, w;
+  end
+  initial begin
+    g[1].v = 8'h34;
+    g[1].w.b = 7;
+    $display("%0h %0h, %0h %h", g[1].v.a, g[1].v.b, g[1].w.b, g[1].w);
+  end
+endmodule
+)"),
+            "3 4, 7 07\n");
+}
+
 }  // namespace

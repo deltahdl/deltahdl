@@ -41,6 +41,8 @@ std::string StripRootPrefix(const std::string& name);
 
 bool HeadNamesAnInstance(const Expr* expr, SimContext& ctx);
 
+const StructTypeInfo* LayoutBehindAnInstance(const Expr* name, SimContext& ctx);
+
 Variable* FindMemberAccessVariable(const Expr* expr, SimContext& ctx,
                                    Arena& arena);
 

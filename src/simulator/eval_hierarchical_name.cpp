@@ -5,10 +5,12 @@
 #include "common/arena.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/net.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 
 namespace delta {
 
@@ -85,6 +87,13 @@ std::string_view ArrayRootKey(const Expr* base, Arena& arena) {
     return key;
   }
   return *arena.Create<std::string>(HierarchicalReferenceName(base));
+}
+
+const StructTypeInfo* LayoutBehindAnInstance(const Expr* name,
+                                             SimContext& ctx) {
+  if (!HeadNamesAnInstance(name, ctx)) return nullptr;
+  return StructLayoutOfName(
+      EvaluatedHierarchicalPath(name, ctx, ctx.GetArena()), ctx);
 }
 
 }  // namespace delta

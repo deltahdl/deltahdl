@@ -445,11 +445,11 @@ const StructTypeInfo* ContainerElementLayout(const Expr* base,
     return IdentifierElementLayout(base, ctx);
   if (const StructTypeInfo* info = MemberElementLayout(base, ctx)) return info;
   if (base->is_scope_resolution) return ScopedElementLayout(base, ctx);
+  if (base->kind != ExprKind::kMemberAccess) return nullptr;
   std::string_view name;
   std::string path;
-  if (base->kind != ExprKind::kMemberAccess ||
-      !MemberChainPath(base, name, path))
-    return nullptr;
+  if (!MemberChainPath(base, name, path))
+    return LayoutBehindAnInstance(base, ctx);
   ClassObject* obj = nullptr;
   const bool kOneLevel = path.find('.') == std::string::npos;
   if (kOneLevel && name == "this") {
