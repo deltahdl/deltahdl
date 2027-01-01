@@ -581,6 +581,8 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
   net.width = EvalTypeWidth(item->data_type, typedefs_, BuildParamScope(mod));
   net.dtype = NetDeclaredType(item, typedefs_, BuildParamScope(mod), arena_);
   net.data_kind = ResolvedTypeKind(item->data_type, typedefs_);
+  net.is_4state = IsNetTypeKind(item->data_type.kind) ||
+                  Is4stateType(item->data_type, typedefs_);
   RecordWrittenNetType(*item, net);
   RecordNetEnumeration(*item, *mod, net);
   net.is_signed = IsSignedType(item->data_type, typedefs_);

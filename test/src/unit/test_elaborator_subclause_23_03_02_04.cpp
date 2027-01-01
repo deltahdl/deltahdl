@@ -675,4 +675,100 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(WildcardConnectionRules, APortRefusedAsANetDrawsNoSecondReport) {
+  ElabFixture f;
+  ElaborateWithPreprocessor(R"(module c(input logic clk, input int n);
+endmodule
+module d(input logic clk, int n);
+endmodule
+module e(input wire byte n);
+endmodule
+module g(input bit [3:0] n);
+endmodule
+module t;
+  logic clk = 0;
+  int n = 3;
+  c u(.*);
+  d v(.clk, .n);
+endmodule
+module s;
+  byte n = 3;
+  e u(.*);
+  e v(.n);
+endmodule
+module r;
+  bit [3:0] n = 3;
+  g u(.*);
+endmodule
+)",
+                            f, "", true);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 1, "6.7.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 3, "6.7.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 5, "6.7.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 5, "6.7.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 7, "6.7.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
+TEST(WildcardConnectionRules, ANetRefusedForItsTypeIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(input var int n, input var bit [7:0] k);
+endmodule
+module t;
+  wire int n;
+  tri bit [7:0] k;
+  c u(.*);
+  c v(.n, .k);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 4, "6.7.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "net data type must be 4-state", 5, "6.7.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WildcardConnectionRules,
+     ASignalOfOtherStatesOrSignThanANetPortIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      R"(module c(input wire logic [31:0] n, input wire logic signed [7:0] k);
+endmodule
+module t;
+  bit [31:0] n = 3;
+  logic [7:0] k = 3;
+  c u(.*);
+  c v(.n, .k);
+endmodule
+)",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      6, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.k' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      6, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      7, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.k' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      7, "23.3.2.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
 }  // namespace

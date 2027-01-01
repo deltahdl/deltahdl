@@ -92,6 +92,7 @@ struct RtlirNet {
   std::string_view name;
   NetType net_type = NetType::kWire;
   uint32_t width = 1;
+  bool is_4state = true;
 
   const DataType* dtype = nullptr;
 

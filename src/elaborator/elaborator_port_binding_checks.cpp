@@ -317,7 +317,7 @@ static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
     if (var.name == name) return SignalSigning{var.is_signed, var.is_4state};
   }
   for (const auto& net : mod->nets) {
-    if (net.name == name) return SignalSigning{net.is_signed, true};
+    if (net.name == name) return SignalSigning{net.is_signed, net.is_4state};
   }
   return std::nullopt;
 }
@@ -336,9 +336,8 @@ static bool WidthsDiffer(const RtlirPort& port,
 static bool SigningOrStatesDiffer(const RtlirPort& port,
                                   const ConnectedSignalType& signal) {
   if (!port.has_data_type || !signal.signing) return false;
-  const bool kPort4state = !port.is_var || port.is_4state;
   return signal.signing->is_signed != port.is_signed ||
-         signal.signing->is_4state != kPort4state;
+         signal.signing->is_4state != port.is_4state;
 }
 
 bool PortAndSignalDiffer(const RtlirPort& port, std::string_view name,

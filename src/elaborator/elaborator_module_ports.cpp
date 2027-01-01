@@ -636,6 +636,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
       net.enum_type_name = kEnumeration.name;
       net.enum_type = kEnumeration.type;
       net.is_signed = rp.is_signed;
+      net.is_4state = rp.is_4state;
       mod->nets.push_back(net);
       continue;
     }
