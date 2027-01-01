@@ -17,7 +17,7 @@ Before a change to deltahdl is committed, the test targets it touches are built 
 - Trace each change through the code it reaches all the same, and write every expected value from the standard's sentence, never from what deltahdl printed.
 - Say in the commit message which tests were run here. One that was not is said not to have been run, never to pass.
 - CI builds and tests everything and gives the verdict. What a change touches is run here, nearest targets first, and the others are left to CI.
-- The hooks' and scripts' own tests and linters are left to CI too: no `pytest`, mypy or pylint run of them here. Read the change, commit it, push it, and mend what the verdict lists.
+- The hooks' and scripts' own tests and linters are left to CI too: no `pytest`, mypy, pylint or other check of them here, in Docker no more than outside it ([[tools-run-in-docker]]). Read the change, commit it, push it, and mend what the verdict lists.
 
 **Why:** The user ruled out local builds on 2026-12-18 and allowed them again on 2026-12-25, once the cost of doing without was measured: new failures of the build or of a test had gone from 0.9 to 2.6 for every 10,000 lines added (#14251). A limit of 60 targets a call and one call a command came with that permission; on 2026-12-27 they removed both, so a change is tested here as widely as it calls for. The same day they ruled out linting through `local_build.py`, whose step for it is gone, and those two families of checks, because each keeps this machine busy for very long. On 2026-12-23 they asked why the hooks' tests ran on this machine while a finished push waited for them, when CI runs the same ones on every push that touches them.
 
