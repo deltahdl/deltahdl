@@ -11,6 +11,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/block_name_space.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
@@ -34,6 +35,7 @@ struct WildcardClaimSearch {
   const ModuleItem* reader;
   bool reached = false;
   std::optional<std::size_t> claimed_at = std::nullopt;
+  std::optional<NameAhead> nearest = std::nullopt;
 };
 
 namespace {
@@ -607,10 +609,20 @@ void EndClaimSearch(const ImportRuleCtx& ctx) {
   for (const ImportRuleCtx* scope = &ctx; scope != nullptr;
        scope = scope->outer) {
     if (!scope->seen_decls.contains(search.name)) continue;
+    const auto kDepth = static_cast<std::size_t>(scope->generate_depth);
     if (!scope->is_frame && scope->wildcard_claimed.contains(search.name))
-      search.claimed_at = static_cast<std::size_t>(scope->generate_depth);
+      search.claimed_at = kDepth;
+    search.nearest = {.depth = kDepth, .in_a_procedure = scope->is_frame};
     return;
   }
+}
+
+void DeclareForTheSearch(ImportRuleCtx& ctx, const ModuleItem& item) {
+  if (item.nested_module_decl != nullptr)
+    ctx.seen_decls.insert(item.nested_module_decl->name);
+  std::vector<BlockLabel> labels;
+  CollectNameSpaceLabels(item.body, labels);
+  for (const BlockLabel& label : labels) ctx.seen_decls.insert(label.first);
 }
 
 void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
@@ -621,6 +633,7 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
     EndClaimSearch(ctx);
     return;
   }
+  if (ctx.search != nullptr) DeclareForTheSearch(ctx, *item);
   switch (item->kind) {
     case ModuleItemKind::kImportDecl:
       HandleImportDecl(ctx, item);
@@ -691,6 +704,15 @@ std::optional<std::size_t> Elaborator::DepthClaimingFromAWildcard(
   WildcardClaimSearch search{.name = name, .reader = reader};
   WalkImportRules(&decl, unheard, &search);
   return search.claimed_at;
+}
+
+std::optional<NameAhead> Elaborator::NearestNameAhead(
+    const ModuleDecl& decl, std::string_view name, const ModuleItem* reader) {
+  DiagEngine unheard(diag_.Sources());
+  unheard.SetQuiet(true);
+  WildcardClaimSearch search{.name = name, .reader = reader};
+  WalkImportRules(&decl, unheard, &search);
+  return search.nearest;
 }
 
 void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,

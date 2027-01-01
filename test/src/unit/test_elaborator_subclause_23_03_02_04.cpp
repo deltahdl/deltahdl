@@ -2,8 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -351,17 +353,11 @@ TEST(WildcardConnectionRules, ANameThatIsNoSignalAheadInTheModuleIsMissing) {
   EXPECT_TRUE(FindsNoDeclarationOfP(
       kChild + "module t;\n  c u(.*);\n  logic p;\nendmodule\n", 4));
   EXPECT_TRUE(FindsNoDeclarationOfP(
-      kChild + "module t;\n  typedef logic p;\n  c u(.*);\nendmodule\n", 5));
-  EXPECT_TRUE(FindsNoDeclarationOfP(
       kChild + "logic p;\nmodule t;\n  c u(.*);\nendmodule\n", 5));
   EXPECT_TRUE(FindsNoDeclarationOfP(
       kChild + "module t;\n  logic p;\n  module n;\n    c u(.*);\n"
                "  endmodule\nendmodule\n",
       6));
-  EXPECT_TRUE(FindsNoDeclarationOfP(
-      kChild + "module e;\nendmodule\nmodule t;\n  e p();\n  c u(.*);\n"
-               "endmodule\n",
-      7));
   EXPECT_TRUE(
       FindsNoDeclarationOfP(kChild + kPackage +
                                 "module t;\n  import k::*;\n  c u(.*);\n"
@@ -447,6 +443,231 @@ TEST(WildcardConnectionRules,
 
 TEST(WildcardConnectionRules, APortOverAnElementIsJudgedByTheElementsType) {
   ExpectElementPortJudgedByItsType(".*", ".*", "23.3.2.4");
+}
+
+struct NoSignal {
+  uint32_t line;
+  const char* name;
+};
+
+void ExpectNoSignalAt(const std::string& source,
+                      const std::vector<NoSignal>& expected) {
+  SCOPED_TRACE(source);
+  ElabFixture f;
+  ElaborateSrc(source, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), expected.size());
+  for (const NoSignal& each : expected) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("since the instantiating scope declares '{}' as something "
+                    "that is no signal",
+                    each.name),
+        each.line, "23.3.2.4"))
+        << each.name;
+  }
+}
+
+TEST(WildcardConnectionRules, ATypeIsNoSignalToConnect) {
+  ExpectNoSignalAt(R"(module c_td(input var integer td = 7);
+  initial #1 $display("td %0d", td);
+endmodule
+module c_tp(input var integer tp = 7);
+  initial #1 $display("tp %0d", tp);
+endmodule
+module t #(parameter type tp = integer);
+  typedef integer td;
+  c_td u_td(.*);
+  c_tp u_tp(.*);
+endmodule
+)",
+                   {{9, "td"}, {10, "tp"}});
+}
+
+TEST(WildcardConnectionRules,
+     WithoutADefaultATypeOrAnInstanceIsNoSignalEither) {
+  ExpectNoSignalAt(R"(module c_td(input logic td);
+endmodule
+module c_ins(input logic ins);
+endmodule
+module leaf;
+endmodule
+module t;
+  typedef logic td;
+  leaf ins ();
+  c_td u_td(.*);
+  c_ins u_ins(.*);
+endmodule
+)",
+                   {{10, "td"}, {11, "ins"}});
+}
+
+TEST(WildcardConnectionRules, ASubroutineAnInstanceOrABlockIsNoSignal) {
+  ExpectNoSignalAt(R"(module leaf;
+endmodule
+module c_fn(input var integer fn = 7);
+  initial #1 $display("fn %0d", fn);
+endmodule
+module c_tk(input var integer tk = 7);
+  initial #1 $display("tk %0d", tk);
+endmodule
+module c_ins(input var integer ins = 7);
+  initial #1 $display("ins %0d", ins);
+endmodule
+module c_gt(input var integer gt = 7);
+  initial #1 $display("gt %0d", gt);
+endmodule
+module c_bl(input var integer bl = 7);
+  initial #1 $display("bl %0d", bl);
+endmodule
+module c_gb(input var integer gb = 7);
+  initial #1 $display("gb %0d", gb);
+endmodule
+module c_gv(input var integer gv = 7);
+  initial #1 $display("gv %0d", gv);
+endmodule
+module t;
+  wire w;
+  function automatic integer fn();
+    return 3;
+  endfunction
+  task tk();
+  endtask
+  leaf ins ();
+  not gt (w, 1'b0);
+  initial begin : bl
+  end
+  if (1) begin : gb
+  end
+  genvar gv;
+  c_fn u_fn(.*);
+  c_tk u_tk(.*);
+  c_ins u_ins(.*);
+  c_gt u_gt(.*);
+  c_bl u_bl(.*);
+  c_gb u_gb(.*);
+  c_gv u_gv(.*);
+endmodule
+)",
+                   {{38, "fn"},
+                    {39, "tk"},
+                    {40, "ins"},
+                    {41, "gt"},
+                    {42, "bl"},
+                    {43, "gb"},
+                    {44, "gv"}});
+}
+
+TEST(WildcardConnectionRules, AnotherDeclarationIsNoSignal) {
+  ExpectNoSignalAt(R"(module c_cl(input var integer cl = 7);
+  initial #1 $display("cl %0d", cl);
+endmodule
+module c_cg(input var integer cg = 7);
+  initial #1 $display("cg %0d", cg);
+endmodule
+module c_ck(input var integer ck = 7);
+  initial #1 $display("ck %0d", ck);
+endmodule
+module c_sq(input var integer sq = 7);
+  initial #1 $display("sq %0d", sq);
+endmodule
+module c_pr(input var integer pr = 7);
+  initial #1 $display("pr %0d", pr);
+endmodule
+module c_ch(input var integer ch = 7);
+  initial #1 $display("ch %0d", ch);
+endmodule
+module c_nt(input var integer nt = 7);
+  initial #1 $display("nt %0d", nt);
+endmodule
+module t;
+  logic clk;
+  class cl;
+  endclass
+  covergroup cg;
+    coverpoint clk;
+  endgroup
+  clocking ck @(posedge clk);
+  endclocking
+  sequence sq;
+    clk;
+  endsequence
+  property pr;
+    clk;
+  endproperty
+  checker ch;
+  endchecker
+  nettype integer nt;
+  c_cl u_cl(.*);
+  c_cg u_cg(.*);
+  c_ck u_ck(.*);
+  c_sq u_sq(.*);
+  c_pr u_pr(.*);
+  c_ch u_ch(.*);
+  c_nt u_nt(.*);
+endmodule
+)",
+                   {{40, "cl"},
+                    {41, "cg"},
+                    {42, "ck"},
+                    {43, "sq"},
+                    {44, "pr"},
+                    {45, "ch"},
+                    {46, "nt"}});
+}
+
+TEST(WildcardConnectionRules, AnImportedTypeOrFunctionIsNoSignal) {
+  ExpectNoSignalAt(R"(package p;
+  typedef integer td;
+  function automatic integer fn();
+    return 3;
+  endfunction
+endpackage
+module c_td(input var integer td = 7);
+  initial #1 $display("td %0d", td);
+endmodule
+module c_fn(input var integer fn = 7);
+  initial #1 $display("fn %0d", fn);
+endmodule
+module t;
+  import p::td;
+  import p::fn;
+  c_td u_td(.*);
+  c_fn u_fn(.*);
+endmodule
+)",
+                   {{16, "td"}, {17, "fn"}});
+}
+
+TEST(WildcardConnectionRules, ATypeOfABlockHidesTheModulesVariable) {
+  ExpectNoSignalAt(R"(module c_n(input var integer n = 7);
+  initial #1 $display("n %0d", n);
+endmodule
+module t;
+  integer n = 3;
+  if (1) begin : g
+    typedef integer n;
+    c_n u(.*);
+  end
+endmodule
+)",
+                   {{8, "n"}});
+}
+
+TEST(WildcardConnectionRules, AFunctionOfABlockHidesTheModulesVariable) {
+  ExpectNoSignalAt(R"(module c_n(input var integer n = 7);
+  initial #1 $display("n %0d", n);
+endmodule
+module t;
+  integer n = 3;
+  if (1) begin : g
+    function automatic integer n();
+      return 4;
+    endfunction
+    c_n u(.*);
+  end
+endmodule
+)",
+                   {{10, "n"}});
 }
 
 }  // namespace

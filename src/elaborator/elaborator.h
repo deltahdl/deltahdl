@@ -53,6 +53,11 @@ struct RealUseScope;
 struct TypeParamAssignments;
 struct WildcardClaimSearch;
 
+struct NameAhead {
+  std::size_t depth = 0;
+  bool in_a_procedure = false;
+};
+
 struct InstanceParamAssignments;
 
 class Elaborator : public ElaboratorClassRules {
@@ -145,6 +150,9 @@ class Elaborator : public ElaboratorClassRules {
                        WildcardClaimSearch* search);
   std::optional<std::size_t> DepthClaimingFromAWildcard(
       const ModuleDecl& decl, std::string_view name, const ModuleItem* reader);
+  std::optional<NameAhead> NearestNameAhead(const ModuleDecl& decl,
+                                            std::string_view name,
+                                            const ModuleItem* reader);
 
   void ValidateHierRefToImportedName(const ModuleDecl* decl,
                                      const RtlirModule* mod);
@@ -434,6 +442,12 @@ class Elaborator : public ElaboratorClassRules {
                                    const Expr* conn_expr,
                                    const RtlirPort* child_port);
   void BindWildcardPorts(const PortBindScope& scope);
+  bool MeetsNoSignal(const PortBindScope& scope, std::string_view name,
+                     const ImplicitPortTarget& target);
+
+  void BindPortByItsName(const PortBindScope& scope, const RtlirPort& port,
+                         RtlirPortBinding& binding);
+
   void BindOneWildcardPort(const PortBindScope& scope, const RtlirPort& port);
   ImplicitPortTarget TargetNamed(const PortBindScope& scope,
                                  std::string_view name, bool is_wildcard);

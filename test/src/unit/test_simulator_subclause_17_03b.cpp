@@ -292,9 +292,6 @@ TEST(CheckerImplicitConnectionRun,
       {"  always @(posedge clk) c u(.*, .k(n));\n", "imported\n"},
       {"  always @(posedge clk) c u(.*);\n  wire v = n == 1;\n", "default\n"},
       {"  always @(posedge clk) begin c u(.*); w = n == 1; end\n", "default\n"},
-      {"  wire v = n == 1;\n"
-       "  always @(posedge clk) begin typedef logic n; c u(.*); end\n",
-       "default\n"},
   };
   for (const auto& [kItem, kShown] : kItems) {
     SimFixture f;

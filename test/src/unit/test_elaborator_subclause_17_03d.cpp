@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
@@ -411,7 +412,8 @@ TEST(CheckerImplicitConnection, ASequenceIsNoActualOfAnOutputOrOfAModule) {
     ElabFixture f;
     ElaborateSrc(kSrc, f, "m");
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              "finds no declaration of 'n'",
+                              "since the instantiating scope declares 'n' as "
+                              "something that is no signal",
                               LineHolding(kSrc, "c u("), "23.3.2.4"));
   }
 }
@@ -631,6 +633,47 @@ TEST(CheckerNettypeConnection, AFormalWithNoDataTypeTakesANetOfAnyNettype) {
                             "port 'x' joins user-defined nettype 'nt' to a "
                             "connection whose data type does not match it",
                             8, "23.3.3"));
+}
+
+struct NoSignal {
+  uint32_t line;
+  const char* name;
+};
+
+void ExpectNoSignalAt(const std::string& source,
+                      const std::vector<NoSignal>& expected) {
+  SCOPED_TRACE(source);
+  ElabFixture f;
+  ElaborateSrc(source, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), expected.size());
+  for (const NoSignal& each : expected) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("since the instantiating scope declares '{}' as something "
+                    "that is no signal",
+                    each.name),
+        each.line, "23.3.2.4"))
+        << each.name;
+  }
+}
+
+TEST(CheckerImplicitConnection, ATypeOfTheBlockHidesTheModulesVariable) {
+  ExpectNoSignalAt(
+      R"(checker c(logic clk, logic n); a1: assert property (@(posedge clk) n); endchecker
+module t; logic clk = 0, n = 1; always @(posedge clk) begin typedef int n; c u(.*); end endmodule
+)",
+      {{2, "n"}});
+}
+
+TEST(CheckerImplicitConnection, ATypeOfTheBlockHidesAnImportedVariable) {
+  ExpectNoSignalAt(R"(package p; integer n = 3; endpackage
+checker c(logic clk, integer n = 7); a1: assert property (@(posedge clk) n == 3) $display("imported"); else $display("default"); endchecker
+module t; import p::*; logic clk = 0; initial begin #5 clk = 1; #1 $finish(0); end
+  wire w = n == 1;
+  always @(posedge clk) begin typedef logic n; c u(.*); end
+endmodule
+)",
+                   {{5, "n"}});
 }
 
 }  // namespace

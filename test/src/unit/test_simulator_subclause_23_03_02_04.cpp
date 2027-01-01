@@ -274,4 +274,43 @@ TEST(WildcardConnectionRun, AnInterfaceArrayPortTakesTheParentsArrayPort) {
             "01\n");
 }
 
+TEST(WildcardConnectionRun, ANameOutsideTheScopeLeavesTheDefaultInPlace) {
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(R"(module c_a(input var integer a = 7);
+  initial #1 $display("a %0d", a);
+endmodule
+module c_d(input var integer d = 8);
+  initial #2 $display("d %0d", d);
+endmodule
+module t;
+  if (1) begin : g
+    integer d = 3;
+  end
+  c_a u_a(.*);
+  if (1) begin : h
+    c_d u_d(.*);
+  end
+endmodule
+)",
+                         f),
+              "a 7\nd 8\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(R"(integer b = 3;
+module c_b(input var integer b = 7);
+  initial #1 $display("b %0d", b);
+endmodule
+module t;
+  c_b u_b(.*);
+endmodule
+)",
+                         f),
+              "b 7\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

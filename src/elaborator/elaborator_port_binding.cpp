@@ -151,6 +151,16 @@ void ReportWildcardMeetsUnnamedPort(const PortBindScope& scope,
       Subclause("23.2.2.1"));
 }
 
+void ReportWildcardMeetsNoSignal(const PortBindScope& scope,
+                                 const RtlirPort& port, DiagEngine& diag) {
+  diag.Error(scope.item->loc,
+             std::format("implicit .* port connection cannot connect port "
+                         "'{0}' of module '{1}', since the instantiating scope "
+                         "declares '{0}' as something that is no signal",
+                         port.name, scope.inst.module_name),
+             Subclause("23.3.2.4"));
+}
+
 void ReportWildcardFindsNothing(const PortBindScope& scope,
                                 const RtlirPort& port, DiagEngine& diag) {
   diag.Error(scope.item->loc,
@@ -792,6 +802,37 @@ void Elaborator::BindWildcardDeclaredPort(const PortBindScope& scope,
   }
 }
 
+bool Elaborator::MeetsNoSignal(const PortBindScope& scope,
+                               std::string_view name,
+                               const ImplicitPortTarget& target) {
+  const bool kInTheModuleAlone =
+      gen_prefix_scopes_.empty() && !scope.item->inst_in_procedure;
+  if (target.Found() && kInTheModuleAlone) return false;
+  if (std::ranges::contains(procedure_locals_[scope.item], name)) return false;
+  const std::optional<NameAhead> kNearest =
+      NearestNameAhead(*scope.parent_mod->decl, name, scope.item);
+  if (!kNearest) return false;
+  return kNearest->in_a_procedure || !target.Found() ||
+         kNearest->depth > target.block_depth;
+}
+
+void Elaborator::BindPortByItsName(const PortBindScope& scope,
+                                   const RtlirPort& port,
+                                   RtlirPortBinding& binding) {
+  const ImplicitPortTarget kTarget = TargetNamed(scope, port.name, true);
+  if (MeetsNoSignal(scope, port.name, kTarget)) {
+    ReportWildcardMeetsNoSignal(scope, port, diag_);
+  } else if (kTarget.Found()) {
+    BindWildcardDeclaredPort(scope, port, kTarget, binding);
+  } else if (port.default_value) {
+    binding.connection = port.default_value;
+    binding.takes_default = true;
+    binding.unconnected = true;
+  } else if (port.direction != Direction::kRef) {
+    ReportWildcardFindsNothing(scope, port, diag_);
+  }
+}
+
 void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
                                      const RtlirPort& port) {
   RtlirModuleInst& inst = scope.inst;
@@ -822,16 +863,8 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
     }
   } else if (port.name.empty()) {
     ReportWildcardMeetsUnnamedPort(scope, port, diag_);
-  } else if (const ImplicitPortTarget kTarget =
-                 TargetNamed(scope, port.name, true);
-             kTarget.Found()) {
-    BindWildcardDeclaredPort(scope, port, kTarget, binding);
-  } else if (port.default_value) {
-    binding.connection = port.default_value;
-    binding.takes_default = true;
-    binding.unconnected = true;
-  } else if (port.direction != Direction::kRef) {
-    ReportWildcardFindsNothing(scope, port, diag_);
+  } else {
+    BindPortByItsName(scope, port, binding);
   }
 
   if (binding.connection) {
