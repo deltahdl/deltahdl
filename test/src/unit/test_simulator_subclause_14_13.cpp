@@ -348,6 +348,127 @@ TEST(ClockingSampleSim, WaitsOnAClockvarPathFromTheRootWakeAtTheSample) {
   EXPECT_EQ(out, "event control 20\nwait 20\n$finish at time 25\n");
 }
 
+TEST(ClockingSampleSim, AFirstSampleOfTheInitialValueReachesEveryReader) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m(input logic x);
+endmodule
+module t;
+  logic x = 1, clk = 0;
+  logic y, z;
+  clocking cb @(posedge clk);
+    input x;
+  endclocking
+  m u(.x(cb.x));
+  assign y = cb.x;
+  always_comb z = cb.x;
+  initial begin
+    #1 clk = 1;
+    #1 x = 0;
+    #1 $display("x=%b y=%b z=%b", u.x, y, z);
+  end
+endmodule
+)",
+                       f),
+            "x=1 y=1 z=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingSampleSim, AFirstSampleOfTheInitialValueIsReadInAProcedure) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic x = 1, clk = 0;
+  logic y;
+  clocking cb @(posedge clk);
+    input x;
+  endclocking
+  initial begin
+    #1 clk = 1;
+    #1 x = 0;
+    #1 y = cb.x;
+    $display("%b %b", cb.x, y);
+  end
+endmodule
+)",
+                       f),
+            "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingSampleSim, AFirstSampleOfANetReachesAContinuousAssignment) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic x = 1, clk = 0;
+  wire n = x;
+  wire y;
+  clocking cb @(posedge clk);
+    input n;
+  endclocking
+  assign y = cb.n;
+  initial begin
+    #1 clk = 1;
+    #1 x = 0;
+    #1 $display("%b %b", cb.n, y);
+  end
+endmodule
+)",
+                       f),
+            "1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingSampleSim, AFirstSampleOfTheInitialValueReachesABoundInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m(input logic x);
+  initial #3 $display("x=%b", x);
+endmodule
+module t;
+  logic x = 1, clk = 0;
+  clocking cb @(posedge clk);
+    input x;
+  endclocking
+  initial begin
+    #1 clk = 1;
+    #1 x = 0;
+  end
+endmodule
+bind t m u(.x(cb.x));
+)",
+                       f),
+            "x=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClockingSampleSim, AFirstSampleOfTheInitialValueWakesAWaitOnAnInterface) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  logic x = 1, clk = 0;
+  clocking cb @(posedge clk);
+    input x;
+  endclocking
+endinterface
+module t;
+  ifc i();
+  wire w;
+  wire v;
+  logic done = 0;
+  assign w = i.cb.x;
+  assign v = i.cb.x & 1'b1;
+  initial begin
+    wait (i.cb.x == 1'b1);
+    done = 1;
+  end
+  initial begin
+    #1 i.clk = 1;
+    #1 i.x = 0;
+    #1 $display("w=%b done=%b i=%b", w, done, v);
+  end
+endmodule
+)",
+                       f),
+            "w=1 done=1 i=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockingSampleSim, ZeroSkewInputRuleHoldsInAnInterfaceAndAProgram) {
   SimFixture f;
   std::string out = RunCaptureAllTops(
