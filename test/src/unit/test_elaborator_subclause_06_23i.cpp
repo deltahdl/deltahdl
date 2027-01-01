@@ -505,6 +505,46 @@ endmodule
                            {28, 29, 30, 31, 32});
 }
 
+TEST(TypeOperatorOperandElaboration,
+     AnIndexLocatorThatReadsNoElementGivesTheSameQueue) {
+  ExpectUnlikeStructuresAt(R"(typedef int i3_t [3];
+typedef int iq_t [$];
+typedef byte bq_t [$];
+typedef string sq_t [$];
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  int a [3];
+  int q [$];
+  int m [string];
+  c_t #(type(a.unique_index())) x1 = new;
+  c_t #(type(q.find_index with (1))) x2 = new;
+  c_t #(type(q.find_first_index with (1))) x3 = new;
+  c_t #(type(q.find_last_index with (1))) x4 = new;
+  c_t #(type(m.find_index with (1))) x5 = new;
+  c_t #(iq_t) y = new;
+  c_t #(sq_t) w = new;
+  c_t #(bq_t) n = new;
+  c_t #(i3_t) f = new;
+  initial begin
+    x1.s = y.s;
+    x2.s = y.s;
+    x3.s = y.s;
+    x4.s = y.s;
+    x5.s = w.s;
+    x1.s = n.s;
+    x2.s = f.s;
+    x3.s = n.s;
+    x4.s = f.s;
+    x5.s = y.s;
+  end
+endmodule
+)",
+                           {28, 29, 30, 31, 32});
+}
+
 TEST(TypeOperatorOperandElaboration, SelfGivesAProcess) {
   ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
   typedef struct { int a; } s_t;
