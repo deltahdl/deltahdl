@@ -362,4 +362,28 @@ endmodule
                            {16});
 }
 
+TEST(HandedOnArgumentElaboration, TheUnitsConstantIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(parameter int Q = 1;
+package p;
+  class k_t #(int N = 0);
+  endclass
+endpackage
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  parameter int Q = 2;
+  c_t #(p::k_t #($unit::Q)) x = new;
+  c_t #(p::k_t #(1)) y = new;
+  c_t #(p::k_t #(2)) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {17});
+}
+
 }  // namespace

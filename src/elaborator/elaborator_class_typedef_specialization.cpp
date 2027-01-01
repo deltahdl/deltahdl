@@ -134,7 +134,10 @@ const Expr* ValueGivenBy(const DataType& arg, NameOfValue& written) {
   }
   written.name.kind = ExprKind::kIdentifier;
   written.name.text = arg.type_name;
-  if (arg.scope_name.empty()) return &written.name;
+  if (arg.scope_name.empty() || arg.scope_name == "$unit") {
+    written.name.scope_prefix = arg.scope_name;
+    return &written.name;
+  }
   written.scope.kind = ExprKind::kIdentifier;
   written.scope.text = arg.scope_name;
   written.access.kind = ExprKind::kMemberAccess;
