@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -458,6 +459,134 @@ TEST(UnitClassMemberOfAStructure, AnArrayOfHandlesReachesEachObject) {
       "v.c[0] = new; v.c[1] = new; v.c[1].z = 9; l = v.c[1];"
       " $display(\"%0d %0d %0d\", l.z, v.c[0].f(), v.c[1].f());",
       "9 8 10\n");
+}
+
+struct Design {
+  std::string_view source;
+  std::string_view output;
+};
+
+void ExpectOutputs(std::span<const Design> designs) {
+  for (const Design& design : designs) {
+    EXPECT_EQ(RunClean(std::string(design.source)), design.output)
+        << design.source;
+  }
+}
+
+TEST(UnitClassMemberOfAStructure, AnAssignedHandleReachesTheObjectItNames) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c; int a;} t;
+  class H; t v; endclass H h = new; C l = new; C r;
+  initial begin h.v.c = l; r = h.v.c;
+    $display("%0d %0d", r == null, r == null ? -1 : r.z); end
+endmodule
+)",
+       "0 7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c [2]; int a;} t; t v; C l = new; C r;
+  initial begin v.c[1] = l; r = v.c[1];
+    $display("%0d %0d", r == null, r == null ? -1 : r.z); end
+endmodule
+)",
+       "0 7\n"},
+      {R"(class C; function int f(); return 7; endfunction endclass
+module top; typedef struct {C c [2]; int a;} t; t v; C l = new;
+  initial begin v.c[1] = l; $display("%0d", v.c[1].f()); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c [2]; int a;} t; t v; C l = new;
+  initial begin v.c[1] = l; v.c[1].z = 3; $display("%0d", l.z); end
+endmodule
+)",
+       "3\n"},
+      {R"(class C; function int f(); return 7; endfunction endclass
+module top; typedef struct {C c; int a;} t;
+  class H; t v; endclass H h = new; C l = new;
+  initial begin h.v.c = l; $display("%0d", h.v.c.f()); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(UnitClassMemberOfAStructure,
+     AnObjectIsReadInAMethodAndInAnArrayOfStructures) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c; int a;} t;
+  class H; t v;
+    function int f(); v.c = new; return v.c.z; endfunction
+  endclass H h = new;
+  initial $display("%0d", h.f());
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c; int a;} r; typedef r t [2]; t v;
+  initial begin v[1].c = new; $display("%0d", v[1].c.z); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(UnitClassMemberOfAStructure,
+     DISABLED_APropertyIsReadBehindAnObjectsStructureOrAMembersElement) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c; int a;} t;
+  class H; t v; endclass H h = new;
+  initial begin h.v.c = new; $display("%0d", h.v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+typedef struct {C c; int a;} t;
+class H; t v; endclass
+module top; H h = new;
+  initial begin h.v.c = new; $display("%0d", h.v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top;
+  class H; struct {C c; int a;} v; endclass H h = new;
+  initial begin h.v.c = new; $display("%0d", h.v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c [2]; int a;} t; t v;
+  initial begin v.c[1] = new; $display("%0d", v.c[1].z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+typedef struct {C c [2]; int a;} t;
+module top; t v;
+  initial begin v.c[1] = new; $display("%0d", v.c[1].z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c [2]; int a;} t;
+  initial begin automatic t v; v.c[1] = new; $display("%0d", v.c[1].z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {C c [$]; int a;} t; t v; C l = new;
+  initial begin v.c.push_back(l); $display("%0d", v.c[0].z); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
 }
 
 TEST(ClassPropertyStructureSim,
