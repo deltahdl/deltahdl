@@ -1,5 +1,6 @@
 #include "elaborator/elaborator_type_facts.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -8,6 +9,7 @@
 #include "common/arena.h"
 #include "common/packed_range.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_typedef_facts.h"
 #include "elaborator/type_eval.h"
@@ -57,6 +59,25 @@ static RtlirTypeParamFacts NamedTypeFacts(std::string_view name,
   return facts;
 }
 
+static const DataType* StructureNamed(std::string_view name,
+                                      const DataType& dtype,
+                                      const TypeNameSources& src) {
+  std::vector<std::string_view> names;
+  const DataType* own = FollowTypedefs(dtype, src.typedefs, names);
+  if (own == nullptr ||
+      (own->kind != DataTypeKind::kStruct && own->kind != DataTypeKind::kUnion))
+    return nullptr;
+  if (names.empty()) return own;
+  names.push_back(name);
+  const bool kArray = std::ranges::any_of(names, [&](std::string_view link) {
+    const DataType& type = src.typedefs.at(link);
+    return src.aggregates.contains(link) ||
+           (type.kind == DataTypeKind::kNamed &&
+            type.packed_dim_left != nullptr);
+  });
+  return kArray ? nullptr : own;
+}
+
 void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out) {
   for (const auto& [kName, kDtype] : src.typedefs) {
     const RtlirTypeParamFacts kFacts =
@@ -75,11 +96,9 @@ void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out) {
       out.interfaces[kName] = end.type_name;
     }
     if (kFacts.range) out.ranges[kName] = *kFacts.range;
-    if (kDtype.kind != DataTypeKind::kStruct &&
-        kDtype.kind != DataTypeKind::kUnion) {
-      continue;
-    }
-    auto* copy = src.arena.Create<DataType>(kDtype);
+    const DataType* own = StructureNamed(kName, kDtype, src);
+    if (own == nullptr) continue;
+    auto* copy = src.arena.Create<DataType>(*own);
     ResolveNestedAggregateTypes(*copy, src.typedefs, src.arena);
     out.layouts[kName] = copy;
   }

@@ -137,4 +137,96 @@ endmodule
                "25 25, 25 25\n12 12\n");
 }
 
+TEST(RenamedStructureSim, ADefaultOfItsTypeIsTakenWhole) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef s_t r_t;
+  function automatic r_t f(); return '{3, 6}; endfunction
+  r_t one = '{1, 4};
+  s_t m [2];
+  s_t n [2];
+  initial begin
+    m = '{default: one};
+    n = '{default: f()};
+    $display("%0d %0d, %0d %0d", m[1].a, m[1].b, n[1].a, n[1].b);
+  end
+endmodule
+)",
+               "1 4, 3 6\n");
+}
+
+TEST(RenamedStructureSim, ABlocksVariableAFormalAndAResultHaveItsMembers) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef s_t r_t;
+  function automatic r_t f(); f = '{b: 6, a: 3}; endfunction
+  function automatic int g(r_t x); return x.a * 10 + x.b; endfunction
+  s_t v;
+  s_t m [2];
+  initial begin : blk
+    r_t w;
+    v = r_t'{b: 4, a: 1};
+    $display("%0d %0d", v.a, v.b);
+    v = f();
+    $display("%0d %0d", v.a, v.b);
+    w = '{b: 8, a: 7};
+    $display("%0d %0d %0d", w.a, w.b, g('{b: 2, a: 5}));
+    m = '{default: r_t'{b: 4, a: 1}};
+    $display("%0d %0d", m[1].a, m[1].b);
+  end
+endmodule
+)",
+               "1 4\n3 6\n7 8 52\n1 4\n");
+}
+
+TEST(RenamedStructureSim, ARenamingOfAPackageOrTheUnitHasItsMembers) {
+  ExpectOutput(R"(typedef struct { logic [7:0] a; int b; } s_t;
+typedef s_t r_t;
+package pk;
+  typedef struct { int n; byte m; } q_t;
+  typedef q_t k_t;
+  typedef k_t j_t;
+  function automatic j_t h(); h = '{m: 9, n: 4}; endfunction
+endpackage
+module t;
+  typedef r_t u_t;
+  typedef pk::j_t w_t;
+  initial begin : blk
+    u_t x;
+    w_t y;
+    pk::k_t z;
+    x = '{b: 6, a: 3};
+    y = pk::h();
+    z = '{m: 2, n: 1};
+    x.b = x.b + 1;
+    $display("%0d %0d, %0d %0d, %0d %0d", x.a, x.b, y.n, y.m, z.n, z.m);
+  end
+endmodule
+)",
+               "3 7, 4 9, 1 2\n");
+}
+
+TEST(RenamedStructureSim, AUnionAndAPackedStructureHaveTheirMembers) {
+  ExpectOutput(R"(module t;
+  typedef union { int i; byte c; } u_t;
+  typedef u_t v_t;
+  typedef struct packed { logic [3:0] h; logic [3:0] l; } k_t;
+  typedef k_t n_t;
+  typedef k_t [1:0] p_t;
+  function automatic n_t f(); f = '{l: 4'h5, h: 4'h2}; endfunction
+  initial begin : blk
+    v_t v;
+    n_t n;
+    p_t p;
+    v.i = 7;
+    n = '{l: 4'h1, h: 4'ha};
+    p = '{f(), n};
+    $display("%0d %h %h %h", v.i, n.h, n.l, f());
+    $display("%h %0d", p, $bits(p));
+  end
+endmodule
+)",
+               "7 a 1 25\n25a1 16\n");
+}
+
 }  // namespace
