@@ -45,7 +45,11 @@ struct ExprTypeScope {
                                              std::string_view name)>
       scoped_value = {};
   std::function<std::optional<DataType>(const Expr*)> cast_type = {};
+  std::function<std::optional<DataType>(std::string_view)> named_type = {};
+  std::function<std::optional<DeclaredValue>(const Expr*)> value_of = {};
 };
+
+bool IsPathToAValue(const Expr& e);
 
 const DataType* PackedArrayType(const DataType& type,
                                 const TypedefMap& typedefs);

@@ -450,4 +450,215 @@ endmodule
                            {48, 49, 50, 51});
 }
 
+TEST(SpecializationArgumentElaboration,
+     ATypeOperatorStandsForTheTypeOfItsOperand) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class m_t;
+  c_t #(type(this)) own = new;
+endclass
+module t;
+  typedef logic [3:0] nib_t;
+  byte b;
+  logic [2:0] s;
+  nib_t n;
+  nib_t rows[2];
+  m_t m = new;
+  c_t #(byte) x = new;
+  c_t #(nib_t) y = new;
+  c_t #(m_t) z = new;
+  c_t #(type(b)) c = new;
+  c_t #(type(byte)) d = new;
+  c_t #(type(nib_t)) e = new;
+  c_t #(type(rows[0])) f = new;
+  c_t #(type(s + n)) g = new;
+  c_t #(type(n + s)) h = new;
+  initial begin
+    x.u = c.u;
+    x.u = d.u;
+    y.u = e.u;
+    y.u = f.u;
+    g.u = h.u;
+    z.u = m.own.u;
+    y.u = c.u;
+    y.u = d.u;
+    x.u = e.u;
+    x.u = f.u;
+    x.u = g.u;
+    x.u = m.own.u;
+  end
+endmodule
+)",
+                           {31, 32, 33, 34, 35, 36});
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  typedef int queue_t[$];
+  typedef int four_t[4];
+  int numbers[4];
+  int rows[3][4];
+  c_t #(queue_t) q = new;
+  c_t #(four_t) f = new;
+  c_t #(type(numbers)) n = new;
+  c_t #(type(rows[0])) r = new;
+  c_t #(type(numbers.find(each) with (each > 1))) g = new;
+  initial begin
+    f.u = n.u;
+    f.u = r.u;
+    q.u = g.u;
+    q.u = n.u;
+    f.u = g.u;
+  end
+endmodule
+)",
+                           {19, 20});
+}
+
+TEST(SpecializationArgumentElaboration,
+     ATypeOperatorStandsForTheTypeOfAnExpression) {
+  ExpectUnlikeStructuresAt(R"(package k;
+  typedef logic [2:0] tri_t;
+endpackage
+class c_t #(type T = int);
+  typedef struct { T a; } u_t;
+  u_t u;
+endclass
+module m #(int P = 6);
+  typedef enum logic [2:0] {A, B} e_t;
+  typedef logic one_t;
+  typedef enum one_t [2:0] {C, D} f_t;
+  typedef struct packed { k::tri_t h; e_t [1:0] l; } p_t;
+  typedef union packed { logic [3:0] x; logic [1:0][1:0] y; } q_t;
+  logic [2:0] s;
+  logic [3:0] n;
+  bit [3:0] b;
+  logic signed [3:0] g;
+  logic [1:-2] d;
+  shortreal r;
+  e_t e;
+  e_t [1:0] ee;
+  f_t f;
+  p_t p;
+  p_t [1:0] pp;
+  q_t q;
+  typedef type(s + n) sum_t;
+  var type(s + n) w;
+  c_t #(logic [2:0]) three = new;
+  c_t #(logic [3:0]) four = new;
+  c_t #(logic [5:0]) six = new;
+  c_t #(logic [8:0]) nine = new;
+  c_t #(logic signed [3:0]) sfour = new;
+  c_t #(shortreal) sreal = new;
+  c_t #(e_t) enums = new;
+  c_t #(p_t) parts = new;
+  c_t #(type(n[P-4:0])) c1 = new;
+  c_t #(type({s, n})) c2 = new;
+  c_t #(type(e + s)) c3 = new;
+  c_t #(type(f + s)) c4 = new;
+  c_t #(type(ee + s)) c5 = new;
+  c_t #(type(p + s)) c6 = new;
+  c_t #(type(pp + s)) c7 = new;
+  c_t #(type(q + s)) c8 = new;
+  c_t #(type(d + s)) c9 = new;
+  c_t #(type(r + n)) c10 = new;
+  c_t #(type(signed'(n))) c11 = new;
+  c_t #(type(P'(n))) c12 = new;
+  c_t #(type(e_t'(n))) c13 = new;
+  c_t #(type(const'(p))) c14 = new;
+  c_t #(type(type(n)'(s))) c15 = new;
+  c_t #(type(k::tri_t'(n))) c16 = new;
+  c_t #(type(k::tri_t'(n) + b)) c17 = new;
+  c_t #(sum_t) c18 = new;
+  c_t #(type(s + n)) c19 = new;
+  c_t #(type(w)) c20 = new;
+  c_t #(type(w + n)) c21 = new;
+  c_t #(type(g + g)) c22 = new;
+  c_t #(type(b + b)) c23 = new;
+  c_t #(type(n[0])) c24 = new;
+  initial begin
+    sreal.u = c10.u;
+    sfour.u = c11.u;
+    six.u = c12.u;
+    enums.u = c13.u;
+    parts.u = c14.u;
+    four.u = c15.u;
+    three.u = c16.u;
+    c18.u = c19.u;
+    c18.u = c20.u;
+    four.u = c1.u;
+    four.u = c2.u;
+    four.u = c3.u;
+    enums.u = c3.u;
+    four.u = c4.u;
+    three.u = c5.u;
+    three.u = c6.u;
+    nine.u = c7.u;
+    three.u = c8.u;
+    three.u = c9.u;
+    four.u = c10.u;
+    four.u = c11.u;
+    four.u = c12.u;
+    three.u = c13.u;
+    nine.u = c14.u;
+    three.u = c17.u;
+    three.u = c20.u;
+    three.u = c21.u;
+    four.u = c22.u;
+    four.u = c23.u;
+    four.u = c24.u;
+  end
+endmodule
+module t;
+  m i ();
+endmodule
+)",
+                           {70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80,
+                            81, 82, 83, 84, 85, 86, 87, 88, 89, 90});
+}
+
+TEST(SpecializationArgumentElaboration,
+     ATypeOperatorStandsForTheTypeOfAReduction) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { T a; } u_t;
+  u_t u;
+endclass
+module t;
+  typedef logic [3:0] nib_t;
+  typedef struct packed { nib_t f; logic g; } p_t;
+  nib_t fixed[-1:1];
+  nib_t rows[2][3];
+  p_t pairs[2];
+  p_t x;
+  logic [6:0] s;
+  logic [1:0] item;
+  c_t #(logic [1:0]) two = new;
+  c_t #(nib_t) four = new;
+  c_t #(logic [4:0]) five = new;
+  c_t #(type(fixed.sum with (item + s))) c1 = new;
+  c_t #(type(fixed.sum with (s + item))) c2 = new;
+  c_t #(type(fixed.sum with (item + item))) c3 = new;
+  c_t #(type(rows[0].sum with (item + s))) c4 = new;
+  c_t #(type(fixed[0] + s)) c5 = new;
+  c_t #(type(pairs.sum with (item.f + item.f))) c6 = new;
+  c_t #(type(fixed.sum with (item + x.f))) c7 = new;
+  c_t #(type(pairs.sum with (item + x.g))) c8 = new;
+  initial begin
+    c1.u = c2.u;
+    four.u = c1.u;
+    two.u = c3.u;
+    four.u = c4.u;
+    four.u = c5.u;
+    five.u = c6.u;
+    five.u = c7.u;
+    four.u = c8.u;
+  end
+endmodule
+)",
+                           {27, 28, 29, 30, 31, 32, 33});
+}
+
 }  // namespace

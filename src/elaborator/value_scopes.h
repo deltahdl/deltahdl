@@ -74,6 +74,7 @@ struct ScopedValue {
   std::string_view std_class = {};
   std::string_view mode = {};
   const DataType* written = nullptr;
+  const Expr* operand = nullptr;
   std::string_view type_name = {};
   const std::vector<DataType>* given = nullptr;
   const NameScope* given_in = nullptr;
@@ -276,6 +277,9 @@ class ValueScopes {
 
   ScopedValue TypeOf(const DataType& type, const NameScope& scope) const;
 
+  ScopedValue TypeReferredTo(const Expr& reference,
+                             const NameScope& where) const;
+
   ScopedValue TypeStandingIn(const DataType& type, const NameScope& scope,
                              const WrittenSpecialization* within) const;
 
@@ -379,6 +383,11 @@ class ValueScopes {
 
   ScopedValue Resolve(const DataType& type, const std::vector<Expr*>& dims,
                       const NameScope& where) const;
+
+  const Expr* OperatorOperandOf(const DataType& type,
+                                const NameScope& where) const;
+
+  ScopedValue TypeNamedIn(const Expr& operand, const NameScope& where) const;
 
   ScopedValue ResolveNames(const DataType& type, const NameScope& where) const;
 

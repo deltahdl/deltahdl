@@ -762,4 +762,26 @@ TEST(TypenameSim, AMethodNamesATypedefOfTheCompilationUnit) {
             "byte\n");
 }
 
+TEST(TypenameSim, DISABLED_AVariableTypedByAnExpressionIsOfItsType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m #(int P = 6);
+  logic [2:0] s;
+  logic [3:0] n;
+  typedef type(s + n) sum_t;
+  sum_t v;
+  var type(s + n) w;
+  initial begin
+    $display("%0d", $typename(v) == $typename(s + n));
+    $display("%0d", $typename(w) == $typename(s + n));
+  end
+endmodule
+module t;
+  m i ();
+endmodule
+)",
+                       f),
+            "1\n1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "common/arena.h"
 #include "elaborator/argument_place.h"
 #include "elaborator/packed_levels.h"
 #include "elaborator/value_scopes.h"
@@ -88,7 +89,12 @@ class SpecializationComparison {
 
   bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) const;
 
+  ScopedValue Typed(const TypeInInstance& type) const;
+
   bool AreOtherTypes(const TypeInInstance& a, const TypeInInstance& b) const;
+
+  bool AreOtherKnownTypes(const TypeInInstance& a,
+                          const TypeInInstance& b) const;
 
   KnownArguments ArgumentsOfInterface(const TypeInInstance& named) const;
 
@@ -97,6 +103,7 @@ class SpecializationComparison {
 
   const ValueScopes& scopes_;
   const ConstantsOfDesign& design_;
+  mutable Arena operands_;
 };
 
 }  // namespace delta

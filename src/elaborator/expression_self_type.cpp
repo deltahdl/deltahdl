@@ -296,6 +296,15 @@ std::optional<DataType> IndexTypeOf(const DeclaredValue& array,
   return TypeNameToDataType("int");
 }
 
+std::string_view FirstNameIn(const Expr* path) {
+  while (path->kind == ExprKind::kSelect ||
+         path->kind == ExprKind::kMemberAccess ||
+         path->kind == ExprKind::kCall) {
+    path = path->kind == ExprKind::kSelect ? path->base : path->lhs;
+  }
+  return path->text;
+}
+
 std::optional<DataType> WithClauseType(const Expr* host,
                                        const DeclaredValue& array,
                                        const ExprTypeScope& scope) {
@@ -309,6 +318,12 @@ std::optional<DataType> WithClauseType(const Expr* host,
     if (name == kIterator.name) return ElementOf(array);
     return scope.value_named(name);
   };
+  if (scope.value_of) {
+    within.value_of = [&](const Expr* path) {
+      return FirstNameIn(path) == kIterator.name ? std::nullopt
+                                                 : scope.value_of(path);
+    };
+  }
   within.iterator = &kIterator;
   return ExprSelfType(host->with_expr, within);
 }
@@ -399,6 +414,9 @@ std::optional<DeclaredValue> CallValue(const Expr* call,
 
 std::optional<DeclaredValue> ValueOf(const Expr* expr,
                                      const ExprTypeScope& scope) {
+  if (scope.value_of && IsPathToAValue(*expr)) {
+    if (std::optional<DeclaredValue> known = scope.value_of(expr)) return known;
+  }
   switch (expr->kind) {
     case ExprKind::kIdentifier:
       if (!expr->scope_prefix.empty())
@@ -471,7 +489,12 @@ std::optional<DataType> CastType(const Expr* cast, const ExprTypeScope& scope) {
   if (cast->text == "signed" || cast->text == "unsigned")
     return Resigned(cast->lhs, cast->text == "signed", scope);
   if (cast->text == "const") return ExprSelfType(cast->lhs, scope);
-  if (!cast->text.empty()) return TypeNameToDataType(cast->text);
+  if (!cast->text.empty()) {
+    DataType named = TypeNameToDataType(cast->text);
+    const bool kLookedUp =
+        named.kind == DataTypeKind::kNamed && scope.named_type;
+    return kLookedUp ? scope.named_type(cast->text) : std::move(named);
+  }
   return CastToWrittenType(cast, scope);
 }
 
@@ -609,6 +632,21 @@ DataType IntegerLiteralType(const Expr* literal, Arena& arena) {
 }
 
 }  // namespace
+
+bool IsPathToAValue(const Expr& e) {
+  switch (e.kind) {
+    case ExprKind::kIdentifier:
+      return true;
+    case ExprKind::kMemberAccess:
+      return e.is_scope_resolution || IsPathToAValue(*e.lhs);
+    case ExprKind::kCall:
+      return e.lhs != nullptr && IsPathToAValue(*e.lhs);
+    case ExprKind::kSelect:
+      return e.index_end == nullptr && IsPathToAValue(*e.base);
+    default:
+      return false;
+  }
+}
 
 const DataType* PackedArrayType(const DataType& type,
                                 const TypedefMap& typedefs) {

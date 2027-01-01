@@ -747,11 +747,25 @@ ScopedValue ValueScopes::Resolve(const DataType& type,
   return value;
 }
 
+const Expr* ValueScopes::OperatorOperandOf(const DataType& type,
+                                           const NameScope& where) const {
+  const Expr* reference = type.type_ref_expr;
+  if (reference != nullptr && (reference->kind == ExprKind::kTypeRef ||
+                               type.written_type_ref != nullptr))
+    return reference;
+  const bool kHoldsAnInnerName =
+      type.written_type_ref != nullptr && type.kind == DataTypeKind::kNamed &&
+      FindQualified(type, where).kind == SymbolKind::kOther;
+  return kHoldsAnInnerName ? type.written_type_ref : nullptr;
+}
+
 ScopedValue ValueScopes::ResolveNames(const DataType& type,
                                       const NameScope& where) const {
   ScopedValue value;
   value.where = &where;
-  if (type.type_ref_expr != nullptr) {
+  if (const Expr* reference = OperatorOperandOf(type, where)) {
+    value = TypeReferredTo(*reference, where);
+  } else if (type.type_ref_expr != nullptr) {
     value = ValueOf(*type.type_ref_expr, where);
   } else if (type.kind != DataTypeKind::kNamed) {
     value.kind = type.kind;

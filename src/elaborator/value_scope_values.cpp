@@ -4,6 +4,7 @@
 #include <optional>
 #include <string_view>
 
+#include "elaborator/expression_self_type.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -117,6 +118,11 @@ ScopedValue ObjectOfClass(const NameScope* members) {
   object.cls = members->cls;
   if (members->is_bound) object.inside = members;
   return object;
+}
+
+const Expr& WithoutConstCast(const Expr& e) {
+  const bool kCast = e.kind == ExprKind::kCast && e.text == "const";
+  return kCast ? WithoutConstCast(*e.lhs) : e;
 }
 
 ScopedValue EnclosingObject(const NameScope& scope) {
@@ -249,6 +255,34 @@ ScopedValue ValueScopes::ValueOf(const Expr& e, const NameScope& scope) const {
     default:
       return ValueOfName(e, e, scope);
   }
+}
+
+ScopedValue ValueScopes::TypeNamedIn(const Expr& operand,
+                                     const NameScope& where) const {
+  if (operand.kind != ExprKind::kCast)
+    return IsPathToAValue(operand) ? ValueOf(operand, where) : ScopedValue{};
+  if (operand.rhs == nullptr) return ValueNamed(operand.text, where);
+  const bool kNamesAType =
+      IsPathToAValue(*operand.rhs) &&
+      ConstantNamedBy(*operand.rhs, where) == ConstantKind::kNone;
+  return kNamesAType ? ValueOf(*operand.rhs, where) : ScopedValue{};
+}
+
+ScopedValue ValueScopes::TypeReferredTo(const Expr& reference,
+                                        const NameScope& where) const {
+  const bool kOperator = reference.kind == ExprKind::kTypeRef;
+  if (kOperator && reference.type_value != nullptr)
+    return TypeOf(*reference.type_value, where);
+  const Expr& operand =
+      WithoutConstCast(kOperator ? *reference.lhs : reference);
+  ScopedValue value = TypeNamedIn(operand, where);
+  const bool kKnown = value.written != nullptr || value.operand != nullptr ||
+                      value.cls != nullptr || !value.std_class.empty();
+  if (kKnown) return value;
+  ScopedValue unknown;
+  unknown.where = &where;
+  unknown.operand = &operand;
+  return unknown;
 }
 
 void ValueScopes::DeclareIterator(const Expr& call, const NameScope& scope,

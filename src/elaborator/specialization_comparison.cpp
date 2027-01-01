@@ -8,6 +8,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/source_loc.h"
@@ -15,6 +16,7 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/operand_type.h"
 #include "elaborator/packed_levels.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_levels.h"
@@ -131,6 +133,7 @@ std::optional<ParameterValue> SpecializationComparison::ArgumentValue(
     type.packed_over =
         scopes_.AddPackedOver(declared, members, type.packed_over);
   }
+  type = Typed({type, known.arguments.instance});
   const DataType& element = type.written == nullptr ? declared : *type.written;
   const ValueWritten kWritten{argument.value, argument.place.constants};
   if (type.packed != 0 || IsPackedVector(element)) {
@@ -327,8 +330,27 @@ bool SpecializationComparison::AreKnownToDiffer(const KnownArguments& a,
   return false;
 }
 
+ScopedValue SpecializationComparison::Typed(const TypeInInstance& type) const {
+  ScopedValue typed = type.value;
+  if (typed.operand == nullptr) return typed;
+  std::optional<DataType> own =
+      OperandType(typed, {scopes_, PlacesOf(type), operands_});
+  typed.operand = nullptr;
+  if (!own) return typed;
+  typed.kind = own->kind;
+  typed.written = operands_.Create<DataType>(std::move(*own));
+  return typed;
+}
+
 bool SpecializationComparison::AreOtherTypes(const TypeInInstance& a,
                                              const TypeInInstance& b) const {
+  const ScopedValue kA = Typed(a);
+  const ScopedValue kB = Typed(b);
+  return AreOtherKnownTypes({kA, a.instance}, {kB, b.instance});
+}
+
+bool SpecializationComparison::AreOtherKnownTypes(
+    const TypeInInstance& a, const TypeInInstance& b) const {
   const ScopedValue& x = a.value;
   const ScopedValue& y = b.value;
   if (!IsResolved(x) || !IsResolved(y)) return false;

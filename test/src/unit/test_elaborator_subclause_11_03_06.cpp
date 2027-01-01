@@ -357,4 +357,26 @@ TEST(AssignInExprElaboration,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(AssignInExprElaboration,
+     DISABLED_AssignmentInATypeArgumentsTypeOperatorIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(class c_t #(type T = int);
+endclass
+module t;
+  logic [3:0] n;
+  c_t #(type(n)) a = new;
+  c_t #(type(n + 1)) b = new;
+  c_t #(type(n++)) c = new;
+  c_t #(type((n = 3))) d = new;
+  c_t #(type((n += 1))) e = new;
+endmodule
+)",
+               f, "t");
+  ExpectErrorsOn(
+      f.diag.Diagnostics(),
+      "assignment operator within expression is illegal in this context",
+      {7, 8, 9}, "11.3.6");
+  EXPECT_EQ(f.diag.ErrorCount(), 3U);
+}
+
 }  // namespace
