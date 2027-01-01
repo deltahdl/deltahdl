@@ -647,4 +647,95 @@ TEST(ClassPropertyStructureSim,
       "3 2 7 1 64\n");
 }
 
+TEST(StructureElementsOfAMember, TakeAPatternAndAreReadWhole) {
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t q [$]; int n; } d_t;
+  d_t x;
+  e_t e;
+  initial begin
+    x.q.push_back('{3, 4});
+    e = x.q[0];
+    $display("%0d %0d %0d", x.q.size(), e.p, e.q);
+  end
+endmodule
+)"),
+            "1 3 4\n");
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t c [2]; int n; } d_t;
+  d_t x;
+  initial begin
+    x.c[1] = '{3, 4};
+    $display("%0d %0d", x.c[1].p, x.c[1].q);
+  end
+endmodule
+)"),
+            "3 4\n");
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t a [string]; int n; } d_t;
+  d_t x;
+  initial begin
+    x.a["k"] = '{3, 4};
+    $display("%0d %0d", x.a["k"].p, x.a["k"].q);
+  end
+endmodule
+)"),
+            "3 4\n");
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  e_t q [$];
+  initial begin
+    q.push_back('{3, 4});
+    $display("%0d %0d %0d", q.size(), q[0].p, q[0].q);
+  end
+endmodule
+)"),
+            "1 3 4\n");
+}
+
+TEST(StructureElementsOfAMember,
+     DISABLED_GiveAndTakeTheirMembersInAQueueAndADynamicArray) {
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t q [$]; int n; } d_t;
+  d_t x;
+  initial begin
+    x.q.push_back('{3, 4});
+    x.q.push_back('{5, 6});
+    $display("%0d %0d %0d, %0d %0d", x.q.size(), x.q[0].p, x.q[0].q, x.q[1].p,
+        x.q[1].q);
+  end
+endmodule
+)"),
+            "2 3 4, 5 6\n");
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t q [$]; int n; } d_t;
+  d_t x;
+  e_t e;
+  initial begin
+    e = '{3, 4};
+    x.q.push_back(e);
+    $display("%0d %0d %0d", x.q.size(), x.q[0].p, x.q[0].q);
+  end
+endmodule
+)"),
+            "1 3 4\n");
+  EXPECT_EQ(RunClean(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t d []; int n; } d_t;
+  d_t x;
+  initial begin
+    x.d = new[2];
+    x.d[1].p = 3;
+    x.d[1].q = 4;
+    $display("%0d %0d %0d", x.d.size(), x.d[1].p, x.d[1].q);
+  end
+endmodule
+)"),
+            "2 3 4\n");
+}
+
 }  // namespace
