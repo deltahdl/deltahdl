@@ -231,6 +231,7 @@ class Elaborator : public ElaboratorClassRules {
 
   void ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod);
   void TypePortsByTheirExpressions(RtlirModule& mod);
+  void SettleExpressionPorts(const ModuleDecl& decl, RtlirModule& mod);
   void RetypeExpressionPorts(RtlirModule& mod, const TypeShapeTables& own);
 
   void ElaborateItem(ModuleItem* item, RtlirModule* mod);

@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 
 using namespace delta;
 
@@ -451,6 +452,81 @@ endmodule
     EXPECT_EQ(RunCapture(each.design, f), each.printed);
     EXPECT_FALSE(f.diag.HasErrors());
   }
+}
+
+TEST(AnsiExplicitInout, PassesTheNetsBehindIt) {
+  ExpectEachPrints({
+      {R"(module mid(inout .w(x), output .v(y));
+  wire x, y;
+  assign x = 0;
+  assign y = 1;
+endmodule
+module t;
+  wire p, q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b", p, q);
+endmodule
+)",
+       "0 1\n"},
+      {R"(module mid(inout .w({a, b}));
+  wire a, b;
+  assign a = 1;
+  assign b = 0;
+endmodule
+module t;
+  wire [1:0] p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+       "10\n"},
+      {R"(module mid(inout .w(x[1]));
+  wire [1:0] x;
+  assign x = 2'b10;
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+       "1\n"},
+      {R"(module mid(inout x, inout .w(x));
+  assign x = 1;
+endmodule
+module t;
+  wire p, q;
+  mid m(.x(p), .w(q));
+  initial #1 $display("%b %b", p, q);
+endmodule
+)",
+       "1 1\n"},
+      {R"(module mid(x);
+  inout x;
+  if (1) begin : g
+    logic [7:0] x = 8'hA5;
+  end
+  initial #1 $display("%b %h", x, g.x);
+endmodule
+module t;
+  wire p;
+  assign p = 1;
+  mid m(.x(p));
+endmodule
+)",
+       "1 a5\n"},
+      {R"(module mid(ref .w(x));
+  logic x;
+  initial x = 1;
+endmodule
+module t;
+  logic p = 0;
+  mid m(.w(p));
+  initial #1 $display("%b %b", m.x, p);
+endmodule
+)",
+       "1 1\n"},
+  });
 }
 
 }  // namespace

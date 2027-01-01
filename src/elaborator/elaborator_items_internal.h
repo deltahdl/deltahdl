@@ -9,6 +9,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/net_data_type.h"
@@ -103,6 +104,9 @@ bool IsNameDeclared(std::string_view name, const RtlirModule* mod);
 std::unordered_set<std::string_view> NamesDeclaredIn(
     const std::vector<ModuleItem*>& items);
 bool PortSelectsFrom(const RtlirPort& port, std::string_view name);
+
+void ReportVariableAsInout(SourceLoc loc, std::string_view name,
+                           DiagEngine& diag);
 
 bool IsConditionalGenerateConstruct(ModuleItemKind k);
 

@@ -501,7 +501,7 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
 
   ElaborateItems(decl, mod);
   JudgeOpenBoundsIn(decl->items, *mod);
-  TypePortsByTheirExpressions(*mod);
+  SettleExpressionPorts(*decl, *mod);
   LeaveModuleRecordingTypeParams(mod);
   generic_port_interfaces_.pop_back();
   module_global_clocking_event_ = saved_global_clocking_event;

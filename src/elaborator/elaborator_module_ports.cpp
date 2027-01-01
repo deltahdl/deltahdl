@@ -25,6 +25,7 @@
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/port_expression.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_io_decl.h"
@@ -187,8 +188,18 @@ static void DiagnoseMissingNonAnsiPortDirection(const PortDecl& port,
   }
 }
 
+void ReportVariableAsInout(SourceLoc loc, std::string_view name,
+                           DiagEngine& diag) {
+  diag.Error(loc,
+             std::format("variable data type is not permitted on "
+                         "inout port '{}'",
+                         name),
+             Subclause("23.3.3.2"));
+}
+
 static void DiagnosePortTypeConstraints(const PortDecl& port, bool port_is_var,
                                         DiagEngine& diag) {
+  if (port.is_explicit_named) return;
   if (port.data_type.is_interconnect && port.data_type.is_signed) {
     diag.Error(port.loc,
                std::format("interconnect port '{}' shall not be declared "
@@ -196,13 +207,8 @@ static void DiagnosePortTypeConstraints(const PortDecl& port, bool port_is_var,
                            port.name),
                Subclause("23.2.2.3"));
   }
-  if (port.direction == Direction::kInout && port_is_var) {
-    diag.Error(port.loc,
-               std::format("variable data type is not permitted on "
-                           "inout port '{}'",
-                           port.name),
-               Subclause("23.3.3.2"));
-  }
+  if (port.direction == Direction::kInout && port_is_var)
+    ReportVariableAsInout(port.loc, port.name, diag);
   if (port.direction == Direction::kRef && !port_is_var) {
     diag.Error(port.loc,
                std::format("ref port '{}' is declared with a net type; a ref "
@@ -761,6 +767,45 @@ void Elaborator::TypePortsByTheirExpressions(RtlirModule& mod) {
       if (port.port_expr != nullptr) TakeExprType(scope, port);
     }
   });
+}
+
+static bool NamesAVariable(std::string_view name, const RtlirModule& mod) {
+  return std::ranges::contains(mod.variables, name, &RtlirVariable::name) ||
+         std::ranges::any_of(mod.ports, [&](const RtlirPort& port) {
+           return port.Declares(name) && port.is_var;
+         });
+}
+
+static bool NamesANet(std::string_view name, const RtlirModule& mod) {
+  return FindSignalNetType(name, &mod) != NetType::kNone;
+}
+
+static void JudgeExpressionPort(const RtlirPort& port, const RtlirModule& mod,
+                                DiagEngine& diag) {
+  bool over_a_net = false;
+  bool over_a_variable = false;
+  for (std::string_view name : ObjectsNamedIn(port.port_expr)) {
+    over_a_net = over_a_net || NamesANet(name, mod);
+    over_a_variable = over_a_variable || NamesAVariable(name, mod);
+  }
+  if (port.direction == Direction::kInout && over_a_variable)
+    ReportVariableAsInout(port.loc, port.name, diag);
+  if (port.direction == Direction::kRef && over_a_net) {
+    diag.Error(port.loc,
+               std::format("ref port '{}' stands for a net; a ref port is a "
+                           "variable",
+                           port.name),
+               Subclause("23.2.2.2"));
+  }
+}
+
+void Elaborator::SettleExpressionPorts(const ModuleDecl& decl,
+                                       RtlirModule& mod) {
+  TypePortsByTheirExpressions(mod);
+  if (decl.is_non_ansi_ports) return;
+  for (const RtlirPort& port : mod.ports) {
+    if (port.is_explicit_named) JudgeExpressionPort(port, mod, diag_);
+  }
 }
 
 void Elaborator::RetypeExpressionPorts(RtlirModule& mod,

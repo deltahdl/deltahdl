@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 
@@ -393,6 +394,48 @@ TEST(AnsiStylePortDeclarations, TheEmptyEscapedNameNamesOneAnsiPort) {
   EXPECT_TRUE(
       ElabOk("module m(input \\ , input a);\n"
              "endmodule\n"));
+}
+
+TEST(AnsiExplicitInout, AVariableBehindItIsReported) {
+  ExpectEachReported(
+      "23.3.3.2",
+      {
+          {R"(module mid(inout .w({a, b}));
+  wire a;
+  logic b;
+endmodule
+)",
+           "variable data type is not permitted on inout port 'w'", 1},
+          {R"(module mid(input var logic x, inout .w(x));
+endmodule
+)",
+           "variable data type is not permitted on inout port 'w'", 1},
+          {R"(module mid(inout .w(x));
+  logic x;
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+endmodule
+)",
+           "variable data type is not permitted on inout port 'w'", 1},
+      });
+}
+
+TEST(AnsiExplicitRef, ANetBehindItIsReported) {
+  ExpectEachReported(
+      "23.2.2.2",
+      {
+          {R"(module mid(ref .w(x));
+  wire x;
+endmodule
+module t;
+  logic p;
+  mid m(.w(p));
+endmodule
+)",
+           "ref port 'w' stands for a net; a ref port is a variable", 1},
+      });
 }
 
 }  // namespace
