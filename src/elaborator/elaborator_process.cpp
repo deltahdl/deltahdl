@@ -23,6 +23,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/global_clock_assertion_event.h"
 #include "elaborator/part_reads.h"
+#include "elaborator/reached_object.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
 #include "parser/ast_expr.h"
@@ -439,9 +440,12 @@ struct ContTarget {
   std::string written;
 };
 
+using NetTest =
+    std::function<bool(const Expr* target, std::string_view root, SourceLoc)>;
+
 static void CollectAggregateDriverTargets(
     const ModuleDecl* decl, ClassPropertyDriverNames& names,
-    const std::unordered_set<std::string>& nets, std::vector<ContTarget>& conts,
+    const NetTest& reaches_net, std::vector<ContTarget>& conts,
     std::unordered_set<std::string>& proc_prefixes) {
   const DriverPrefixer kPrefixOf = [&](const Expr* target) {
     return names.DriverPrefix(target);
@@ -449,8 +453,10 @@ static void CollectAggregateDriverTargets(
   for (const auto* item : decl->items) {
     for (const Expr* target : ContinuousTargets(item)) {
       std::string written = names.WrittenPrefix(target);
-      if (written.empty() ||
-          nets.contains(written.substr(0, written.find_first_of(".[")))) {
+      if (written.empty() || reaches_net(target,
+                                         std::string_view(written).substr(
+                                             0, written.find_first_of(".[")),
+                                         item->loc)) {
         continue;
       }
       bool aggregate = written.find('.') != std::string::npos ||
@@ -573,24 +579,59 @@ static void CheckPartsOfInputs(const ModuleDecl* decl,
   }
 }
 
+static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
+  std::unordered_set<std::string> nets;
+  for (const auto& net : mod.nets) nets.emplace(net.name);
+  for (const auto& port : mod.ports) {
+    if (port.net_type != NetType::kNone && !port.is_explicit_named)
+      nets.emplace(port.name);
+  }
+  return nets;
+}
+
+const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port,
+                                               bool is_of_this_module) const {
+  std::string_view name = port.interface_type_name;
+  if (name.empty() && is_of_this_module) {
+    const auto kGeneric = CurrentGenericPortInterfaces().find(port.name);
+    if (kGeneric != CurrentGenericPortInterfaces().end())
+      name = kGeneric->second;
+  }
+  const RtlirModule* first = nullptr;
+  for (const auto& [kModule, kPath] : module_paths_) {
+    if (kModule->decl->decl_kind == ModuleDeclKind::kInterface &&
+        kModule->decl->name == name &&
+        (first == nullptr || kPath < module_paths_.at(first)))
+      first = kModule;
+  }
+  return first;
+}
+
 void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
                                               RtlirModule* mod) {
   ScopeMap scope = BuildConstantScope(mod);
   std::vector<ContTarget> conts;
   std::unordered_set<std::string> proc_prefixes;
-  std::unordered_set<std::string> nets;
-  for (const auto& net : mod->nets) nets.emplace(net.name);
-  for (const auto& port : mod->ports) {
-    if (port.net_type != NetType::kNone && !port.is_explicit_named)
-      nets.emplace(port.name);
-  }
+  const std::unordered_set<std::string> kNets = NetsDeclaredIn(*mod);
   ClassPropertyDriverNames names(
       [this](const DataType& type) { return ClassTypeOf(type); },
       {unit_, scope, typedefs_, arena_});
-  CollectAggregateDriverTargets(decl, names, nets, conts, proc_prefixes);
+  ObjectFinder finder(
+      *mod,
+      {*unit_, scope, [&](const RtlirModule& holder, const RtlirPort& port) {
+         return InterfaceOfPort(port, &holder == mod);
+       }});
+  const NetTest kReachesNet = [&](const Expr* target, std::string_view root,
+                                  SourceLoc loc) {
+    if (kNets.contains(std::string(root)) || RootNamesNet(root, loc))
+      return true;
+    const std::optional<ReachedObject> kObject = finder.Find(target);
+    return kObject && kObject->net;
+  };
+  CollectAggregateDriverTargets(decl, names, kReachesNet, conts, proc_prefixes);
   CheckOverlappingContTargets(conts, diag_);
   CheckContProcElementMix(conts, proc_prefixes, diag_);
-  CheckPartsOfInputs(decl, InputTargets(decl, *mod, nets, names), conts, names,
+  CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names), conts, names,
                      diag_);
 }
 

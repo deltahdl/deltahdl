@@ -9,9 +9,9 @@
 #include <utility>
 #include <vector>
 
-#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/labelled_blocks.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_expr.h"
@@ -42,48 +42,6 @@ struct ValueScopes::PathEnd {
 };
 
 namespace {
-
-struct LabelledBlock {
-  const std::vector<ModuleItem*>* items = nullptr;
-  std::string_view index = {};
-  bool is_loop = false;
-};
-
-void AddLabelled(const ModuleItem& construct, std::string_view name,
-                 std::vector<LabelledBlock>& found);
-
-void AddAlternative(const std::vector<ModuleItem*>& body, bool has_begin_end,
-                    bool is_named, std::string_view name,
-                    std::vector<LabelledBlock>& found) {
-  if (IsDirectlyNestedBlock(body, has_begin_end)) {
-    AddLabelled(*body[0], name, found);
-  } else if (is_named) {
-    found.push_back({.items = &body});
-  }
-}
-
-void AddLabelled(const ModuleItem& construct, std::string_view name,
-                 std::vector<LabelledBlock>& found) {
-  const bool kIsNamed = !construct.name_is_generated && construct.name == name;
-  if (construct.kind == ModuleItemKind::kGenerateFor) {
-    if (kIsNamed) {
-      found.push_back({.items = &construct.gen_body,
-                       .index = construct.gen_init->lhs->text,
-                       .is_loop = true});
-    }
-    return;
-  }
-  if (construct.kind == ModuleItemKind::kGenerateIf) {
-    AddAlternative(construct.gen_body, construct.gen_body_has_begin_end,
-                   kIsNamed, name, found);
-  }
-  for (const GenerateCaseItem& arm : construct.gen_case_items) {
-    AddAlternative(arm.body, arm.has_begin_end,
-                   !arm.name_is_generated && arm.label == name, name, found);
-  }
-  if (construct.gen_else != nullptr)
-    AddLabelled(*construct.gen_else, name, found);
-}
 
 bool IsBlock(const Stmt& stmt) {
   return stmt.kind == StmtKind::kBlock || stmt.kind == StmtKind::kFork;
@@ -299,9 +257,7 @@ void ValueScopes::AddBlocksOf(const ModuleItem& item, std::string_view name,
   if (const Stmt* block = ScopeInStatementsOf(item, name))
     found.push_back({&ScopeOfStatement(*block, *in.scope), in.point});
   if (in.point == nullptr) return;
-  std::vector<LabelledBlock> labelled;
-  AddLabelled(item, name, labelled);
-  for (const LabelledBlock& block : labelled) {
+  for (const LabelledBlock& block : BlocksLabelled(item, name)) {
     saw_blocks_ = true;
     left_instance_ |= in.point != here_;
     if (!in.point->mod->instantiated_gen_bodies.contains(block.items)) continue;

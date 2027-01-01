@@ -604,6 +604,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/registered_declaration.cpp
     elaborator/generate_body_scope.cpp
     elaborator/real_use_rules.cpp
+    elaborator/reached_object.cpp
     elaborator/referenced_enumerations.cpp
     elaborator/elaborator_process.cpp
     elaborator/elaborator_process_validate.cpp
@@ -708,6 +709,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/std_prototype_calls.cpp
     elaborator/elaborator_validate_cast_operand.cpp
     elaborator/queue_dim.cpp
+    elaborator/labelled_blocks.cpp
     elaborator/net_data_type.cpp
     elaborator/net_drivers.cpp
     elaborator/net_or_variable_type.cpp

@@ -5,6 +5,7 @@
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_operand_sweep.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
@@ -682,6 +683,187 @@ TEST(ContAssignStatementSim, AVariableSizeArrayFollowsItsWholeSource) {
           f),
       "2 9 7 3\n3 1\n3 6 4 1\n4 2\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetOfAnotherScope, TakesSeveralDrivers) {
+  ExpectEachPrints({
+      {R"(interface bus;
+  wire o;
+endinterface
+module t;
+  bus b();
+  assign b.o = 1;
+  assign b.o = 0;
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "x\n"},
+      {R"(module m;
+  wire o;
+endmodule
+module t;
+  m b();
+  assign b.o = 1;
+  assign b.o = 0;
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "x\n"},
+      {R"(module m;
+  wire o;
+endmodule
+module t;
+  m u[2]();
+  assign u[0].o = 0;
+  assign u[1].o = 1;
+  assign u[1].o = 0;
+  initial #1 $display("%b %b", u[0].o, u[1].o);
+endmodule
+)",
+       "0 x\n"},
+      {R"(module leaf;
+  wire o;
+endmodule
+module mid;
+  leaf l();
+endmodule
+module t;
+  mid m();
+  assign m.l.o = 1;
+  assign m.l.o = 0;
+  initial #1 $display("%b", m.l.o);
+endmodule
+)",
+       "x\n"},
+      {R"(module m(output wire o);
+endmodule
+module t;
+  wire w;
+  m b(w);
+  assign b.o = 1;
+  assign b.o = 0;
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "x\n"},
+      {R"(interface bus;
+  wire o;
+endinterface
+module m(bus b);
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+module t;
+  bus b();
+  m u(b);
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "x\n"},
+      {R"(interface bus;
+  wire o;
+endinterface
+module m(interface b);
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+module t;
+  bus b();
+  m u(b);
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "x\n"},
+      {R"(module t;
+  if (1) begin : g
+    wire o;
+  end
+  assign g.o = 1;
+  assign g.o = 0;
+  initial #1 $display("%b", g.o);
+endmodule
+)",
+       "x\n"},
+      {R"(module t;
+  for (genvar i = 0; i < 2; i++) begin : g
+    wire o;
+  end
+  assign g[0].o = 0;
+  assign g[1].o = 1;
+  assign g[1].o = 0;
+  initial #1 $display("%b %b", g[0].o, g[1].o);
+endmodule
+)",
+       "0 x\n"},
+      {R"(module m;
+  wire o;
+endmodule
+module t;
+  if (1) begin : g
+    if (1) begin : h
+      m u();
+    end
+    m v();
+  end else begin : g
+    logic v;
+  end
+  assign g.h.u.o = 1;
+  assign g.h.u.o = 0;
+  initial #1 $display("%b %b", g.h.u.o, g.v.o);
+endmodule
+)",
+       "x z\n"},
+      {R"(interface bus;
+  wire struct packed {logic [1:0] hi, lo;} s;
+endinterface
+module t;
+  bus b();
+  assign b.s.hi = 2'b01;
+  assign b.s.hi = 2'b01;
+  assign b.s.lo = 2'b01;
+  initial #1 $display("%b", b.s);
+endmodule
+)",
+       "0101\n"},
+      {R"(module t;
+  wire a, b;
+  assign t.a = 1;
+  assign t.a = 1;
+  assign $root.t.b = 1;
+  assign $root.t.b = 0;
+  initial #1 $display("%b %b", a, b);
+endmodule
+)",
+       "1 x\n"},
+      {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module n(output wire o);
+  assign o = 0;
+endmodule
+interface bus;
+  wire o;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o));
+  n v(.o(b.o));
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "x\n"},
+      {R"(wire [2:0] o;
+module t;
+  assign o[1] = 1;
+  assign o[1] = 0;
+  assign $unit::o[2] = 1;
+  assign $unit::o[2] = 0;
+  assign o[0] = 0;
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "xx0\n"},
+  });
 }
 
 }  // namespace

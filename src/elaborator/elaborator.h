@@ -627,6 +627,7 @@ class Elaborator : public ElaboratorClassRules {
                          RtlirModule* mod);
   bool DeclaresNetOrVariable(std::string_view name) const;
   bool NamesNet(std::string_view name, SourceLoc loc) const;
+  bool RootNamesNet(std::string_view root, SourceLoc loc) const;
   std::unordered_set<std::string_view> NetNamesAt(SourceLoc loc) const;
   void DeclareInModuleNameSpace(std::string_view name, SourceLoc loc);
 
@@ -788,6 +789,9 @@ class Elaborator : public ElaboratorClassRules {
   void CheckAlwaysCombMultiDriver(const ModuleDecl* decl, RtlirModule* mod);
 
   void CheckAggregateElementDrivers(const ModuleDecl* decl, RtlirModule* mod);
+
+  const RtlirModule* InterfaceOfPort(const RtlirPort& port,
+                                     bool is_of_this_module) const;
 
   void ValidateDisableTargets(const ModuleDecl* decl);
 

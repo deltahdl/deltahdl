@@ -154,6 +154,12 @@ bool Elaborator::NamesNet(std::string_view name, SourceLoc loc) const {
   return UnitNetBefore(unit_, name, loc) != nullptr;
 }
 
+bool Elaborator::RootNamesNet(std::string_view root, SourceLoc loc) const {
+  constexpr std::string_view kUnitPrefix = "$unit::";
+  if (!root.starts_with(kUnitPrefix)) return NamesNet(root, loc);
+  return UnitNetBefore(unit_, root.substr(kUnitPrefix.size()), loc) != nullptr;
+}
+
 std::unordered_set<std::string_view> Elaborator::NetNamesAt(
     SourceLoc loc) const {
   std::unordered_set<std::string_view> names = net_names_;

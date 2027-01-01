@@ -350,4 +350,70 @@ endmodule
                             });
 }
 
+TEST(VariableOfAnotherScope, TakesOneContinuousAssignment) {
+  ExpectEachReported(
+      "6.5",
+      {
+          {R"(interface bus;
+  logic o;
+endinterface
+module t;
+  bus b();
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'b.o'",
+           7},
+          {R"(interface bus;
+  logic o;
+endinterface
+module m(bus b);
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+module t;
+  bus b();
+  m u(b);
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'b.o'",
+           6},
+          {R"(module t;
+  case (2)
+    1: begin : g
+      logic n;
+    end
+    default: begin : g
+      logic o;
+    end
+  endcase
+  assign g.o = 1;
+  assign g.o = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'g.o'",
+           11},
+          {R"(module t;
+  struct {logic o;} g;
+  wire g_o;
+  assign g_o = 1;
+  assign g.o = 1;
+  assign g.o = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'g.o'",
+           6},
+          {R"(logic [1:0] o;
+module t;
+  assign $unit::o[1] = 1;
+  assign $unit::o[1] = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element "
+           "'$unit::o[1]'",
+           4},
+      });
+}
+
 }  // namespace
