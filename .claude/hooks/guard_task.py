@@ -14,8 +14,6 @@ import started_issues
 BEGUN, COMPLETED, DELETED = "in_progress", "completed", "deleted"
 ISSUE = re.compile(r"(?<![Tt]ask )(?<![\w/])#(\d+)\b")
 NUMBERED = "Task #{number} · "
-LABEL = re.compile(r"Task #\d+ · ")
-CLOSING = "Close "
 DELAYS = (0.05, 0.2)
 EMPTY = (
     "The task list is empty. Before work starts, its task is created with TaskCreate and set to"
@@ -54,12 +52,6 @@ SHUT = (
 UNNUMBERED = (
     "The list the user sees shows no task's number, so every title begins with its own. Rename"
     f" {{tasks}} with TaskUpdate: the title of #{{number}} begins with '{NUMBERED}'."
-)
-TOO_BROAD = (
-    "This task names {issues}, and a task holds one issue, which one push finishes. Give each of"
-    " the others a task of its own, in front of this one when it has to be solved first, and take"
-    " out an issue that is only mentioned. Only a task that closes issues already pushed may name"
-    f" more, and its title begins with '{CLOSING.strip()}'."
 )
 UNFINISHED = (
     "Task #{task} is not finished: its title names {issues}, which GitHub still has open. A task is"
@@ -210,20 +202,6 @@ def waiting(folder: Path) -> list[str]:
     return sorted(completed - deleted, key=lambda task: (len(task), task))
 
 
-def too_broad(data: rules.Event, given: dict[str, Any]) -> list[str]:
-    changed = {key: given[key] for key in ("subject", "description") if given.get(key)}
-    if not changed or given.get("status") in (COMPLETED, DELETED):
-        return []
-    number = given.get("taskId")
-    held = read(tasks_folder(data) / f"{number}.json") if number else None
-    task = {"subject": "", "description": "", **(held or {}), **changed}
-    subject = LABEL.sub("", task["subject"], count=1)
-    issues = dict.fromkeys(ISSUE.findall(f"{subject}\n{task['description']}"))
-    if len(issues) < 2 or subject.startswith(CLOSING):
-        return []
-    return [TOO_BROAD.format(issues=describe(issues))]
-
-
 def named_elsewhere(data: rules.Event, number: int) -> set[str]:
     return {
         issue
@@ -279,7 +257,7 @@ def hook_pre() -> None:
     given = data.get("tool_input") or {}
     if rules.from_agent(data):
         return
-    reasons = [*out_of_turn(data, given), *too_broad(data, given), *unsettled(data, given)]
+    reasons = [*out_of_turn(data, given), *unsettled(data, given)]
     if reasons:
         rules.deny(reasons, [])
 

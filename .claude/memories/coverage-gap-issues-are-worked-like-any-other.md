@@ -1,6 +1,6 @@
 ---
 name: coverage-gap-issues-are-worked-like-any-other
-description: "An issue labelled `assert-coverage-unit-tests` is worked the way an issue with any other label is: no place of its own in the order, no task or push shared with other issues, and no number of gaps to reach."
+description: "An issue labelled `assert-coverage-unit-tests` is worked the way an issue with any other label is: no place of its own in the order and no number of gaps to reach."
 metadata:
   node_type: memory
   type: feedback
@@ -10,7 +10,7 @@ metadata:
 
 # Coverage gap issues are worked like any other
 
-An open issue labelled `assert-coverage-unit-tests` gets its turn, its task and its push the way an issue with any other label does ([[one-indivisible-problem-per-issue]]). A push closes the gaps its one issue lists, however few they are, and no gap is taken along to raise their number. The same holds for `assert-coverage-integration-tests`, since one set of rules covered both.
+An open issue labelled `assert-coverage-unit-tests` gets its turn, its task and its push the way an issue with any other label does ([[one-indivisible-problem-per-issue]]). A push closes the gaps its issues list, however few they are, and no gap is taken along to raise their number. The same holds for `assert-coverage-integration-tests`, since one set of rules covered both.
 
 **Why:** On 2026-12-31 the user ended the rules that had set these issues apart since 2026-12-21, and gave no reason. The last push made under them held 41 issues. The label's place in the order would then have kept 99 open issues ahead of the removal of the synthesizer, which the user had just asked for.
 

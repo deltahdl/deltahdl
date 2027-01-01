@@ -376,64 +376,20 @@ def test_updates_made_at_once_are_all_recorded(
     assert (ended, held in printed, bool(printed)) == ([{0}] * len(batches), True, bool(held))
 
 
-@pytest.fixture(name="refused")
-def fixture_refused(answer: Callable[..., dict[str, Any]]) -> Callable[..., str]:
-    def ask(given: dict[str, Any], **more: Any) -> str:
-        said = answer("guard_task.py", {"tool_input": given, **more}, "hook-pre")
-        told = str(said.get("permissionDecisionReason", ""))
-        return told.partition("This task names ")[2].partition(", and a task holds")[0]
-
-    return ask
-
-
-@pytest.fixture()
-def gaps(program: Callable[[str, str], Path]) -> None:
-    said = {f"i{number}": issue("OPEN", "assert-coverage-unit-tests") for number in (5, 6)}
-    program("gh", f"print({json.dumps(json.dumps({'data': {'repository': said}}))})")
-
-
-@pytest.mark.usefixtures("repository", "gaps")
+@pytest.mark.usefixtures("repository")
 @pytest.mark.parametrize(
-    ("subject", "about", "expected"),
+    "given",
     [
-        ("Mend #5", "", ""),
-        ("Mend #5", "It is #5 again.", ""),
-        ("Mend #5", "Task #6 follows.", ""),
-        ("Mend #5 and #6", "", "#5, #6"),
-        ("Mend #5", "It mends #6 too.", "#5, #6"),
-        ("Task #3 · Mend #5 and #6", "", "#5, #6"),
-        ("Mend #5 and #6", "Shared code: main.cpp.", "#5, #6"),
-        ("Close #5 and #6", "", ""),
-        ("Task #3 · Close #5 and #6", "", ""),
-        ("Closely mend #5 and #6", "", "#5, #6"),
+        {"subject": "Mend #5, #6 and #7", "description": "It mends #8 too."},
+        {"taskId": "1", "subject": "Mend #5 and #6"},
+        {"taskId": "1", "description": "It mends #6 too."},
     ],
 )
-def test_issues_share_a_task_only_when_it_closes_them(
-    refused: Callable[..., str], subject: str, about: str, expected: str
-) -> None:
-    assert refused({"subject": subject, "description": about}) == expected
-
-
-@pytest.mark.usefixtures("repository", "gaps")
-@pytest.mark.parametrize(
-    ("given", "expected"),
-    [
-        ({"subject": "Mend #5 and #6"}, "#5, #6"),
-        ({"description": "It mends #6 too."}, "#5, #6"),
-        ({"subject": "Mend #5 and #6", "status": "completed"}, ""),
-        ({"subject": "Mend #5 and #6", "status": "deleted"}, ""),
-        ({"status": "pending"}, ""),
-    ],
-)
-def test_a_changed_task_is_judged_by_all_it_will_say(
-    refused: Callable[..., str], listed: Callable[..., None], given: dict[str, str], expected: str
+def test_a_task_may_name_any_number_of_issues(
+    answer: Callable[..., dict[str, Any]], listed: Callable[..., None], given: dict[str, str]
 ) -> None:
     listed(1, "Mend #5", "pending")
-    assert refused({"taskId": "1", **given}) == expected
-
-
-def test_an_agents_own_task_may_name_any_issues(refused: Callable[..., str]) -> None:
-    assert refused({"subject": "Read #5 and #6"}, agent_id="a1") == ""
+    assert answer("guard_task.py", {"tool_input": given}, "hook-pre") == {}
 
 
 @pytest.fixture(name="settle")

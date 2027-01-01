@@ -254,19 +254,13 @@ def test_no_call_waits_while_another_workflow_runs(
     assert [allowed(tool, **given) for tool, given in asked] == [True] * 5
 
 
-def test_a_task_holds_one_issue_unless_it_only_closes_them(
-    allowed: Callable[..., bool], program: Callable[[str, str], Path]
-) -> None:
-    gap = {"state": "OPEN", "labels": {"nodes": [{"name": "assert-coverage-unit-tests"}]}}
-    held = {"data": {"repository": {"i70": gap, "i71": gap}}}
-    program("gh", f"print({json.dumps(json.dumps(held))})")
-    subject, about = "Task #1 · Mend #70 and #71", "Shared code: main.cpp."
+def test_a_task_may_hold_several_issues(allowed: Callable[..., bool]) -> None:
+    subject = "Task #1 · Mend #70 and #71"
     asked = [
-        ("TaskCreate", {"subject": subject, "description": about}),
-        ("TaskCreate", {"subject": "Task #1 · Close #70 and #71", "description": about}),
+        ("TaskCreate", {"subject": subject}),
         ("TaskUpdate", {"taskId": "1", "subject": subject}),
     ]
-    assert [allowed(tool, **given) for tool, given in asked] == [False, True, False]
+    assert [allowed(tool, **given) for tool, given in asked] == [True, True]
 
 
 def test_an_issue_is_labelled_once_a_file_is_changed_for_it(

@@ -1,6 +1,6 @@
 ---
 name: one-indivisible-problem-per-issue
-description: "An issue holds one problem, small enough to finish in one push: one thing deltahdl gets wrong or leaves untested that one fix corrects, with the cases known to need it. A problem is not a rule, and one rule can hold several. An open issue found holding two is split, whether or not a decision is needed, and issues holding one problem are merged. One task and one push hold one issue."
+description: "An issue holds one problem, small enough for one fix: one thing deltahdl gets wrong or leaves untested that one fix corrects, with the cases known to need it. A problem is not a rule, and one rule can hold several. An open issue found holding two is split, whether or not a decision is needed, and issues holding one problem are merged. A task, and the push that finishes it, may hold several issues."
 metadata:
   node_type: memory
   type: feedback
@@ -25,4 +25,4 @@ Two cases that one fix corrects are one problem, even when they were found apart
 
 **How to apply:** Before starting an issue's work, ask what deltahdl gets wrong and which fix corrects it. When its cases show a second problem, split it off. Two symptoms of one defect are one problem: what divides problems is the fix, not the file list.
 
-**One issue, one task, one push.** By the user's choice of 2026-12-28 a task holds one issue even where another's fix would change the same files, and its push carries that issue alone. `.claude/hooks/guard_task.py` and `whole_task.py` hold to it. An issue that turns out to need another solved first gives way to it ([[finish-what-is-started]]).
+**A task may hold several issues.** By the user's choice of 2026-12-31 a task names as many issues as are worked together, whatever their fixes share, and one push finishes them all. Each keeps commits of its own with its `Refs` line. A problem found while the task is worked joins it ([[finish-what-is-started]]). `.claude/hooks/whole_task.py` refuses a push that leaves one of them out. From 2026-12-28 until then a task held one issue.
