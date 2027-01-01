@@ -8,6 +8,7 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -15,7 +16,6 @@ namespace delta {
 class Arena;
 struct ClassDecl;
 struct CompilationUnit;
-struct Expr;
 struct ModuleItem;
 struct ParamTypeShape;
 
@@ -78,7 +78,13 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
 std::optional<ParameterValue> ValueHeldIn(const ParamTypeShape& shape,
                                           const ValueWritten& written);
 
-const Expr* ValueGivenBy(const DataType& arg, Expr& name);
+struct NameOfValue {
+  Expr scope;
+  Expr name;
+  Expr access;
+};
+
+const Expr* ValueGivenBy(const DataType& arg, NameOfValue& written);
 
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,

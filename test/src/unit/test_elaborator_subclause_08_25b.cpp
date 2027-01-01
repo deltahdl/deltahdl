@@ -276,4 +276,90 @@ endmodule
                            {33, 34, 35, 36, 37});
 }
 
+TEST(HandedOnArgumentElaboration, AnArgumentIsReadWhereItIsWritten) {
+  ExpectUnlikeStructuresAt(R"(package p;
+  parameter int M = 1;
+  class k_t #(int N = 0);
+  endclass
+endpackage
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+  static function int f();
+    return 1;
+  endfunction
+endclass
+class h_t #(type T = int);
+  c_t #(T) c = new;
+  static function int f();
+    return 1;
+  endfunction
+endclass
+class u_t;
+  parameter int M = 2;
+  rand int a[2];
+  h_t #(p::k_t #(M)) h = new;
+  h_t #(p::k_t #(p::M)) g = new;
+  constraint q { foreach (a[i]) a[i] == h_t #(p::k_t #(M))::f(); }
+endclass
+class v_t;
+  parameter int M = 2;
+  h_t #(p::k_t #(M)) h = new;
+endclass
+class w_t #(int M = 2);
+  h_t #(p::k_t #(M)) h = new;
+  h_t #(p::k_t #(.N(M))) g = new;
+endclass
+module t;
+  import p::*;
+  u_t u = new;
+  v_t v = new;
+  w_t #(1) w = new;
+  w_t #(2) x = new;
+  h_t #(k_t #(M)) a = new;
+  h_t #(k_t #(M + 1)) b = new;
+  h_t #(mailbox #(k_t #(M))) m = new;
+  h_t #(mailbox #(k_t #(M + 1))) n = new;
+  initial begin
+    u.h.c.s = v.h.c.s;
+    u.h.c.s = x.h.c.s;
+    u.h.c.s = b.c.s;
+    u.g.c.s = a.c.s;
+    w.h.c.s = a.c.s;
+    w.h.c.s = w.g.c.s;
+    u.h.c.s = u.g.c.s;
+    u.h.c.s = a.c.s;
+    w.h.c.s = x.h.c.s;
+    v.h.c.s = w.h.c.s;
+    a.c.s = b.c.s;
+    m.c.s = n.c.s;
+  end
+endmodule
+)",
+                           {51, 52, 53, 54, 55, 56});
+}
+
+TEST(HandedOnArgumentElaboration, APackagesConstantIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(package p;
+  parameter int M = 1;
+  class k_t #(int N = 0);
+  endclass
+endpackage
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  c_t #(p::k_t #(p::M)) x = new;
+  c_t #(p::k_t #(1)) y = new;
+  c_t #(p::k_t #(2)) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {16});
+}
+
 }  // namespace

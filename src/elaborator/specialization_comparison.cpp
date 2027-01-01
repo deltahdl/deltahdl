@@ -196,7 +196,7 @@ void SpecializationComparison::TakeArguments(const GivenSpecialization& written,
       continue;
     }
     const auto kTyped = types.find(parameter.type.type_name);
-    Expr name;
+    NameOfValue name;
     known.arguments.values.push_back(ArgumentValue(
         {.declared = parameter.type,
          .given_type = kTyped == types.end()

@@ -126,13 +126,22 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
                            : ValueHeldIn(kShape, written);
 }
 
-const Expr* ValueGivenBy(const DataType& arg, Expr& name) {
+const Expr* ValueGivenBy(const DataType& arg, NameOfValue& written) {
   if (arg.type_ref_expr != nullptr) return arg.type_ref_expr;
-  if (arg.kind != DataTypeKind::kNamed || !arg.scope_name.empty())
+  if (arg.kind != DataTypeKind::kNamed || !arg.outer_scope_names.empty() ||
+      !arg.specialized_scopes.empty()) {
     return nullptr;
-  name.kind = ExprKind::kIdentifier;
-  name.text = arg.type_name;
-  return &name;
+  }
+  written.name.kind = ExprKind::kIdentifier;
+  written.name.text = arg.type_name;
+  if (arg.scope_name.empty()) return &written.name;
+  written.scope.kind = ExprKind::kIdentifier;
+  written.scope.text = arg.scope_name;
+  written.access.kind = ExprKind::kMemberAccess;
+  written.access.is_scope_resolution = true;
+  written.access.lhs = &written.scope;
+  written.access.rhs = &written.name;
+  return &written.access;
 }
 
 namespace {
@@ -173,7 +182,7 @@ bool BindValue(const ClassDecl& cls, size_t index, const DataType* arg,
                const ScopeMap& module_scope, SpecializationBindings& bound) {
   const auto& [kName, kDefaultValue] = cls.params[index];
   const bool kGiven = GivesArgument(arg);
-  Expr name;
+  NameOfValue name;
   const std::optional<ParameterValue> kHeld =
       ValueHeldBy(TypeOfParameter(cls, index, bound), bound.scope,
                   {kGiven ? ValueGivenBy(*arg, name) : kDefaultValue,
