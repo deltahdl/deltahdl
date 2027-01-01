@@ -203,6 +203,158 @@ module top; i n(); sub s(n); endmodule
   ExpectOutputs(kDesigns);
 }
 
+TEST(TypeTakenThroughAPortSim, AHandleMayStandAloneOrBehindAnotherMember) {
+  constexpr Design kDesigns[] = {
+      {R"(class V #(int W = 1); logic [W-1:0] x; endclass
+class K #(type T = int); T x; endclass
+class C; int z = 7; endclass
+interface i; typedef struct {V #(4) c;} t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v.c = new; v.c.x = '1; $display("%0d", v.c.x); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "15\n"},
+      {R"(class V #(int W = 1); logic [W-1:0] x; endclass
+class K #(type T = int); T x; endclass
+class C; int z = 7; endclass
+interface i; typedef logic [6:0] u;
+  typedef struct {u a; V #(4) c;} t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v.c = new; v.c.x = '1; $display("%0d", v.c.x); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "15\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, AClassOfAPackageIsNamedByAnImportOrItsPackage) {
+  constexpr Design kDesigns[] = {
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass endpackage
+interface i; import pk::*; typedef struct {V #(4) c; int a;} t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v.c = new; v.c.x = '1; $display("%0d", v.c.x); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "15\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass endpackage
+interface i; typedef struct {pk::C c; int a;} t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass endpackage
+interface i; import pk::*; typedef C t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v = new; $display("%0d", v.z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, AnArrayOrAQueueMayHoldHandles) {
+  constexpr Design kDesigns[] = {
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass endpackage
+interface i; import pk::*; typedef C t [2]; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v[1] = new; $display("%0d", v[1].z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+      {R"(class V #(int W = 1); logic [W-1:0] x; endclass
+class K #(type T = int); T x; endclass
+class C; int z = 7; endclass
+interface i; typedef C t [2]; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v[1] = new; $display("%0d", v[1].z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+      {R"(class V #(int W = 1); logic [W-1:0] x; endclass
+class K #(type T = int); T x; endclass
+class C; int z = 7; endclass
+interface i; typedef C t [$]; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v.push_back(null); v[0] = new; $display("%0d", v[0].z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, AStructureMayHoldAClassOfTheInterface) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; class C; int z = 7; endclass
+  typedef struct {C c; int a;} t; endinterface
+module sub(i p); typedef p.t w; w v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim, AClassIsNotTheModulesTypedefOfItsName) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7;
+  function int f(); return z + 1; endfunction endclass
+interface i; typedef struct {C c; int a;} t; endinterface
+module sub(i p); typedef logic C; typedef p.t w; w v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7;
+  function int f(); return z + 1; endfunction endclass
+interface i; typedef C t; endinterface
+module sub(i p); typedef logic C; typedef p.t w; w v;
+  initial begin v = new; $display("%0d", v.z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+      {R"(interface i; class C; int x = 7; endclass typedef C t; endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C;
+  typedef p.t t; t v;
+  initial begin v = new; $display("%0d", v.x); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+      {R"(interface i; class C; typedef logic [6:0] y; endclass
+  typedef C::y t; endinterface
+module sub(i p);
+  typedef logic [1:0] u; typedef logic [1:0] n; typedef logic C;
+  typedef p.t t; t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(t)); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
 TEST(TypeTakenThroughAPortSim, DISABLED_TheConnectedInstancesParameterSizesIt) {
   constexpr Design kDesigns[] = {
       {R"(interface i #(int W = 1); typedef logic [W-1:0] t; endinterface
@@ -519,6 +671,36 @@ endmodule
 module top; i #(logic [6:0]) n(); sub s(.p(n)); endmodule
 )",
        "127 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim,
+     DISABLED_AClassOfTheUnitIsNotTheModulesClassOfItsName) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7;
+  function int f(); return z + 1; endfunction endclass
+interface i; typedef struct {C c; int a;} t; endinterface
+module sub(i p); class C; int z = 9; endclass typedef p.t w; w v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(TypeTakenThroughAPortSim,
+     DISABLED_AClassOfTheInterfaceIsNotTheModulesClassOfItsName) {
+  constexpr Design kDesigns[] = {
+      {R"(interface i; class C; int x = 7; endclass typedef C t; endinterface
+module sub(i p); class C; int y = 3; endclass typedef p.t t; t v; C c;
+  initial begin v = new; c = new; $display("%0d %0d", v.x, c.y); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+       "7 3\n"},
   };
   ExpectOutputs(kDesigns);
 }
