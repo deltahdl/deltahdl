@@ -447,6 +447,110 @@ endmodule
                    {{21, kArgument}, {23, kReturn}});
 }
 
+TEST(OverrideOnceElaborated, AClassIsNoBuiltInType) {
+  ExpectMismatches(R"(class a_t;
+endclass
+class b_t #(type T = int);
+  virtual function a_t f();
+    return null;
+  endfunction
+  virtual function T g();
+  endfunction
+  virtual function int h();
+    return 0;
+  endfunction
+  virtual function mailbox r();
+    return null;
+  endfunction
+endclass
+class c_t;
+  virtual function a_t f();
+    return null;
+  endfunction
+  virtual function int h();
+    return 0;
+  endfunction
+endclass
+class d_t extends b_t #(a_t);
+  virtual function int f();
+    return 0;
+  endfunction
+  virtual function int g();
+    return 0;
+  endfunction
+  virtual function a_t h();
+    return null;
+  endfunction
+  virtual function a_t r();
+    return null;
+  endfunction
+endclass
+class e_t extends c_t;
+  virtual function int f();
+    return 0;
+  endfunction
+  virtual function a_t h();
+    return null;
+  endfunction
+endclass
+class g_t extends b_t #(a_t);
+  virtual function a_t f();
+    return null;
+  endfunction
+  virtual function a_t g();
+    return null;
+  endfunction
+  virtual function int h();
+    return 0;
+  endfunction
+  virtual function mailbox r();
+    return null;
+  endfunction
+endclass
+module t;
+  d_t d;
+  e_t e;
+  g_t g;
+endmodule
+)",
+                   {{25, kReturn},
+                    {28, kReturn},
+                    {31, kReturn},
+                    {34, kReturn},
+                    {39, kReturn},
+                    {42, kReturn}});
+}
+
+TEST(OverrideOnceElaborated, ATypeOperatorsTypeIsJudgedInEachInstance) {
+  ExpectMismatches(R"(module t;
+  parameter type P = byte;
+  int i;
+  P p;
+  class b_t;
+    virtual function void f(int a);
+    endfunction
+    virtual function void g(byte a);
+    endfunction
+  endclass
+  class d_t extends b_t;
+    virtual function void f(var type(i) a);
+    endfunction
+    virtual function void g(var type(p) a);
+    endfunction
+  endclass
+  class e_t extends b_t;
+    virtual function void f(var type(p) a);
+    endfunction
+    virtual function void g(var type(i) a);
+    endfunction
+  endclass
+  d_t d;
+  e_t e;
+endmodule
+)",
+                   {{18, kArgument}, {20, kArgument}});
+}
+
 TEST(OverrideOnceElaborated, AClassThatOnlyImplementsIsNotDerived) {
   ExpectMismatches(R"(interface class i_if;
 endclass
@@ -565,6 +669,53 @@ module t;
 endmodule
 )",
                    {{19, kArgument}, {24, kReturn}});
+}
+
+TEST(OverrideOnceElaborated, AnInterfaceClassAboveADiamondIsReached) {
+  ExpectMismatches(R"(interface class z_t;
+endclass
+interface class r_t extends z_t;
+endclass
+interface class a_t extends r_t;
+endclass
+interface class l_t extends a_t;
+endclass
+interface class m_t extends a_t;
+endclass
+interface class e_t extends l_t, m_t;
+endclass
+interface class g_t #(type T = int);
+endclass
+typedef g_t #(int) gi_t;
+interface class q_t extends r_t, gi_t;
+endclass
+class base_t;
+  virtual function z_t f();
+    return null;
+  endfunction
+  virtual function g_t #(int) g();
+    return null;
+  endfunction
+  virtual function g_t #(byte) h();
+    return null;
+  endfunction
+endclass
+class over_t extends base_t;
+  virtual function e_t f();
+    return null;
+  endfunction
+  virtual function q_t g();
+    return null;
+  endfunction
+  virtual function q_t h();
+    return null;
+  endfunction
+endclass
+module t;
+  over_t o = new;
+endmodule
+)",
+                   {{36, kReturn}});
 }
 
 TEST(OverrideOnceElaborated, ABuiltInClassIsReachedThroughItsExtensions) {
