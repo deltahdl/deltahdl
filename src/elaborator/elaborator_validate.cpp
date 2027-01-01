@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <format>
 #include <functional>
 #include <initializer_list>
@@ -79,6 +80,7 @@ struct PatternDim {
   int64_t low = std::numeric_limits<int64_t>::min();
   int64_t high = std::numeric_limits<int64_t>::max();
   bool grows = false;
+  Expr* written = nullptr;
 };
 }  // namespace
 
@@ -90,7 +92,8 @@ static PatternDim RangeDim(const Expr* left, const Expr* right,
           .packed = packed,
           .low = std::min(kLeft, kRight),
           .high = std::max(kLeft, kRight),
-          .grows = false};
+          .grows = false,
+          .written = nullptr};
 }
 
 static void AppendPackedDims(const DataType& dtype, const ScopeMap& constants,
@@ -113,10 +116,11 @@ static void AppendElementPackedDims(const ArrayPatternCheck& check,
                                     std::vector<PatternDim>& dims) {
   AppendPackedDims(dtype, check.constants.of_type, dims);
   std::vector<std::string_view> names;
-  FollowTypedefs(dtype, check.typedefs, names);
+  FollowTypedefs(dtype, check.types.typedefs, names);
   for (std::string_view name : names) {
-    auto it = check.typedefs.find(name);
-    if (it == check.typedefs.end() || check.aggregate_typedefs.contains(name))
+    auto it = check.types.typedefs.find(name);
+    if (it == check.types.typedefs.end() ||
+        check.types.typedef_dims.contains(name))
       return;
     AppendPackedDims(it->second, check.constants.of_type, dims);
   }
@@ -158,7 +162,7 @@ static CoveringKeys CoveringKeysOf(const ArrayPatternCheck& check,
     std::string name = TypeKeyName(key);
     if (key->text == "default") {
       keys.has_default = true;
-    } else if (IsTypeKey(name, check.typedefs)) {
+    } else if (IsTypeKey(name, check.types.typedefs)) {
       keys.types.push_back(std::move(name));
     } else if (auto identity =
                    ArrayPatternKeyIdentity(key, check.constants.of_value)) {
@@ -171,10 +175,20 @@ static CoveringKeys CoveringKeysOf(const ArrayPatternCheck& check,
   return keys;
 }
 
+static std::vector<Expr*> UnpackedDimsBelow(std::span<const PatternDim> dims) {
+  std::vector<Expr*> below;
+  for (const PatternDim& dim : dims.subspan(1)) {
+    if (!dim.packed) below.push_back(dim.written);
+  }
+  return below;
+}
+
 static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
                                       const Expr* pattern,
                                       const DataType& elem_type,
-                                      const PatternDim& dim, SourceLoc loc) {
+                                      std::span<const PatternDim> dims,
+                                      SourceLoc loc) {
+  const PatternDim& dim = dims[0];
   if (dim.grows) CheckKeysCountFromZero(check, pattern, loc);
   if (!dim.size) return;
 
@@ -182,8 +196,8 @@ static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
   if (kKeys.has_default || (dim.packed && !kKeys.types.empty())) return;
   const std::vector<std::string_view> kTypes(kKeys.types.begin(),
                                              kKeys.types.end());
-  if (TypeKeysCoverType(kTypes, elem_type, check.typedefs,
-                        check.constants.of_type))
+  if (TypeKeysCoverType(kTypes, {elem_type, UnpackedDimsBelow(dims)},
+                        {check.types, check.constants.of_type}))
     return;
   if (static_cast<int64_t>(kKeys.indexes.size()) + kKeys.unidentified <
       *dim.size)
@@ -226,7 +240,7 @@ static bool IsElementThatIsNoStruct(
 static bool ReportsFlatStructPattern(const ArrayPatternCheck& check,
                                      const Expr* pattern,
                                      const DataType& elem_type, SourceLoc loc) {
-  if (!IsUnpackedStructType(elem_type, check.typedefs)) return false;
+  if (!IsUnpackedStructType(elem_type, check.types.typedefs)) return false;
   for (const auto* e : pattern->elements) {
     if (IsElementThatIsNoStruct(e, check.var_types)) {
       check.diag.Error(loc,
@@ -275,8 +289,7 @@ static void CheckPatternItem(const ArrayPatternCheck& check, const Expr* item,
                              std::span<const PatternDim> inner, SourceLoc loc) {
   if (inner.empty()) {
     CheckStructPatternFor(item, &elem_type,
-                          {check.typedefs, check.aggregate_typedefs,
-                           check.constants, loc, check.diag});
+                          {check.types, check.constants, loc, check.diag});
   } else {
     CheckPatternDims(check, item, elem_type, inner, loc);
   }
@@ -285,8 +298,8 @@ static void CheckPatternItem(const ArrayPatternCheck& check, const Expr* item,
 static void CheckKeyedItems(const ArrayPatternCheck& check, const Expr* pattern,
                             const DataType& elem_type,
                             std::span<const PatternDim> inner, SourceLoc loc) {
-  const StructPatternTarget kTarget{check.typedefs, check.aggregate_typedefs,
-                                    check.constants, loc, check.diag};
+  const StructPatternTarget kTarget{check.types, check.constants, loc,
+                                    check.diag};
   for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
     const Expr* item = pattern->elements[i];
     if (!CheckStructKeyValue(item, TypeKeyName(pattern->pattern_keys[i]),
@@ -301,7 +314,7 @@ static void CheckPatternDims(const ArrayPatternCheck& check,
   if (pattern->kind != ExprKind::kAssignmentPattern || dims.empty()) return;
   if (!pattern->pattern_keys.empty()) {
     CheckArrayPatternIndexKeys(check, pattern, loc);
-    CheckArrayPatternCoverage(check, pattern, elem_type, dims[0], loc);
+    CheckArrayPatternCoverage(check, pattern, elem_type, dims, loc);
     CheckKeyedItems(check, pattern, elem_type, dims.subspan(1), loc);
     return;
   }
@@ -321,30 +334,34 @@ static void CheckAgainstUnpackedDims(const ArrayPatternCheck& check,
   CheckPatternDims(check, pattern, elem_type, dims, loc);
 }
 
-static PatternDim UnpackedPatternDim(const Expr* dim,
-                                     const ScopeMap& constants) {
+static PatternDim UnpackedPatternDim(Expr* dim, const ScopeMap& constants) {
   if (dim == nullptr || IsQueueDim(dim)) {
     return {.size = std::nullopt,
             .packed = false,
             .low = 0,
             .high = -1,
-            .grows = true};
+            .grows = true,
+            .written = dim};
   }
-  if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon)
-    return RangeDim(dim->lhs, dim->rhs, constants, false);
+  if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon) {
+    PatternDim range = RangeDim(dim->lhs, dim->rhs, constants, false);
+    range.written = dim;
+    return range;
+  }
   const std::optional<int64_t> kSize = ConstEvalInt(dim, constants);
   return {.size = kSize,
           .packed = false,
           .low = 0,
           .high = kSize.value_or(0) - 1,
-          .grows = false};
+          .grows = false,
+          .written = dim};
 }
 
 static std::vector<PatternDim> PatternDimsOf(const std::vector<Expr*>& dims,
                                              const ScopeMap& constants) {
   std::vector<PatternDim> pattern_dims;
   pattern_dims.reserve(dims.size());
-  for (const Expr* dim : dims)
+  for (Expr* dim : dims)
     pattern_dims.push_back(UnpackedPatternDim(dim, constants));
   return pattern_dims;
 }
@@ -366,27 +383,38 @@ void ArrayPatternCheck::CheckTarget(const Expr* pattern,
                             .packed = false,
                             .low = std::numeric_limits<int64_t>::min(),
                             .high = std::numeric_limits<int64_t>::max(),
-                            .grows = false};
+                            .grows = false,
+                            .written = nullptr};
   }
   CheckAgainstUnpackedDims(*this, pattern, target.type, std::move(pattern_dims),
                            loc);
+}
+
+static Expr* BoundLiteral(int64_t value, std::deque<Expr>& nodes) {
+  Expr& literal = nodes.emplace_back();
+  literal.kind = ExprKind::kIntegerLiteral;
+  literal.int_val = static_cast<uint64_t>(value);
+  return &literal;
 }
 
 void ArrayPatternCheck::CheckSized(const Expr* pattern,
                                    const DataType& elem_type,
                                    std::span<const RtlirUnpackedDim> dims,
                                    SourceLoc loc) const {
-  std::vector<PatternDim> pattern_dims;
-  pattern_dims.reserve(dims.size());
+  std::deque<Expr> nodes;
+  std::vector<Expr*> written;
+  written.reserve(dims.size());
   for (const RtlirUnpackedDim& dim : dims) {
-    pattern_dims.push_back({.size = dim.Size(),
-                            .packed = false,
-                            .low = dim.Low(),
-                            .high = dim.Low() + dim.Size() - 1,
-                            .grows = false});
+    Expr* const kLeft = BoundLiteral(dim.left, nodes);
+    Expr* const kRight = BoundLiteral(dim.right, nodes);
+    Expr& range = nodes.emplace_back();
+    range.kind = ExprKind::kBinary;
+    range.op = TokenKind::kColon;
+    range.lhs = kLeft;
+    range.rhs = kRight;
+    written.push_back(&range);
   }
-  CheckAgainstUnpackedDims(*this, pattern, elem_type, std::move(pattern_dims),
-                           loc);
+  Check(pattern, elem_type, written, loc);
 }
 
 void Elaborator::ValidateArrayInitPattern(const ModuleItem* item,
@@ -395,9 +423,10 @@ void Elaborator::ValidateArrayInitPattern(const ModuleItem* item,
   const ScopeMap kConstants = BuildParamScope(mod);
   CheckDeclPattern(
       {item->init_expr, item->data_type, item->unpacked_dims, item->loc},
-      {typedefs_, td_array_dims_, var_types_, {kConstants, kConstants}},
-      {aggregate_typedef_names_, diag_},
-      item->kind == ModuleItemKind::kVarDecl);
+      {{typedefs_, td_array_dims_, class_names_},
+       var_types_,
+       {kConstants, kConstants}},
+      diag_, item->kind == ModuleItemKind::kVarDecl);
 }
 
 std::string_view ExprIdent(const Expr* e) {

@@ -98,7 +98,7 @@ void CheckTreeAssign(const RtlirModule& mod, const RtlirContAssign& assign,
                         .tree = &kSite,
                         .cls = nullptr,
                         .unit = walk.ctx.unit,
-                        .typedefs = walk.ctx.rules.typedefs,
+                        .typedefs = walk.ctx.rules.types.typedefs,
                         .class_names = walk.ctx.class_names,
                         .unit_constants = walk.ctx.unit_constants},
                        walk.ctx.rules);

@@ -27,23 +27,30 @@ static const TypedefMap* g_typedefs = nullptr;
 static const std::unordered_set<std::string_view>* g_aggregate_typedef_names =
     nullptr;
 static const TypeRefComparer* g_type_ref_compare = nullptr;
+static const std::unordered_map<std::string_view, std::vector<Expr*>>*
+    g_typedef_dims = nullptr;
 
 TypedefRegistryGuard::TypedefRegistryGuard(
     const TypedefMap* typedefs,
     const std::unordered_set<std::string_view>* aggregate_names,
-    const TypeRefComparer* compare)
+    const TypeRefComparer* compare,
+    const std::unordered_map<std::string_view, std::vector<Expr*>>*
+        typedef_dims)
     : prev_(g_typedefs),
       prev_aggregate_names_(g_aggregate_typedef_names),
-      prev_compare_(g_type_ref_compare) {
+      prev_compare_(g_type_ref_compare),
+      prev_typedef_dims_(g_typedef_dims) {
   g_typedefs = typedefs;
   g_aggregate_typedef_names = aggregate_names;
   g_type_ref_compare = compare;
+  g_typedef_dims = typedef_dims;
 }
 
 TypedefRegistryGuard::~TypedefRegistryGuard() {
   g_typedefs = prev_;
   g_aggregate_typedef_names = prev_aggregate_names_;
   g_type_ref_compare = prev_compare_;
+  g_typedef_dims = prev_typedef_dims_;
 }
 
 const std::unordered_set<std::string_view>* RegisteredAggregateTypedefNames() {
@@ -82,6 +89,12 @@ const std::unordered_map<std::string_view, DataType>&
 RegisteredTypedefsOrNone() {
   static const std::unordered_map<std::string_view, DataType> kNone;
   return g_typedefs != nullptr ? *g_typedefs : kNone;
+}
+
+const std::unordered_map<std::string_view, std::vector<Expr*>>&
+RegisteredTypedefDimsOrNone() {
+  static const std::unordered_map<std::string_view, std::vector<Expr*>> kNone;
+  return g_typedef_dims != nullptr ? *g_typedef_dims : kNone;
 }
 
 uint32_t RegisteredTypeWidth(const DataType& type, const ScopeMap& scope) {

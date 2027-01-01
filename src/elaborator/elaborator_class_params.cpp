@@ -319,6 +319,7 @@ void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
   const auto kNames = std::make_shared<const NamesAroundClass>(NamesAroundClass{
       .typedefs = RegisteredTypedefsOrNone(),
       .aggregate_typedefs = CopiedOrNone(RegisteredAggregateTypedefNames()),
+      .typedef_dims = RegisteredTypedefDimsOrNone(),
       .functions = PackageConstFuncs(unit, arena),
       .classes = ClassesByName(unit->classes)});
   for (auto* cls : unit->classes) {
@@ -367,6 +368,7 @@ void RegisterModuleClassParams(const ClassDecl* cls,
                  .typedefs = module_scope.typedefs,
                  .aggregate_typedefs =
                      CopiedOrNone(RegisteredAggregateTypedefNames()),
+                 .typedef_dims = RegisteredTypedefDimsOrNone(),
                  .functions = CopiedOrNone(RegisteredConstFuncs()),
                  .classes = CopiedOrNone(RegisteredParamClasses())}));
   }

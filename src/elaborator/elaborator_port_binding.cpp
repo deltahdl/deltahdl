@@ -626,8 +626,7 @@ void Elaborator::CheckExplicitConnLegality(const PortBindScope& scope,
              port->unpacked_dim_sizes.size() == port->num_unpacked_dims) {
     const ScopeMap kPortConstants = BuildParamScope(scope.inst.resolved);
     const ScopeMap kConstants = BuildParamScope(scope.parent_mod);
-    ArrayPatternCheck{typedefs_,
-                      aggregate_typedef_names_,
+    ArrayPatternCheck{{typedefs_, td_array_dims_, class_names_},
                       var_types_,
                       {kPortConstants, kConstants},
                       diag_}

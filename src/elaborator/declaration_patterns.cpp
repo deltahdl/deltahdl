@@ -47,8 +47,9 @@ class ScopeTables {
       built_ = true;
       Build();
     }
-    return {typedefs_ ? *typedefs_ : outer_.typedefs,
-            td_array_dims_ ? *td_array_dims_ : outer_.td_array_dims,
+    return {{typedefs_ ? *typedefs_ : outer_.types.typedefs,
+             td_array_dims_ ? *td_array_dims_ : outer_.types.typedef_dims,
+             outer_.types.class_names},
             var_types_ ? *var_types_ : outer_.var_types,
             constants_ ? PatternConstants{*constants_, *constants_}
                        : outer_.constants};
@@ -84,10 +85,10 @@ class ScopeTables {
   }
 
   void AddTypedef(const ModuleItem& td) {
-    if (!typedefs_) typedefs_ = outer_.typedefs;
+    if (!typedefs_) typedefs_ = outer_.types.typedefs;
     (*typedefs_)[td.name] = td.typedef_type;
     if (td.unpacked_dims.empty()) return;
-    if (!td_array_dims_) td_array_dims_ = outer_.td_array_dims;
+    if (!td_array_dims_) td_array_dims_ = outer_.types.typedef_dims;
     (*td_array_dims_)[td.name] = td.unpacked_dims;
   }
 
@@ -108,9 +109,9 @@ bool HoldsPattern(const Expr* init) {
 }
 
 void CheckSite(const DeclPatternSite& site, ScopeTables& tables,
-               const DeclPatternRules& rules) {
+               DiagEngine& diag) {
   if (HoldsPattern(site.init))
-    CheckDeclPattern(site, tables.View(), rules, false);
+    CheckDeclPattern(site, tables.View(), diag, false);
 }
 
 struct HeaderParams {
@@ -121,7 +122,7 @@ struct HeaderParams {
 };
 
 void CheckHeaderParamPatterns(const HeaderParams& header, ScopeTables& tables,
-                              const DeclPatternRules& rules) {
+                              DiagEngine& diag) {
   static const std::vector<Expr*> kNoDims;
   for (size_t i = 0; i < header.params.size(); ++i) {
     const auto& [kName, kValue] = header.params[i];
@@ -130,7 +131,7 @@ void CheckHeaderParamPatterns(const HeaderParams& header, ScopeTables& tables,
     const bool kHasDims = dims != header.dims.end();
     CheckSite({kValue, header.types[i], kHasDims ? dims->second : kNoDims,
                kValue->range.start},
-              tables, rules);
+              tables, diag);
   }
 }
 
@@ -138,8 +139,8 @@ const std::vector<Expr*>* TypedefArrayDims(const DeclPatternSite& site,
                                            const DeclPatternScope& scope) {
   if (!site.dims.empty() || site.type.kind != DataTypeKind::kNamed)
     return nullptr;
-  auto dims = scope.td_array_dims.find(TypeChainKey(site.type));
-  return dims == scope.td_array_dims.end() ? nullptr : &dims->second;
+  auto dims = scope.types.typedef_dims.find(TypeChainKey(site.type));
+  return dims == scope.types.typedef_dims.end() ? nullptr : &dims->second;
 }
 
 bool DeclaresData(const ModuleItem& item) {
@@ -163,15 +164,15 @@ void DeclareClassParameters(const ClassDecl& cls, ScopeTables& tables) {
 }
 
 void CheckClassMembers(const ClassDecl& cls, ScopeTables& tables,
-                       const DeclPatternRules& rules) {
+                       DiagEngine& diag) {
   for (const ClassMember* member : cls.members) {
     if (member->kind == ClassMemberKind::kProperty) {
       CheckSite({member->init_expr, member->data_type, member->unpacked_dims,
                  member->loc},
-                tables, rules);
+                tables, diag);
     }
     if (member->kind == ClassMemberKind::kClassDecl)
-      CheckClassDeclPatterns(*member->nested_class, tables.View(), rules);
+      CheckClassDeclPatterns(*member->nested_class, tables.View(), diag);
   }
 }
 
@@ -240,19 +241,19 @@ ScopeTypeTables TypesVisibleIn(const std::vector<ModuleItem*>& items,
 }
 
 void CheckDeclPattern(const DeclPatternSite& site,
-                      const DeclPatternScope& scope,
-                      const DeclPatternRules& rules, bool includes_unions) {
-  const ArrayPatternCheck kCheck{scope.typedefs, rules.aggregate_typedefs,
-                                 scope.var_types, scope.constants, rules.diag};
+                      const DeclPatternScope& scope, DiagEngine& diag,
+                      bool includes_unions) {
+  const ArrayPatternCheck kCheck{scope.types, scope.var_types, scope.constants,
+                                 diag};
   if (const auto* td_dims = TypedefArrayDims(site, scope)) {
-    kCheck.Check(site.init, scope.typedefs.at(TypeChainKey(site.type)),
+    kCheck.Check(site.init, scope.types.typedefs.at(TypeChainKey(site.type)),
                  *td_dims, site.loc);
     return;
   }
   kCheck.Check(site.init, site.type, site.dims, site.loc);
   if (site.dims.empty()) {
-    const StructPatternTarget kTarget{scope.typedefs, rules.aggregate_typedefs,
-                                      scope.constants, site.loc, rules.diag};
+    const StructPatternTarget kTarget{scope.types, scope.constants, site.loc,
+                                      diag};
     if (includes_unions)
       CheckStructOrUnionPatternFor(site.init, &site.type, kTarget);
     else
@@ -262,8 +263,7 @@ void CheckDeclPattern(const DeclPatternSite& site,
 
 void CheckScopeDeclPatterns(const std::vector<ModuleItem*>& items,
                             const std::vector<ClassDecl*>& classes,
-                            const DeclPatternScope& outer,
-                            const DeclPatternRules& rules) {
+                            const DeclPatternScope& outer, DiagEngine& diag) {
   ScopeTables tables(outer);
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kTypedef) tables.DeclareTypedef(*item);
@@ -274,17 +274,17 @@ void CheckScopeDeclPatterns(const std::vector<ModuleItem*>& items,
     if (DeclaresData(*item)) {
       CheckSite(
           {item->init_expr, item->data_type, item->unpacked_dims, item->loc},
-          tables, rules);
+          tables, diag);
     }
     if (item->kind == ModuleItemKind::kClassDecl)
-      CheckClassDeclPatterns(*item->class_decl, tables.View(), rules);
+      CheckClassDeclPatterns(*item->class_decl, tables.View(), diag);
   }
   for (const ClassDecl* cls : classes)
-    CheckClassDeclPatterns(*cls, tables.View(), rules);
+    CheckClassDeclPatterns(*cls, tables.View(), diag);
 }
 
 void CheckClassDeclPatterns(const ClassDecl& cls, const DeclPatternScope& outer,
-                            const DeclPatternRules& rules) {
+                            DiagEngine& diag) {
   ScopeTables tables(outer);
   for (const ClassMember* member : cls.members) {
     if (member->kind == ClassMemberKind::kTypedef)
@@ -296,43 +296,39 @@ void CheckClassDeclPatterns(const ClassDecl& cls, const DeclPatternScope& outer,
   static const std::unordered_set<std::string_view> kNoOverrides;
   CheckHeaderParamPatterns(
       {cls.params, cls.param_types, cls.param_port_unpacked_dims, kNoOverrides},
-      tables, rules);
-  CheckClassMembers(cls, tables, rules);
+      tables, diag);
+  CheckClassMembers(cls, tables, diag);
 }
 
 void CheckModuleDeclPatterns(
     const ModuleDecl& decl,
     const std::unordered_set<std::string_view>& overridden,
-    const DeclPatternScope& scope, const DeclPatternRules& rules) {
+    const DeclPatternScope& scope, DiagEngine& diag) {
   ScopeTables tables(scope);
   CheckHeaderParamPatterns({decl.params, decl.param_types,
                             decl.param_port_unpacked_dims, overridden},
-                           tables, rules);
+                           tables, diag);
   for (const ModuleItem* item : decl.items) {
     if (item->kind == ModuleItemKind::kClassDecl)
-      CheckClassDeclPatterns(*item->class_decl, scope, rules);
+      CheckClassDeclPatterns(*item->class_decl, scope, diag);
   }
 }
 
 void CheckOverridePattern(const RtlirParamDecl& pd, const ScopeMap& constants,
-                          const DeclPatternTypes& types,
-                          const DeclPatternRules& rules) {
+                          const TypeShapeTables& types, DiagEngine& diag) {
   if (pd.decl_type == nullptr || pd.override_expr == nullptr) return;
   static const std::vector<Expr*> kNoDims;
   const VarTypes kNoVariables;
   CheckDeclPattern({pd.override_expr, *pd.decl_type,
                     pd.unpacked_dims != nullptr ? *pd.unpacked_dims : kNoDims,
                     pd.override_expr->range.start},
-                   {types.typedefs,
-                    types.td_array_dims,
-                    kNoVariables,
-                    {constants, pd.override_scope}},
-                   rules, false);
+                   {types, kNoVariables, {constants, pd.override_scope}}, diag,
+                   false);
 }
 
 void CheckClassArgumentPattern(const ClassDecl& cls, std::string_view param,
                                const Expr* value, const DeclPatternScope& scope,
-                               const DeclPatternRules& rules) {
+                               DiagEngine& diag) {
   static const std::vector<Expr*> kNoDims;
   for (size_t i = 0; i < cls.params.size(); ++i) {
     if (cls.params[i].first != param) continue;
@@ -340,7 +336,7 @@ void CheckClassArgumentPattern(const ClassDecl& cls, std::string_view param,
     const bool kHasDims = dims != cls.param_port_unpacked_dims.end();
     CheckDeclPattern({value, cls.param_types[i],
                       kHasDims ? dims->second : kNoDims, value->range.start},
-                     scope, rules, false);
+                     scope, diag, false);
     return;
   }
 }

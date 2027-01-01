@@ -223,6 +223,8 @@ class DeclaringBlockFrame {
 const DataType* RegisteredTypedef(std::string_view name);
 const std::unordered_map<std::string_view, DataType>&
 RegisteredTypedefsOrNone();
+const std::unordered_map<std::string_view, std::vector<Expr*>>&
+RegisteredTypedefDimsOrNone();
 uint32_t RegisteredTypeWidth(const DataType& type, const ScopeMap& scope);
 
 std::optional<int64_t> RegisteredTypeRefCompare(const Expr* expr);

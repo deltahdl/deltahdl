@@ -10,7 +10,6 @@
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "elaborator/assoc_index_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/dyn_struct_member.h"
@@ -23,6 +22,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/struct_string_member.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -186,6 +186,7 @@ static void ApplyMemberKeys(const Expr* expr, const StructTypeInfo* info,
 
 namespace {
 struct TypeKeyItem {
+  std::string_view name;
   PatternKeyType type;
   const Expr* item;
   std::optional<Logic4Vec> value;
@@ -201,8 +202,9 @@ struct TypeAndDefaultKeys {
 };
 }  // namespace
 
-static std::string_view StableKeyName(const Expr* key, Arena& arena) {
-  std::string name = TypeKeyName(key);
+static std::string_view StableKeyName(const Expr* key, const SimContext& ctx,
+                                      Arena& arena) {
+  std::string name = PatternKeyTypeName(key, ctx);
   if (name == key->text) return key->text;
   return *arena.Create<std::string>(std::move(name));
 }
@@ -223,14 +225,16 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
       keys.default_layout = StructLayoutOfValue(expr->elements[i], ctx);
       continue;
     }
-    std::optional<PatternKeyType> type =
-        ResolvePatternKeyType(StableKeyName(expr->pattern_keys[i], arena), ctx);
+    const std::string_view kName =
+        StableKeyName(expr->pattern_keys[i], ctx, arena);
+    std::optional<PatternKeyType> type = ResolvePatternKeyType(kName, ctx);
     if (!type) continue;
     const Expr* item = expr->elements[i];
-    const bool kPattern = item->kind == ExprKind::kAssignmentPattern;
+    const bool kLater =
+        type->is_array || item->kind == ExprKind::kAssignmentPattern;
     keys.types.push_back(
-        {*type, item,
-         kPattern ? std::nullopt : std::optional(EvalExpr(item, ctx, arena))});
+        {kName, *type, item,
+         kLater ? std::nullopt : std::optional(EvalExpr(item, ctx, arena))});
   }
   return keys;
 }
@@ -259,9 +263,26 @@ static void PlaceDefaultOfMissingEntries(Logic4Vec& result,
                   AssocMemberHandle(f, array, *keys.ctx), f.width);
 }
 
+static const Expr* ItemForArrayType(const StructFieldInfo& f,
+                                    const TypeAndDefaultKeys& keys,
+                                    Arena& arena) {
+  if (f.unpacked_dims == nullptr) return nullptr;
+  for (const TypeKeyItem& key : keys.types) {
+    if (key.type.is_array &&
+        ArrayTypeMatchesField(key.name, f, *keys.ctx, arena))
+      return key.item;
+  }
+  return nullptr;
+}
+
 static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
                                uint32_t base, const TypeAndDefaultKeys& keys,
                                Arena& arena) {
+  if (const Expr* whole = ItemForArrayType(f, keys, arena)) {
+    DepositBitField(result, base + f.bit_offset,
+                    EvalStructMemberValue(whole, f, *keys.ctx, arena), f.width);
+    return;
+  }
   for (const TypeKeyItem& key : keys.types) {
     if (!PatternKeyMatches(key.type, SubjectOfField(f, *keys.ctx))) continue;
     PlaceKeyValue(result, f,

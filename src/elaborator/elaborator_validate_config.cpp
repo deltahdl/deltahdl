@@ -786,8 +786,6 @@ static void ReportScopeNets(const std::vector<ModuleItem*>& items,
 
 void Elaborator::ValidateScopePatterns() {
   const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  const DeclPatternRules kPatternRules{
-      .aggregate_typedefs = aggregate_typedef_names_, .diag = diag_};
   const DeclPatternTypes kAll{.typedefs = typedefs_,
                               .td_array_dims = td_array_dims_};
   for (const auto* pkg : unit_->packages) {
@@ -796,11 +794,10 @@ void Elaborator::ValidateScopePatterns() {
         TypesVisibleIn(pkg->items, pkg->name, *unit_, kAll);
     CheckScopeDeclPatterns(
         pkg->items, {},
-        {.typedefs = kTypes.typedefs,
-         .td_array_dims = kTypes.td_array_dims,
+        {.types = {kTypes.typedefs, kTypes.td_array_dims, class_names_},
          .var_types = kNoVariables,
          .constants = {.of_type = kConstants, .of_value = kConstants}},
-        kPatternRules);
+        diag_);
     CheckScopeBodyPatterns(
         {.items = pkg->items, .classes = nullptr}, kConstants,
         {.typedefs = kTypes.typedefs, .td_array_dims = kTypes.td_array_dims});
@@ -809,11 +806,10 @@ void Elaborator::ValidateScopePatterns() {
       TypesVisibleIn(unit_->cu_items, {}, *unit_, kAll);
   CheckScopeDeclPatterns(
       unit_->cu_items, unit_->classes,
-      {.typedefs = kUnitTypes.typedefs,
-       .td_array_dims = kUnitTypes.td_array_dims,
+      {.types = {kUnitTypes.typedefs, kUnitTypes.td_array_dims, class_names_},
        .var_types = kNoVariables,
        .constants = {.of_type = cu_param_scope_, .of_value = cu_param_scope_}},
-      kPatternRules);
+      diag_);
   CheckScopeBodyPatterns({.items = unit_->cu_items, .classes = &unit_->classes},
                          cu_param_scope_,
                          {.typedefs = kUnitTypes.typedefs,
@@ -834,11 +830,10 @@ void Elaborator::CheckScopeBodyPatterns(const PatternSite& site,
                                 .unit = unit_,
                                 .class_names = &class_names_,
                                 .unit_constants = &cu_param_scope_};
-  const PatternBodyRules kRules{.typedefs = types.typedefs,
-                                .td_array_dims = types.td_array_dims,
-                                .aggregate_typedefs = aggregate_typedef_names_,
-                                .var_types = kNoVariables,
-                                .diag = diag_};
+  const PatternBodyRules kRules{
+      .types = {types.typedefs, types.td_array_dims, class_names_},
+      .var_types = kNoVariables,
+      .diag = diag_};
   for (const ModuleItem* item : site.items)
     CheckScopeItemPatterns(*item, site, kPlace, kRules);
   if (site.classes == nullptr) return;
@@ -865,11 +860,10 @@ void Elaborator::CheckGeneratedPatterns(const std::vector<ModuleItem*>& items,
                                 .unit = unit_,
                                 .class_names = &class_names_,
                                 .unit_constants = &cu_param_scope_};
-  const PatternBodyRules kRules{.typedefs = typedefs_,
-                                .td_array_dims = td_array_dims_,
-                                .aggregate_typedefs = aggregate_typedef_names_,
-                                .var_types = var_types_,
-                                .diag = diag_};
+  const PatternBodyRules kRules{
+      .types = {typedefs_, td_array_dims_, class_names_},
+      .var_types = var_types_,
+      .diag = diag_};
   static const std::vector<FunctionArg> kNoFormals;
   for (const ModuleItem* item : items) {
     if (IsProceduralItemKind(item->kind))

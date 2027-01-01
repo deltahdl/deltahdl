@@ -145,7 +145,7 @@ class DeclarationFrame {
         generate_(at.module_scopes),
         prefix_(std::string_view{}),
         types_(&at.names->typedefs, &at.names->aggregate_typedefs,
-               RegisteredTypeRefComparer()),
+               RegisteredTypeRefComparer(), &at.names->typedef_dims),
         functions_(&at.names->functions),
         classes_(&at.names->classes) {}
 

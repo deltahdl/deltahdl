@@ -413,8 +413,7 @@ void Elaborator::ElaborateValueParamBody(ModuleItem* item, RtlirParamDecl& pd,
   const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
   ApplyBodyParamAssignment(pd, item, arena_, {kTables, scope, unit_}, diag_);
   ValidateArrayInitPattern(item, mod);
-  CheckOverridePattern(pd, scope, {typedefs_, td_array_dims_},
-                       {aggregate_typedef_names_, diag_});
+  CheckOverridePattern(pd, scope, kTables, diag_);
 }
 
 void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {

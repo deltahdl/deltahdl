@@ -327,7 +327,7 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
       OwnTypesOf(*mod, {typedefs_, td_array_dims_, class_names_});
   const TypedefMap& typedefs = kOwn.typedefs;
   TypedefRegistryGuard typedef_guard(&typedefs, &aggregate_typedef_names_,
-                                     &type_ref_compare_);
+                                     &type_ref_compare_, &kOwn.dims);
   for (auto& p : mod->params) {
     if (p.is_type_param) continue;
     if (p.is_unbounded) continue;

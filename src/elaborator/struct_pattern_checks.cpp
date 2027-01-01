@@ -31,8 +31,8 @@ void CheckPatternCoverage(const std::vector<StructMember>& members,
                           const StructPatternTarget& target) {
   for (const auto& m : members) {
     if (seen.count(m.name) != 0) continue;
-    if (TypeKeysCoverMember(type_keys, m, target.typedefs,
-                            target.constants.of_type))
+    if (TypeKeysCoverMember(type_keys, m,
+                            {target.types, target.constants.of_type}))
       continue;
     target.diag.Error(
         target.loc,
@@ -50,8 +50,7 @@ void CheckMemberItem(const Expr* item, const StructMember& member,
     return;
   }
   static const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  ArrayPatternCheck{target.typedefs, target.aggregate_typedefs, kNoVariables,
-                    target.constants, target.diag}
+  ArrayPatternCheck{target.types, kNoVariables, target.constants, target.diag}
       .Check(item, kType, member.unpacked_dims, target.loc);
 }
 
@@ -73,7 +72,7 @@ void CheckPatternKeys(const Expr* pattern,
       has_default = true;
       continue;
     }
-    if (IsTypeKey(names[i], target.typedefs)) {
+    if (IsTypeKey(names[i], target.types.typedefs)) {
       type_keys.push_back(names[i]);
       CheckStructKeyValue(pattern->elements[i], names[i], target);
       continue;
@@ -160,12 +159,12 @@ const DataType* OwnerOfPattern(const Expr* value, const DataType* target_type,
   if (value->kind == ExprKind::kCast &&
       value->lhs->kind == ExprKind::kAssignmentPattern) {
     pattern = value->lhs;
-    auto it = target.typedefs.find(value->text);
-    if (it != target.typedefs.end())
-      owner = MemberOwnerOf(it->second, target.typedefs);
+    auto it = target.types.typedefs.find(value->text);
+    if (it != target.types.typedefs.end())
+      owner = MemberOwnerOf(it->second, target.types.typedefs);
   } else if (value->kind == ExprKind::kAssignmentPattern &&
              target_type != nullptr) {
-    owner = MemberOwnerOf(*target_type, target.typedefs);
+    owner = MemberOwnerOf(*target_type, target.types.typedefs);
   }
   return owner;
 }
@@ -182,9 +181,10 @@ void CheckStructPatternFor(const Expr* value, const DataType* target_type,
 
 bool CheckStructKeyValue(const Expr* value, std::string_view key,
                          const StructPatternTarget& target) {
-  auto it = target.typedefs.find(key);
-  if (it == target.typedefs.end() || target.aggregate_typedefs.contains(key) ||
-      MemberOwnerOf(it->second, target.typedefs) == nullptr)
+  auto it = target.types.typedefs.find(key);
+  if (it == target.types.typedefs.end() ||
+      target.types.typedef_dims.contains(key) ||
+      MemberOwnerOf(it->second, target.types.typedefs) == nullptr)
     return false;
   CheckStructPatternFor(value, &it->second, target);
   return true;

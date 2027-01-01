@@ -36,12 +36,12 @@ void ElaboratorClassRules::RunPreElaborationClassValidations() {
   std::erase_if(package_constants, [](const auto& constant) {
     return !constant.first.contains('.');
   });
-  ReportClassSpecializationAssignments(*unit_,
-                                       {typedefs_,
-                                        td_array_dims_,
-                                        kNoVariables,
-                                        {package_constants, package_constants}},
-                                       {aggregate_typedef_names_, diag_});
+  ReportClassSpecializationAssignments(
+      *unit_,
+      {{typedefs_, td_array_dims_, class_names_},
+       kNoVariables,
+       {package_constants, package_constants}},
+      diag_);
 
   ReportMisusedSpecparams(*unit_, diag_);
 

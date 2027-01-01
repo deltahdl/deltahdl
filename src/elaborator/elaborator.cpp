@@ -522,9 +522,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   JudgeParamValues(*design, diag_);
   const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
   const PatternBodyRules kTreeRules{
-      .typedefs = typedefs_,
-      .td_array_dims = td_array_dims_,
-      .aggregate_typedefs = aggregate_typedef_names_,
+      .types = {typedefs_, td_array_dims_, class_names_},
       .var_types = kNoVariables,
       .diag = diag_};
   CheckElaboratedTree(design->top_modules, {.unit = unit_,

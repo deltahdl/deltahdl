@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -400,9 +401,16 @@ bool Opens(const PartShape& shape) {
 
 bool TypeKeyMatches(const Expr* key, const PartShape& target,
                     const ScopeMap& constants) {
-  return !target.HasDims() && IsTypeNameKey(key) &&
-         TypeKeyMatchesType(TypeKeyName(key), target.type,
-                            RegisteredTypedefsOrNone(), constants);
+  static const std::unordered_set<std::string_view> kNoClasses;
+  const std::vector<Expr*> kDims(
+      target.dims.begin() + static_cast<std::ptrdiff_t>(target.dim_at),
+      target.dims.end());
+  return IsTypeNameKey(key) &&
+         TypeKeyMatchesType(TypeKeyName(key),
+                            {ResolvedType(target.type), kDims},
+                            {{RegisteredTypedefsOrNone(),
+                              RegisteredTypedefDimsOrNone(), kNoClasses},
+                             constants});
 }
 
 std::optional<LocatedPart> LocatePart(const Expr* expr, const ScopeMap& scope);

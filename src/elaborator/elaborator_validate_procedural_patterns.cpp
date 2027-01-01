@@ -193,11 +193,8 @@ static void CheckTypedPattern(const Expr& cast, const PrefixArrayType& type,
       scope.body == nullptr
           ? outer.constants.of_value
           : scope.body->ConstantsWithin(outer.constants.of_value);
-  ArrayPatternCheck{outer.typedefs,
-                    outer.aggregate_typedefs,
-                    outer.var_types,
-                    {kConstants, kConstants},
-                    outer.diag}
+  ArrayPatternCheck{
+      outer.types, outer.var_types, {kConstants, kConstants}, outer.diag}
       .Check(cast.lhs, *type.elem, type.unpacked_dims, cast.range.start);
 }
 
@@ -245,8 +242,7 @@ using StructTargetTypes = std::unordered_map<std::string_view, const DataType*>;
 namespace {
 struct StructPatternScope {
   const StructTargetTypes& module_types;
-  const TypedefMap& typedefs;
-  const std::unordered_set<std::string_view>& aggregate_typedefs;
+  TypeShapeTables types;
   const ScopeMap& constants;
   DiagEngine& diag;
 };
@@ -269,12 +265,9 @@ static void CheckBodyStructPattern(const Expr* value, const DataType* type,
       value->kind != ExprKind::kCast)
     return;
   const ScopeMap kConstants = decls.ConstantsWithin(scope.constants);
-  CheckStructOrUnionPatternFor(value, type,
-                               {scope.typedefs,
-                                scope.aggregate_typedefs,
-                                {kConstants, kConstants},
-                                value->range.start,
-                                scope.diag});
+  CheckStructOrUnionPatternFor(
+      value, type,
+      {scope.types, {kConstants, kConstants}, value->range.start, scope.diag});
 }
 
 static void CheckProceduralStructPatterns(
@@ -315,8 +308,7 @@ void ElaboratorOperationRules::CheckContinuousArrayPattern(
     const ModuleItem* item, const PatternBodyPlace& place,
     const PatternBodyRules& rules) {
   const ArrayPatternCheck kCheck{
-      typedefs_,
-      aggregate_typedef_names_,
+      {typedefs_, td_array_dims_, class_names_},
       var_types_,
       {replicate_multiplier_scope_, replicate_multiplier_scope_},
       diag_};
@@ -332,7 +324,7 @@ void ElaboratorOperationRules::CheckContinuousArrayPattern(
                         .tree = place.tree,
                         .cls = nullptr,
                         .unit = place.unit,
-                        .typedefs = rules.typedefs,
+                        .typedefs = rules.types.typedefs,
                         .class_names = *place.class_names,
                         .unit_constants = *place.unit_constants},
                        rules);
@@ -351,8 +343,7 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
       struct_targets[item->name] = &item->data_type;
   }
   const ArrayPatternCheck kCheck{
-      typedefs_,
-      aggregate_typedef_names_,
+      {typedefs_, td_array_dims_, class_names_},
       var_types_,
       {replicate_multiplier_scope_, replicate_multiplier_scope_},
       diag_};
@@ -370,20 +361,20 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
                                 .unit = unit_,
                                 .class_names = &class_names_,
                                 .unit_constants = &cu_param_scope_};
-  const PatternBodyRules kRules{.typedefs = typedefs_,
-                                .td_array_dims = td_array_dims_,
-                                .aggregate_typedefs = aggregate_typedef_names_,
-                                .var_types = var_types_,
-                                .diag = diag_};
+  const PatternBodyRules kRules{
+      .types = {typedefs_, td_array_dims_, class_names_},
+      .var_types = var_types_,
+      .diag = diag_};
   static const std::vector<FunctionArg> kNoFormals;
   for (const auto* item : decl->items) {
     CheckContinuousArrayPattern(item, kPlace, kRules);
     CheckItemTypedArrayPatterns(item, kTypedScope);
     if (IsProceduralItemKind(item->kind))
       CheckBodyPatterns({kNoFormals, {item->body}}, kPlace, kRules);
-    CheckItemStructPatterns(
-        item, {struct_targets, typedefs_, aggregate_typedef_names_,
-               replicate_multiplier_scope_, diag_});
+    CheckItemStructPatterns(item, {struct_targets,
+                                   {typedefs_, td_array_dims_, class_names_},
+                                   replicate_multiplier_scope_,
+                                   diag_});
     CheckScopeItemPatterns(*item, {decl->items, nullptr}, kPlace, kRules);
   }
 }

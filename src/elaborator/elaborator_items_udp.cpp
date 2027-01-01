@@ -638,7 +638,7 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
 
   ParamRangeRegistryGuard param_range_guard(mod);
   TypedefRegistryGuard typedef_guard(&typedefs_, &aggregate_typedef_names_,
-                                     &type_ref_compare_);
+                                     &type_ref_compare_, &td_array_dims_);
   RegisteredGenScopeGuard gen_scope_guard(gen_prefix_scopes_);
 
   RecordSpecparams(decl->items, *mod, arena_);

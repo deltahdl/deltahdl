@@ -17,6 +17,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/global_clocking_sampled_value.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -322,8 +323,7 @@ struct PatternTarget {
 };
 
 struct ArrayPatternCheck {
-  const TypedefMap& typedefs;
-  const std::unordered_set<std::string_view>& aggregate_typedefs;
+  TypeShapeTables types;
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
   PatternConstants constants;
   DiagEngine& diag;
@@ -345,8 +345,7 @@ std::optional<int64_t> PositionalItemCount(const Expr* pattern,
                                            const ScopeMap& constants);
 
 struct StructPatternTarget {
-  const TypedefMap& typedefs;
-  const std::unordered_set<std::string_view>& aggregate_typedefs;
+  TypeShapeTables types;
   PatternConstants constants;
   SourceLoc loc;
   DiagEngine& diag;
@@ -561,9 +560,7 @@ struct PatternTargetScope {
 };
 
 struct PatternBodyRules {
-  const TypedefMap& typedefs;
-  const std::unordered_map<std::string_view, std::vector<Expr*>>& td_array_dims;
-  const std::unordered_set<std::string_view>& aggregate_typedefs;
+  TypeShapeTables types;
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
   DiagEngine& diag;
 };

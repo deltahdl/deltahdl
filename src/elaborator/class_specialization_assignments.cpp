@@ -33,11 +33,8 @@ class SpecializationAssignmentWalk : public ClassSpecializationWalk {
  public:
   SpecializationAssignmentWalk(const CompilationUnit& unit,
                                const DeclPatternScope& patterns,
-                               const DeclPatternRules& rules)
-      : ClassSpecializationWalk(unit),
-        patterns_(patterns),
-        rules_(rules),
-        diag_(rules.diag) {}
+                               DiagEngine& diag)
+      : ClassSpecializationWalk(unit), patterns_(patterns), diag_(diag) {}
 
  private:
   void VisitSpecialization(const ClassDecl& cls,
@@ -65,7 +62,7 @@ class SpecializationAssignmentWalk : public ClassSpecializationWalk {
       }
       if (WritesValueArgument(&cls, assigned, i)) {
         CheckClassArgumentPattern(cls, AssignedParameter(cls, assigned, i),
-                                  assigned.type_ref_expr, patterns_, rules_);
+                                  assigned.type_ref_expr, patterns_, diag_);
       }
     }
   }
@@ -111,7 +108,6 @@ class SpecializationAssignmentWalk : public ClassSpecializationWalk {
   }
 
   const DeclPatternScope& patterns_;
-  const DeclPatternRules& rules_;
   DiagEngine& diag_;
 };
 
@@ -119,8 +115,8 @@ class SpecializationAssignmentWalk : public ClassSpecializationWalk {
 
 void ReportClassSpecializationAssignments(const CompilationUnit& unit,
                                           const DeclPatternScope& patterns,
-                                          const DeclPatternRules& rules) {
-  SpecializationAssignmentWalk(unit, patterns, rules).WalkUnit(unit);
+                                          DiagEngine& diag) {
+  SpecializationAssignmentWalk(unit, patterns, diag).WalkUnit(unit);
 }
 
 }  // namespace delta

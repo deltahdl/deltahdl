@@ -510,12 +510,11 @@ void CheckAssignedPattern(const Expr* lhs, const Expr* value,
                           const PatternBodyRules& rules) {
   if (value->kind != ExprKind::kAssignmentPattern) return;
   const std::optional<PatternTarget> kTarget =
-      PatternTargetOf(lhs, scope, rules.td_array_dims);
+      PatternTargetOf(lhs, scope, rules.types.typedef_dims);
   if (!kTarget) return;
   const ScopeMap& dims = kTarget->scope ? *kTarget->scope : scope.constants;
   const ArrayPatternCheck kCheck{
-      .typedefs = rules.typedefs,
-      .aggregate_typedefs = rules.aggregate_typedefs,
+      .types = rules.types,
       .var_types = rules.var_types,
       .constants = {.of_type = dims, .of_value = scope.constants},
       .diag = rules.diag};
@@ -536,15 +535,11 @@ static void CheckStmtPattern(const Stmt* st, const BodyDeclScopes& decls,
   if (kDeclares && place.tree != nullptr) return;
   const std::unordered_map<std::string_view, DataTypeKind> kVarKinds =
       decls.VarKindsWithin(rules.var_types);
-  const PatternBodyRules kRules{.typedefs = rules.typedefs,
-                                .td_array_dims = rules.td_array_dims,
-                                .aggregate_typedefs = rules.aggregate_typedefs,
-                                .var_types = kVarKinds,
-                                .diag = rules.diag};
+  const PatternBodyRules kRules{
+      .types = rules.types, .var_types = kVarKinds, .diag = rules.diag};
   if (kDeclares) {
     const ArrayPatternCheck kCheck{
-        .typedefs = kRules.typedefs,
-        .aggregate_typedefs = kRules.aggregate_typedefs,
+        .types = kRules.types,
         .var_types = kRules.var_types,
         .constants = {.of_type = kConstants, .of_value = kConstants},
         .diag = kRules.diag};
@@ -559,7 +554,7 @@ static void CheckStmtPattern(const Stmt* st, const BodyDeclScopes& decls,
                         .tree = place.tree,
                         .cls = place.cls,
                         .unit = place.unit,
-                        .typedefs = kRules.typedefs,
+                        .typedefs = kRules.types.typedefs,
                         .class_names = *place.class_names,
                         .unit_constants = *place.unit_constants},
                        kRules);

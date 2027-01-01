@@ -4,22 +4,28 @@
 #include <string_view>
 
 #include "elaborator/const_eval.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
+struct TypeKeyScope {
+  TypeShapeTables types;
+  const ScopeMap& constants;
+};
+
 bool IsTypeKey(std::string_view key, const TypedefMap& typedefs);
 
-bool TypeKeyMatchesType(std::string_view key, const DataType& type,
-                        const TypedefMap& typedefs, const ScopeMap& constants);
+bool TypeKeyMatchesType(std::string_view key, const UnpackedArrayType& type,
+                        const TypeKeyScope& scope);
 
 bool TypeKeysCoverType(std::span<const std::string_view> keys,
-                       const DataType& type, const TypedefMap& typedefs,
-                       const ScopeMap& constants);
+                       const UnpackedArrayType& type,
+                       const TypeKeyScope& scope);
 
 bool TypeKeysCoverMember(std::span<const std::string_view> keys,
-                         const StructMember& member, const TypedefMap& typedefs,
-                         const ScopeMap& constants);
+                         const StructMember& member, const TypeKeyScope& scope);
 
 }  // namespace delta

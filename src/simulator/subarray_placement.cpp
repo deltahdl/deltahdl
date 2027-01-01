@@ -18,6 +18,7 @@
 #include "common/types.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -65,9 +66,12 @@ bool LeavesMatch(const PatternKeySubject* value,
                  const PatternKeySubject* target) {
   if (!Recorded(value) || !Recorded(target)) return true;
   const PatternKeyType kKey{
-      value->kind, value->width, value->is_signed.value_or(false),
+      value->kind,
+      value->width,
+      value->is_signed.value_or(false),
       value->range.value_or(PackedRange::Implicit(value->width)),
-      value->type_name};
+      value->type_name,
+      false};
   return PatternKeyMatches(kKey, *target);
 }
 
@@ -115,11 +119,86 @@ std::string ImportSeenName(std::string_view name, const SimContext& ctx) {
   return std::string(frame->package) + "::" + std::string(name);
 }
 
-FoundTypedef ArrayTypedefNamed(std::string_view name, const SimContext& ctx) {
+FoundTypedef TypedefNamed(std::string_view name, const SimContext& ctx) {
   FoundTypedef found = TypedefAt(VisibleTypeName(name, ctx), ctx);
   if (found.item == nullptr && name.find("::") == std::string_view::npos)
     found = ImportedTypedef(ImportSeenName(name, ctx), ctx);
-  return ThroughRenames(std::move(found), ctx);
+  return found;
+}
+
+FoundTypedef ArrayTypedefNamed(std::string_view name, const SimContext& ctx) {
+  return ThroughRenames(TypedefNamed(name, ctx), ctx);
+}
+
+std::string_view RenamedTypeName(std::string_view name, const SimContext& ctx,
+                                 Arena& arena) {
+  if (name.empty()) return name;
+  FoundTypedef found = TypedefNamed(name, ctx);
+  for (FoundTypedef next = found; next.item != nullptr;
+       next = RenamedTypedef(next, ctx))
+    found = next;
+  const bool kNamesClass =
+      found.item != nullptr &&
+      found.item->typedef_type.kind == DataTypeKind::kNamed;
+  return *arena.Create<std::string>(kNamesClass
+                                        ? TypeChainKey(found.item->typedef_type)
+                                        : std::move(found.key));
+}
+
+PatternKeySubject SubjectOfType(const DataType& type, SimContext& ctx,
+                                Arena& arena) {
+  PatternKeySubject subject =
+      *DeclaredElementSubject(type, DeclaredTypeWidth(type, ctx),
+                              DeclaredTypeIsSigned(type, ctx), ctx, arena);
+  subject.kind = DeclaredTypeKind(type, ctx);
+  subject.type_name = type.kind == DataTypeKind::kNamed
+                          ? RenamedTypeName(TypeChainKey(type), ctx, arena)
+                          : std::string_view{};
+  return subject;
+}
+
+bool SubjectsMatch(const PatternKeySubject& a, const PatternKeySubject& b) {
+  if (a.kind == DataTypeKind::kNamed || b.kind == DataTypeKind::kNamed)
+    return a.type_name == b.type_name;
+  return LeavesMatch(&a, &b);
+}
+
+DataType IndexTypeOf(const Expr* dim, SimContext& ctx) {
+  return IndexTypeKey(dim, ctx).empty() ? AssocDimType(*dim)
+                                        : AssocIndexType(dim, ctx);
+}
+
+bool SameIndexType(const Expr* a, const Expr* b, SimContext& ctx,
+                   Arena& arena) {
+  if (a->text == "*" || b->text == "*") return a->text == b->text;
+  return SubjectsMatch(SubjectOfType(IndexTypeOf(a, ctx), ctx, arena),
+                       SubjectOfType(IndexTypeOf(b, ctx), ctx, arena));
+}
+
+std::optional<FixedDimShape> FixedDimOfField(const StructFieldInfo& field,
+                                             size_t at, SimContext& ctx,
+                                             Arena& arena) {
+  if (field.elem_dims.empty())
+    return FixedDimOf((*field.unpacked_dims)[at], ctx, arena);
+  const PackedRange& range = field.elem_dims[at];
+  return FixedDimShape{
+      static_cast<uint32_t>(range.HighIndex() - range.LowIndex() + 1),
+      range.LowIndex(), range.left > range.right};
+}
+
+bool DimMatchesField(const Expr* key, const StructFieldInfo& field, size_t at,
+                     SimContext& ctx, Arena& arena) {
+  const Expr* own = (*field.unpacked_dims)[at];
+  if (key == nullptr || own == nullptr) return key == own;
+  if (IsQueueDim(key) || IsQueueDim(own))
+    return IsQueueDim(key) && IsQueueDim(own);
+  const bool kKeyed = IsAssocIndexDim(key, ctx);
+  if (kKeyed != IsAssocIndexDim(own, ctx)) return false;
+  if (kKeyed) return SameIndexType(key, own, ctx, arena);
+  const std::optional<FixedDimShape> kKey = FixedDimOf(key, ctx, arena);
+  const std::optional<FixedDimShape> kOwn =
+      FixedDimOfField(field, at, ctx, arena);
+  return kKey && kOwn && SameDims({&*kKey, 1}, {&*kOwn, 1});
 }
 
 bool AppendTypedefDims(const ModuleItem& item, OwnedSubarray& out,
@@ -312,6 +391,18 @@ std::vector<FixedDimShape> ArrayInfoDims(const ArrayInfo& info) {
                                  info.dim_descending[d]});
   }
   return dims;
+}
+
+bool ArrayTypeMatchesField(std::string_view key, const StructFieldInfo& field,
+                           SimContext& ctx, Arena& arena) {
+  const ArrayTypedefType kType = ArrayTypedefTypeOf(key, ctx);
+  if (kType.dims.size() != field.unpacked_dims->size()) return false;
+  for (size_t at = 0; at < kType.dims.size(); ++at) {
+    if (!DimMatchesField(kType.dims[at], field, at, ctx, arena)) return false;
+  }
+  PatternKeySubject own = SubjectOfLeaf(field, ctx);
+  own.type_name = RenamedTypeName(own.type_name, ctx, arena);
+  return SubjectsMatch(SubjectOfType(*kType.element, ctx, arena), own);
 }
 
 SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,

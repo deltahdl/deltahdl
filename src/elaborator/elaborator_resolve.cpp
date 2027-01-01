@@ -598,7 +598,7 @@ bool CellUseOverrideApplies(std::string_view src_lib, std::string_view name,
 void Elaborator::RegisterCuScopeItems() {
   RegisterBuiltinClassNames(class_names_);
   TypedefRegistryGuard typedef_guard(&typedefs_, &aggregate_typedef_names_,
-                                     &type_ref_compare_);
+                                     &type_ref_compare_, &td_array_dims_);
   ResolveUnitScopeTypeRefs(unit_, arena_, unit_scope_type_refs_);
   diag_.PushSuppress();
   TypeUnitScopeNames([this] { RegisterUnitScopeNames(); });

@@ -23,6 +23,7 @@ struct PatternKeyType {
   bool is_signed = false;
   PackedRange range = {};
   std::string_view name = {};
+  bool is_array = false;
 };
 
 struct PatternKeySubject {
@@ -51,6 +52,9 @@ PatternKeySubject SubjectOfElement(const ArrayInfo& info,
 
 PatternKeySubject SubjectOfField(const StructFieldInfo& field,
                                  const SimContext& ctx);
+
+PatternKeySubject SubjectOfLeaf(const StructFieldInfo& field,
+                                const SimContext& ctx);
 
 void TakeElementType(const StructFieldInfo& field, ArrayInfo& shape);
 

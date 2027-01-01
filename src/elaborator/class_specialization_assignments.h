@@ -8,6 +8,6 @@ struct CompilationUnit;
 
 void ReportClassSpecializationAssignments(const CompilationUnit& unit,
                                           const DeclPatternScope& patterns,
-                                          const DeclPatternRules& rules);
+                                          DiagEngine& diag);
 
 }  // namespace delta

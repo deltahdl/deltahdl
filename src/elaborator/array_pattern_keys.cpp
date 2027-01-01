@@ -42,7 +42,8 @@ void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
                                 const Expr* pattern, SourceLoc loc) {
   std::unordered_set<std::string> seen;
   for (const auto* key : pattern->pattern_keys) {
-    if (key->text == "default" || IsTypeKey(TypeKeyName(key), check.typedefs)) {
+    if (key->text == "default" ||
+        IsTypeKey(TypeKeyName(key), check.types.typedefs)) {
       continue;
     }
     if (NamesAVariable(key, check.var_types)) {

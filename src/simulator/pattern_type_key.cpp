@@ -15,11 +15,13 @@
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/subarray_placement.h"
 
 namespace delta {
 
@@ -102,20 +104,26 @@ std::string PatternKeyTypeName(const Expr* key, const SimContext& ctx) {
 std::optional<PatternKeyType> ResolvePatternKeyType(std::string_view key,
                                                     const SimContext& ctx) {
   if (const KeywordType* k = FindKeywordType(key))
-    return PatternKeyType{
-        k->kind, k->width, k->is_signed, PackedRange::Implicit(k->width), {}};
+    return PatternKeyType{k->kind,      k->width,
+                          k->is_signed, PackedRange::Implicit(k->width),
+                          {},           false};
   const std::string kName = VisibleTypeName(key, ctx);
+  const bool kArray = NamesUnpackedArrayTypedef(key, ctx);
   DataTypeKind kind = ctx.FindTypeKind(kName);
-  if (kind == DataTypeKind::kNamed) return std::nullopt;
+  if (kind == DataTypeKind::kNamed && !kArray) return std::nullopt;
   uint32_t width = ctx.FindTypeWidth(kName);
   return PatternKeyType{
-      kind, width, ctx.FindTypeSigned(kName),
-      ctx.FindTypeRange(kName).value_or(PackedRange::Implicit(width)), key};
+      kind,
+      width,
+      ctx.FindTypeSigned(kName),
+      ctx.FindTypeRange(kName).value_or(PackedRange::Implicit(width)),
+      key,
+      kArray};
 }
 
 bool PatternKeyMatches(const PatternKeyType& key,
                        const PatternKeySubject& subject) {
-  if (subject.is_array) return false;
+  if (key.is_array || subject.is_array) return false;
   if (!key.name.empty() && key.name == subject.type_name) return true;
   if (KindIn(kIntegralKinds, key.kind) &&
       KindIn(kIntegralKinds, subject.kind)) {
@@ -175,17 +183,31 @@ void TakeElementType(const StructFieldInfo& field, ArrayInfo& shape) {
   shape.elem_range = RangeOfField(field);
 }
 
-PatternKeySubject SubjectOfField(const StructFieldInfo& field,
-                                 const SimContext& ctx) {
-  uint32_t width =
-      field.elem_count > 0 ? field.width / field.elem_count : field.width;
+static PatternKeySubject SubjectOfPart(const StructFieldInfo& field,
+                                       uint32_t width, bool is_array,
+                                       const SimContext& ctx) {
   return SubjectOf({.kind = field.type_kind,
                     .width = width,
                     .is_signed = SignOfField(field),
                     .type_name = field.type_name,
                     .range = RangeOfField(field),
-                    .is_array = field.is_dynamic || field.is_assoc},
+                    .is_array = is_array},
                    ctx);
+}
+
+PatternKeySubject SubjectOfField(const StructFieldInfo& field,
+                                 const SimContext& ctx) {
+  const uint32_t kWidth =
+      field.elem_count > 0 ? field.width / field.elem_count : field.width;
+  return SubjectOfPart(field, kWidth, field.is_dynamic || field.is_assoc, ctx);
+}
+
+PatternKeySubject SubjectOfLeaf(const StructFieldInfo& field,
+                                const SimContext& ctx) {
+  const uint32_t kWidth = field.is_dynamic || field.is_assoc
+                              ? field.dyn_elem_width
+                              : field.width / MemberLeafCount(field, 0);
+  return SubjectOfPart(field, kWidth, false, ctx);
 }
 
 static std::string_view ElementTypeName(const RtlirVariable& var) {

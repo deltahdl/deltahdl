@@ -169,8 +169,8 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
   CheckDollarOperands(decl, *unit_, kInstanceParams, diag_);
   CheckModuleDeclPatterns(
       *decl, kInstanceParams.overridden,
-      {typedefs_, td_array_dims_, var_types_, {kScope, kScope}},
-      {aggregate_typedef_names_, diag_});
+      {{typedefs_, td_array_dims_, class_names_}, var_types_, {kScope, kScope}},
+      diag_);
   CheckVariableReadsInUnpackedDims(decl, var_types_, diag_);
   CheckUntypedDefaultPatternValues(decl, diag_);
   CheckContinuousPropertyWrites(decl, class_var_types_, unit_, diag_);

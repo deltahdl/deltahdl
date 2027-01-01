@@ -552,8 +552,7 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
         has_param_type ? &decl->param_types[i] : nullptr;
     const bool kUnpacked = decl->param_port_unpacked_dims.count(kPname) != 0;
     ApplyParamOverride(pd, assigns, kPname, typedefs_, arena_);
-    CheckOverridePattern(pd, scope, {typedefs_, td_array_dims_},
-                         {aggregate_typedef_names_, diag_});
+    CheckOverridePattern(pd, scope, kShapeTables, diag_);
     DeclareTypeParamPortEnums(*decl, i, pd, assigns.params, mod);
     ReportInstanceOverrideType(pd, assigns, {kShapeTables, scope, unit_},
                                diag_);

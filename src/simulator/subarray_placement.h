@@ -16,6 +16,7 @@ class SimContext;
 struct DataType;
 struct Expr;
 struct PatternKeySubject;
+struct StructFieldInfo;
 struct StructTypeInfo;
 
 struct SubarrayType {
@@ -48,6 +49,9 @@ struct ArrayTypedefType {
 
 ArrayTypedefType ArrayTypedefTypeOf(std::string_view name,
                                     const SimContext& ctx);
+
+bool ArrayTypeMatchesField(std::string_view key, const StructFieldInfo& field,
+                           SimContext& ctx, Arena& arena);
 
 SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
                              SimContext& ctx, Arena& arena);

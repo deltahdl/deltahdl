@@ -50,6 +50,7 @@ struct UnitParamImport {
 struct NamesAroundClass {
   TypedefMap typedefs;
   std::unordered_set<std::string_view> aggregate_typedefs;
+  std::unordered_map<std::string_view, std::vector<Expr*>> typedef_dims;
   std::unordered_map<std::string_view, const ModuleItem*> functions;
   std::unordered_map<std::string_view, const ClassDecl*> classes;
 };

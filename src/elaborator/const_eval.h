@@ -110,7 +110,9 @@ class TypedefRegistryGuard {
   TypedefRegistryGuard(
       const std::unordered_map<std::string_view, DataType>* typedefs,
       const std::unordered_set<std::string_view>* aggregate_names,
-      const TypeRefComparer* compare = nullptr);
+      const TypeRefComparer* compare = nullptr,
+      const std::unordered_map<std::string_view, std::vector<Expr*>>*
+          typedef_dims = nullptr);
   ~TypedefRegistryGuard();
   TypedefRegistryGuard(const TypedefRegistryGuard&) = delete;
   TypedefRegistryGuard& operator=(const TypedefRegistryGuard&) = delete;
@@ -119,6 +121,8 @@ class TypedefRegistryGuard {
   const std::unordered_map<std::string_view, DataType>* prev_;
   const std::unordered_set<std::string_view>* prev_aggregate_names_;
   const TypeRefComparer* prev_compare_;
+  const std::unordered_map<std::string_view, std::vector<Expr*>>*
+      prev_typedef_dims_;
 };
 
 const std::unordered_set<std::string_view>* RegisteredAggregateTypedefNames();

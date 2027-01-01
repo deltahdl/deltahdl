@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "fixture_simulator.h"
@@ -11,6 +13,15 @@
 using namespace delta;
 
 namespace {
+
+void ExpectOneReport(const std::string& source, std::string_view message,
+                     uint32_t line, std::string_view subclause) {
+  SCOPED_TRACE(source);
+  ElabFixture f;
+  ElaborateSrc(source, f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, line, subclause));
+}
 
 TEST(StructPatternSimulation, NamedStructPatternInit) {
   SimFixture f;
@@ -627,6 +638,89 @@ TEST(StructPatternElaboration, AKeyCoversNoMemberWhereOneOfThemIsAClass) {
   ExpectErrorsOn(diags, "member 'b' not covered by assignment pattern", {6},
                  "10.9.2");
   ExpectNoErrorOn(diags, {7});
+}
+
+TEST(ArrayTypeKeyElaboration, CoversNoMemberOfAnotherType) {
+  ExpectOneReport(R"(module t;
+  typedef int two_t [2];
+  typedef struct { int n; } d_t;
+  d_t m;
+  initial begin
+    m = '{two_t: '{1, 2}};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+                  "member 'n' not covered by assignment pattern", 6, "10.9.2");
+  ExpectOneReport(R"(module t;
+  typedef int down_t [1:0];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{byte: 3, down_t: '{1, 2}};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+                  "member 'c' not covered by assignment pattern", 6, "10.9.2");
+  ExpectOneReport(R"(module t;
+  typedef int q_t [$];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{byte: 3, q_t: '{1, 2}};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+                  "member 'c' not covered by assignment pattern", 6, "10.9.2");
+  ExpectOneReport(R"(module t;
+  typedef int as_t [string];
+  typedef struct { int a [int]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{as_t: '{"x": 1}, byte: 5};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+                  "member 'a' not covered by assignment pattern", 6, "10.9.2");
+  ExpectOneReport(R"(module t;
+  typedef int m_t [2][3];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{m_t: '{'{1, 2, 3}, '{4, 5, 6}}, byte: 7};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+                  "member 'c' not covered by assignment pattern", 6, "10.9.2");
+  ExpectOneReport(R"(module t;
+  typedef int q_t [$];
+  typedef struct { int d []; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{q_t: '{1, 2}, byte: 3};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+                  "member 'd' not covered by assignment pattern", 6, "10.9.2");
+}
+
+TEST(ArrayTypeKeyElaboration, CoversNoElementOfAnArray) {
+  ExpectOneReport(R"(module t;
+  typedef int two_t [2];
+  int a [2];
+  initial begin
+    a = '{two_t: '{1, 2}};
+    $display("%0d %0d", a[0], a[1]);
+  end
+endmodule
+)",
+                  "keyed array pattern does not cover all elements", 5,
+                  "10.9.1");
 }
 
 }  // namespace
