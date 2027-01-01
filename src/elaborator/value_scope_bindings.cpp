@@ -178,7 +178,7 @@ bool SameType(const ScopedValue& a, const ScopedValue& b) {
 static GivenSpecialization ArgumentsTheScopeLacks(const ScopedValue& type) {
   const bool kIsInterface = type.kind == DataTypeKind::kVirtualInterface;
   const bool kScopeHoldsAll =
-      type.cls != nullptr &&
+      type.cls != nullptr && type.within == nullptr &&
       type.cls->params.size() == type.cls->type_param_names.size();
   if (kScopeHoldsAll) return {};
   return {.given = kIsInterface ? &type.written->type_params : type.given,

@@ -29,11 +29,19 @@ GivenSpecialization WrittenIn(const NameScope& members,
           .within = value.within};
 }
 
+const GivenSpecialization& ValueScopes::KeepInside(
+    const GivenSpecialization* inner, const GivenSpecialization& holder) const {
+  if (inner == nullptr) return Keep(holder);
+  GivenSpecialization held = *inner;
+  held.within = &KeepInside(inner->within, holder);
+  return Keep(held);
+}
+
 void ValueScopes::HandOnGiven(const GivenSpecialization& holder,
                               const RtlirModule* instance,
                               ScopedValue& value) const {
   if (value.given != nullptr || value.where != holder.members) {
-    value.within = &Keep(holder);
+    value.within = &KeepInside(value.within, holder);
     return;
   }
   value.given = holder.given;

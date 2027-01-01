@@ -366,6 +366,10 @@ class ValueScopes {
 
   const DataType& TypeWrittenFor(const StructMember& member) const;
 
+  const GivenSpecialization& KeepInside(
+      const GivenSpecialization* inner,
+      const GivenSpecialization& holder) const;
+
   void HandOnGiven(const GivenSpecialization& holder,
                    const RtlirModule* instance, ScopedValue& value) const;
 
@@ -403,6 +407,9 @@ class ValueScopes {
 
   ScopedValue TypeOfSymbol(const ValueSymbol& named,
                            std::string_view written) const;
+
+  void TakeGiven(const ValueSymbol& named, const DataType& type,
+                 const NameScope& where, ScopedValue& value) const;
 
   void TakeReferent(const std::vector<DataType>& given, const NameScope& where,
                     ScopedValue& reference) const;

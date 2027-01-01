@@ -49,11 +49,10 @@ const std::vector<DataType> kNoArguments;
 AppliedArguments ArgumentsOfScope(const DataType& type, std::size_t step,
                                   const NameScope& where) {
   const std::string_view kStep = NamesOnPath(type)[step];
-  const auto kGiven =
-      std::ranges::find(type.specialized_scopes, kStep, &DataType::type_name);
-  if (kGiven == type.specialized_scopes.end())
-    return {kNoArguments, where, true};
-  return {kGiven->type_params, where};
+  const auto kGiven = std::ranges::find_last(type.specialized_scopes, kStep,
+                                             &DataType::type_name);
+  if (kGiven.empty()) return {kNoArguments, where, true};
+  return {kGiven.front().type_params, where};
 }
 
 bool StdClassLacks(std::string_view std_class, std::string_view name) {
@@ -795,19 +794,18 @@ ValueSymbol ValueScopes::FindQualified(const DataType& type,
   return found;
 }
 
-static void TakeGiven(const ValueSymbol& named, const DataType& type,
-                      const NameScope& where, ScopedValue& value) {
+void ValueScopes::TakeGiven(const ValueSymbol& named, const DataType& type,
+                            const NameScope& where, ScopedValue& value) const {
   const bool kOfStd = named.kind == SymbolKind::kOther && value.cls == nullptr;
   if (named.kind == SymbolKind::kClass || kOfStd) {
     value.given = &type.type_params;
     value.given_in = &where;
   }
-  if (value.given != nullptr || value.where != named.where) return;
   const auto kScope = std::ranges::find_last(
       type.specialized_scopes, type.scope_name, &DataType::type_name);
   if (kScope.empty()) return;
-  value.given = &kScope.front().type_params;
-  value.given_in = &where;
+  HandOnGivenOfObject(Resolve(kScope.front(), kNoDims, where), type.type_name,
+                      value);
 }
 
 const PackedOver* ValueScopes::AddPackedOver(const DataType& type,
