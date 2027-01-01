@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -396,8 +397,12 @@ endmodule
   ASSERT_EQ(kLeaves.size(), 2U);
   EXPECT_EQ(NamesOf(vpiMember, kLeaves[0]),
             (std::vector<std::string>{"a", "b"}));
-  EXPECT_EQ(IntOf(Named(vpiMember, kLeaves[0], "a")), 1);
-  EXPECT_EQ(IntOf(Named(vpiMember, kLeaves[1], "b")), 4);
+  EXPECT_EQ(
+      std::format("{} {} {} {}\n", IntOf(Named(vpiMember, kLeaves[0], "a")),
+                  IntOf(Named(vpiMember, kLeaves[0], "b")),
+                  IntOf(Named(vpiMember, kLeaves[1], "a")),
+                  IntOf(Named(vpiMember, kLeaves[1], "b"))),
+      "1 2 3 4\n");
 }
 
 TEST_F(PackedArrayVarsOfARun,
