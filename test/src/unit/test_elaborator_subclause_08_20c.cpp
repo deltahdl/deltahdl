@@ -334,6 +334,53 @@ endmodule
        {21, "virtual method override argument 's' has mismatched type"}});
 }
 
+TEST(OverrideOnceElaborated, AClassMetAgainWithOtherArgumentsIsFollowed) {
+  ExpectMismatches(R"(class a_t;
+endclass
+class o_t;
+endclass
+class mix_t #(type P = a_t) extends P;
+endclass
+interface class i_if #(int N = 0);
+endclass
+interface class both_if extends i_if #(1), i_if #(2);
+  localparam int N = 0;
+endclass
+class b_t;
+  virtual function a_t f();
+    return null;
+  endfunction
+  virtual function i_if #(2) g();
+    return null;
+  endfunction
+endclass
+class d_t extends b_t;
+  virtual function mix_t #(mix_t #(a_t)) f();
+    return null;
+  endfunction
+  virtual function both_if g();
+    return null;
+  endfunction
+endclass
+class e_t extends b_t;
+  virtual function mix_t #(mix_t #(o_t)) f();
+    return null;
+  endfunction
+endclass
+class h_t extends b_t;
+  virtual function i_if #(1) g();
+    return null;
+  endfunction
+endclass
+module t;
+  d_t d;
+  e_t e;
+  h_t h;
+endmodule
+)",
+                   {{29, kReturn}, {34, kReturn}});
+}
+
 TEST(OverrideOnceElaborated, AMailboxsTypeIsPartOfItsType) {
   ExpectMismatches(
       R"(class b_t;

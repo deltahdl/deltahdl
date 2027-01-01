@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <deque>
 #include <format>
 #include <initializer_list>
 #include <string>
@@ -39,6 +38,13 @@ struct WrittenType {
   const DataType& type;
   const NameScope& members;
 };
+
+bool IsAmong(const std::vector<ScopedValue>& reached,
+             const ScopedValue& parent) {
+  return std::ranges::any_of(reached, [&parent](const ScopedValue& known) {
+    return known.inside == parent.inside && known.given == parent.given;
+  });
+}
 
 class SpecializedOverrideWalk : public ScopedWalk {
  public:
@@ -170,15 +176,16 @@ class SpecializedOverrideWalk : public ScopedWalk {
     return types_.AreOtherTypes({a, Elaborated()}, {b, Elaborated()});
   }
 
-  bool LeadsTo(const ScopedValue& base, const ScopedValue& over) {
+  bool LeadsTo(const ScopedValue& base, const ScopedValue& over) const {
     std::vector<ScopedValue> reached{over};
+    BaseClassClimb climb;
     for (std::size_t i = 0; i < reached.size(); ++i) {
       if (!AreOther(reached[i], base)) return true;
       if (base.cls == nullptr || reached[i].cls == nullptr) continue;
-      for (ScopedValue& parent : ParentsOf(Scopes().MembersOf(reached[i]))) {
-        if (!std::ranges::contains(reached, parent.cls, &ScopedValue::cls)) {
-          reached.push_back(std::move(parent));
-        }
+      const NameScope& members = Scopes().MembersOf(reached[i]);
+      if (climb.NeverEnds(members)) continue;
+      for (ScopedValue& parent : ParentsOf(members)) {
+        if (!IsAmong(reached, parent)) reached.push_back(std::move(parent));
       }
     }
     return false;
@@ -189,7 +196,7 @@ class SpecializedOverrideWalk : public ScopedWalk {
            declared_.MayDeriveFrom(*over.cls, *base.cls);
   }
 
-  std::vector<ScopedValue> ParentsOf(const NameScope& members) {
+  std::vector<ScopedValue> ParentsOf(const NameScope& members) const {
     const ClassDecl& cls = *members.cls;
     std::vector<ScopedValue> parents;
     if (!cls.base_class.empty()) {
@@ -197,10 +204,11 @@ class SpecializedOverrideWalk : public ScopedWalk {
     }
     for (const auto* refs : {&cls.extends_interfaces, &cls.implements_types}) {
       for (const InterfaceRef& ref : *refs) {
-        DataType& parent =
-            interfaces_.emplace_back(TypeNamed(ref.scope, ref.name));
-        parent.type_params = ref.type_params;
-        parents.push_back(Scopes().TypeOf(parent, *members.outer));
+        DataType named = TypeNamed(ref.scope, ref.name);
+        named.type_params = ref.type_params;
+        ScopedValue parent = Scopes().TypeOf(named, *members.outer);
+        if (parent.given == &named.type_params) parent.given = &ref.type_params;
+        parents.push_back(parent);
       }
     }
     return parents;
@@ -218,7 +226,6 @@ class SpecializedOverrideWalk : public ScopedWalk {
   DiagEngine& diag_;
   DeclaredClasses declared_;
   SpecializationComparison types_;
-  std::deque<DataType> interfaces_;
   std::unordered_set<std::string> reported_;
 };
 
