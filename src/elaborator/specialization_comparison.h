@@ -96,6 +96,11 @@ class SpecializationComparison {
   bool AreOtherKnownTypes(const TypeInInstance& a,
                           const TypeInInstance& b) const;
 
+  KnownArguments ArgumentsOfStdClass(const TypeInInstance& named) const;
+
+  bool AreOtherStdClasses(const TypeInInstance& a,
+                          const TypeInInstance& b) const;
+
   bool AreOtherWrittenTypes(const TypeInInstance& a,
                             const TypeInInstance& b) const;
 

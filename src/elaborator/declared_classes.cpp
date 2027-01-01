@@ -15,7 +15,8 @@
 namespace delta {
 
 bool IsSetOnceElaborated(const ScopedValue& type) {
-  return type.overridable || type.operand != nullptr;
+  const bool kIsGivenArguments = type.given != nullptr && !type.given->empty();
+  return type.overridable || type.operand != nullptr || kIsGivenArguments;
 }
 
 const ClassScopeWalk& DeclaredClasses::UnitOf(const ClassDecl& cls) const {

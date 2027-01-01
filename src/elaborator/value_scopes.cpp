@@ -796,7 +796,8 @@ ValueSymbol ValueScopes::FindQualified(const DataType& type,
 
 static void TakeGiven(const ValueSymbol& named, const DataType& type,
                       const NameScope& where, ScopedValue& value) {
-  if (named.kind == SymbolKind::kClass) {
+  const bool kOfStd = named.kind == SymbolKind::kOther && value.cls == nullptr;
+  if (named.kind == SymbolKind::kClass || kOfStd) {
     value.given = &type.type_params;
     value.given_in = &where;
   }

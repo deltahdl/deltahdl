@@ -334,4 +334,70 @@ endmodule
        {21, "virtual method override argument 's' has mismatched type"}});
 }
 
+TEST(OverrideOnceElaborated, AMailboxsTypeIsPartOfItsType) {
+  ExpectMismatches(
+      R"(class b_t;
+  virtual function void f(std::process a, mailbox #(int) b);
+  endfunction
+  virtual function std::semaphore r();
+    return null;
+  endfunction
+endclass
+class d_t extends b_t;
+  virtual function void f(process a, std::mailbox #(int) b);
+  endfunction
+  virtual function semaphore r();
+    return null;
+  endfunction
+endclass
+class e_t extends b_t;
+  virtual function void f(process a, mailbox #(string) b);
+  endfunction
+  virtual function std::semaphore r();
+    return null;
+  endfunction
+endclass
+module t;
+  d_t d;
+  e_t e;
+endmodule
+)",
+      {{16, "virtual method override argument 'b' has mismatched type"}});
+}
+
+TEST(OverrideOnceElaborated, AReferencesTypeIsPartOfItsType) {
+  ExpectMismatches(R"(class x_t;
+endclass
+class y_t;
+endclass
+class b_t;
+  virtual function void f(weak_reference #(x_t) a);
+  endfunction
+  virtual function mailbox #(int) r();
+    return null;
+  endfunction
+endclass
+class d_t extends b_t;
+  typedef mailbox #(int) m_t;
+  virtual function void f(weak_reference #(x_t) a);
+  endfunction
+  virtual function m_t r();
+    return null;
+  endfunction
+endclass
+class e_t extends b_t;
+  virtual function void f(weak_reference #(y_t) a);
+  endfunction
+  virtual function mailbox #(byte) r();
+    return null;
+  endfunction
+endclass
+module t;
+  d_t d;
+  e_t e;
+endmodule
+)",
+                   {{21, kArgument}, {23, kReturn}});
+}
+
 }  // namespace

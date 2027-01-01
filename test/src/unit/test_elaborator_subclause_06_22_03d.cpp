@@ -856,4 +856,22 @@ endmodule
                             11, "6.22.2"));
 }
 
+TEST(SpecializationArgumentElaboration, AMailboxsTypeIsPartOfATypeArgument) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  c_t #(mailbox #(int)) x = new;
+  c_t #(mailbox #(int)) y = new;
+  c_t #(mailbox #(byte)) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {11});
+}
+
 }  // namespace

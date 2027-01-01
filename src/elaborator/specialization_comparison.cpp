@@ -366,8 +366,29 @@ bool SpecializationComparison::AreOtherKnownTypes(
         Specialize(WrittenIn(scopes_.MembersOf(y), y), b.instance).arguments);
   }
   if (x.written == nullptr || y.written == nullptr)
-    return x.std_class != y.std_class;
+    return AreOtherStdClasses(a, b);
   return AreOtherWrittenTypes(a, b);
+}
+
+KnownArguments SpecializationComparison::ArgumentsOfStdClass(
+    const TypeInInstance& named) const {
+  const ScopedValue& type = named.value;
+  KnownArguments known{.instance = named.instance};
+  if (type.given == nullptr) return known;
+  known.types.reserve(type.given->size());
+  for (const DataType& given : *type.given) {
+    known.types.push_back(
+        scopes_.TypeStandingIn(given, *type.given_in, type.within));
+  }
+  return known;
+}
+
+bool SpecializationComparison::AreOtherStdClasses(
+    const TypeInInstance& a, const TypeInInstance& b) const {
+  if (a.value.std_class != b.value.std_class) return true;
+  const KnownArguments kA = ArgumentsOfStdClass(a);
+  const KnownArguments kB = ArgumentsOfStdClass(b);
+  return kA.types.size() != kB.types.size() || AreKnownToDiffer(kA, kB);
 }
 
 bool SpecializationComparison::AreOtherWrittenTypes(

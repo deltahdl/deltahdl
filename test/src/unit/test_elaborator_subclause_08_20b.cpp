@@ -264,8 +264,7 @@ endmodule
                     20, "8.20"));
 }
 
-TEST(SpecializedOverrides,
-     DISABLED_AnotherSpecializationOfTheClassIsAnotherType) {
+TEST(SpecializedOverrides, AnotherSpecializationOfTheClassIsAnotherType) {
   ElabFixture f;
   ElaborateSrc(R"(package p;
   class k_t #(type T = int, int N = 1);
