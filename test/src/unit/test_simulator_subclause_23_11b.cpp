@@ -109,6 +109,70 @@ bind cpu probe p (.a(half), .b($bits(ty)));
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(BindConnectionRun, ALabelTheTargetHoldsIsConnected) {
+  ExpectDesignsShow({{R"(package p;
+  typedef enum {A = 1, B = 2} e_t;
+endpackage
+module m #(int D = 1) (input var int v);
+  initial #D $display("%0d", v);
+endmodule
+module c;
+  import p::A;
+  import p::*;
+  typedef enum {C = 3} own_t;
+  int q = B;
+endmodule
+module t;
+  c i();
+endmodule
+bind c m #(1) u(.v(A));
+bind c m #(2) v(B);
+bind c m #(3) w(.v(C));
+)",
+                      "1\n2\n3\n"}});
+}
+
+TEST(BindConnectionRun, ANameTheBindCannotSeeIsNotConnected) {
+  const std::string unit = R"(package pk;
+  int z = 2;
+  int y = 3;
+endpackage
+package own;
+  int c = 7;
+  parameter int P = 8;
+  typedef enum {M = 9} m_t;
+endpackage
+import pk::*;
+import pk::y;
+int d = 4;
+parameter int K = 5;
+typedef enum {L = 6} e_t;
+module mon(input var int v);
+  initial #1 $display("%0d", v);
+endmodule
+module cpu;
+  import own::*;
+endmodule
+module top;
+  cpu c();
+endmodule
+)";
+  for (const auto& [name, held] :
+       std::vector<std::pair<std::string, std::string>>{{"z", "2\n"},
+                                                        {"y", "3\n"},
+                                                        {"d", "4\n"},
+                                                        {"K", "5\n"},
+                                                        {"L", "6\n"},
+                                                        {"c", "7\n"},
+                                                        {"P", "8\n"},
+                                                        {"M", "9\n"}}) {
+    SimFixture f;
+    const std::string shown =
+        RunCapture(unit + "bind cpu mon r(" + name + ");\n", f);
+    EXPECT_TRUE(f.diag.HasErrors() || shown != held) << name;
+  }
+}
+
 TEST(BoundCheckerRun, DISABLED_AFormalTakesATruePropertyOfTheTarget) {
   ExpectDesignsShow({
       {R"(module cpu;

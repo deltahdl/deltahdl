@@ -27,7 +27,7 @@ struct ImplicitPortTarget {
   [[nodiscard]] bool Found() const { return kind != Kind::kNone; }
 };
 
-enum class ImportsSeen : uint8_t { kAll, kClaimed };
+enum class ImportsSeen : uint8_t { kAll, kClaimed, kClaimedByTheTarget };
 
 struct ImplicitTargetScope {
   const RtlirModule& mod;
@@ -38,6 +38,7 @@ struct ImplicitTargetScope {
       std::string_view, std::string_view)>& kind_in_package;
   const std::function<bool(std::size_t)>& wildcard_counts_at;
   bool takes_assertion_items;
+  bool sees_the_unit;
 };
 
 ImplicitPortTarget FindImplicitPortTarget(std::string_view name,

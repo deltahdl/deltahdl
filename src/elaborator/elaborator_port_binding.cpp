@@ -530,7 +530,7 @@ void Elaborator::SettleNamesOfABind(const PortBindScope& scope,
       continue;
     }
     const ImplicitPortTarget kTarget =
-        TargetSeen(scope, name->text, ImportsSeen::kClaimed);
+        TargetSeen(scope, name->text, ImportsSeen::kClaimedByTheTarget);
     if (kTarget.Found()) continue;
     const bool kIsNoSignal = MeetsNoSignal(scope, name->text, kTarget);
     if (kIsNoSignal && (name != bind.conn_expr ||
@@ -804,7 +804,8 @@ ImplicitPortTarget Elaborator::TargetSeen(const PortBindScope& scope,
   return FindImplicitPortTarget(
       name, {*scope.parent_mod, gen_prefix_scopes_, typedefs_,
              procedure_locals_[scope.item], kKindInPackage, kWildcardCountsAt,
-             scope.inst.resolved->is_checker});
+             scope.inst.resolved->is_checker,
+             imports != ImportsSeen::kClaimedByTheTarget});
 }
 
 ImplicitPortTarget Elaborator::TargetNamed(const PortBindScope& scope,
@@ -814,7 +815,8 @@ ImplicitPortTarget Elaborator::TargetNamed(const PortBindScope& scope,
   const ImportsSeen kOfAnInstance =
       is_wildcard ? ImportsSeen::kClaimed : ImportsSeen::kAll;
   const ImplicitPortTarget kTarget = TargetSeen(
-      scope, name, scope.inst.is_bound ? ImportsSeen::kClaimed : kOfAnInstance);
+      scope, name,
+      scope.inst.is_bound ? ImportsSeen::kClaimedByTheTarget : kOfAnInstance);
   const auto& ports = scope.inst.resolved->ports;
   const auto kPort = std::ranges::find(ports, name, &RtlirPort::name);
   const bool kDriven =

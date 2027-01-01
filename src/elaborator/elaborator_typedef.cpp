@@ -191,6 +191,7 @@ std::vector<RtlirEnumMember> BuildEnumMembers(const DataType& enumeration,
     }
     var.gen_block_prefix = ctx.gen_prefix;
     var.is_enum_constant = true;
+    var.is_declared_outside = ctx.visibility != nullptr;
     var.is_imported = ctx.visibility != nullptr && ctx.visibility->from_package;
     var.constant_of_enum = key;
     var.width = width;

@@ -79,6 +79,7 @@ class ImplicitTargetSearch {
                                                std::size_t depth) const {
     for (const RtlirImport& import : scope_.mod.imports) {
       if (import.scope_prefix != step) continue;
+      if (import.from_unit && !scope_.sees_the_unit) continue;
       if (!import.is_wildcard && import.item_name != name_) continue;
       const std::optional<Kind> kKind =
           scope_.kind_in_package(import.package_name, name_);
@@ -96,12 +97,15 @@ class ImplicitTargetSearch {
     const std::optional<std::string_view> kSignal =
         StoredSignal(kStored, scope_.mod);
     if (!kSignal) return std::nullopt;
-    const bool kIsConstant = std::ranges::any_of(
+    const auto kLabel = std::ranges::find_if(
         scope_.mod.variables, [&](const RtlirVariable& variable) {
           return variable.is_enum_constant && variable.name == *kSignal;
         });
+    const bool kIsLabel = kLabel != scope_.mod.variables.end();
+    if (kIsLabel && kLabel->is_declared_outside && !scope_.sees_the_unit)
+      return std::nullopt;
     return ImplicitPortTarget{
-        .kind = kIsConstant ? Kind::kConstant : Kind::kSignal,
+        .kind = kIsLabel ? Kind::kConstant : Kind::kSignal,
         .stored = *kSignal,
         .type = TypeOfSignal(*kSignal, scope_.mod)};
   }

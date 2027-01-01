@@ -109,6 +109,34 @@ bind cpu probe p5 (gv);
                             "references undeclared signal 'gv'", 19, "23.11"));
 }
 
+TEST(BindVisibility, AnImplicitNameTheBindCannotSeeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  logic k = 1;
+endpackage
+module m(input logic k);
+endmodule
+module n(input logic g);
+endmodule
+module t;
+  import p::*;
+endmodule
+logic g = 1;
+bind t m u(.k);
+bind t n v(.g);
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "implicit named port connection '.k' requires "
+                            "signal 'k' to be declared",
+                            12, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "implicit named port connection '.g' requires "
+                            "signal 'g' to be declared",
+                            13, "23.3.2.3"));
+}
+
 TEST(BindVisibility, ABoundInstancesParameterIsNoConstantOutsideIt) {
   ElabFixture f;
   ElaborateSrc(
