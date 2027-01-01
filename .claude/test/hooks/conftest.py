@@ -296,7 +296,8 @@ def on_github(program: Callable[[str, str], Path]) -> Callable[..., None]:
         *about_hooks: int, started: Iterable[int] = (), gaps: Iterable[int] = (),
         bare: Iterable[int] = (),
     ) -> None:
-        free: dict[str, Any] = {"labels": {"nodes": []}, "blockedBy": {"nodes": []}}
+        blockers: dict[str, Any] = {"nodes": [], "pageInfo": {"hasNextPage": False}}
+        free: dict[str, Any] = {"labels": {"nodes": []}, "blockedBy": blockers}
         found = {f"i{number}": {"state": "OPEN", **free} for number in bare}
         told = {}
         labelled: dict[str, Iterable[int]] = {

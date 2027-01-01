@@ -31,7 +31,8 @@ if words[:2] == ["issue", "edit"]:
 def told(number):
     labels = {"nodes": [{"name": label} for label in issues[number]["labels"]]}
     state = issues[number]["state"]
-    return {"number": int(number), "state": state, "labels": labels, "blockedBy": {"nodes": []}}
+    blockers = {"nodes": [], "pageInfo": {"hasNextPage": False}}
+    return {"number": int(number), "state": state, "labels": labels, "blockedBy": blockers}
 
 
 asked = re.findall(r"issue\\(number: (\\d+)\\)", words[-1])

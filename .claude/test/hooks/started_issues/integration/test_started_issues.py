@@ -20,6 +20,14 @@ if len(told["asked"]) <= told["failures"]:
 print(told["printed"])
 sys.exit(told["code"])
 """
+CUTTING = """
+told = json.loads({told!r})
+blockers = told["data"]["repository"]["issues"]["nodes"][0]["blockedBy"]
+wanted = int(sys.argv[-1].partition("blockedBy(first: ")[2].partition(")")[0])
+blockers["pageInfo"]["hasNextPage"] = len(blockers["nodes"]) > wanted
+del blockers["nodes"][wanted:]
+print(json.dumps(told))
+"""
 UNKNOWN = {"type": "NOT_FOUND", "message": "no issue has the number"}
 
 
@@ -27,7 +35,8 @@ def issue(
     *labels: str, state: str = "OPEN", by: tuple[dict[str, Any], ...] = ()
 ) -> dict[str, Any]:
     named = {"nodes": [{"name": label} for label in labels]}
-    return {"state": state, "labels": named, "blockedBy": {"nodes": list(by)}}
+    blockers = {"nodes": list(by), "pageInfo": {"hasNextPage": False}}
+    return {"state": state, "labels": named, "blockedBy": blockers}
 
 
 def blocker(number: int, *labels: str, state: str = "OPEN") -> dict[str, Any]:
@@ -119,6 +128,24 @@ def test_a_started_issue_is_let_go_when_left_to_a_person_and_gives_way_to_what_b
 ) -> None:
     tracker.answer(said({"issues": page(answer)}))
     assert tracker.started() == (left, names)
+
+
+def test_an_open_blocker_counts_however_many_closed_ones_stand_before_it(
+    tracker: SimpleNamespace, program: Callable[[str, str], Path]
+) -> None:
+    closed = tuple(blocker(number, state="CLOSED") for number in range(10, 58))
+    answer = begun(5, by=(*closed, blocker(58), blocker(59)))
+    program("gh", CUTTING.format(told=said({"issues": page(answer)})))
+    assert tracker.started() == ({"58": "5", "59": "5"}, ("5", "58", "59"))
+
+
+def test_more_blockers_than_one_answer_carries_are_an_error(
+    tracker: SimpleNamespace, program: Callable[[str, str], Path]
+) -> None:
+    answer = begun(5, by=tuple(blocker(number, state="CLOSED") for number in range(10, 61)))
+    program("gh", CUTTING.format(told=said({"issues": page(answer)})))
+    with pytest.raises(github.Unanswered, match="more than 50 blockers of an issue"):
+        tracker.started()
 
 
 def test_the_issues_that_commits_name_are_told_whether_or_not_they_are_pushed(

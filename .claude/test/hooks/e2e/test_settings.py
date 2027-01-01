@@ -280,7 +280,8 @@ def test_an_issue_is_labelled_once_a_file_is_changed_for_it(
     listed: Callable[..., None], tmp_path: Path,
 ) -> None:
     listed(1, "Task #1 · Mend #70")
-    bare = {"state": "OPEN", "labels": {"nodes": []}, "blockedBy": {"nodes": []}}
+    blockers: dict[str, Any] = {"nodes": [], "pageInfo": {"hasNextPage": False}}
+    bare = {"state": "OPEN", "labels": {"nodes": []}, "blockedBy": blockers}
     held, edits = json.dumps({"data": {"repository": {"i70": bare}}}), tmp_path / "edits.txt"
     program("gh", f"""
 if sys.argv[1] == "issue":

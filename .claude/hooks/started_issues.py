@@ -13,7 +13,13 @@ OPEN, CLOSED = "OPEN", "CLOSED"
 HOOKS_LABEL = "hooks"
 STARTED_LABEL = "already started"
 LABELS = "labels(first: 20) { nodes { name } }"
-FIELDS = f"state {LABELS} blockedBy(first: 20) {{ nodes {{ number state {LABELS} }} }}"
+BLOCKERS = 50
+HELD = f"pageInfo {{ hasNextPage }} nodes {{ number state {LABELS} }}"
+FIELDS = f"state {LABELS} blockedBy(first: {BLOCKERS}) {{ {HELD} }}"
+CUT = (
+    f"GitHub holds more than {BLOCKERS} blockers of an issue, and .claude/hooks/started_issues.py"
+    " reads no more of them, so which issue comes first is not known. Have it read the rest."
+)
 Answer = github.Answer
 
 
@@ -57,7 +63,10 @@ def for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:
 
 
 def open_blockers(answer: Answer) -> list[Answer]:
-    return [held for held in answer["blockedBy"]["nodes"] if held["state"] == OPEN]
+    blockers = answer["blockedBy"]
+    if blockers["pageInfo"]["hasNextPage"]:
+        raise github.Unanswered(CUT)
+    return [held for held in blockers["nodes"] if held["state"] == OPEN]
 
 
 def waits_for_a_person(answer: Answer, skipped: frozenset[str]) -> bool:

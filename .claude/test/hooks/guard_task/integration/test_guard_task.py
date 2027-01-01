@@ -416,7 +416,7 @@ def issue(
     return {
         "state": state,
         "labels": {"nodes": [{"name": label}]},
-        "blockedBy": {"nodes": [*blockers]},
+        "blockedBy": {"nodes": [*blockers], "pageInfo": {"hasNextPage": False}},
     }
 
 

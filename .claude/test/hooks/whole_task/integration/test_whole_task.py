@@ -23,7 +23,7 @@ def tracked(
         "state": state,
         "body": body,
         "labels": {"nodes": [{"name": label} for label in labels]},
-        "blockedBy": {"nodes": list(by)},
+        "blockedBy": {"nodes": list(by), "pageInfo": {"hasNextPage": False}},
     }
 
 
