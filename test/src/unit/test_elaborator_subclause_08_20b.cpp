@@ -392,4 +392,46 @@ endmodule
                     15, "8.20"));
 }
 
+TEST(SpecializedOverrides, AReturnTypeDerivedThroughAnArgumentIsJudgedByIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(class a_t;
+endclass
+class b_t;
+endclass
+class e_t #(type P = a_t) extends P;
+endclass
+class over_a_t extends e_t #(a_t);
+endclass
+class over_b_t extends e_t #(b_t);
+endclass
+class base_t;
+  virtual function a_t g();
+  endfunction
+endclass
+class like_t extends base_t;
+  virtual function over_a_t g();
+  endfunction
+endclass
+class unlike_t extends base_t;
+  virtual function over_b_t g();
+  endfunction
+endclass
+class straight_like_t extends base_t;
+  virtual function e_t #(a_t) g();
+  endfunction
+endclass
+class straight_unlike_t extends base_t;
+  virtual function e_t #(b_t) g();
+  endfunction
+endclass
+module t;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override has mismatched return type", {20, 28},
+                 "8.20");
+}
+
 }  // namespace

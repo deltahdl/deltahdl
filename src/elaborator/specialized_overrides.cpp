@@ -40,8 +40,18 @@ struct WrittenType {
   const NameScope& members;
 };
 
+struct Ancestry {
+  bool reaches_the_base = false;
+  bool extends_a_parameter = false;
+};
+
 bool DependsOnAParameter(const WrittenType& written) {
   return NamesTypeParameter(written.type, *written.members.cls);
+}
+
+bool ExtendsAParameter(const ClassDecl& cls) {
+  return cls.base_class_scope.empty() &&
+         cls.type_param_names.contains(cls.base_class);
 }
 
 class SpecializedOverrideWalk : public ScopedWalk {
@@ -141,8 +151,9 @@ class SpecializedOverrideWalk : public ScopedWalk {
     }
     const WrittenType kOver{over.method->return_type, *over.members};
     const WrittenType kBase{base.method->return_type, *base.members};
-    if (IsJudgedHere(kOver, kBase) &&
-        !MayReturn(ValueOf(kOver), ValueOf(kBase))) {
+    const Ancestry kResult = AncestryOf(ValueOf(kOver), ValueOf(kBase));
+    if (!kResult.reaches_the_base &&
+        (IsJudgedHere(kOver, kBase) || kResult.extends_a_parameter)) {
       Report(kAt,
              named_at == nullptr
                  ? "virtual method override has mismatched return type"
@@ -164,18 +175,23 @@ class SpecializedOverrideWalk : public ScopedWalk {
     return types_.AreOtherTypes(InItsInstance(a), InItsInstance(b));
   }
 
-  bool MayReturn(const ScopedValue& over, const ScopedValue& base) {
+  Ancestry AncestryOf(const ScopedValue& over, const ScopedValue& base) {
+    Ancestry found;
     std::vector<ScopedValue> reached{over};
     for (std::size_t i = 0; i < reached.size(); ++i) {
-      if (!AreOther(reached[i], base)) return true;
+      if (!AreOther(reached[i], base)) {
+        found.reaches_the_base = true;
+        return found;
+      }
       if (base.cls == nullptr || reached[i].cls == nullptr) continue;
+      found.extends_a_parameter |= ExtendsAParameter(*reached[i].cls);
       for (ScopedValue& parent : ParentsOf(Scopes().MembersOf(reached[i]))) {
         if (!std::ranges::contains(reached, parent.cls, &ScopedValue::cls)) {
           reached.push_back(std::move(parent));
         }
       }
     }
-    return false;
+    return found;
   }
 
   std::vector<ScopedValue> ParentsOf(const NameScope& members) {
