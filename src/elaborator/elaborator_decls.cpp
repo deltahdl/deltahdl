@@ -23,6 +23,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/net_drivers.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
@@ -332,6 +333,8 @@ static void LowerNetDeclAssignment(const ModuleItem* item, const RtlirNet& net,
   sink.cont_assign_targets.emplace(net.name, item->loc);
   if (net.net_type == NetType::kUwire)
     sink.uwire_drivers.Record(item->name, net.name, {}, item->loc, diag);
+  sink.uwire_drivers.EveryNet().Drive(
+      {item->name, net.name, NetDrivers::kEveryBit}, false);
   sink.mod->assigns.push_back(BuildNetDeclContAssign(item, net, sink.arena));
 }
 

@@ -25,6 +25,7 @@
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/net_drivers.h"
 #include "elaborator/port_expression.h"
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
@@ -857,6 +858,12 @@ static void JudgeExpressionPort(const RtlirPort& port, const RtlirModule& mod,
 void Elaborator::SettleExpressionPorts(const ModuleDecl& decl,
                                        RtlirModule& mod) {
   TypePortsByTheirExpressions(mod);
+  for (const RtlirPort& port : mod.ports) {
+    if (port.port_expr == nullptr) continue;
+    if (std::optional<NetParts> parts =
+            PartsOfNets(port.port_expr, NamingIn(mod)))
+      uwire_drivers_.EveryNet().StandFor(port.port_expr, std::move(*parts));
+  }
   if (decl.is_non_ansi_ports) return;
   for (const RtlirPort& port : mod.ports) {
     if (port.is_explicit_named) JudgeExpressionPort(port, mod, diag_);

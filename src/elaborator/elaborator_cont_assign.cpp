@@ -320,7 +320,8 @@ bool Elaborator::ValidateContAssignLeaf(ModuleItem* item, RtlirModule* mod,
                      unit_uwire_drivers_,
                      shared_unresolved_nets_,
                      {gen_prefix_scopes_, declared_names_},
-                     scope},
+                     scope,
+                     NamingIn(*mod)},
                     diag_);
   bool is_net = NamesNet(leaf.root, item->loc);
   bool is_var = !is_net && !leaf.has_member;

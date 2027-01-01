@@ -23,6 +23,7 @@
 #include "elaborator/elaborator_validate_operations.h"
 #include "elaborator/implicit_port_target.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/net_drivers.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -470,6 +471,16 @@ class Elaborator : public ElaboratorClassRules {
 
   void CheckUwirePortMerge(RtlirModuleInst& inst, const ModuleItem* item,
                            RtlirModule* parent_mod);
+
+  struct InstanceDrivers {
+    const RtlirModuleInst& inst;
+    const NetDrivers& inside;
+    uint32_t instances;
+  };
+
+  NetNaming NamingIn(const RtlirModule& mod) const;
+  void DriveNetsThroughPort(const RtlirPortBinding& binding,
+                            const InstanceDrivers& from, RtlirModule& mod);
 
   void CheckInterconnectPortMerge(const RtlirModuleInst& inst,
                                   const ModuleItem* item,

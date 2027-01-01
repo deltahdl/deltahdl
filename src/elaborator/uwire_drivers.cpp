@@ -18,7 +18,9 @@
 #include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/net_drivers.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/unit_scope_order.h"
@@ -231,12 +233,38 @@ static void FindUwireTargets(UwireDrivers& drivers, const Expr* target,
   if (shared) found.push_back(std::move(*shared));
 }
 
+static void ReportSecondDriver(const NetPart& part, SourceLoc loc,
+                               const RtlirModule& mod, DiagEngine& diag) {
+  if (FindSignalNetType(part.net, &mod) != NetType::kUwire) return;
+  diag.ErrorOnce(
+      loc, std::format("uwire '{}' cannot have multiple drivers", part.name),
+      Subclause("6.6.2"));
+}
+
+void DriveNet(NetDrivers& drivers, const NetDriver& driver,
+              const RtlirModule& mod, DiagEngine& diag) {
+  if (drivers.Drive(driver.part, driver.through_port))
+    ReportSecondDriver(driver.part, driver.loc, mod, diag);
+}
+
+void JoinUwire(NetDrivers& drivers, const NetPart& part, SourceLoc loc,
+               const RtlirModule& mod, DiagEngine& diag) {
+  if (FindSignalNetType(part.net, &mod) == NetType::kUwire &&
+      drivers.Join(part.net)) {
+    ReportSecondDriver(part, loc, mod, diag);
+  }
+}
+
 void RecordUwireTarget(UwireDrivers& drivers, const Expr* target, SourceLoc loc,
                        const UwireTargetScope& in, DiagEngine& diag) {
   std::vector<UwireTarget> found;
   FindUwireTargets(drivers, target, loc, in, found);
   for (const UwireTarget& t : found)
     t.drivers->Record(t.name, t.declared, t.path, loc, diag);
+  const std::optional<NetParts> kParts = PartsOfNets(target, in.naming);
+  if (!kParts) return;
+  for (const NetPart& part : *kParts)
+    DriveNet(drivers.EveryNet(), {part, false, loc}, *in.mod, diag);
 }
 
 void RecordUnresolvedNettypeDrivers(UwireDrivers& drivers,

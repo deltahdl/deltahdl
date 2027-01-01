@@ -9,6 +9,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/net_drivers.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_design.h"
@@ -50,7 +51,10 @@ class UwireDrivers {
   void Clear() {
     nets_.clear();
     unresolved_.clear();
+    every_net_.Clear();
   }
+
+  NetDrivers& EveryNet() { return every_net_; }
 
   [[nodiscard]] const std::unordered_map<std::string_view,
                                          std::vector<UwirePath>>&
@@ -61,6 +65,7 @@ class UwireDrivers {
  private:
   std::unordered_map<std::string_view, std::vector<UwirePath>> nets_;
   std::unordered_map<std::string_view, UnresolvedNettypeNet> unresolved_;
+  NetDrivers every_net_;
 };
 
 using UnitUwireDrivers = std::unordered_map<const void*, UwireDrivers>;
@@ -86,7 +91,20 @@ struct UwireTargetScope {
   const SharedUnresolvedNets& shared_unresolved;
   ScopedDeclarations names;
   const ScopeMap& constants;
+  const NetNaming& naming;
 };
+
+struct NetDriver {
+  const NetPart& part;
+  bool through_port = false;
+  SourceLoc loc;
+};
+
+void DriveNet(NetDrivers& drivers, const NetDriver& driver,
+              const RtlirModule& mod, DiagEngine& diag);
+
+void JoinUwire(NetDrivers& drivers, const NetPart& part, SourceLoc loc,
+               const RtlirModule& mod, DiagEngine& diag);
 
 void RecordUwireTarget(UwireDrivers& drivers, const Expr* target, SourceLoc loc,
                        const UwireTargetScope& in, DiagEngine& diag);

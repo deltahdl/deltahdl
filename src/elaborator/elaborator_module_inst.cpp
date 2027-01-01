@@ -15,6 +15,7 @@
 #include "common/diagnostic.h"
 #include "common/packed_range.h"
 #include "common/source_loc.h"
+#include "common/types.h"
 #include "elaborator/checker_instance_binding.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
@@ -24,9 +25,12 @@
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_module_inst_internal.h"
 #include "elaborator/elaborator_port_binding_internal.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/implication_operator_rules.h"
 #include "elaborator/interconnect_uses.h"
 #include "elaborator/interface_port_typedef.h"
+#include "elaborator/net_drivers.h"
+#include "elaborator/operand_bits.h"
 #include "elaborator/property_instance.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -492,7 +496,8 @@ void Elaborator::CheckCheckerArguments(const ModuleItem* item,
                              unit_uwire_drivers_,
                              shared_unresolved_nets_,
                              {gen_prefix_scopes_, declared_names_},
-                             kScope},
+                             kScope,
+                             NamingIn(*mod)},
                             diag_);
 }
 
@@ -510,13 +515,15 @@ void Elaborator::RecordInstanceNettypeDrivers(const RtlirModuleInst& inst,
   if (child_decl->decl_kind == ModuleDeclKind::kChecker) return;
   const UwireDrivers& inner = module_scope_names_[inst.resolved].uwire_drivers;
   const ScopeMap kScope = BuildConstantScope(mod);
+  const NetNaming kNaming = NamingIn(*mod);
   const UwireTargetScope kIn{mod,
                              var_types_,
                              unit_,
                              unit_uwire_drivers_,
                              shared_unresolved_nets_,
                              {gen_prefix_scopes_, declared_names_},
-                             kScope};
+                             kScope,
+                             kNaming};
   for (const RtlirPortBinding& binding : inst.port_bindings) {
     if (binding.connection == nullptr) continue;
     RecordUnresolvedNettypeDrivers(
@@ -524,6 +531,65 @@ void Elaborator::RecordInstanceNettypeDrivers(const RtlirModuleInst& inst,
         {binding.connection, PortDriversOutward(binding, inner), item->loc},
         kIn, diag_);
   }
+}
+
+NetNaming Elaborator::NamingIn(const RtlirModule& mod) const {
+  return {.stored_as =
+              [this](std::string_view name) {
+                return DeclaredScopedName(name, gen_prefix_scopes_,
+                                          declared_names_);
+              },
+          .bits_of =
+              [this, &mod](const Expr* operand) {
+                std::optional<OperandBits> bits;
+                InExprTypeScope(mod, [&](const ExprTypeScope& types) {
+                  bits = BitsOfOperand(operand, types);
+                });
+                return bits;
+              }};
+}
+
+static NetParts PartsBehindPort(const RtlirPort& port,
+                                const NetDrivers& inside) {
+  if (port.port_expr != nullptr) {
+    const NetParts* parts = inside.StoodForBy(port.port_expr);
+    return parts != nullptr ? *parts : NetParts{};
+  }
+  uint64_t width = port.width;
+  for (const RtlirUnpackedDim& dim : port.unpacked_dims) width *= dim.Size();
+  return {{port.name, port.name, {0, width}}};
+}
+
+void Elaborator::DriveNetsThroughPort(const RtlirPortBinding& binding,
+                                      const InstanceDrivers& from,
+                                      RtlirModule& mod) {
+  const RtlirPort& port = *std::ranges::find_if(
+      from.inst.resolved->ports, [&](const RtlirPort& each) {
+        return each.name == binding.port_name &&
+               each.port_expr == binding.port_expr;
+      });
+  if (port.net_type == NetType::kNone || binding.direction == Direction::kInput)
+    return;
+  const std::optional<NetParts> kOutside =
+      PartsOfNets(binding.connection, NamingIn(mod));
+  if (!kOutside) return;
+  NetDrivers& drivers = uwire_drivers_.EveryNet();
+  const NetParts kInside = PartsBehindPort(port, from.inside);
+  const uint64_t kWidth = WidthOfParts(kInside);
+  const bool kSliced = WidthOfParts(*kOutside) == kWidth * from.instances;
+  const uint64_t kStride = kSliced ? kWidth : 0;
+  std::vector<OperandBits> all_driven = from.inside.DrivenBitsOf(kInside);
+  if (port.net_type == NetType::kUwire)
+    all_driven = WithoutRepeats(std::move(all_driven));
+  for (uint64_t i = 0; i < from.instances; ++i) {
+    for (const OperandBits& driven : all_driven) {
+      for (const NetPart& part :
+           PartsUnder(*kOutside, {driven.low + i * kStride, driven.width}))
+        DriveNet(drivers, {part, true, from.inst.item->loc}, mod, diag_);
+    }
+  }
+  for (const NetPart& part : *kOutside)
+    JoinUwire(drivers, part, from.inst.item->loc, mod, diag_);
 }
 
 void Elaborator::CheckInstanceConnections(
@@ -537,6 +603,13 @@ void Elaborator::CheckInstanceConnections(
   }
   CheckInstancePorts(inst, item, mod);
   CoerceDrivenInputPorts(inst, mod);
+  const InstanceDrivers kFrom{
+      inst, module_scope_names_[inst.resolved].uwire_drivers.EveryNet(),
+      total_instances};
+  for (const RtlirPortBinding& binding : inst.port_bindings) {
+    if (binding.connection != nullptr)
+      DriveNetsThroughPort(binding, kFrom, *mod);
+  }
 }
 
 void Elaborator::ConnectInstance(RtlirModuleInst& inst, const ModuleItem* item,

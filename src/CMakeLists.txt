@@ -709,6 +709,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_validate_cast_operand.cpp
     elaborator/queue_dim.cpp
     elaborator/net_data_type.cpp
+    elaborator/net_drivers.cpp
     elaborator/net_or_variable_type.cpp
     elaborator/port_expression.cpp
     elaborator/declared_classes.cpp
