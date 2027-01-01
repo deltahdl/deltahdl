@@ -554,4 +554,51 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitNetSimulation, ANameOneBlockImportsIsAnImplicitNetOfAnotherBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package k; wire w; logic b; endpackage
+module child(input logic a); endmodule
+module t;
+  import k::w;
+  if (1) begin : g
+    import k::b;
+    child u(b);
+  end
+  if (1) begin : h
+    child u(b);
+  end
+  child u(w);
+  initial #1 $display("%b", h.b);
+endmodule
+)",
+                       f),
+            "z\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitNetSimulation, DISABLED_AnUndeclaredNameUnderAnOrIsAnUndrivenNet) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(module m(input wire x); initial #1 $display("x=%b", x); endmodule
+module t; m u(.x(nosuch | 1'b0)); endmodule
+)",
+          f),
+      "x=x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitNetSimulation,
+     DISABLED_AnUndeclaredNameUnderANegationIsAnUndrivenNet) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(module m(input wire x); initial #1 $display("x=%b", x); endmodule
+module t; m u(.x(~nosuch)); endmodule
+)",
+          f),
+      "x=x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

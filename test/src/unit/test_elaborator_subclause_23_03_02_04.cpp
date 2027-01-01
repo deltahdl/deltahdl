@@ -887,4 +887,20 @@ endmodule
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(WildcardConnectionRules,
+     ANamedPortWithoutAnExpressionNeedsALikeNamedSignal) {
+  ElabFixture f;
+  ElaborateSrc(
+      R"(module m(.p(q), .o()); input q; initial #1 $display("%b", q); endmodule
+module t; logic p = 1; m u(.*); endmodule
+)",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection finds no declaration of 'o' in the "
+      "instantiating scope, and the port of module 'm' has no default value",
+      2, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

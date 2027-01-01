@@ -479,4 +479,40 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(WildcardConnectionRun, AReferenceInAProceduralBlockImportsTheName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p; logic x = 1; endpackage
+module c(input logic x = 0); initial #1 $display("x=%b", x); endmodule
+module t;
+  import p::*;
+  initial begin logic y; y = x; end
+  c u(.*);
+endmodule
+)",
+                       f),
+            "x=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WildcardConnectionRun,
+     ANameImportedInAnOuterBlockIsConnectedOverALaterOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p; logic x = 1; endpackage
+module c(input logic x = 0); initial #1 $display("x=%b", x); endmodule
+module t;
+  if (1) begin : g
+    import p::*;
+    wire w = x;
+    if (1) begin : h
+      c u(.*);
+      logic x = 0;
+    end
+  end
+endmodule
+)",
+                       f),
+            "x=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
