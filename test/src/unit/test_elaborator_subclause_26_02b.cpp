@@ -241,4 +241,25 @@ TEST(PackageHierarchicalReference, AConstantThatHeadsAMethodCallIsAccepted) {
       "endpackage\n");
 }
 
+TEST(PackageHierarchicalReference, DISABLED_ATypedefOfTheUnitsTypeIsRefused) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef logic [2:0] T;
+package p;
+  typedef T U;
+  typedef logic T;
+  U pu;
+  T pt;
+endpackage
+module t;
+  initial $display("%0d %0d", $bits(p::pu), $bits(p::pt));
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "package item references 'T' from the "
+                            "compilation-unit scope",
+                            3, "26.2"));
+}
+
 }  // namespace
