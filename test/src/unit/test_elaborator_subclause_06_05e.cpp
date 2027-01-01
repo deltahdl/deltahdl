@@ -416,4 +416,135 @@ endmodule
       });
 }
 
+TEST(PartOfAVariableAtAnOutputPort, TakesNoOtherContinuousAssignment) {
+  ExpectEachReported(
+      "6.5",
+      {
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  m u(.o(v[0]));
+  m w(.o(v[0]));
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'v[0]'",
+           7},
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  struct packed {logic a, b;} v;
+  m u(.o(v.a));
+  m w(.o(v.a));
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'v.a'",
+           7},
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  m u(.o(v[0]));
+  assign v[0] = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'v[0]'",
+           7},
+          {R"(module m(output wire [1:0] o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  m u(.o(v));
+  assign v[0] = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'v[0]'",
+           7},
+          {R"(module m(output wire [1:0] o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  logic [1:0] w;
+  m u(.o({v[0], w[1]}));
+  m x(.o({w[0], v[0]}));
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'v[0]'",
+           8},
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  m u[2](.o(v[0]));
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'v[0]'",
+           6},
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+interface bus;
+  logic o;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o));
+  m v(.o(b.o));
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'b.o'",
+           10},
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+interface bus;
+  logic o;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o));
+  assign b.o = 0;
+endmodule
+)",
+           "multiple continuous assignments drive overlapping element 'b.o'",
+           10},
+      });
+}
+
+TEST(PartOfAVariableAtAnOutputPort, TakesNoProceduralAssignment) {
+  ExpectEachReported(
+      "10.3.2",
+      {
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  m u(.o(v[0]));
+  initial v[0] = 0;
+endmodule
+)",
+           "element 'v[0]' has both a continuous assignment and a procedural "
+           "assignment",
+           6},
+          {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  m u(.o(v[0]));
+  always_comb v[0] = 0;
+endmodule
+)",
+           "variable 'v[0]' driven by always_comb and continuous assignment",
+           7},
+      });
+}
+
 }  // namespace

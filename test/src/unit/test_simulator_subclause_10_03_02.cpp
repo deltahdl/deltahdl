@@ -866,4 +866,26 @@ endmodule
   });
 }
 
+TEST(PartOfAVariableAtAnOutputPort, LeavesTheOtherPartsFree) {
+  ExpectEachPrints({
+      {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  logic [3:0] v;
+  struct packed {logic a, b;} s;
+  logic [1:0] w;
+  m u(.o(v[0]));
+  m x(.o(v[2]));
+  m a[1:0](.o(w));
+  m y(.o(s.b));
+  assign v[3] = 1, s.a = w[0];
+  initial v[1] = 0;
+  initial #1 $display("%b %b %b", v, s.a, {1'b0, s.b});
+endmodule
+)",
+       "1101 1 01\n"},
+  });
+}
+
 }  // namespace

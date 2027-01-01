@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -326,7 +327,61 @@ static std::vector<const Expr*> ContinuousTargets(const ModuleItem* item) {
   return {outputs.begin(), outputs.end()};
 }
 
+namespace {
+
+struct DriverTarget {
+  const Expr* expr = nullptr;
+  const RtlirModuleInst* inst = nullptr;
+  const RtlirPortBinding* binding = nullptr;
+};
+
+class ContinuousDrivers {
+ public:
+  explicit ContinuousDrivers(const RtlirModule& mod) {
+    for (const RtlirModuleInst& child : mod.children) {
+      if (child.gen_block_path.empty() && child.resolved != nullptr &&
+          !child.resolved->is_checker)
+        children_[child.item].push_back(&child);
+    }
+  }
+
+  std::vector<DriverTarget> Of(const ModuleItem* item) const {
+    std::vector<DriverTarget> targets;
+    for (const Expr* target : ContinuousTargets(item))
+      targets.push_back({target});
+    const auto kInstances = children_.find(item);
+    if (kInstances == children_.end()) return targets;
+    for (const RtlirModuleInst* inst : kInstances->second) {
+      for (const RtlirPortBinding& binding : inst->port_bindings) {
+        if (binding.direction == Direction::kOutput &&
+            binding.connection != nullptr)
+          AddParts({binding.connection, inst, &binding}, targets);
+      }
+    }
+    return targets;
+  }
+
+ private:
+  static void AddParts(const DriverTarget& connected,
+                       std::vector<DriverTarget>& targets) {
+    const ExprKind kKind = connected.expr->kind;
+    if (kKind != ExprKind::kConcatenation &&
+        kKind != ExprKind::kAssignmentPattern) {
+      targets.push_back(connected);
+      return;
+    }
+    for (const Expr* part : connected.expr->elements)
+      AddParts({part, connected.inst, connected.binding}, targets);
+  }
+
+  std::unordered_map<const ModuleItem*, std::vector<const RtlirModuleInst*>>
+      children_;
+};
+
+}  // namespace
+
 static void CollectProcessLhsInfo(const ModuleDecl* decl,
+                                  const ContinuousDrivers& continuous,
                                   const ProcessDriverSets& drivers,
                                   const FuncMap* func_map,
                                   const DriverPrefixer& prefix_of) {
@@ -336,8 +391,12 @@ static void CollectProcessLhsInfo(const ModuleDecl* decl,
         item->kind == ModuleItemKind::kAlwaysFFBlock) {
       drivers.procs.push_back(MakeProcInfo(item, func_map, prefix_of));
     }
-    for (const Expr* target : ContinuousTargets(item)) {
-      std::string prefix = prefix_of(target);
+    for (const DriverTarget& target : continuous.Of(item)) {
+      if (target.inst != nullptr &&
+          target.expr->kind == ExprKind::kIdentifier) {
+        continue;
+      }
+      std::string prefix = prefix_of(target.expr);
       if (!prefix.empty()) drivers.cont_assign_lhs.insert(std::move(prefix));
     }
     if (item->kind == ModuleItemKind::kAlwaysBlock ||
@@ -428,7 +487,8 @@ void Elaborator::CheckAlwaysCombMultiDriver(const ModuleDecl* decl,
   std::unordered_set<std::string> general_proc_lhs;
   ScopeMap scope = BuildConstantScope(mod);
   CollectProcessLhsInfo(
-      decl, {procs, cont_assign_lhs, general_proc_lhs}, &func_decls_,
+      decl, ContinuousDrivers(*mod), {procs, cont_assign_lhs, general_proc_lhs},
+      &func_decls_,
       [&](const Expr* target) { return LongestStaticPrefix(target, scope); });
   CheckDriverConflicts(procs, cont_assign_lhs, general_proc_lhs, diag_);
 }
@@ -440,18 +500,24 @@ struct ContTarget {
   std::string written;
 };
 
+struct DriverTargets {
+  std::vector<ContTarget> conts;
+  std::unordered_set<std::string> proc_prefixes;
+};
+
 using NetTest =
     std::function<bool(const Expr* target, std::string_view root, SourceLoc)>;
 
-static void CollectAggregateDriverTargets(
-    const ModuleDecl* decl, ClassPropertyDriverNames& names,
-    const NetTest& reaches_net, std::vector<ContTarget>& conts,
-    std::unordered_set<std::string>& proc_prefixes) {
+static void CollectAggregateDriverTargets(const ModuleDecl* decl,
+                                          const ContinuousDrivers& continuous,
+                                          ClassPropertyDriverNames& names,
+                                          const NetTest& reaches_net,
+                                          DriverTargets& out) {
   const DriverPrefixer kPrefixOf = [&](const Expr* target) {
     return names.DriverPrefix(target);
   };
   for (const auto* item : decl->items) {
-    for (const Expr* target : ContinuousTargets(item)) {
+    for (const auto& [target, kInst, kBinding] : continuous.Of(item)) {
       std::string written = names.WrittenPrefix(target);
       if (written.empty() || reaches_net(target,
                                          std::string_view(written).substr(
@@ -461,13 +527,13 @@ static void CollectAggregateDriverTargets(
       }
       bool aggregate = written.find('.') != std::string::npos ||
                        written.find('[') != std::string::npos;
-      conts.push_back(
+      out.conts.push_back(
           {kPrefixOf(target), aggregate, item->loc, std::move(written)});
     }
     if (item->kind == ModuleItemKind::kInitialBlock ||
         item->kind == ModuleItemKind::kAlwaysBlock ||
         item->kind == ModuleItemKind::kFinalBlock) {
-      CollectStmtLhsPrefixes(item->body, proc_prefixes, kPrefixOf);
+      CollectStmtLhsPrefixes(item->body, out.proc_prefixes, kPrefixOf);
     }
   }
 }
@@ -610,8 +676,7 @@ const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port,
 void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
                                               RtlirModule* mod) {
   ScopeMap scope = BuildConstantScope(mod);
-  std::vector<ContTarget> conts;
-  std::unordered_set<std::string> proc_prefixes;
+  DriverTargets targets;
   const std::unordered_set<std::string> kNets = NetsDeclaredIn(*mod);
   ClassPropertyDriverNames names(
       [this](const DataType& type) { return ClassTypeOf(type); },
@@ -628,11 +693,12 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
     const std::optional<ReachedObject> kObject = finder.Find(target);
     return kObject && kObject->net;
   };
-  CollectAggregateDriverTargets(decl, names, kReachesNet, conts, proc_prefixes);
-  CheckOverlappingContTargets(conts, diag_);
-  CheckContProcElementMix(conts, proc_prefixes, diag_);
-  CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names), conts, names,
-                     diag_);
+  CollectAggregateDriverTargets(decl, ContinuousDrivers(*mod), names,
+                                kReachesNet, targets);
+  CheckOverlappingContTargets(targets.conts, diag_);
+  CheckContProcElementMix(targets.conts, targets.proc_prefixes, diag_);
+  CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names),
+                     targets.conts, names, diag_);
 }
 
 }  // namespace delta

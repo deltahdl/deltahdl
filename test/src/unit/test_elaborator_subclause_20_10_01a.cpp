@@ -671,10 +671,10 @@ TEST(ElabSeverityTask, AParameterCheckRunsForEachInstanceItSelects) {
       "endmodule\n"
       "module t;\n"
       "  logic [8:0] a;\n"
-      "  logic [3:0] b;\n"
+      "  logic [3:0] b, c;\n"
       "  test #(.N(9)) x(a, a);\n"
       "  test #(.N(4)) y(b, b);\n"
-      "  test #(.N(0)) z(b[0], b[1]);\n"
+      "  test #(.N(0)) z(b[0], c[1]);\n"
       "endmodule\n",
       ef, "t");
   EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
