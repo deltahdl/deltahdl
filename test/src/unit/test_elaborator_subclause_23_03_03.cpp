@@ -2,6 +2,7 @@
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 
@@ -437,6 +438,52 @@ endmodule
       "user-defined nettype signal 'n' cannot connect to inout port 'n'", 12,
       "23.3.3"));
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(NettypeBehindAnExplicitPort, AnotherNetOutsideIsReported) {
+  ExpectEachReported(
+      "23.3.3", {
+                    {R"(nettype logic bit_net;
+module mid(.w(x));
+  inout bit_net x;
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+endmodule
+)",
+                     "inout port 'w' of user-defined nettype 'bit_net' is "
+                     "connected to no net of that nettype; a port with a "
+                     "nettype on one side only shall be an input or an output",
+                     7},
+                    {R"(nettype logic bit_net;
+module mid(inout .w(x));
+  bit_net x;
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+endmodule
+)",
+                     "inout port 'w' of user-defined nettype 'bit_net' is "
+                     "connected to no net of that nettype; a port with a "
+                     "nettype on one side only shall be an input or an output",
+                     7},
+                    {R"(nettype logic bit_net;
+nettype logic other_net;
+module mid(.w(x));
+  inout bit_net x;
+endmodule
+module t;
+  other_net p;
+  mid m(.w(p));
+endmodule
+)",
+                     "port 'w' connects user-defined nettype 'bit_net' on the "
+                     "instance side to non-matching nettype 'other_net'; both "
+                     "sides shall be the same nettype",
+                     8},
+                });
 }
 
 }  // namespace

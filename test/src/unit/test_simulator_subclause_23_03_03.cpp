@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -509,6 +510,35 @@ endmodule
                        f),
             "3\n-3\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypeBehindAnExplicitPort, JoinsANetOfThatNettype) {
+  ExpectEachPrints({
+      {R"(nettype logic bit_net;
+module mid(.w(x));
+  inout bit_net x;
+  assign x = 1;
+endmodule
+module t;
+  bit_net p;
+  mid m(.w(p));
+  initial #1 $display("%b %b", m.x, p);
+endmodule
+)",
+       "1 1\n"},
+      {R"(nettype logic bit_net;
+module mid(inout .w(x));
+  bit_net x;
+  assign x = 1;
+endmodule
+module t;
+  bit_net p;
+  mid m(.w(p));
+  initial #1 $display("%b %b", m.x, p);
+endmodule
+)",
+       "1 1\n"},
+  });
 }
 
 }  // namespace

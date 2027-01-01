@@ -671,6 +671,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
       net.is_4state = rp.is_4state;
       net.is_user_nettype = !rp.resolve_func.empty();
       net.resolve_func = rp.resolve_func;
+      net.nettype_name = rp.nettype_name;
       mod->nets.push_back(net);
       continue;
     }

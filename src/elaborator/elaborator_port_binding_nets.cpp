@@ -32,9 +32,7 @@ namespace delta {
 static std::string_view SignalNettypeName(std::string_view name,
                                           const RtlirModule* mod) {
   for (const auto& n : mod->nets) {
-    if (n.name == name) {
-      return n.is_user_nettype ? n.nettype_name : std::string_view{};
-    }
+    if (n.name == name) return n.nettype_name;
   }
   for (const RtlirPort& port : mod->ports) {
     if (port.Declares(name)) return port.nettype_name;
@@ -54,6 +52,13 @@ static std::string_view InternalPortNettype(
     break;
   }
   return {};
+}
+
+static std::string_view NettypeBehind(const RtlirPort& port,
+                                      const RtlirModule& child) {
+  const Expr* inside = port.port_expr;
+  if (inside == nullptr || inside->kind != ExprKind::kIdentifier) return {};
+  return SignalNettypeName(inside->text, &child);
 }
 
 static const RtlirPort* FindPortByName(
@@ -110,8 +115,13 @@ static void CheckMatchingNettypePorts(
     const Expr* conn = binding.connection;
     if (!conn || conn->kind != ExprKind::kIdentifier) continue;
 
+    const RtlirPort* port =
+        FindPortByName(inst.resolved->ports, binding.port_name);
     std::string_view internal_nettype =
-        InternalPortNettype(child_decl, binding.port_name, nettype_canonical);
+        port->is_explicit_named
+            ? NettypeBehind(*port, *inst.resolved)
+            : InternalPortNettype(child_decl, binding.port_name,
+                                  nettype_canonical);
     std::string_view external_nettype =
         SignalNettypeName(conn->text, ctx.parent_mod);
     if (internal_nettype.empty() != external_nettype.empty()) {
