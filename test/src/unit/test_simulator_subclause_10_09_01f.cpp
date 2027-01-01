@@ -229,4 +229,225 @@ endmodule
                "7 a 1 25\n25a1 16\n");
 }
 
+TEST(KeysIntoStructuresSim, ATypeKeyAndADefaultReachEachMember) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][3];
+  initial begin
+    m = '{int: 7, default: 2};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][2].a, m[0][2].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][2].a, m[1][2].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n2 7, 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][3];
+  initial begin
+    m = '{default: 5};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][2].a, m[0][2].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][2].a, m[1][2].b);
+  end
+endmodule
+)",
+               "5 5, 5 5\n5 5, 5 5\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2] = '{int: 7, default: 2};
+  s_t n [2][2] = '{default: 5};
+  initial begin
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[1][1].a, m[1][1].b);
+    $display("%0d %0d, %0d %0d", n[0][0].a, n[0][0].b, n[1][1].a, n[1][1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n5 5, 5 5\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2][2];
+  initial begin
+    m = '{int: 7, default: 2};
+    $display("%0d %0d, %0d %0d", m[0][0][0].a, m[0][0][0].b, m[0][1][1].a,
+        m[0][1][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0][1].a, m[1][0][1].b, m[1][1][1].a,
+        m[1][1][1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n2 7, 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  initial begin : blk
+    s_t m [2][2];
+    m = '{int: 7, default: 2};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[1][1].a, m[1][1].b);
+    m = '{default: 5};
+    $display("%0d %0d, %0d %0d", m[0][1].a, m[0][1].b, m[1][0].a, m[1][0].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n5 5, 5 5\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { int n; s_t in; } o_t;
+  o_t m [2][2];
+  initial begin
+    m = '{int: 7, default: 2};
+    $display("%0d %0d %0d", m[0][0].n, m[0][0].in.a, m[0][0].in.b);
+    $display("%0d %0d %0d", m[1][1].n, m[1][1].in.a, m[1][1].in.b);
+  end
+endmodule
+)",
+               "7 2 7\n7 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t two [2][2]; s_t one [2];
+  initial begin
+    two = '{int: 7, default: 2}; one = '{int: 7, default: 2};
+    $display("%0d %0d, %0d %0d", two[1][1].a, two[1][1].b, one[1].a, one[1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n");
+}
+
+TEST(KeysIntoStructuresSim, ARowsKeysReachItsStructures) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2];
+  initial begin
+    m = '{0: '{default: 3}, int: 7, default: 2};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "3 3, 3 3\n2 7, 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef s_t row_t [2];
+  s_t m [2][2];
+  initial begin
+    m = '{row_t: '{default: 4}};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "4 4, 4 4\n4 4, 4 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2][2];
+  initial begin
+    m = '{'{int: 7, default: 2}, '{default: 1}};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n1 1, 1 1\n");
+}
+
+TEST(KeysIntoStructuresSim, EachKeyAloneReachesEveryMember) {
+  ExpectOutput(R"(module t;
+  typedef struct { int a; int b; } u_t;
+  u_t m [2][2];
+  u_t n [2][2] = '{int: 7};
+  initial begin
+    m = '{int: 7};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[1][1].a, m[1][1].b);
+    $display("%0d %0d, %0d %0d", n[0][0].a, n[0][0].b, n[1][1].a, n[1][1].b);
+  end
+endmodule
+)",
+               "7 7, 7 7\n7 7, 7 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { int a; int b; } i_t;
+  s_t m [2][2][2];
+  i_t k [2][2][2];
+  initial begin
+    m = '{default: 5};
+    k = '{int: 7};
+    $display("%0d %0d, %0d %0d", m[0][0][0].a, m[0][0][0].b, m[1][0][1].a,
+        m[1][0][1].b);
+    $display("%0d %0d, %0d %0d", k[0][0][0].a, k[0][0][0].b, k[1][0][1].a,
+        k[1][0][1].b);
+  end
+endmodule
+)",
+               "5 5, 5 5\n7 7, 7 7\n");
+}
+
+TEST(KeysIntoStructuresSim, StringsRealsAndConstantsTakeTheirKeys) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef string str_t;
+  typedef struct { string s; real r; int n; } e_t;
+  e_t m [2][2];
+  e_t d [2][2] = '{str_t: "yo", real: 1.5, default: 4};
+  initial begin
+    m = '{int: 3, str_t: "hi", default: 2.5};
+    $display("%s %0.2f %0d", m[0][0].s, m[0][0].r, m[0][0].n);
+    $display("%s %0.2f %0d", m[1][1].s, m[1][1].r, m[1][1].n);
+    $display("%s %0.2f %0d", d[1][0].s, d[1][0].r, d[1][0].n);
+  end
+endmodule
+)",
+               "hi 2.50 3\nhi 2.50 3\nyo 1.50 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  localparam s_t P [2][2] = '{int: 7, default: 2};
+  parameter s_t Q [2][2] = '{default: 5};
+  initial begin
+    $display("%0d %0d, %0d %0d", P[0][0].a, P[0][0].b, P[1][1].a, P[1][1].b);
+    $display("%0d %0d, %0d %0d", Q[0][1].a, Q[0][1].b, Q[1][0].a, Q[1][0].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n5 5, 5 5\n");
+}
+
+TEST(KeysIntoStructuresSim, ADefaultOfTheElementsOrARowsTypeIsTakenWhole) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t one = '{1, 4};
+  s_t m [2][2];
+  initial begin
+    m = '{default: one};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "1 4, 1 4\n1 4, 1 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t row [2] = '{'{1, 4}, '{3, 6}};
+  s_t m [2][2];
+  initial begin
+    m = '{default: row};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "1 4, 3 6\n1 4, 3 6\n");
+}
+
+TEST(KeysIntoStructuresSim, DISABLED_ARowOfAQueueTakesItsKeys) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t q [$][2];
+  initial begin
+    q = '{'{int: 7, default: 2}, '{default: 5}};
+    $display("%0d %0d, %0d %0d", q[0][0].a, q[0][0].b, q[0][1].a, q[0][1].b);
+    $display("%0d %0d, %0d %0d", q[1][0].a, q[1][0].b, q[1][1].a, q[1][1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n5 5, 5 5\n");
+}
+
 }  // namespace

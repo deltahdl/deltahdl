@@ -199,7 +199,7 @@ static void DistributeKeyedDim(const PatternDist& pd, const std::string& prefix,
                                size_t d, const Expr* pat) {
   const SubarrayType kSub{
       std::span<const FixedDimShape>(pd.dims).subspan(d + 1), &pd.leaf,
-      pd.info.elem_width};
+      pd.info.elem_width, pd.layout};
   SubarrayFallback fallback = FallbackFor(pat, kSub, pd.ctx, pd.arena);
   const uint32_t kLo = pd.info.dim_los[d];
   for (uint32_t i = 0; i < pd.info.dim_sizes[d]; ++i) {

@@ -216,9 +216,9 @@ bool IsKeyedPattern(const Expr* item) {
 SubarrayFallback KeyedFallback(const Expr* item, const ElementQueueShape& shape,
                                SimContext& ctx, Arena& arena) {
   if (shape.fixed_size == 0 || !IsKeyedPattern(item))
-    return {nullptr, false, shape.width, false, std::nullopt};
-  SubarrayFallback fallback =
-      FallbackFor(item, {shape.inner, shape.subject, shape.width}, ctx, arena);
+    return {nullptr, false, shape.width, false, std::nullopt, nullptr};
+  SubarrayFallback fallback = FallbackFor(
+      item, {shape.inner, shape.subject, shape.width, nullptr}, ctx, arena);
   if (fallback.value == nullptr) fallback.value = item->elements.front();
   return fallback;
 }

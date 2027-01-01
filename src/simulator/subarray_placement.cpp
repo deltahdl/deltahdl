@@ -46,6 +46,7 @@ struct OwnedSubarray {
 struct SubarrayChoice {
   std::optional<size_t> item;
   bool spread;
+  bool by_type;
 };
 
 bool SameDims(std::span<const FixedDimShape> a,
@@ -240,14 +241,16 @@ SubarrayChoice ChooseNonIndexItem(const Expr* pattern, const SubarrayType& sub,
   for (size_t i = kKeyed; i-- > 0;) {
     std::optional<bool> spread = TypeKeySpread(
         PatternKeyTypeName(pattern->pattern_keys[i], ctx), sub, ctx, arena);
-    if (spread) return {i, *spread};
+    if (spread) return {i, *spread, true};
   }
   for (size_t i = 0; i < kKeyed; ++i) {
     if (pattern->pattern_keys[i]->text != "default") continue;
-    return {i, sub.dims.empty() || !ValueMatchesSubarray(pattern->elements[i],
-                                                         sub, ctx, arena)};
+    return {i,
+            sub.dims.empty() ||
+                !ValueMatchesSubarray(pattern->elements[i], sub, ctx, arena),
+            false};
   }
-  return {std::nullopt, false};
+  return {std::nullopt, false, false};
 }
 
 Expr* NonIndexPattern(const Expr* pattern, SimContext& ctx, Arena& arena) {
@@ -314,12 +317,22 @@ std::vector<FixedDimShape> ArrayInfoDims(const ArrayInfo& info) {
 SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
                              SimContext& ctx, Arena& arena) {
   const SubarrayChoice kChoice = ChooseNonIndexItem(pattern, sub, ctx, arena);
+  const bool kMatched = kChoice.item && (!kChoice.spread || kChoice.by_type);
+  if (sub.layout != nullptr && !kMatched && PatternHasTypeKey(pattern, ctx)) {
+    return {NonIndexPattern(pattern, ctx, arena),
+            false,
+            sub.leaf_width,
+            false,
+            std::nullopt,
+            nullptr};
+  }
   if (!kChoice.item)
-    return {nullptr, false, sub.leaf_width, false, std::nullopt};
+    return {nullptr, false, sub.leaf_width, false, std::nullopt, nullptr};
   Expr* value = pattern->elements[*kChoice.item];
   if (kChoice.spread && !sub.dims.empty())
     value = NonIndexPattern(pattern, ctx, arena);
-  return {value, kChoice.spread, sub.leaf_width, false, std::nullopt};
+  return {value, kChoice.spread, sub.leaf_width,
+          false, std::nullopt,   kChoice.by_type ? nullptr : sub.layout};
 }
 
 const std::optional<Logic4Vec>& LeafCastOf(SubarrayFallback& fallback,
@@ -327,6 +340,10 @@ const std::optional<Logic4Vec>& LeafCastOf(SubarrayFallback& fallback,
   if (!fallback.cast_done) {
     fallback.cast =
         CastArrayToLeaf(fallback.value, fallback.leaf_width, ctx, arena);
+    if (!fallback.cast && fallback.layout != nullptr) {
+      fallback.cast =
+          EvalDefaultForElement(fallback.value, fallback.layout, ctx, arena);
+    }
     fallback.cast_done = true;
   }
   return fallback.cast;

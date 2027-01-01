@@ -189,7 +189,7 @@ static void CreateFallbackLeaves(const MultiDimArray& m,
 static void CreateKeyedLeaves(const MultiDimArray& m, const std::string& prefix,
                               size_t d, const Expr* pat) {
   const SubarrayType kSub{std::span<const FixedDimShape>(m.dims).subspan(d + 1),
-                          &m.leaf, m.var.width};
+                          &m.leaf, m.var.width, m.layout};
   SubarrayFallback fallback = FallbackFor(pat, kSub, m.ctx, m.arena);
   for (uint32_t i = 0; i < m.var.unpacked_dim_sizes[d]; ++i) {
     int64_t idx = m.var.unpacked_dims[d].Low() + i;

@@ -16,11 +16,13 @@ class SimContext;
 struct DataType;
 struct Expr;
 struct PatternKeySubject;
+struct StructTypeInfo;
 
 struct SubarrayType {
   std::span<const FixedDimShape> dims;
   const PatternKeySubject* leaf;
   uint32_t leaf_width;
+  const StructTypeInfo* layout;
 };
 
 struct SubarrayFallback {
@@ -29,6 +31,7 @@ struct SubarrayFallback {
   uint32_t leaf_width;
   bool cast_done;
   std::optional<Logic4Vec> cast;
+  const StructTypeInfo* layout;
 };
 
 std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
