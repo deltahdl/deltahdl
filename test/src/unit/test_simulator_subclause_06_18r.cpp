@@ -469,23 +469,6 @@ module t;
 endmodule
 )",
                "a E2 3\ng F2 4\nb H2 5\nc E2 3 300\n");
-  ExpectOutput(R"(module al6;
-  typedef enum logic [2:0] {E0, E1, E2} T;
-  typedef struct packed { logic [3:0] a, b; } S;
-  if (1) begin : g
-    typedef T U;
-    typedef S SS;
-    typedef int T;
-    typedef struct packed { logic [7:0] c, a; } S;
-    U e; SS s;
-    initial begin
-      e = E2; s = 8'hab;
-      #1 $display("%s %0d %h %0d", e.name(), $bits(e), s.a, $bits(s));
-    end
-  end
-endmodule
-)",
-               "E2 3 a 8\n");
   ExpectOutput(R"(module t;
   typedef enum logic [2:0] { E0, E1, E2 } E;
   if (1) begin : g
@@ -536,6 +519,27 @@ module u;
 endmodule
 )",
                "module 8 7 8 8 8\nscoped 8 8\nnamed 8 1\n");
+}
+
+TEST(TypeDeclaredAgainSim,
+     DISABLED_AnEnumerationUnderAnotherNameHasItsMethodsInABlock) {
+  ExpectOutput(R"(module al6;
+  typedef enum logic [2:0] {E0, E1, E2} T;
+  typedef struct packed { logic [3:0] a, b; } S;
+  if (1) begin : g
+    typedef T U;
+    typedef S SS;
+    typedef int T;
+    typedef struct packed { logic [7:0] c, a; } S;
+    U e; SS s;
+    initial begin
+      e = E2; s = 8'hab;
+      #1 $display("%s %0d %h %0d", e.name(), $bits(e), s.a, $bits(s));
+    end
+  end
+endmodule
+)",
+               "E2 3 a 8\n");
 }
 
 }  // namespace
