@@ -243,4 +243,163 @@ TEST(PortConnectionRulesElaboration,
       "23.3.3");
 }
 
+TEST(PortConnectionRulesElaboration, AnotherDataTypeThanTheNettypesIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype real nr;
+nettype shortreal ns;
+nettype int ni;
+module c(input nr n);
+endmodule
+module d(input ns n);
+endmodule
+module e(input ni n);
+endmodule
+module f(input var int n);
+endmodule
+module t;
+  real r = 2.5;
+  shortreal s = 2.5;
+  int i = 3;
+  longint l = 3;
+  nr w;
+  d a(r);
+  c b(i);
+  e x(r);
+  e y(s);
+  c z(l);
+  f g(w);
+  d h(i);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ns' to a "
+                            "connection whose data type does not match it",
+                            18, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'nr' to a "
+                            "connection whose data type does not match it",
+                            19, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            20, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            21, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'nr' to a "
+                            "connection whose data type does not match it",
+                            22, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'nr' to a "
+                            "connection whose data type does not match it",
+                            23, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ns' to a "
+                            "connection whose data type does not match it",
+                            24, "23.3.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(PortConnectionRulesElaboration,
+     ATypeOfOtherStatesThanTheNettypesIsReported) {
+  ElabFixture f;
+  ElaborateWithPreprocessor(R"(nettype int ni;
+module c(input ni n);
+endmodule
+module d(input wire integer n);
+endmodule
+module e(input var integer n);
+endmodule
+module f(input var int unsigned n);
+endmodule
+module t;
+  integer n = 3;
+  d ok(.*);
+  e ok2(.*);
+  c u(.*);
+endmodule
+module s;
+  ni n;
+  assign n = 3;
+  d u(.*);
+  e v(.n);
+endmodule
+module r;
+  int n = 3;
+  f u(.*);
+endmodule
+)",
+                            f, "", true);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      14, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            14, "23.3.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      19, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            19, "23.3.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      20, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            20, "23.3.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      24, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(PortConnectionRulesElaboration, ANetOfAnotherNettypeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype int ni;
+nettype int mi;
+module other(input mi n);
+endmodule
+module four(input var integer n);
+endmodule
+module both(inout wire logic signed [31:0] n);
+endmodule
+module t;
+  ni n;
+  assign n = 3;
+  other a(.n(n));
+  four b(.n(n));
+  both c(.n(n));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' connects user-defined nettype 'mi' on "
+                            "the instance side to non-matching nettype 'ni'",
+                            12, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            13, "23.3.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "user-defined nettype signal 'n' cannot connect to inout port 'n'", 14,
+      "23.3.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 }  // namespace

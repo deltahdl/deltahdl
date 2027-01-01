@@ -357,4 +357,133 @@ TEST(PortConnectionRulesSimulation,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NettypePortRun, AnExplicitConnectionJoinsANettypeToItsDataType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype int ni;
+nettype real nr;
+module c(input ni n);
+  initial #1 $display("%0d", n);
+endmodule
+module d(input nr r);
+  initial #2 $display("%.1f", r);
+endmodule
+module e(input var int n);
+  initial #3 $display("%0d", n);
+endmodule
+module f(input var real r);
+  initial #4 $display("%.1f", r);
+endmodule
+module t;
+  int a = 3;
+  real b = 2.5;
+  ni p;
+  nr q;
+  assign p = 3;
+  assign q = 2.5;
+  c u(.n(a));
+  d v(.r(b));
+  e w(.n(p));
+  f x(.r(q));
+endmodule
+)",
+                       f),
+            "3\n2.5\n3\n2.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypePortRun, AVariableOfItsDataTypeIsConnectedByName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype int ni;
+nettype real nr;
+module c(input ni n);
+  initial #1 $display("%0d", n);
+endmodule
+module d(input nr r);
+  initial #2 $display("%.1f", r);
+endmodule
+module t;
+  int n = 3;
+  real r = 2.5;
+  c u(.*);
+  d v(.r);
+endmodule
+)",
+                       f),
+            "3\n2.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypePortRun, ANetOfANettypeIsConnectedByName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype int ni;
+nettype real nr;
+module c(input ni n);
+  initial #1 $display("%0d", n);
+endmodule
+module d(input nr r);
+  initial #2 $display("%.1f", r);
+endmodule
+module e(input var int n);
+  initial #3 $display("%0d", n);
+endmodule
+module t;
+  ni n;
+  nr r;
+  assign n = 3;
+  assign r = 2.5;
+  c u(.*);
+  d v(.r);
+  e w(.*);
+endmodule
+)",
+                       f),
+            "3\n2.5\n3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypePortRun, AnOutputDrivesAVariableOfItsDataType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype real nr;
+nettype shortreal ns;
+nettype int ni;
+module c(output nr a, output ns b, output ni d);
+  assign a = 1.5;
+  assign b = 2.5;
+  assign d = -7;
+endmodule
+module t;
+  real a;
+  shortreal b;
+  int d;
+  c u(a, b, d);
+  initial #1 $display("%.1f %.1f %0d", a, b, d);
+endmodule
+)",
+                       f),
+            "1.5 2.5 -7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypePortRun, AShortrealNettypeTakesAndDrivesAShortreal) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype shortreal ns;
+module c(input ns a);
+  initial #1 $display("%.1f", a);
+endmodule
+module d(input var shortreal b);
+  initial #2 $display("%.1f", b);
+endmodule
+module t;
+  shortreal a = 2.5;
+  ns b;
+  assign b = 1.5;
+  c u(a);
+  d v(b);
+endmodule
+)",
+                       f),
+            "2.5\n1.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
