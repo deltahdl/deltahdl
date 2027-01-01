@@ -582,4 +582,62 @@ TEST(SeparateCompilationUnits, AClassArgumentReadsTheConstantOfItsOwnUnit) {
   }
 }
 
+TEST(SeparateCompilationUnits,
+     AnOverridesArgumentFromAnotherFileIsAnotherType) {
+  ElabFixture f;
+  ElaborateUnits({"package p;\n"
+                  "  typedef struct { int a; } s_t;\n"
+                  "  class base_t;\n"
+                  "    virtual function void f(s_t x);\n"
+                  "    endfunction\n"
+                  "  endclass\n"
+                  "endpackage\n",
+                  "package q;\n"
+                  "  typedef struct { int a; } s_t;\n"
+                  "  class same_t extends p::base_t;\n"
+                  "    virtual function void f(p::s_t x);\n"
+                  "    endfunction\n"
+                  "  endclass\n"
+                  "  class other_t extends p::base_t;\n"
+                  "    virtual function void f(s_t x);\n"
+                  "    endfunction\n"
+                  "  endclass\n"
+                  "endpackage\n"
+                  "module top;\n"
+                  "endmodule\n"},
+                 f, "top");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override argument 'x' has mismatched type", 8, "8.20"));
+}
+
+TEST(SeparateCompilationUnits, EachFilesOwnTypedefTypesItsOverride) {
+  ElabFixture f;
+  ElaborateUnits({"package p;\n"
+                  "  typedef struct { int a; } s_t;\n"
+                  "  class base_t;\n"
+                  "    virtual function void f(s_t x);\n"
+                  "    endfunction\n"
+                  "  endclass\n"
+                  "endpackage\n"
+                  "typedef p::s_t a_t;\n"
+                  "class like_t extends p::base_t;\n"
+                  "  virtual function void f(a_t x);\n"
+                  "  endfunction\n"
+                  "endclass\n",
+                  "typedef struct { int a; } a_t;\n"
+                  "class unlike_t extends p::base_t;\n"
+                  "  virtual function void f(a_t x);\n"
+                  "  endfunction\n"
+                  "endclass\n"
+                  "module top;\n"
+                  "endmodule\n"},
+                 f, "top");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override argument 'x' has mismatched type", 3, "8.20"));
+}
+
 }  // namespace

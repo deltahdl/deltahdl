@@ -1,0 +1,49 @@
+#include "elaborator/declared_classes.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
+#include "elaborator/class_member_names.h"
+#include "elaborator/class_specialization_walk.h"
+#include "elaborator/type_site_lookup.h"
+#include "elaborator/value_scopes.h"
+#include "parser/ast_class.h"
+#include "parser/ast_design.h"
+#include "parser/ast_type.h"
+
+namespace delta {
+
+const ClassScopeWalk& DeclaredClasses::UnitOf(const ClassDecl& cls) const {
+  const CompilationUnit& unit = UnitDeclaring(cls, among_);
+  const auto [kAt, kFresh] = units_.try_emplace(&unit, unit);
+  if (kFresh) kAt->second.WalkUnit(unit);
+  return kAt->second;
+}
+
+ScopedValue DeclaredClasses::TypeIn(const ClassDecl& cls,
+                                    const DataType& type) const {
+  const ClassScopeWalk& unit = UnitOf(cls);
+  return unit.Scopes().TypeOf(type, unit.MembersOf(cls));
+}
+
+bool DeclaredClasses::MayDeriveFrom(const ClassDecl& cls,
+                                    const ClassDecl& base) const {
+  std::vector<const ClassDecl*> reached{&cls};
+  for (std::size_t i = 0; i < reached.size(); ++i) {
+    const ClassDecl& at = *reached[i];
+    const ClassScopeWalk& unit = UnitOf(at);
+    const NameScope kHeader = HeaderScopeOf(at, unit.MembersOf(at));
+    for (const auto& [kScope, kName] : NamedBasesOf(at)) {
+      const ScopedValue kParent =
+          unit.Scopes().TypeOf(TypeNamed(kScope, kName), kHeader);
+      if (kParent.cls == nullptr || kParent.overridable || kParent.cls == &base)
+        return true;
+      if (!std::ranges::contains(reached, kParent.cls))
+        reached.push_back(kParent.cls);
+    }
+  }
+  return false;
+}
+
+}  // namespace delta

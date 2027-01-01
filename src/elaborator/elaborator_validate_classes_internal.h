@@ -20,6 +20,8 @@
 
 namespace delta {
 
+class DeclaredClasses;
+
 using TypeMap = std::unordered_map<std::string_view, DataTypeKind>;
 
 struct ClassScope {
@@ -34,9 +36,14 @@ const DataType* SpecializationArgument(const std::vector<DataType>& args,
                                        std::size_t index,
                                        std::string_view name);
 
+struct ClassTypes {
+  const DeclaredClasses& declared;
+  const TypedefMap& typedefs;
+};
+
 void ReportSpecializationOverrideMismatches(const DataType& type, SourceLoc loc,
                                             const CompilationUnit* unit,
-                                            const TypedefMap& typedefs,
+                                            const ClassTypes& types,
                                             DiagEngine& diag);
 
 inline const ModuleItem* MethodBody(const ModuleItem* method) {

@@ -581,4 +581,252 @@ endmodule
   }
 }
 
+TEST(VirtualOverrideTypes, AStructureIsTheOneItsClassSees) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  typedef struct { int a; } s_t;
+  typedef enum logic { A, B } e_t;
+  class base_t;
+    virtual function void f(s_t x);
+    endfunction
+    virtual function s_t g();
+    endfunction
+    virtual function void h(e_t x);
+    endfunction
+  endclass
+endpackage
+package b;
+  import p::*;
+  class base_t;
+    virtual function void f(s_t x);
+    endfunction
+  endclass
+endpackage
+package q;
+  typedef struct { int a; } s_t;
+  typedef enum logic { A, B } e_t;
+  typedef p::s_t same_t;
+  class like_t extends p::base_t;
+    virtual function void f(p::s_t x);
+    endfunction
+    virtual function same_t g();
+    endfunction
+    virtual function void h(p::e_t x);
+    endfunction
+  endclass
+  class unlike_t extends p::base_t;
+    virtual function void f(s_t x);
+    endfunction
+    virtual function s_t g();
+    endfunction
+    virtual function void h(e_t x);
+    endfunction
+  endclass
+  class through_import_t extends b::base_t;
+    virtual function void f(same_t x);
+    endfunction
+  endclass
+  class past_import_t extends b::base_t;
+    virtual function void f(s_t x);
+    endfunction
+  endclass
+endpackage
+module t;
+  if (1) begin : g
+    typedef p::s_t near_t;
+    typedef struct { int a; } far_t;
+    class like_t extends p::base_t;
+      virtual function void f(near_t x);
+      endfunction
+    endclass
+    class unlike_t extends p::base_t;
+      virtual function void f(far_t x);
+      endfunction
+    endclass
+  end
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 5U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override argument 'x' has mismatched type",
+                 {33, 37, 45, 58}, "8.20");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override has mismatched return type", {35},
+                 "8.20");
+}
+
+TEST(VirtualOverrideTypes, AClassIsTheOneItsClassSees) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  class k_t;
+  endclass
+  class base_t;
+    virtual function void f(k_t x);
+    endfunction
+    virtual function k_t g();
+      return null;
+    endfunction
+  endclass
+endpackage
+package q;
+  class k_t;
+  endclass
+  class d_t extends p::k_t;
+  endclass
+  class e_t extends d_t;
+  endclass
+  class like_t extends p::base_t;
+    virtual function void f(p::k_t x);
+    endfunction
+    virtual function p::k_t g();
+      return null;
+    endfunction
+  endclass
+  class derived_t extends p::base_t;
+    virtual function void f(p::k_t x);
+    endfunction
+    virtual function e_t g();
+      return null;
+    endfunction
+  endclass
+  class unlike_t extends p::base_t;
+    virtual function void f(k_t x);
+    endfunction
+    virtual function k_t g();
+      return null;
+    endfunction
+  endclass
+  class narrowed_t extends p::base_t;
+    virtual function void f(d_t x);
+    endfunction
+    virtual function p::k_t g();
+      return null;
+    endfunction
+  endclass
+endpackage
+module t;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 3U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override argument 'x' has mismatched type",
+                 {34, 41}, "8.20");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override has mismatched return type", {36},
+                 "8.20");
+}
+
+TEST(VirtualOverrideTypes, ATypedefThatHidesAnotherIsAnotherType) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct { int a; } s_t;
+class base_t;
+  virtual function void f(s_t x);
+  endfunction
+endclass
+class plain_t extends base_t;
+  virtual function void f(s_t x);
+  endfunction
+endclass
+module t;
+  typedef struct { int a; } s_t;
+  class like_t extends base_t;
+    virtual function void f($unit::s_t x);
+    endfunction
+  endclass
+  class unlike_t extends base_t;
+    virtual function void f(s_t x);
+    endfunction
+  endclass
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override argument 'x' has mismatched type",
+                 {17}, "8.20");
+}
+
+TEST(VirtualOverrideTypes, ATypeArgumentIsHeldAgainstTheBaseClasssType) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  typedef struct { int a; } s_t;
+  class base_t;
+    virtual function void f(s_t x);
+    endfunction
+  endclass
+endpackage
+class e_t #(type Y = p::s_t) extends p::base_t;
+  virtual function void f(Y x);
+  endfunction
+endclass
+module t;
+  typedef struct { int a; } s_t;
+  e_t #(p::s_t) a;
+  e_t #() b;
+  e_t #(s_t) c;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override argument 'x' of 'e_t::f' has "
+                 "mismatched type in this specialization",
+                 {16}, "8.20");
+}
+
+TEST(VirtualOverrideTypes, AnInterfaceClassIsTheOneItsClassSees) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  interface class i_t;
+  endclass
+  interface class j_t extends i_t;
+  endclass
+  class base_t;
+    virtual function void f(i_t x);
+    endfunction
+    virtual function i_t g();
+      return null;
+    endfunction
+  endclass
+endpackage
+package q;
+  interface class i_t;
+  endclass
+  class like_t extends p::base_t;
+    virtual function void f(p::i_t x);
+    endfunction
+    virtual function p::i_t g();
+      return null;
+    endfunction
+  endclass
+  class derived_t extends p::base_t;
+    virtual function void f(p::i_t x);
+    endfunction
+    virtual function p::j_t g();
+      return null;
+    endfunction
+  endclass
+  class unlike_t extends p::base_t;
+    virtual function void f(i_t x);
+    endfunction
+    virtual function i_t g();
+      return null;
+    endfunction
+  endclass
+endpackage
+module t;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override argument 'x' has mismatched type",
+                 {32}, "8.20");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "virtual method override has mismatched return type", {34},
+                 "8.20");
+}
+
 }  // namespace

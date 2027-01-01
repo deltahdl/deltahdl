@@ -708,6 +708,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/queue_dim.cpp
     elaborator/net_data_type.cpp
     elaborator/net_or_variable_type.cpp
+    elaborator/declared_classes.cpp
     elaborator/expression_self_type.cpp
     elaborator/expression_spelling.cpp
     elaborator/final_param_values.cpp

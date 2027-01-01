@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -12,12 +13,14 @@
 #include "common/source_loc.h"
 #include "elaborator/class_member_names.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/declared_classes.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -35,6 +38,7 @@ struct OwnedMethod {
 struct OverrideTypeContext {
   const ClassDecl* base;
   const ClassDecl* derived;
+  const DeclaredClasses& declared;
   const TypedefMap& typedefs;
   const CompilationUnit* unit;
   const std::unordered_map<std::string_view, DataType>* bound = nullptr;
@@ -96,17 +100,37 @@ static bool NamesTypeParameter(const DataType& type, const ClassDecl& cls) {
          cls.type_param_names.contains(type.type_name);
 }
 
+static DataType TypeWrittenIn(const ScopedValue& found, const DataType& type,
+                              const ClassDecl& cls,
+                              const TypedefMap& typedefs) {
+  const bool kFound = found.written != nullptr && !found.overridable;
+  return kFound ? *found.written : ResolvedType(type, cls, typedefs);
+}
+
+static bool NamesAClass(const ScopedValue& found) {
+  return found.cls != nullptr && !found.overridable;
+}
+
 static bool OverrideTypeMismatch(const DataType& base, const DataType& over,
                                  bool is_return,
                                  const OverrideTypeContext& ctx) {
-  DataType over_type = over;
-  if (NamesTypeParameter(over, *ctx.derived)) {
-    if (ctx.bound == nullptr) return false;
-    over_type = ctx.bound->at(over.type_name);
-  }
   if (NamesTypeParameter(base, *ctx.base)) return false;
-  const DataType kBase = ResolvedType(base, *ctx.base, ctx.typedefs);
-  const DataType kOver = ResolvedType(over_type, *ctx.derived, ctx.typedefs);
+  const bool kOfAnArgument = NamesTypeParameter(over, *ctx.derived);
+  if (kOfAnArgument && ctx.bound == nullptr) return false;
+  const DataType& over_type =
+      kOfAnArgument ? ctx.bound->at(over.type_name) : over;
+  const ScopedValue kBaseFound = ctx.declared.TypeIn(*ctx.base, base);
+  const ScopedValue kOverFound =
+      kOfAnArgument ? ScopedValue{} : ctx.declared.TypeIn(*ctx.derived, over);
+  if (NamesAClass(kBaseFound) && NamesAClass(kOverFound)) {
+    return kBaseFound.cls != kOverFound.cls &&
+           !(is_return &&
+             ctx.declared.MayDeriveFrom(*kOverFound.cls, *kBaseFound.cls));
+  }
+  const DataType kBase =
+      TypeWrittenIn(kBaseFound, base, *ctx.base, ctx.typedefs);
+  const DataType kOver =
+      TypeWrittenIn(kOverFound, over_type, *ctx.derived, ctx.typedefs);
   if (TypesMatch(kBase, kOver)) return false;
   return !is_return || kBase.kind != DataTypeKind::kNamed ||
          kOver.kind != DataTypeKind::kNamed ||
@@ -192,7 +216,7 @@ static std::unordered_map<std::string_view, DataType> SpecializationBindings(
 
 void ReportSpecializationOverrideMismatches(const DataType& type, SourceLoc loc,
                                             const CompilationUnit* unit,
-                                            const TypedefMap& typedefs,
+                                            const ClassTypes& types,
                                             DiagEngine& diag) {
   const ClassDecl* cls = FindClassDecl(type.type_name, unit);
   if (cls == nullptr || cls->type_param_names.empty()) return;
@@ -203,7 +227,8 @@ void ReportSpecializationOverrideMismatches(const DataType& type, SourceLoc loc,
     if (kBase.member == nullptr) continue;
     const auto& base_args = kBase.member->method->func_args;
     const auto& over_args = m->method->func_args;
-    const OverrideTypeContext kCtx{kBase.owner, cls, typedefs, unit, &kBound};
+    const OverrideTypeContext kCtx{kBase.owner,    cls,  types.declared,
+                                   types.typedefs, unit, &kBound};
     for (size_t i = 0; i < std::min(base_args.size(), over_args.size()); ++i) {
       if (!NamesTypeParameter(over_args[i].data_type, *cls) ||
           !OverrideTypeMismatch(base_args[i].data_type, over_args[i].data_type,
@@ -255,10 +280,18 @@ void ElaboratorClassRules::ValidateOneMethodOverride(const ClassDecl* cls,
   }
 
   if (base_virtual) {
-    ValidateOverrideSignature(base_virtual->method, method,
-                              {kBaseVirtual.owner, cls, typedefs_, unit_},
-                              diag_);
+    ValidateOverrideSignature(
+        base_virtual->method, method,
+        {kBaseVirtual.owner, cls, ClassesAsDeclared(), typedefs_, unit_},
+        diag_);
   }
+}
+
+const DeclaredClasses& ElaboratorClassRules::ClassesAsDeclared() {
+  if (declared_classes_ == nullptr) {
+    declared_classes_ = std::make_shared<DeclaredClasses>(*unit_);
+  }
+  return *declared_classes_;
 }
 
 void ElaboratorClassRules::ValidateVirtualMethodOverrides() {

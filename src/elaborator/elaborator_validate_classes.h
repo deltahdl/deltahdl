@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -18,6 +19,7 @@
 namespace delta {
 
 struct ClassScope;
+class DeclaredClasses;
 
 class ElaboratorClassRules : public ElaboratorOperationRules {
  protected:
@@ -25,6 +27,8 @@ class ElaboratorClassRules : public ElaboratorOperationRules {
       : ElaboratorOperationRules(arena, diag, unit) {}
 
   void RunPreElaborationClassValidations();
+
+  const DeclaredClasses& ClassesAsDeclared();
 
   void ValidateClassHandleOps(const ModuleDecl* decl);
 
@@ -133,6 +137,7 @@ class ElaboratorClassRules : public ElaboratorOperationRules {
       const std::unordered_set<std::string_view>& visible);
 
  private:
+  std::shared_ptr<const DeclaredClasses> declared_classes_;
   std::unordered_set<const ClassDecl*> static_method_bodies_checked_;
   std::unordered_set<std::string_view> keyword_typed_params_;
   std::unordered_set<const ClassDecl*> interface_signatures_awaiting_types_;

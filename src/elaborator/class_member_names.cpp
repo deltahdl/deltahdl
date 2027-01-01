@@ -42,7 +42,9 @@ void AddOwnMemberNames(const ClassDecl& cls,
   });
 }
 
-std::vector<std::pair<std::string_view, std::string_view>> BaseNames(
+}  // namespace
+
+std::vector<std::pair<std::string_view, std::string_view>> NamedBasesOf(
     const ClassDecl& cls) {
   std::vector<std::pair<std::string_view, std::string_view>> bases;
   if (!cls.base_class.empty()) {
@@ -54,8 +56,6 @@ std::vector<std::pair<std::string_view, std::string_view>> BaseNames(
   }
   return bases;
 }
-
-}  // namespace
 
 void SoleClassIndex::Build() const {
   if (built_) return;
@@ -136,7 +136,7 @@ bool SoleClassIndex::SelectableNames(
     work.pop_back();
     if (!seen.insert(walked).second) continue;
     AddOwnMemberNames(*walked, names, generated_);
-    for (const auto& [kScope, kName] : BaseNames(*walked)) {
+    for (const auto& [kScope, kName] : NamedBasesOf(*walked)) {
       const ClassDecl* base = FindFrom(*walked, kScope, kName);
       if (base == nullptr) return false;
       work.push_back(base);
