@@ -636,4 +636,44 @@ endmodule
                "1 4 7\n2 5 8\n3 6 9 9\n");
 }
 
+TEST(RowTypeKeySim, LeavesRowsOfAnotherSignOrWidthToTheDefault) {
+  ExpectOutput(R"(module t;
+  typedef int unsigned two_t [2];
+  int a [3][2];
+  int b [3][2] = '{two_t: two_t'{1, 2}, default: 8};
+  initial begin
+    a = '{two_t: two_t'{1, 2}, default: 8};
+    $display("%0d %0d, %0d %0d", a[0][0], a[2][1], b[0][0], b[2][1]);
+  end
+endmodule
+)",
+               "8 8, 8 8\n");
+  ExpectOutput(R"(module t;
+  typedef logic [7:0] two_t [2];
+  logic [15:0] a [3][2];
+  initial begin
+    a = '{two_t: two_t'{1, 2}, default: 16'h1234};
+    $display("%0d %0d", a[0][0], a[2][1]);
+  end
+endmodule
+)",
+               "4660 4660\n");
+}
+
+TEST(RowTypeKeySim, SetsRowsOfTheSameElements) {
+  ExpectOutput(R"(module t;
+  typedef int unsigned two_t [2];
+  typedef logic [7:0] byte_t [2];
+  int unsigned a [3][2];
+  logic [7:0] b [3][2];
+  initial begin
+    a = '{two_t: '{1, 2}, default: 8};
+    b = '{byte_t: '{1, 2}, default: 8};
+    $display("%0d %0d, %0d %0d", a[0][0], a[2][1], b[0][0], b[2][1]);
+  end
+endmodule
+)",
+               "1 2, 1 2\n");
+}
+
 }  // namespace

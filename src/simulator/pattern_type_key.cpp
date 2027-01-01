@@ -124,7 +124,8 @@ std::optional<PatternKeyType> ResolvePatternKeyType(std::string_view key,
 bool PatternKeyMatches(const PatternKeyType& key,
                        const PatternKeySubject& subject) {
   if (key.is_array || subject.is_array) return false;
-  if (!key.name.empty() && key.name == subject.type_name) return true;
+  const bool kNamed = !key.name.empty() && FindKeywordType(key.name) == nullptr;
+  if (kNamed && key.name == subject.type_name) return true;
   if (KindIn(kIntegralKinds, key.kind) &&
       KindIn(kIntegralKinds, subject.kind)) {
     PackedRange range = subject.range.value_or(PackedRange{});

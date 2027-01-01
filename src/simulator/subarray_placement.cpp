@@ -151,9 +151,7 @@ PatternKeySubject SubjectOfType(const DataType& type, SimContext& ctx,
       *DeclaredElementSubject(type, DeclaredTypeWidth(type, ctx),
                               DeclaredTypeIsSigned(type, ctx), ctx, arena);
   subject.kind = DeclaredTypeKind(type, ctx);
-  subject.type_name = type.kind == DataTypeKind::kNamed
-                          ? RenamedTypeName(TypeChainKey(type), ctx, arena)
-                          : std::string_view{};
+  subject.type_name = RenamedTypeName(TypeChainKey(type), ctx, arena);
   return subject;
 }
 
