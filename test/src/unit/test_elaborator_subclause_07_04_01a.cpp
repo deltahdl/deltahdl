@@ -698,4 +698,21 @@ TEST(PackedArrayValidation,
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(PackedArrayValidation,
+     DISABLED_FixedWidthIntegerPackedDimReportedInAQuery) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef byte T;
+  if (1) begin : g
+    initial #1 $display("sel %0d", $bits(T[3:0]));
+    int T = 3;
+    initial #2 $display("own %0d", T);
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kFixedWidth, 4, "7.4.1"));
+}
+
 }  // namespace

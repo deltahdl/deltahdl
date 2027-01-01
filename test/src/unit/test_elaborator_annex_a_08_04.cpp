@@ -222,4 +222,90 @@ TEST(PrimaryElaboration,
   EXPECT_EQ(params[1].resolved_value, 3);
 }
 
+TEST(PrimaryElaboration, DISABLED_ATypesNameIsNoValue) {
+  {
+    ElabFixture f;
+    ElaborateSrc(R"(module t;
+  localparam type T = byte;
+  if (1) begin : g
+    int y;
+    initial y = T;
+    int T;
+  end
+endmodule
+)",
+                 f);
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+    EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 5));
+  }
+  {
+    ElabFixture f;
+    ElaborateSrc(R"(module t;
+  localparam type T = byte;
+  if (1) begin : g
+    int y;
+    initial y = T;
+  end
+endmodule
+)",
+                 f);
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+    EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 5));
+  }
+  {
+    ElabFixture f;
+    ElaborateSrc(R"(module t;
+  typedef byte T;
+  if (1) begin : g
+    int y;
+    initial y = T;
+    initial #1 $display("%0d", y);
+  end
+endmodule
+)",
+                 f);
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+    EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 5));
+  }
+  {
+    ElabFixture f;
+    ElaborateSrc(R"(typedef byte UT;
+package pk;
+  typedef byte PT;
+endpackage
+class C;
+endclass
+module t;
+  import pk::*;
+  typedef byte T;
+  wire [7:0] w;
+  int y;
+  assign w = T;
+  initial y = T + 1;
+  initial if (T) y = 1;
+  initial $display("%0d", T);
+  initial T = 4;
+  initial y = UT;
+  initial y = PT;
+  initial y = pk::PT;
+  initial y = C;
+  initial begin
+    typedef byte B;
+    y = B;
+  end
+  function automatic int f(int a);
+    return T;
+  endfunction
+  initial y = f(T);
+  always @(T) y = 1;
+endmodule
+)",
+                 f);
+    EXPECT_EQ(f.diag.ErrorCount(), 13u);
+    for (uint32_t line : {12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 26, 28, 29}) {
+      EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), line));
+    }
+  }
+}
+
 }  // namespace
