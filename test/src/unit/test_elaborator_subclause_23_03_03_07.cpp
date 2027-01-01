@@ -875,4 +875,47 @@ TEST(DissimilarNetTypePortConnectionElaboration,
   }
 }
 
+TEST(DissimilarNetTypePortConnectionElaboration,
+     APortOfTheModuleIsWarnedOfLikeItsNets) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(inout wand w);
+endmodule
+module d(inout wand logic w);
+endmodule
+module e(inout uwire w);
+endmodule
+module mid(inout wor w, inout wire k, input uwire n);
+  c u(.w(w));
+  d v(.w(w));
+  e x(.w(k));
+  e y(.w(n));
+endmodule
+module t;
+  wor w;
+  wire k;
+  uwire n;
+  c a(.w(w));
+  d b(.w(w));
+  e x(.w(k));
+  e y(.w(n));
+  mid m(w, k, n);
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "port 'w' connected between dissimilar net types",
+                              8, "23.3.3.7"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "port 'w' connected between dissimilar net types",
+                              9, "23.3.3.7"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "port 'w' connected between dissimilar net types",
+                              17, "23.3.3.7"));
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "port 'w' connected between dissimilar net types",
+                              18, "23.3.3.7"));
+  EXPECT_EQ(WarningCount(f.diag), 4u);
+}
+
 }  // namespace

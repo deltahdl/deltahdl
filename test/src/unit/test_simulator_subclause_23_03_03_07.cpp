@@ -203,4 +203,53 @@ TEST(CollapsedNetDelayRun, AnUnconnectedTriregKeepsItsChargeStrength) {
       "Sm1\n");
 }
 
+TEST(DissimilarNetTypePortConnectionSimulation,
+     APortPassedOnTakesTheDominatingType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module a(inout wand w);
+  assign w = 1;
+  initial #1 $write("%b ", w);
+endmodule
+module mida(inout wire w);
+  assign w = 0;
+  a u(.w(w));
+  initial #2 $write("%b ", w);
+endmodule
+module o(inout wor w);
+  assign w = 1;
+  initial #4 $write("%b ", w);
+endmodule
+module mido(inout w);
+  assign w = 0;
+  o u(.w(w));
+  initial #5 $write("%b ", w);
+endmodule
+module n(inout wand w);
+  assign w = 1;
+  initial #7 $write("%b ", w);
+endmodule
+module midn(w);
+  inout w;
+  wire w;
+  assign w = 0;
+  n u(.w(w));
+  initial #8 $write("%b ", w);
+endmodule
+module t;
+  wire p, q, r;
+  mida m(.w(p));
+  mido k(.w(q));
+  midn h(.w(r));
+  initial begin
+    #3 $display("%b", p);
+    #3 $display("%b", q);
+    #3 $display("%b", r);
+  end
+endmodule
+)",
+                       f),
+            "0 0 0\n1 1 1\n0 0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

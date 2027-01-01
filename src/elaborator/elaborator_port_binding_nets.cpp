@@ -136,7 +136,12 @@ static void CheckMatchingNettypePorts(
 
 static void RetypeNet(RtlirModule* parent_mod, std::string_view name,
                       NetType type) {
-  std::ranges::find(parent_mod->nets, name, &RtlirNet::name)->net_type = type;
+  const auto kNet = std::ranges::find(parent_mod->nets, name, &RtlirNet::name);
+  if (kNet != parent_mod->nets.end()) kNet->net_type = type;
+  for (RtlirPort& port : parent_mod->ports) {
+    if (port.name == name && port.net_type != NetType::kNone)
+      port.net_type = type;
+  }
 }
 
 static void CollapseOneDissimilarNetType(

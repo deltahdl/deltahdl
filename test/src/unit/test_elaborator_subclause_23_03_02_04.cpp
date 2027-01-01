@@ -833,4 +833,58 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(WildcardConnectionRules, APortOfTheModuleIsComparedByItsNetType) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(inout wand w);
+endmodule
+module mid(inout wor w);
+  c u(.w);
+  c v(.*);
+  c x(.w(w));
+endmodule
+module t;
+  wor w;
+  mid m(w);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.w' between dissimilar net types", 4,
+      "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.w' between dissimilar net types", 5,
+      "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "port 'w' connected between dissimilar net types",
+                              6, "23.3.3.7"));
+  EXPECT_EQ(WarningCount(f.diag), 1u);
+}
+
+TEST(WildcardConnectionRules, APortOfTheInnerPortsNetTypeIsPassedOn) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(inout wand w);
+endmodule
+module mid(inout wand w);
+  c u(.w);
+  c v(.*);
+endmodule
+module low(inout wire w);
+  c u(.w);
+  c v(.*);
+endmodule
+module t;
+  wand w;
+  wire k;
+  mid m(w);
+  low n(k);
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(WarningCount(f.diag), 0u);
+}
+
 }  // namespace

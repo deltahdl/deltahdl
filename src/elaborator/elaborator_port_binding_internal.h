@@ -37,6 +37,9 @@ inline NetType FindSignalNetType(std::string_view name,
   for (const auto& n : mod->nets) {
     if (n.name == name) return n.net_type;
   }
+  for (const auto& p : mod->ports) {
+    if (p.name == name) return p.net_type;
+  }
   return NetType::kNone;
 }
 
