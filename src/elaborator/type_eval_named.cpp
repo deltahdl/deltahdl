@@ -176,6 +176,7 @@ DataType EnumBaseType(const DataType& enumeration) {
     base.type_name = enumeration.enum_base_name;
   } else if (enumeration.enum_base_kind == DataTypeKind::kImplicit) {
     base.kind = DataTypeKind::kInt;
+    base.is_signed = true;
   } else {
     base.kind = enumeration.enum_base_kind;
     base.is_signed = enumeration.is_signed;

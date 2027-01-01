@@ -10,6 +10,50 @@
 
 namespace {
 
+TEST(TypeOperatorOperandElaboration, AnEnumerationGivesItsBaseType) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  typedef enum { C, D } n_t;
+  typedef logic [2:0] b_t;
+  typedef enum b_t { E, F } m_t;
+  typedef enum bit [3:0] { G, H } o_t;
+  typedef o_t [1:0] p_t;
+  n_t n;
+  m_t m;
+  o_t o;
+  p_t p;
+  int i;
+  c_t #(type(n + n)) a = new;
+  c_t #(type(-n)) b = new;
+  c_t #(type(n + i)) c = new;
+  c_t #(type(m | m)) d = new;
+  c_t #(type(o | o)) e = new;
+  c_t #(type(p | p)) f = new;
+  c_t #(int) u = new;
+  c_t #(int unsigned) v = new;
+  c_t #(logic [2:0]) w = new;
+  c_t #(bit [3:0]) x = new;
+  initial begin
+    a.s = u.s;
+    b.s = u.s;
+    c.s = u.s;
+    d.s = w.s;
+    e.s = x.s;
+    a.s = v.s;
+    b.s = v.s;
+    c.s = v.s;
+    d.s = x.s;
+    e.s = w.s;
+    f.s = x.s;
+  end
+endmodule
+)",
+                           {32, 33, 34, 35, 36, 37});
+}
+
 std::string ChainOfTypes(std::string_view lifetime, int steps,
                          std::string_view second_operand) {
   std::string chain = std::format("  {}P v0;\n", lifetime);
