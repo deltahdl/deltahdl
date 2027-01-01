@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <map>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -31,6 +32,9 @@ namespace {
 
 using PackedRanges = std::vector<std::pair<Expr*, Expr*>>;
 
+using TypedOperands =
+    std::map<std::pair<const Expr*, const NameScope*>, std::optional<DataType>>;
+
 void TakeRanges(const PackedRanges& ranges, DataType& type) {
   type.packed_dim_left = nullptr;
   type.packed_dim_right = nullptr;
@@ -42,8 +46,9 @@ void TakeRanges(const PackedRanges& ranges, DataType& type) {
 
 class OperandTyping {
  public:
-  OperandTyping(const NameScope& where, const OperandPlaces& places, int depth)
-      : where_(where), places_(places), depth_(depth) {}
+  OperandTyping(const NameScope& where, const OperandPlaces& places,
+                TypedOperands& typed)
+      : where_(where), places_(places), typed_(typed) {}
 
   std::optional<DataType> TypeOf(const Expr& operand) const;
 
@@ -51,6 +56,8 @@ class OperandTyping {
   std::optional<DataType> ReferredTo(const Expr& reference) const;
 
   std::optional<DataType> ConvertedTo(const Expr& target) const;
+
+  const std::optional<DataType>& TypeBehind(const ScopedValue& value) const;
 
   std::optional<DeclaredValue> Declared(const ScopedValue& value) const;
 
@@ -74,7 +81,7 @@ class OperandTyping {
 
   const NameScope& where_;
   const OperandPlaces& places_;
-  int depth_;
+  TypedOperands& typed_;
 };
 
 Expr* OperandTyping::Number(std::int64_t value) const {
@@ -207,12 +214,21 @@ std::optional<DataType> OperandTyping::ElementOf(
   }
 }
 
+const std::optional<DataType>& OperandTyping::TypeBehind(
+    const ScopedValue& value) const {
+  const auto [kAt, kFresh] = typed_.try_emplace({value.operand, value.where});
+  if (kFresh) {
+    kAt->second =
+        OperandTyping(*value.where, places_, typed_).TypeOf(*value.operand);
+  }
+  return kAt->second;
+}
+
 std::optional<DeclaredValue> OperandTyping::Declared(
     const ScopedValue& value) const {
   std::optional<DataType> element;
-  if (value.operand != nullptr && depth_ < kDeepestChain) {
-    element =
-        OperandTyping(*value.where, places_, depth_ + 1).TypeOf(*value.operand);
+  if (value.operand != nullptr) {
+    element = TypeBehind(value);
   } else if (value.written != nullptr) {
     element = ElementOf(value);
   }
@@ -287,7 +303,8 @@ std::optional<DataType> OperandTyping::TypeOf(const Expr& operand) const {
 
 std::optional<DataType> OperandType(const ScopedValue& type,
                                     const OperandPlaces& places) {
-  return OperandTyping(*type.where, places, 0).TypeOf(*type.operand);
+  TypedOperands typed;
+  return OperandTyping(*type.where, places, typed).TypeOf(*type.operand);
 }
 
 }  // namespace delta

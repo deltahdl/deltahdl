@@ -193,8 +193,6 @@ struct GenerateBlockScope {
   NameScope block = {};
 };
 
-inline constexpr int kDeepestChain = 64;
-
 class BaseClassClimb {
  public:
   bool NeverEnds(const NameScope& at);
