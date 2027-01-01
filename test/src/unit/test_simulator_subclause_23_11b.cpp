@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -133,7 +134,7 @@ bind c m #(3) w(.v(C));
 }
 
 TEST(BindConnectionRun, ANameTheBindCannotSeeIsNotConnected) {
-  const std::string unit = R"(package pk;
+  const std::string kUnit = R"(package pk;
   int z = 2;
   int y = 3;
 endpackage
@@ -157,7 +158,7 @@ module top;
   cpu c();
 endmodule
 )";
-  for (const auto& [name, held] :
+  for (const auto& [kName, kHeld] :
        std::vector<std::pair<std::string, std::string>>{{"z", "2\n"},
                                                         {"y", "3\n"},
                                                         {"d", "4\n"},
@@ -167,9 +168,15 @@ endmodule
                                                         {"P", "8\n"},
                                                         {"M", "9\n"}}) {
     SimFixture f;
-    const std::string shown =
-        RunCapture(unit + "bind cpu mon r(" + name + ");\n", f);
-    EXPECT_TRUE(f.diag.HasErrors() || shown != held) << name;
+    const std::string kShown =
+        RunCapture(kUnit + "bind cpu mon r(" + kName + ");\n", f);
+    if (f.diag.HasErrors()) {
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "references undeclared signal '" + kName + "'",
+                                24, "23.11"));
+    } else {
+      EXPECT_NE(kShown, kHeld) << kName;
+    }
   }
 }
 
