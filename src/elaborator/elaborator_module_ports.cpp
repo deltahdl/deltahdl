@@ -250,6 +250,13 @@ static bool DeclareVariableSizePortObject(const ModuleDecl* decl,
   return true;
 }
 
+static const DataType* PackedArrayTypeOf(const PortDecl& port,
+                                         const PortElabContext& ctx) {
+  const DataType* aggregate = ResolvedAggregateType(
+      port.data_type, ctx.typedefs, ctx.param_scope, ctx.arena);
+  return aggregate != nullptr ? aggregate : &port.data_type;
+}
+
 static const DataType* ResolvedPortAggregate(const ModuleDecl* decl,
                                              const PortDecl& port,
                                              const RtlirPort& rp,
@@ -357,7 +364,6 @@ static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
   rp.declared_type = &port.data_type;
   SetPortWidth(port, width, rp);
   rp.port_expr = port.port_expr;
-  if (port.data_type.packed_dim_left != nullptr) rp.dtype = &port.data_type;
   rp.is_var = port_is_var;
   rp.is_interconnect = port.data_type.is_interconnect;
   if (!port_is_var) rp.net_type = WrittenNetType(port.data_type);
@@ -421,6 +427,8 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   uint32_t width = EvalTypeWidth(port.data_type, ctx.typedefs, ctx.param_scope);
   RtlirPort rp =
       BuildRtlirPortBase(port, port_is_var, width, ctx.param_scope, ctx.diag);
+  if (port.data_type.packed_dim_left != nullptr)
+    rp.dtype = PackedArrayTypeOf(port, ctx);
   rp.is_signed = IsSignedAsAWhole(port.data_type, ctx.typedefs);
   rp.selected_is_signed = rp.is_signed;
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);

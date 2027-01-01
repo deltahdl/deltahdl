@@ -351,7 +351,7 @@ TEST(NetDataType, ImportedAndAnonymousStructNetsCarryTheirAggregates) {
   EXPECT_EQ(memsig->dtype->struct_members[0].name, "ecc");
 }
 
-TEST(NetDataType, StructNetWithADimensionCarriesNoAggregate) {
+TEST(NetDataType, StructNetCarriesItsAggregateUnderAPackedDimensionAlone) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "module m;\n"
@@ -370,7 +370,7 @@ TEST(NetDataType, StructNetWithADimensionCarriesNoAggregate) {
   ASSERT_NE(v, nullptr);
   ASSERT_NE(v->dtype, nullptr);
   EXPECT_NE(v->dtype->packed_dim_left, nullptr);
-  EXPECT_TRUE(v->dtype->struct_members.empty());
+  EXPECT_EQ(v->dtype->struct_members.size(), 2u);
 }
 
 void ExpectNetDimensionReported(const std::string& items) {

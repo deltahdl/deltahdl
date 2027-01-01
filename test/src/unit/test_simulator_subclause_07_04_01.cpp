@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -790,6 +791,51 @@ endmodule
                        f),
             "65535 0 -1\n65535 0 -1\n65535 0 -1\n65535 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PackedArrayOfANamedStructure, HoldsItsMembers) {
+  ExpectEachPrints({
+      {R"(module t;
+  typedef struct packed {logic [7:0] hi; logic [7:0] lo;} two;
+  two [1:0] y;
+  initial begin
+    y = 32'h5A00_00A5;
+    $write("%h %h ", y[0].lo, y[1].hi);
+    y[0].hi = 8'h77;
+    $display("%h", y[0]);
+  end
+endmodule
+)",
+       "a5 5a 77a5\n"},
+      {R"(module t;
+  typedef struct packed {logic [7:0] hi; logic [7:0] lo;} two;
+  wire two [1:0] y;
+  assign y = 32'h5A00_00A5;
+  initial #1 $display("%h %h", y[0].lo, y[1].hi);
+endmodule
+)",
+       "a5 5a\n"},
+      {R"(typedef struct packed {logic [7:0] hi; logic [7:0] lo;} two;
+module mid(input two [1:0] y);
+  initial #1 $display("%h %h", y[0].lo, y[1].hi);
+endmodule
+module t;
+  mid m(.y(32'h5A00_00A5));
+endmodule
+)",
+       "a5 5a\n"},
+      {R"(module t;
+  typedef struct packed {logic [3:0] hi; logic [3:0] lo;} two;
+  typedef two [1:0] pair;
+  pair [2:1] y;
+  initial begin
+    y = 32'h1020_300b;
+    $display("%h %h %h", y[2][1].hi, y[2][0].hi, y[1][0].lo);
+  end
+endmodule
+)",
+       "1 2 b\n"},
+  });
 }
 
 }  // namespace

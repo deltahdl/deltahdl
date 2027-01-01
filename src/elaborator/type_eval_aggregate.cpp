@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -14,6 +15,23 @@
 
 namespace delta {
 
+static void StackPackedDims(const DataType& use, const TypedefMap& typedefs,
+                            DataType& aggregate) {
+  std::vector<std::pair<Expr*, Expr*>> dims;
+  for (const DataType* at = &use; at != nullptr;
+       at = at->kind == DataTypeKind::kNamed ? FindNamedType(*at, typedefs)
+                                             : nullptr) {
+    if (at->packed_dim_left == nullptr) continue;
+    dims.emplace_back(at->packed_dim_left, at->packed_dim_right);
+    dims.insert(dims.end(), at->extra_packed_dims.begin(),
+                at->extra_packed_dims.end());
+  }
+  if (dims.empty()) return;
+  aggregate.packed_dim_left = dims.front().first;
+  aggregate.packed_dim_right = dims.front().second;
+  aggregate.extra_packed_dims.assign(dims.begin() + 1, dims.end());
+}
+
 const DataType* ResolvedAggregateType(const DataType& dtype,
                                       const TypedefMap& typedefs,
                                       const ScopeMap& scope, Arena& arena) {
@@ -24,6 +42,7 @@ const DataType* ResolvedAggregateType(const DataType& dtype,
   }
   if (d->struct_members.empty()) return nullptr;
   auto* copy = arena.Create<DataType>(*d);
+  StackPackedDims(dtype, typedefs, *copy);
   FoldMemberDims(*copy, scope, arena);
   ResolveNestedAggregateTypes(*copy, typedefs, arena, &scope);
   return copy;

@@ -502,14 +502,16 @@ static void CarryNetArrayDims(
 static const DataType* NetDeclaredType(const ModuleItem* item,
                                        const TypedefMap& typedefs,
                                        const ScopeMap& scope, Arena& arena) {
+  const DataType* aggregate =
+      item->unpacked_dims.empty()
+          ? ResolvedAggregateType(item->data_type, typedefs, scope, arena)
+          : nullptr;
+  if (aggregate != nullptr) return aggregate;
   if (item->data_type.packed_dim_left != nullptr ||
       !item->data_type.extra_packed_dims.empty()) {
     return &item->data_type;
   }
   if (!item->unpacked_dims.empty()) return nullptr;
-  const DataType* aggregate =
-      ResolvedAggregateType(item->data_type, typedefs, scope, arena);
-  if (aggregate != nullptr) return aggregate;
   return NamedPackedVectorType(item->data_type, typedefs, arena);
 }
 
