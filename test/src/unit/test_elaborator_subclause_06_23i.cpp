@@ -10,6 +10,37 @@
 
 namespace {
 
+TEST(TypeOperatorOperandElaboration, ASizeCastHasTheSizeItNames) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  parameter int P = 5;
+  logic [7:0] u;
+  bit signed [7:0] v;
+  c_t #(type(5'(u))) a = new;
+  c_t #(type(P'(u))) b = new;
+  c_t #(type((P + 1)'(u))) c = new;
+  c_t #(type(5'(v))) d = new;
+  c_t #(logic [4:0]) w = new;
+  c_t #(logic [5:0]) x = new;
+  c_t #(bit signed [4:0]) y = new;
+  initial begin
+    a.s = w.s;
+    b.s = w.s;
+    c.s = x.s;
+    d.s = y.s;
+    a.s = x.s;
+    b.s = x.s;
+    c.s = w.s;
+    d.s = w.s;
+  end
+endmodule
+)",
+                           {21, 22, 23, 24});
+}
+
 TEST(TypeOperatorOperandElaboration, AnEnumerationGivesItsBaseType) {
   ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
   typedef struct { int a; } s_t;

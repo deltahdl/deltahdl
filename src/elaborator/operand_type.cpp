@@ -252,8 +252,12 @@ std::optional<DataType> OperandTyping::ReferredTo(const Expr& reference) const {
 }
 
 std::optional<DataType> OperandTyping::ConvertedTo(const Expr& target) const {
-  if (places_.scopes.ConstantNamedBy(target, where_) != ConstantKind::kNone)
+  const bool kIsAName =
+      target.kind == ExprKind::kIdentifier || target.is_scope_resolution;
+  if (!kIsAName ||
+      places_.scopes.ConstantNamedBy(target, where_) != ConstantKind::kNone) {
     return std::nullopt;
+  }
   return WholeTypeOf(Declared(places_.scopes.ValueOf(target, where_)));
 }
 
