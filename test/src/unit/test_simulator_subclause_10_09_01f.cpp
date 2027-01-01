@@ -676,4 +676,109 @@ endmodule
                "1 2, 1 2\n");
 }
 
+TEST(DefaultThatIsNoStructureSim, SpreadsAConditionalAndASelectOverTheMembers) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  bit c;
+  s_t m [2];
+  s_t n [2][2];
+  initial begin
+    c = 1;
+    m = '{default: c ? 5 : 6};
+    n = '{default: c ? 5 : 6};
+    $display("%0d %0d, %0d %0d", m[1].a, m[1].b, n[1][0].a, n[1][0].b);
+  end
+endmodule
+)",
+               "5 5, 5 5\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  logic [7:0] w;
+  s_t m [2];
+  s_t n [2][2];
+  initial begin
+    w = 8'h34;
+    m = '{default: w[2]};
+    n = '{default: w[2]};
+    $display("%0d %0d, %0d %0d", m[1].a, m[1].b, n[1][0].a, n[1][0].b);
+  end
+endmodule
+)",
+               "1 1, 1 1\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  logic [7:0] w;
+  s_t m [2];
+  s_t n [2][2];
+  initial begin
+    w = 8'h34;
+    m = '{default: w[7:4]};
+    n = '{default: w[7:4]};
+    $display("%0d %0d, %0d %0d", m[1].a, m[1].b, n[1][0].a, n[1][0].b);
+  end
+endmodule
+)",
+               "3 3, 3 3\n");
+}
+
+TEST(DefaultThatIsNoStructureSim, SpreadsAConditionalOfPackedStructures) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct packed { logic [3:0] h; logic [3:0] l; } p_t;
+  typedef struct packed { logic [1:0] t; logic [5:0] u; } r_t;
+  bit c;
+  p_t p;
+  s_t m [2];
+  initial begin
+    c = 1;
+    p = 8'h25;
+    m = '{default: c ? p : 8'h12};
+    $display("%0h %0h", m[1].a, m[1].b);
+  end
+endmodule
+)",
+               "25 25\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct packed { logic [3:0] h; logic [3:0] l; } p_t;
+  typedef struct packed { logic [1:0] t; logic [5:0] u; } r_t;
+  bit c;
+  p_t p;
+  r_t r;
+  s_t m [2];
+  s_t k [2];
+  initial begin
+    c = 1;
+    p = 8'h25;
+    r = 8'h47;
+    m = '{default: c ? p : r};
+    k = '{default: c ? r : p};
+    $display("%0h %0h, %0h %0h", m[1].a, m[1].b, k[1].a, k[1].b);
+  end
+endmodule
+)",
+               "25 25, 47 47\n");
+}
+
+TEST(DefaultThatIsNoStructureSim, SpreadsThemOverAMembersStructure) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { s_t in; int n; } o_t;
+  bit c;
+  logic [7:0] w;
+  o_t x, y, z;
+  initial begin
+    c = 1;
+    w = 8'h34;
+    x = '{n: 0, default: c ? 5 : 6};
+    y = '{n: 0, default: w[2]};
+    z = '{n: 0, default: w[7:4]};
+    $display("%0d %0d, %0d %0d, %0d %0d", x.in.a, x.in.b, y.in.a, y.in.b,
+        z.in.a, z.in.b);
+  end
+endmodule
+)",
+               "5 5, 1 1, 3 3\n");
+}
+
 }  // namespace
