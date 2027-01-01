@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
@@ -928,6 +929,22 @@ TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "method 'set' called through the null handle 'x'",
                             8, "8.4"));
+}
+
+TEST(PartOfAnInputVariable, TheBitsBesideThePortAreFree) {
+  ExpectEachPrints({
+      {R"(module mid(input .w(x[0]));
+  logic [2:0] x;
+  assign x[1] = 1;
+  initial x[2] = 0;
+endmodule
+module t;
+  mid m(.w(1'b1));
+  initial #1 $display("%b", m.x);
+endmodule
+)",
+       "011\n"},
+  });
 }
 
 }  // namespace

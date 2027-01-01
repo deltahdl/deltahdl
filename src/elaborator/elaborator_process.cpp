@@ -500,6 +500,79 @@ static void CheckContProcElementMix(
   }
 }
 
+struct InputTarget {
+  std::string prefix;
+  bool whole;
+};
+
+static void AddPartsBehind(const Expr* expr, ClassPropertyDriverNames& names,
+                           std::vector<InputTarget>& inputs) {
+  for (const Expr* part : expr->elements) AddPartsBehind(part, names, inputs);
+  std::string prefix = names.DriverPrefix(expr);
+  const bool kWhole = expr->kind == ExprKind::kIdentifier;
+  if (!prefix.empty()) inputs.push_back({std::move(prefix), kWhole});
+}
+
+static std::vector<InputTarget> InputTargets(
+    const ModuleDecl* decl, const RtlirModule& mod,
+    const std::unordered_set<std::string>& nets,
+    ClassPropertyDriverNames& names) {
+  std::vector<InputTarget> inputs;
+  for (const RtlirPort& port : mod.ports) {
+    if (port.direction != Direction::kInput) continue;
+    if (!port.is_explicit_named) {
+      inputs.push_back({std::string(port.name), true});
+    } else if (!decl->is_non_ansi_ports && port.port_expr != nullptr) {
+      AddPartsBehind(port.port_expr, names, inputs);
+    }
+  }
+  for (const PortDecl& port : decl->port_expr_objects) {
+    if (port.direction == Direction::kInput)
+      inputs.push_back({std::string(port.name), true});
+  }
+  std::erase_if(inputs, [&](const InputTarget& input) {
+    return nets.contains(
+        input.prefix.substr(0, input.prefix.find_first_of(".[")));
+  });
+  return inputs;
+}
+
+static void ReportAssignedInput(SourceLoc loc, std::string_view written,
+                                DiagEngine& diag) {
+  diag.Error(loc,
+             std::format("'{}' is assigned by an input port and cannot be the "
+                         "target of an assignment",
+                         written),
+             Subclause("6.5"));
+}
+
+static void CheckPartsOfInputs(const ModuleDecl* decl,
+                               const std::vector<InputTarget>& inputs,
+                               const std::vector<ContTarget>& conts,
+                               ClassPropertyDriverNames& names,
+                               DiagEngine& diag) {
+  for (const ContTarget& target : conts) {
+    if (std::ranges::any_of(inputs, [&](const InputTarget& input) {
+          return (target.aggregate || !input.whole) &&
+                 PrefixesOverlap(input.prefix, target.prefix);
+        }))
+      ReportAssignedInput(target.loc, target.written, diag);
+  }
+  const DriverPrefixer kJudged = [&](const Expr* target) {
+    std::string prefix = names.DriverPrefix(target);
+    if (std::ranges::any_of(inputs, [&](const InputTarget& input) {
+          return !input.whole && PrefixesOverlap(input.prefix, prefix);
+        }))
+      ReportAssignedInput(target->range.start, prefix, diag);
+    return prefix;
+  };
+  std::unordered_set<std::string> judged;
+  for (const ModuleItem* item : decl->items) {
+    if (IsProceduralItemKind(item->kind))
+      CollectStmtLhsPrefixes(item->body, judged, kJudged);
+  }
+}
+
 void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
                                               RtlirModule* mod) {
   ScopeMap scope = BuildConstantScope(mod);
@@ -517,6 +590,8 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
   CollectAggregateDriverTargets(decl, names, nets, conts, proc_prefixes);
   CheckOverlappingContTargets(conts, diag_);
   CheckContProcElementMix(conts, proc_prefixes, diag_);
+  CheckPartsOfInputs(decl, InputTargets(decl, *mod, nets, names), conts, names,
+                     diag_);
 }
 
 }  // namespace delta

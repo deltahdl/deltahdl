@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 namespace {
@@ -302,6 +303,51 @@ endmodule
       "variable 'y' driven by both output port and continuous assignment", 8,
       "6.5"));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PartOfAnInputVariable, IsAssignedByThePortAlone) {
+  ExpectEachReported("6.5", {
+                                {R"(module mid(input var logic [1:0] x);
+  assign x[1] = 1;
+endmodule
+)",
+                                 "'x[1]' is assigned by an input port and "
+                                 "cannot be the target of an assignment",
+                                 2},
+                                {R"(module mid(.w(x[0]));
+  input [1:0] x;
+  logic [1:0] x;
+  assign x[1] = 1;
+endmodule
+)",
+                                 "'x[1]' is assigned by an input port and "
+                                 "cannot be the target of an assignment",
+                                 4},
+                                {R"(module mid(input .w(x[0]));
+  logic [1:0] x;
+  assign x[0] = 1;
+endmodule
+)",
+                                 "'x[0]' is assigned by an input port and "
+                                 "cannot be the target of an assignment",
+                                 3},
+                                {R"(module mid(input .w(x[0]));
+  logic [1:0] x;
+  initial x[0] = 1;
+endmodule
+)",
+                                 "'x[0]' is assigned by an input port and "
+                                 "cannot be the target of an assignment",
+                                 3},
+                                {R"(module mid(input .w(x[0]));
+  logic [1:0] x;
+  assign x = 1;
+endmodule
+)",
+                                 "'x' is assigned by an input port and cannot "
+                                 "be the target of an assignment",
+                                 3},
+                            });
 }
 
 }  // namespace
