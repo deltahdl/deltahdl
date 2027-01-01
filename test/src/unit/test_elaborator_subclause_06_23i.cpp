@@ -253,4 +253,80 @@ endmodule
                            {28, 29, 30, 31, 32});
 }
 
+TEST(TypeOperatorOperandElaboration, SelfGivesAProcess) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  c_t #(type(process::self())) x = new;
+  c_t #(process) y = new;
+  c_t #(semaphore) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {11});
+}
+
+TEST(TypeOperatorOperandElaboration, ADesignsOwnProcessClassHasItsOwnSelf) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class process;
+  static function byte self();
+    return 1;
+  endfunction
+endclass
+module t;
+  c_t #(type(process::self())) x = new;
+  c_t #(type(std::process::self())) w = new;
+  c_t #(byte) y = new;
+  c_t #(std::process) v = new;
+  c_t #(process) z = new;
+  initial begin
+    x.s = y.s;
+    w.s = v.s;
+    x.s = z.s;
+    w.s = z.s;
+  end
+endmodule
+)",
+                           {19, 20});
+}
+
+TEST(TypeOperatorOperandElaboration, AProcessStateAddedToAnIntIsAccepted) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  int i;
+  c_t #(type(i + process::RUNNING)) x = new;
+  c_t #(int) y = new;
+  initial x.s = y.s;
+endmodule
+)",
+                           {});
+}
+
+TEST(TypeOperatorOperandElaboration,
+     DISABLED_AProcessStateAddedToAnIntIsNoByte) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  int i;
+  c_t #(type(i + process::RUNNING)) x = new;
+  c_t #(byte) y = new;
+  initial x.s = y.s;
+endmodule
+)",
+                           {9});
+}
+
 }  // namespace

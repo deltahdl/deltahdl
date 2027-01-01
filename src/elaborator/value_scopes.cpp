@@ -889,8 +889,12 @@ ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
 
 ScopedValue ValueScopes::ValueBehindScope(const Expr& name,
                                           const NameScope& scope) const {
+  const ScopedValue kHolder = TypeNamedBy(*name.lhs, scope);
+  const bool kOfAProcess =
+      kHolder.cls == nullptr && kHolder.std_class == "process";
+  if (kOfAProcess && name.rhs->text == "self") return kHolder;
   ScopedValue value = ValueOfSymbol(SymbolNamedBy(name, scope));
-  HandOnGivenOfObject(TypeNamedBy(*name.lhs, scope), name.rhs->text, value);
+  HandOnGivenOfObject(kHolder, name.rhs->text, value);
   return value;
 }
 
