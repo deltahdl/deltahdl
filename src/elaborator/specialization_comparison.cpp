@@ -164,21 +164,21 @@ void KnownSpecialization::Declare(std::string_view name,
 }
 
 ArgumentSurroundings SpecializationComparison::Around(
-    const NameScope& place, const WrittenSpecialization* within,
+    const NameScope& place, const GivenSpecialization* within,
     const RtlirModule* instance) const {
   if (place.cls == nullptr)
     return SurroundingsOf(place, instance, scopes_, design_);
-  const WrittenSpecialization kUnknown{.given = nullptr,
-                                       .given_in = nullptr,
-                                       .members = &place,
-                                       .within = nullptr};
-  const WrittenSpecialization* known = NearestOf(place, within);
+  const GivenSpecialization kUnknown{.given = nullptr,
+                                     .given_in = nullptr,
+                                     .members = &place,
+                                     .within = nullptr};
+  const GivenSpecialization* known = NearestOf(place, within);
   return Specialize(known == nullptr ? kUnknown : *known, instance).inside;
 }
 
-void SpecializationComparison::TakeArguments(
-    const WrittenSpecialization& written, const ArgumentSurroundings& around,
-    KnownSpecialization& known) const {
+void SpecializationComparison::TakeArguments(const GivenSpecialization& written,
+                                             const ArgumentSurroundings& around,
+                                             KnownSpecialization& known) const {
   std::unordered_map<std::string_view, std::size_t> types;
   std::size_t place = 0;
   for (const ParameterWritten& parameter : ParametersOf(*written.members)) {
@@ -211,9 +211,9 @@ void SpecializationComparison::TakeArguments(
   }
 }
 
-void SpecializationComparison::TakeInherited(
-    const WrittenSpecialization& written, int derived,
-    KnownSpecialization& known) const {
+void SpecializationComparison::TakeInherited(const GivenSpecialization& written,
+                                             int derived,
+                                             KnownSpecialization& known) const {
   if (written.members->cls->base_class.empty() || derived == kDeepestChain)
     return;
   ScopedValue base = scopes_.BaseValueOf(*written.members);
@@ -231,7 +231,7 @@ void SpecializationComparison::TakeInherited(
 }
 
 KnownSpecialization SpecializationComparison::SpecializeDerived(
-    const WrittenSpecialization& written, const ArgumentSurroundings& around,
+    const GivenSpecialization& written, const ArgumentSurroundings& around,
     const RtlirModule* instance, int derived) const {
   KnownSpecialization known{
       .arguments = {.instance = instance},
@@ -245,7 +245,7 @@ KnownSpecialization SpecializationComparison::SpecializeDerived(
 }
 
 void SpecializationComparison::TakeLocalParameters(
-    const WrittenSpecialization& written, KnownSpecialization& known) const {
+    const GivenSpecialization& written, KnownSpecialization& known) const {
   for (const ClassMember* member : written.members->cls->members) {
     if (!member->is_param) continue;
     known.Declare(member->name, WholeNumberHeldBy(ArgumentValue(
@@ -259,7 +259,7 @@ void SpecializationComparison::TakeLocalParameters(
 }
 
 KnownSpecialization SpecializationComparison::Specialize(
-    const WrittenSpecialization& written, const RtlirModule* instance) const {
+    const GivenSpecialization& written, const RtlirModule* instance) const {
   return SpecializeDerived(
       written,
       written.given_in == nullptr
@@ -271,7 +271,7 @@ KnownSpecialization SpecializationComparison::Specialize(
 PlaceReader SpecializationComparison::PlacesOf(
     const TypeInInstance& type) const {
   return [this, type](const NameScope& place) {
-    const WrittenSpecialization kOwn = WrittenIn(place, type.value);
+    const GivenSpecialization kOwn = WrittenIn(place, type.value);
     const bool kInItsClass =
         &place == type.value.where && type.value.given != nullptr;
     return Around(place, kInItsClass ? &kOwn : type.value.within,

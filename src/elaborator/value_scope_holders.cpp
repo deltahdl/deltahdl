@@ -9,27 +9,27 @@
 
 namespace delta {
 
-const WrittenSpecialization& ValueScopes::Keep(
-    const WrittenSpecialization& written) const {
+const GivenSpecialization& ValueScopes::Keep(
+    const GivenSpecialization& written) const {
   return *written_specializations_.insert(written).first;
 }
 
-const WrittenSpecialization* NearestOf(const NameScope& members,
-                                       const WrittenSpecialization* within) {
+const GivenSpecialization* NearestOf(const NameScope& members,
+                                     const GivenSpecialization* within) {
   while (within != nullptr && within->members != &members)
     within = within->within;
   return within;
 }
 
-WrittenSpecialization WrittenIn(const NameScope& members,
-                                const ScopedValue& value) {
+GivenSpecialization WrittenIn(const NameScope& members,
+                              const ScopedValue& value) {
   return {.given = value.given,
           .given_in = value.given_in,
           .members = &members,
           .within = value.within};
 }
 
-void ValueScopes::HandOnGiven(const WrittenSpecialization& holder,
+void ValueScopes::HandOnGiven(const GivenSpecialization& holder,
                               const RtlirModule* instance,
                               ScopedValue& value) const {
   if (value.given != nullptr || value.where != holder.members) {
@@ -83,9 +83,9 @@ std::optional<ScopedValue> ValueScopes::IndexTypeOf(
 
 ScopedValue ValueScopes::TypeStandingIn(
     const DataType& type, const NameScope& scope,
-    const WrittenSpecialization* within) const {
+    const GivenSpecialization* within) const {
   ScopedValue value = TypeOf(type, scope);
-  const WrittenSpecialization* around = NearestOf(scope, within);
+  const GivenSpecialization* around = NearestOf(scope, within);
   if (around != nullptr) HandOnGiven(*around, nullptr, value);
   return value;
 }

@@ -13,7 +13,7 @@ struct ArgumentSurroundings;
 struct DataType;
 struct ParamTypeShape;
 
-struct PackedLevel {
+struct PackedLevelBounds {
   std::optional<std::int64_t> left = std::nullopt;
   std::optional<std::int64_t> right = std::nullopt;
   bool is_signed = false;
@@ -22,7 +22,7 @@ struct PackedLevel {
 struct PackedLevels {
   bool four_state = false;
   bool is_signed_bit = false;
-  std::vector<PackedLevel> levels = {};
+  std::vector<PackedLevelBounds> levels = {};
 };
 
 bool IsPackedVector(const DataType& type);

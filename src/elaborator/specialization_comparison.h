@@ -40,7 +40,7 @@ struct KnownSpecialization {
 struct WrittenArgument {
   const DataType& declared;
   const ScopedValue* given_type;
-  const WrittenSpecialization& written;
+  const GivenSpecialization& written;
   const ArgumentSurroundings& place;
   const Expr* value;
 };
@@ -59,26 +59,26 @@ class SpecializationComparison {
  private:
   KnownArguments ArgumentsAround(const TypeInInstance& declared) const;
 
-  KnownSpecialization Specialize(const WrittenSpecialization& written,
+  KnownSpecialization Specialize(const GivenSpecialization& written,
                                  const RtlirModule* instance) const;
 
-  KnownSpecialization SpecializeDerived(const WrittenSpecialization& written,
+  KnownSpecialization SpecializeDerived(const GivenSpecialization& written,
                                         const ArgumentSurroundings& around,
                                         const RtlirModule* instance,
                                         int derived) const;
 
-  void TakeArguments(const WrittenSpecialization& written,
+  void TakeArguments(const GivenSpecialization& written,
                      const ArgumentSurroundings& around,
                      KnownSpecialization& known) const;
 
-  void TakeInherited(const WrittenSpecialization& written, int derived,
+  void TakeInherited(const GivenSpecialization& written, int derived,
                      KnownSpecialization& known) const;
 
-  void TakeLocalParameters(const WrittenSpecialization& written,
+  void TakeLocalParameters(const GivenSpecialization& written,
                            KnownSpecialization& known) const;
 
   ArgumentSurroundings Around(const NameScope& place,
-                              const WrittenSpecialization* within,
+                              const GivenSpecialization* within,
                               const RtlirModule* instance) const;
 
   PlaceReader PlacesOf(const TypeInInstance& type) const;

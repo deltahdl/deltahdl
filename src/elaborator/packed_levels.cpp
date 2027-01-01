@@ -23,7 +23,7 @@ bool IsOtherBound(const std::optional<std::int64_t>& a,
   return a.has_value() && b.has_value() && *a != *b;
 }
 
-bool IsOtherLevel(const PackedLevel& a, const PackedLevel& b) {
+bool IsOtherLevel(const PackedLevelBounds& a, const PackedLevelBounds& b) {
   return a.is_signed != b.is_signed || IsOtherBound(a.left, b.left) ||
          IsOtherBound(a.right, b.right);
 }
@@ -73,10 +73,11 @@ PackedLevels PackedLevelsOf(const ScopedValue& type,
 
 bool AreOtherLevels(const PackedLevels& a, const PackedLevels& b) {
   return a.four_state != b.four_state || a.is_signed_bit != b.is_signed_bit ||
-         !std::ranges::equal(a.levels, b.levels,
-                             [](const PackedLevel& x, const PackedLevel& y) {
-                               return !IsOtherLevel(x, y);
-                             });
+         !std::ranges::equal(
+             a.levels, b.levels,
+             [](const PackedLevelBounds& x, const PackedLevelBounds& y) {
+               return !IsOtherLevel(x, y);
+             });
 }
 
 std::optional<ParamTypeShape> PackedShapeOf(const ScopedValue& type,
@@ -87,7 +88,8 @@ std::optional<ParamTypeShape> PackedShapeOf(const ScopedValue& type,
   ParamTypeShape shape = element;
   if (kIsVector) shape.width = 1;
   const std::size_t kCounted = kIsVector ? kPacked.levels.size() : type.packed;
-  for (const PackedLevel& level : std::span(kPacked.levels).first(kCounted)) {
+  for (const PackedLevelBounds& level :
+       std::span(kPacked.levels).first(kCounted)) {
     if (!level.left || !level.right) return std::nullopt;
     shape.width *=
         static_cast<std::uint32_t>(std::abs(*level.left - *level.right)) + 1;

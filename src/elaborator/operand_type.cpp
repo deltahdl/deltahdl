@@ -63,7 +63,7 @@ class OperandTyping {
   std::optional<DataType> AggregateOf(const ScopedValue& value) const;
 
   std::optional<PackedRanges> RangesOf(
-      std::span<const PackedLevel> levels) const;
+      std::span<const PackedLevelBounds> levels) const;
 
   bool AddDimension(const UnpackedDimension& dimension,
                     std::vector<Expr*>& dims) const;
@@ -124,10 +124,10 @@ bool OperandTyping::AddDimension(const UnpackedDimension& dimension,
 }
 
 std::optional<PackedRanges> OperandTyping::RangesOf(
-    std::span<const PackedLevel> levels) const {
+    std::span<const PackedLevelBounds> levels) const {
   PackedRanges ranges;
   ranges.reserve(levels.size());
-  for (const PackedLevel& level : levels) {
+  for (const PackedLevelBounds& level : levels) {
     if (!level.left || !level.right) return std::nullopt;
     ranges.emplace_back(Number(*level.left), Number(*level.right));
   }
