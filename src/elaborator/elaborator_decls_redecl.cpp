@@ -1,6 +1,5 @@
 #include <cstdint>
 #include <format>
-#include <optional>
 #include <string_view>
 
 #include "common/diagnostic.h"
@@ -40,13 +39,9 @@ static bool IsVector(const DataType& type) {
 }
 
 static bool RangesDiffer(const PartialPort& port, const DeclTypeRef& object) {
-  const std::optional<PackedRanges> kRanges =
-      PackedRangesOf(object.dtype, object.scope);
-  const bool kNoneHasARange =
-      port.ranges && port.ranges->empty() && kRanges && kRanges->empty();
-  if (kNoneHasARange) return false;
-  if (IsVector(object.dtype) && port.ranges && kRanges)
-    return *kRanges != *port.ranges;
+  const PackedRanges kRanges = PackedRangesOf(object.dtype, object.scope);
+  if (port.ranges.empty() && kRanges.empty()) return false;
+  if (IsVector(object.dtype)) return kRanges != port.ranges;
   return EvalTypeWidth(object.dtype, object.typedefs, object.scope) !=
          port.width;
 }

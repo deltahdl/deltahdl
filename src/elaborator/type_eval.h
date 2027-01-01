@@ -218,14 +218,14 @@ bool IsMemberlessKind(DataTypeKind kind);
 
 bool IsNetTypeKind(DataTypeKind kind);
 
-using PackedRanges = std::vector<std::pair<int64_t, int64_t>>;
+using PackedRanges =
+    std::vector<std::pair<std::optional<int64_t>, std::optional<int64_t>>>;
 
-std::optional<PackedRanges> PackedRangesOf(const DataType& type,
-                                           const ScopeMap& scope);
+PackedRanges PackedRangesOf(const DataType& type, const ScopeMap& scope);
 
 struct PartialPort {
   uint32_t width;
-  std::optional<PackedRanges> ranges;
+  PackedRanges ranges;
 };
 
 bool IsUnpackedAggregateType(const DataType& type);
