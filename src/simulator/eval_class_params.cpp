@@ -820,6 +820,8 @@ void FoldClassBodyParams(ClassParamSizer sizer,
       sizer.BindTypeParam(i, ctx);
       continue;
     }
+    if (const DataType* type = ParamType(*decl, i))
+      ForEachEnumTypeIn(*type, kBindLabels);
     const Logic4Vec& value = storage.header(pname);
     sizer.Record(i, value);
     BindParamLocal({pname, ParamType(*decl, i), PortParamDims(*decl, pname)},

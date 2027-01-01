@@ -11,6 +11,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
@@ -761,8 +762,10 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
   BindEnclosingTypeParams(info, ctx, arena);
   ctx.PushMethodClass(info);
   ClassParamSizer sizer(cls, info->name);
+  const EnumTypeVisitor kBindLabels = sizer.BindingLabels(ctx);
   for (size_t i = 0; i < cls->params.size(); ++i) {
     const auto& [kPname, kPexpr] = cls->params[i];
+    ForEachEnumTypeIn(cls->param_types[i], kBindLabels);
     if (OwnProperty(info, kPname) == nullptr)
       info->properties.push_back({kPname, 32, false});
     StoreClassParam(info, kPname,

@@ -219,7 +219,9 @@ std::optional<SpecializationBindings> BindSpecialization(
   if (!NamesWellFormed(cls, args)) return std::nullopt;
   SpecializationBindings bound;
   bound.scope = module_scope;
+  const EnumTypeVisitor kBindLabels = BindingLabelsIn(bound.scope);
   for (size_t i = 0; i < cls->params.size(); ++i) {
+    ForEachEnumTypeIn(cls->param_types[i], kBindLabels);
     const std::string_view kName = cls->params[i].first;
     const DataType* arg = ArgumentFor(args, i, kName);
     if (cls->type_param_names.count(kName) != 0) {

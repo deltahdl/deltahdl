@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/scope_value_type.h"
 #include "elaborator/type_eval.h"
@@ -466,6 +468,8 @@ Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
     if (decl->type_param_names.contains(decl->params[j].first))
       sizer.BindTypeParam(j, ctx);
   }
+  for (const DataType& type : decl->param_types | std::views::take(i + 1))
+    ForEachEnumTypeIn(type, sizer.BindingLabels(ctx));
   EnterClassDeclaration(*generic, ctx);
   ctx.PushMethodClass(generic);
   BindHeaderArrays(*generic, kArrays, ctx, arena);

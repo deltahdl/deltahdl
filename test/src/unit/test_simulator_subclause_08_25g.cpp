@@ -851,6 +851,33 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClassConstantSizesRun, AParametersDefaultTakesTheLabelsOfItsList) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(class C #(int N = 2, parameter enum {A = N, B} e = A, int M = B);
+  typedef int t [M];
+  int q [M];
+  function int held();
+    return M;
+  endfunction
+endclass
+module m;
+  C #()::t x;
+  C #(5)::t y;
+  C #() c = new;
+  C #(5) d = new;
+  initial begin
+    $display("%0d %0d %0d", $size(x), $size(c.q), c.held());
+    $display("%0d %0d %0d", $size(y), $size(d.q), d.held());
+  end
+endmodule
+)",
+          f),
+      "3 3 3\n6 6 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClassConstantSizesRun,
      AStaticPropertyIsSizedByTheConstantsOfItsBaseClass) {
   SimFixture f;
