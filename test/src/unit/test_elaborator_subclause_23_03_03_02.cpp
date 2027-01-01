@@ -917,4 +917,20 @@ endmodule
       });
 }
 
+TEST(VariableOfTheCompilationUnit, TakesOneOutputPort) {
+  ExpectEachReported("23.3.3.2",
+                     {
+                         {R"(logic o;
+module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  m u(.o(o));
+  m v(.o(o));
+endmodule
+)",
+                          "variable 'o' driven by multiple outputs", 7},
+                     });
+}
+
 }  // namespace

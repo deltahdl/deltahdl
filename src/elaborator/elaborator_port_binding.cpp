@@ -719,7 +719,7 @@ void Elaborator::RecordOutputPortDrivenVariables(const Expr* conn_expr,
 
 void Elaborator::RecordOutputPortVariable(std::string_view name,
                                           SourceLoc loc) {
-  if (net_names_.count(name) != 0) return;
+  if (NamesNet(name, loc)) return;
   const std::string_view kDeclared =
       DeclaredScopedName(name, gen_prefix_scopes_, declared_names_);
   if (!output_port_targets_.emplace(kDeclared, loc).second) {

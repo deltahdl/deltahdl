@@ -888,4 +888,42 @@ endmodule
   });
 }
 
+TEST(NetOfTheCompilationUnit, TakesSeveralDriversThroughPorts) {
+  ExpectEachPrints({
+      {R"(wire o;
+module m(output wire o);
+  assign o = 1;
+endmodule
+module n(output wire o);
+  assign o = 0;
+endmodule
+module t;
+  m u(.o(o));
+  n v(.o(o));
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "x\n"},
+      {R"(wire o;
+module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  m u(.o(o));
+  assign o = 0;
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "x\n"},
+      {R"(wire o;
+module t;
+  assign o = 1;
+  assign o = 0;
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "x\n"},
+  });
+}
+
 }  // namespace
