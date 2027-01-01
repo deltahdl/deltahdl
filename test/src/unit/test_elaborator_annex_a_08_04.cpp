@@ -222,6 +222,8 @@ TEST(PrimaryElaboration,
   EXPECT_EQ(params[1].resolved_value, 3);
 }
 
+constexpr std::string_view kTypeAsValue = "is a type, not a value";
+
 TEST(PrimaryElaboration, DISABLED_ATypesNameIsNoValue) {
   {
     ElabFixture f;
@@ -236,7 +238,7 @@ endmodule
 )",
                  f);
     EXPECT_EQ(f.diag.ErrorCount(), 1u);
-    EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 5));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTypeAsValue, 5, "A.8.4"));
   }
   {
     ElabFixture f;
@@ -250,7 +252,7 @@ endmodule
 )",
                  f);
     EXPECT_EQ(f.diag.ErrorCount(), 1u);
-    EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 5));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTypeAsValue, 5, "A.8.4"));
   }
   {
     ElabFixture f;
@@ -265,7 +267,7 @@ endmodule
 )",
                  f);
     EXPECT_EQ(f.diag.ErrorCount(), 1u);
-    EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 5));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTypeAsValue, 5, "A.8.4"));
   }
   {
     ElabFixture f;
@@ -302,9 +304,9 @@ endmodule
 )",
                  f);
     EXPECT_EQ(f.diag.ErrorCount(), 13u);
-    for (uint32_t line : {12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 26, 28, 29}) {
-      EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), line));
-    }
+    ExpectErrorsOn(f.diag.Diagnostics(), kTypeAsValue,
+                   {12, 13, 14, 15, 17, 18, 19, 20, 23, 26, 28, 29}, "A.8.4");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTypeAsValue, 16, "A.8.5"));
   }
 }
 
