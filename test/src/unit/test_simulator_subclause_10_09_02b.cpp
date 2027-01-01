@@ -174,4 +174,192 @@ endmodule
                "7\n");
 }
 
+TEST(DefaultOfArrayMemberSim,
+     TakesNoElementOfAnotherStructuresQueueOrDynamicArray) {
+  ExpectOutput(R"(module t;
+  typedef struct { int q [$]; int n; } d_t;
+  d_t a, m;
+  int wrong [3];
+  initial begin
+    a.q.push_back(4);
+    a.q.push_back(4);
+    m = '{default: 1};
+    foreach (m.q[i]) if (m.q[i] != 1) wrong[0]++;
+    m = '{default: 2};
+    foreach (m.q[i]) if (m.q[i] != 2) wrong[1]++;
+    m = '{default: 3};
+    foreach (m.q[i]) if (m.q[i] != 3) wrong[2]++;
+    $display("%0d %0d %0d, %0d %0d", wrong[0], wrong[1], wrong[2], a.q.size(),
+        a.q[1]);
+  end
+endmodule
+)",
+               "0 0 0, 2 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int d []; int n; } d_t;
+  d_t a, m;
+  int wrong [2];
+  initial begin
+    a.d = new[3];
+    a.d[2] = 4;
+    m = '{default: 1};
+    foreach (m.d[i]) if (m.d[i] != 1) wrong[0]++;
+    m = '{default: 2};
+    foreach (m.d[i]) if (m.d[i] != 2) wrong[1]++;
+    $display("%0d %0d, %0d %0d", wrong[0], wrong[1], a.d.size(), a.d[2]);
+  end
+endmodule
+)",
+               "0 0, 3 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int p; int q; } e_t;
+  typedef struct { e_t q [$]; int n; } d_t;
+  d_t x, m;
+  e_t e;
+  int wrong;
+  initial begin
+    x.q.push_back('{4, 4});
+    x.q.push_back('{4, 4});
+    m = '{default: 1};
+    foreach (m.q[i]) begin
+      e = m.q[i];
+      if (e.p != 1 || e.q != 1) wrong++;
+    end
+    e = x.q[1];
+    $display("%0d %0d, %0d %0d", wrong, m.n, x.q.size(), e.q);
+  end
+endmodule
+)",
+               "0 1, 2 4\n");
+}
+
+TEST(DefaultOfArrayMemberSim, DoesSoBesideATypeKey) {
+  ExpectOutput(R"(module t;
+  typedef struct { int q [$]; int a [int]; byte b; } d_t;
+  d_t x, m;
+  int wrong [2];
+  int held [2];
+  byte b;
+  initial begin
+    x.q.push_back(4);
+    x.q.push_back(4);
+    x.a[1] = 4;
+    x.a[2] = 4;
+    m = '{byte: 3, default: 1};
+    foreach (m.q[i]) if (m.q[i] != 1) wrong[0]++;
+    held[0] = m.a.num();
+    b = m.b;
+    m = '{int: 2, default: 1};
+    foreach (m.q[i]) if (m.q[i] != 2) wrong[1]++;
+    held[1] = m.a.num();
+    $display("%0d %0d %0d, %0d %0d %0d", wrong[0], held[0], b, wrong[1],
+        held[1], m.b);
+  end
+endmodule
+)",
+               "0 0 3, 0 0 1\n");
+}
+
+TEST(DefaultOfArrayMemberSim, IsWhatAnAssociativeArrayGivesForAMissingEntry) {
+  ExpectOutput(R"(module t;
+  typedef struct { int a [string]; int n; } d_t;
+  d_t m;
+  initial begin
+    m = '{default: 7};
+    $display("%0d %0d %0d", m.a["x"], m.a.num(), m.n);
+  end
+endmodule
+)",
+               "7 0 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int a [int]; int n; } d_t;
+  d_t b, m;
+  int seen [3];
+  initial begin
+    b.a[1] = 4;
+    b.a[2] = 4;
+    m = '{default: 1};
+    seen[0] = m.a.num();
+    m = '{default: 2};
+    seen[1] = m.a.num();
+    m = '{default: 3};
+    seen[2] = m.a.num();
+    $display("%0d %0d %0d, %0d %0d", seen[0], seen[1], seen[2], b.a.num(),
+        b.a[2]);
+  end
+endmodule
+)",
+               "0 0 0, 2 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int a [string]; int n; } d_t;
+  d_t m;
+  initial begin
+    m = '{default: 7};
+    m.a["k"] = 1;
+    $display("%0d %0d %0d", m.a.num(), m.a["k"], m.a["z"]);
+  end
+endmodule
+)",
+               "1 1 7\n");
+}
+
+TEST(DefaultOfArrayMemberSim, IsConvertedToTheElementsOfAnAssociativeArray) {
+  ExpectOutput(R"(module t;
+  typedef struct { byte a [int]; real r [int]; int n; } d_t;
+  d_t m;
+  initial begin
+    m = '{default: 300};
+    $display("%0d %0.1f %0d", m.a[1], m.r[1], m.n);
+  end
+endmodule
+)",
+               "44 300.0 300\n");
+  ExpectOutput(R"(module t;
+  typedef struct { byte p; int q; } e_t;
+  typedef struct { e_t a [string]; int n; } d_t;
+  d_t m;
+  e_t e;
+  initial begin
+    m = '{default: 300};
+    e = m.a["x"];
+    $display("%0d %0d %0d", e.p, e.q, m.n);
+  end
+endmodule
+)",
+               "44 300 300\n");
+}
+
+TEST(DefaultOfArrayMemberSim, ReachesAMemberDeclaredWithItAndOneInsideAnother) {
+  ExpectOutput(R"(module t;
+  typedef struct { int q [$]; int a [int]; int n; } d_t;
+  d_t x;
+  d_t m = '{default: 1};
+  int wrong;
+  initial begin
+    x.q.push_back(4);
+    x.a[3] = 4;
+    foreach (m.q[i]) if (m.q[i] != 1) wrong++;
+    $display("%0d %0d %0d %0d", wrong, m.a.num(), m.a[8], m.n);
+  end
+endmodule
+)",
+               "0 0 1 1\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int q [$]; int a [int]; int n; } d_t;
+  typedef struct { d_t in; int k; } o_t;
+  o_t x, m;
+  int wrong;
+  initial begin
+    x.in.q.push_back(4);
+    x.in.a[3] = 4;
+    m = '{default: 1};
+    foreach (m.in.q[i]) if (m.in.q[i] != 1) wrong++;
+    $display("%0d %0d %0d %0d %0d", wrong, m.in.a.num(), m.in.a[8], m.in.n,
+        m.k);
+  end
+endmodule
+)",
+               "0 0 1 1 1\n");
+}
+
 }  // namespace

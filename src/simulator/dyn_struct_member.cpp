@@ -102,6 +102,11 @@ AssocArrayObject* AssocMemberEmpty(const StructFieldInfo& field,
   return ctx.GetArena().Create<AssocArrayObject>(EmptyAssocOf(field, ctx));
 }
 
+Logic4Vec AssocMemberHandle(const StructFieldInfo& field,
+                            AssocArrayObject* array, SimContext& ctx) {
+  return Enter(ctx.AssocMemberTable(), array, field.width, ctx.GetArena());
+}
+
 AssocArrayObject* AssocMemberForWrite(Logic4Vec& holder, uint32_t offset,
                                       const StructFieldInfo& field,
                                       SimContext& ctx) {

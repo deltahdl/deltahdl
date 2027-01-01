@@ -184,7 +184,7 @@ PatternKeySubject SubjectOfField(const StructFieldInfo& field,
                     .is_signed = SignOfField(field),
                     .type_name = field.type_name,
                     .range = RangeOfField(field),
-                    .is_array = field.is_dynamic},
+                    .is_array = field.is_dynamic || field.is_assoc},
                    ctx);
 }
 

@@ -15,6 +15,7 @@
 #include "parser/ast_type.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/operand_type.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
@@ -189,6 +190,7 @@ struct TypeKeyItem {
 struct TypeAndDefaultKeys {
   std::vector<TypeKeyItem> types;
   bool has_default = false;
+  const Expr* default_item = nullptr;
   Logic4Vec default_value;
   const StructTypeInfo* default_layout = nullptr;
   SimContext* ctx = nullptr;
@@ -212,6 +214,7 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
     std::string_view key = expr->pattern_keys[i]->text;
     if (key == "default") {
       keys.has_default = true;
+      keys.default_item = expr->elements[i];
       keys.default_value = EvalExpr(expr->elements[i], ctx, arena);
       keys.default_layout = StructLayoutOfValue(expr->elements[i], ctx);
       continue;
@@ -228,6 +231,30 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
   return keys;
 }
 
+static const Expr* DefaultPattern(const Expr* value, Arena& arena) {
+  auto* key = arena.Create<Expr>();
+  key->kind = ExprKind::kIdentifier;
+  key->text = "default";
+  auto* pattern = arena.Create<Expr>();
+  pattern->kind = ExprKind::kAssignmentPattern;
+  pattern->range = value->range;
+  pattern->pattern_keys.push_back(key);
+  pattern->elements.push_back(const_cast<Expr*>(value));
+  return pattern;
+}
+
+static void PlaceDefaultOfMissingEntries(Logic4Vec& result,
+                                         const StructFieldInfo& f,
+                                         uint32_t base,
+                                         const TypeAndDefaultKeys& keys,
+                                         Arena& arena) {
+  AssocArrayObject* array = AssocMemberEmpty(f, *keys.ctx);
+  InitAssocFromDeclInit(DefaultPattern(keys.default_item, arena), array,
+                        *keys.ctx, arena);
+  DepositBitField(result, base + f.bit_offset,
+                  AssocMemberHandle(f, array, *keys.ctx), f.width);
+}
+
 static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
                                uint32_t base, const TypeAndDefaultKeys& keys,
                                Arena& arena) {
@@ -238,6 +265,12 @@ static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
                       ? *key.value
                       : EvalItemForLayout(key.item, f.nested, *keys.ctx, arena),
                   arena, base);
+    return;
+  }
+  if (f.is_dynamic) return;
+  if (f.is_assoc) {
+    if (keys.has_default)
+      PlaceDefaultOfMissingEntries(result, f, base, keys, arena);
     return;
   }
   if (f.nested != nullptr &&
@@ -326,15 +359,8 @@ Logic4Vec EvalDefaultForElement(const Expr* value, const StructTypeInfo* layout,
       layout != nullptr ? StructLayoutOfValue(value, ctx) : nullptr;
   if (layout == nullptr || (own != nullptr && SameStructType(*own, *layout)))
     return EvalExpr(value, ctx, arena);
-  auto* key = arena.Create<Expr>();
-  key->kind = ExprKind::kIdentifier;
-  key->text = "default";
-  auto* pattern = arena.Create<Expr>();
-  pattern->kind = ExprKind::kAssignmentPattern;
-  pattern->range = value->range;
-  pattern->pattern_keys.push_back(key);
-  pattern->elements.push_back(const_cast<Expr*>(value));
-  return EvalStructPatternValue(pattern, layout, ctx, arena);
+  return EvalStructPatternValue(DefaultPattern(value, arena), layout, ctx,
+                                arena);
 }
 
 Logic4Vec EvalStructPatternValue(const Expr* expr, const StructTypeInfo* info,

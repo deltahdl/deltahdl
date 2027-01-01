@@ -30,6 +30,9 @@ AssocArrayObject* AssocMemberObject(const Logic4Vec& handle,
 AssocArrayObject* AssocMemberEmpty(const StructFieldInfo& field,
                                    SimContext& ctx);
 
+Logic4Vec AssocMemberHandle(const StructFieldInfo& field,
+                            AssocArrayObject* array, SimContext& ctx);
+
 AssocArrayObject* AssocMemberForWrite(Logic4Vec& holder, uint32_t offset,
                                       const StructFieldInfo& field,
                                       SimContext& ctx);
