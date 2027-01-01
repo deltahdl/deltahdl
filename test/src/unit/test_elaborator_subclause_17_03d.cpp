@@ -676,4 +676,82 @@ endmodule
                    {{5, "n"}});
 }
 
+void ExpectRefusedAt(const std::string& source, uint32_t line,
+                     const std::string& message, const char* subclause) {
+  SCOPED_TRACE(source);
+  ElabFixture f;
+  ElaborateSrc(source, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, line, subclause));
+}
+
+TEST(CheckerImplicitConnection, AProceduralInstanceNeedsAnEquivalentTypeToo) {
+  ExpectRefusedAt(
+      R"(checker c(logic clk, int n); a1: assert property (@(posedge clk) n == 3) $display("pass"); else $display("fail"); endchecker
+module t; logic clk = 0; byte n = 3; initial begin #5 clk = 1; #1 $finish(0); end
+  always @(posedge clk) c u(.*); endmodule
+)",
+      3,
+      "implicit .* port connection '.n' requires equivalent data types (port "
+      "width 32, signal width 8)",
+      "23.3.2.4");
+}
+
+TEST(CheckerImplicitConnection, DISABLED_ALocalOfAnotherTypeIsReported) {
+  ExpectRefusedAt(
+      R"(checker c(logic clk, int n); a1: assert property (@(posedge clk) n == 3) $display("pass"); else $display("fail"); endchecker
+module t; logic clk = 0; initial begin #5 clk = 1; #1 $finish(0); end
+  always @(posedge clk) begin automatic byte n = 3; c u(.clk, .n); end endmodule
+)",
+      3,
+      "implicit named port connection '.n' requires equivalent data types "
+      "(port width 32, signal width 8)",
+      "23.3.2.3");
+  ExpectRefusedAt(
+      R"(checker c(logic clk, int n); a1: assert property (@(posedge clk) n == 3) $display("pass"); else $display("fail"); endchecker
+module t; logic clk = 0; initial begin #5 clk = 1; #1 $finish(0); end
+  always @(posedge clk) begin automatic byte n = 3; c u(.*); end endmodule
+)",
+      3,
+      "implicit .* port connection '.n' requires equivalent data types (port "
+      "width 32, signal width 8)",
+      "23.3.2.4");
+}
+
+TEST(CheckerImplicitConnection,
+     DISABLED_ATwoStateFormalGivenFourStatesIsReported) {
+  ExpectRefusedAt(
+      R"(checker c(logic clk, bit [7:0] n); a1: assert property (@(posedge clk) n == 3); endchecker
+module t; logic clk = 0; logic [7:0] n = 3; c u(.clk, .n); endmodule
+)",
+      2,
+      "implicit named port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      "23.3.2.3");
+  ExpectRefusedAt(
+      R"(checker c(logic clk, int n); a1: assert property (@(posedge clk) n == 3); endchecker
+module t; logic clk = 0; integer n = 3; c u(.*); endmodule
+)",
+      2,
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      "23.3.2.4");
+}
+
+TEST(CheckerImplicitConnection, DISABLED_ATypeOfTheBlockIsNoActual) {
+  ExpectRefusedAt(
+      R"(checker c(logic clk, logic n); a1: assert property (@(posedge clk) n); endchecker
+module t; logic clk = 0, n = 1; always @(posedge clk) begin typedef int n; c u(.clk, .n); end endmodule
+)",
+      2,
+      "implicit named port connection '.n' requires signal 'n' to be declared "
+      "in the instantiating scope",
+      "23.3.2.3");
+  ExpectRefusedAt(
+      R"(checker c(logic clk, logic n); a1: assert property (@(posedge clk) n); endchecker
+module t; logic clk = 0, n = 1; always @(posedge clk) begin typedef int n; c u(.clk(clk), .n(n)); end endmodule
+)",
+      2, "'n'", "23.3.2.2");
+}
+
 }  // namespace
