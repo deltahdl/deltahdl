@@ -53,10 +53,9 @@ const DataType* DeclaredType(const NameScope& scope, std::string_view name,
 
 const std::vector<DataType>* GivenToScope(const DataType& type,
                                           std::string_view scope) {
-  const auto kGiven =
-      std::ranges::find(type.specialized_scopes, scope, &DataType::type_name);
-  return kGiven == type.specialized_scopes.end() ? nullptr
-                                                 : &kGiven->type_params;
+  const auto kGiven = std::ranges::find_last(type.specialized_scopes, scope,
+                                             &DataType::type_name);
+  return kGiven.empty() ? nullptr : &kGiven.front().type_params;
 }
 
 bool IsDeclaredIn(const NameScope& scope, std::string_view name,

@@ -35,6 +35,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/sdf_annotate_calls.h"
 #include "elaborator/specialization_type_arguments.h"
+#include "elaborator/specialized_overrides.h"
 #include "elaborator/std_prototype_calls.h"
 #include "elaborator/structure_assignment.h"
 #include "elaborator/time_literal_scale.h"
@@ -480,6 +481,7 @@ static void JudgeCallsAndAssignments(const CompilationUnit& unit,
   CheckElaboratedStdPrototypeCalls(unit, tops, diag);
   ReportNbaAutomaticTargets(unit, tops, diag);
   ReportUnlikeStructureAssignments(unit, tops, constants, diag);
+  ReportSpecializedOverrides(unit, tops, constants, diag);
 }
 
 void Elaborator::LearnFinalParamValues(

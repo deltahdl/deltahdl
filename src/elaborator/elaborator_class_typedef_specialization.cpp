@@ -408,7 +408,11 @@ std::optional<SpecializedClassType> SpecializeClassScopedType(
   if (!bound) return std::nullopt;
   auto spec = SpecializeType(td->typedef_type, td->unpacked_dims,
                              {kCls, *bound, arena});
-  if (spec) spec->type.is_const = dtype.is_const;
+  if (!spec) return std::nullopt;
+  spec->type.is_const = dtype.is_const;
+  std::vector<DataType>& scopes = spec->type.specialized_scopes;
+  scopes.insert(scopes.begin(), dtype.specialized_scopes.begin(),
+                dtype.specialized_scopes.end());
   return spec;
 }
 

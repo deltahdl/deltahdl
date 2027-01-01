@@ -798,10 +798,10 @@ static void TakeGiven(const ValueSymbol& named, const DataType& type,
     value.given_in = &where;
   }
   if (value.given != nullptr || value.where != named.where) return;
-  const auto kScope = std::ranges::find(type.specialized_scopes,
-                                        type.scope_name, &DataType::type_name);
-  if (kScope == type.specialized_scopes.end()) return;
-  value.given = &kScope->type_params;
+  const auto kScope = std::ranges::find_last(
+      type.specialized_scopes, type.scope_name, &DataType::type_name);
+  if (kScope.empty()) return;
+  value.given = &kScope.front().type_params;
   value.given_in = &where;
 }
 

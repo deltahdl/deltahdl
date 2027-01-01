@@ -832,4 +832,28 @@ endmodule
                            {13, 14});
 }
 
+TEST(SpecializationArgumentElaboration,
+     AStructureIsOfTheSpecializationWrittenLast) {
+  ElabFixture f;
+  ElaborateSrc(R"(class c_t #(type T = int);
+  typedef struct { T a; } s_t;
+  typedef c_t #(byte)::s_t u_t;
+endclass
+module t;
+  c_t #(int)::u_t x;
+  c_t #(byte)::s_t y;
+  c_t #(int)::s_t z;
+  initial begin
+    x = y;
+    x = z;
+  end
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "assignment between non-equivalent aggregate types",
+                            11, "6.22.2"));
+}
+
 }  // namespace

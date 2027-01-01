@@ -54,6 +54,8 @@ class SpecializationComparison {
   bool AreOtherDeclarations(const TypeInInstance& a,
                             const TypeInInstance& b) const;
 
+  bool AreOtherTypes(const TypeInInstance& a, const TypeInInstance& b) const;
+
  private:
   KnownArguments ArgumentsAround(const TypeInInstance& declared) const;
 
@@ -90,8 +92,6 @@ class SpecializationComparison {
   bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) const;
 
   ScopedValue Typed(const TypeInInstance& type) const;
-
-  bool AreOtherTypes(const TypeInInstance& a, const TypeInInstance& b) const;
 
   bool AreOtherKnownTypes(const TypeInInstance& a,
                           const TypeInInstance& b) const;

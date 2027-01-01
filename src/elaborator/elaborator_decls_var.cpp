@@ -151,9 +151,6 @@ void Elaborator::ValidateVarDeclTypes(ModuleItem* item, const ScopeMap& scope,
     class_var_args_[item->name] = &item->data_type.type_params;
     ReportClassWithoutDefaultSpecialization(item->data_type, item->loc, *unit_,
                                             diag_);
-    ReportSpecializationOverrideMismatches(item->data_type, item->loc, unit_,
-                                           {ClassesAsDeclared(), typedefs_},
-                                           diag_);
     ReportSpecializationBaseNotClass(item->data_type, item->loc, *unit_, diag_);
     ValidateSpecializationArgsConstant(
         item, FindClassDecl(item->data_type.type_name, unit_), scope, diag_);
