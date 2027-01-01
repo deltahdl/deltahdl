@@ -97,6 +97,7 @@ struct RtlirPort {
 struct RtlirNet {
   std::string_view name;
   NetType net_type = NetType::kWire;
+  NetType retyped_from = NetType::kNone;
   uint32_t width = 1;
   bool is_4state = true;
 

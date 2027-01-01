@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -250,6 +251,156 @@ endmodule
                        f),
             "0 0 0\n1 1 1\n0 0 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetTypeBehindAnExplicitPort, TheDominatingTypeResolvesBothSides) {
+  ExpectEachPrints({
+      {R"(module mid(.w(x), .v(y));
+  inout wand x;
+  inout y;
+  wor y;
+  assign x = 0;
+  assign y = 1;
+endmodule
+module t;
+  wire p, q;
+  assign p = 1;
+  assign q = 0;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b %b %b", m.x, p, m.y, q);
+endmodule
+)",
+       "0 0 1 1\n"},
+      {R"(module mid(inout .w(x));
+  wand x;
+  assign x = 0;
+endmodule
+module t;
+  wire p;
+  assign p = 1;
+  mid m(.w(p));
+  initial #1 $display("%b %b", m.x, p);
+endmodule
+)",
+       "0 0\n"},
+      {R"(module inner(inout wand w);
+  assign w = 1;
+endmodule
+module mid(.w(x));
+  inout wire x;
+  inner u(.w(x));
+  assign x = 0;
+endmodule
+module t;
+  wire p;
+  assign p = 1;
+  mid m(.w(p));
+  initial #1 $display("%b %b %b", m.u.w, m.x, p);
+endmodule
+)",
+       "0 0 0\n"},
+      {R"(module mid(.w(x));
+  inout x;
+  assign x = 1;
+endmodule
+module t;
+  wand p;
+  assign p = 0;
+  mid m(.w(p));
+  initial #1 $display("%b %b", p, m.x);
+endmodule
+)",
+       "0 0\n"},
+      {R"(module mid(inout x);
+  assign x = 1;
+endmodule
+module t;
+  wand p;
+  assign p = 0;
+  mid m(.x(p));
+  initial #1 $display("%b %b", p, m.x);
+endmodule
+)",
+       "0 0\n"},
+      {R"(module mid(.w(x), .v(y));
+  inout x, y;
+  assign x = 1;
+  assign y = 0;
+endmodule
+module t;
+  wand p;
+  wor q;
+  assign p = 0;
+  assign q = 1;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b %b %b", m.x, p, m.y, q);
+endmodule
+)",
+       "0 0 1 1\n"},
+      {R"(module mid(.w(x[1]));
+  inout wand [1:0] x;
+  assign x = 2'b01;
+endmodule
+module t;
+  wire p;
+  assign p = 1;
+  mid m(.w(p));
+  initial #1 $display("%b %b", p, m.x);
+endmodule
+)",
+       "0 01\n"},
+      {R"(module mid(.w({a, b}));
+  inout wand a, b;
+  assign a = 0;
+  assign b = 1;
+endmodule
+module t;
+  wire [1:0] p;
+  assign p = 2'b10;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+       "00\n"},
+  });
+}
+
+TEST(NetTypeBehindAnExplicitPort, ALikeNamedNetKeepsItsOwnType) {
+  ExpectEachPrints({
+      {R"(module low(inout wand i);
+  assign i = 1;
+endmodule
+module mid(.w(x));
+  inout x;
+  wire w;
+  assign x = 0;
+  low u(.i(w));
+  assign w = 0;
+endmodule
+module t;
+  wire p;
+  assign p = 1;
+  mid m(.w(p));
+  initial #1 $display("%b %b %b", m.x, m.w, p);
+endmodule
+)",
+       "x 0 x\n"},
+      {R"(module mid(.w(x), .v(y));
+  input x, y;
+  logic y;
+endmodule
+module ansi(input .w(x), input .v(y));
+  wire x;
+  logic y;
+endmodule
+module t;
+  mid m(.w(), .v());
+  ansi n();
+  initial #1 $display("%b %b %b %b", m.x, m.y, n.x, n.y);
+endmodule
+)",
+       "z x z x\n"},
+  });
 }
 
 }  // namespace

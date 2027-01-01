@@ -918,4 +918,42 @@ endmodule
   EXPECT_EQ(WarningCount(f.diag), 4u);
 }
 
+TEST(NetTypeBehindAnExplicitPort, DissimilarNetsAreReported) {
+  for (const char* design : {R"(module mid(inout .w(x));
+  wand x;
+endmodule
+module t;
+  wor w;
+  mid a(.w);
+  mid b(.*);
+  mid c(.w(w));
+endmodule
+)",
+                             R"(module mid(.w(x));
+  inout wand x;
+endmodule
+module t;
+  wor w;
+  mid a(.w);
+  mid b(.*);
+  mid c(.w(w));
+endmodule
+)"}) {
+    SCOPED_TRACE(design);
+    ElabFixture f;
+    ElaborateSrc(design, f);
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "implicit named port connection '.w' between dissimilar net types", 6,
+        "23.3.2.3"));
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "implicit .* port connection '.w' between dissimilar net types", 7,
+        "23.3.2.4"));
+    EXPECT_TRUE(ReportedWarning(
+        f.diag.Diagnostics(), "port 'w' connected between dissimilar net types",
+        8, "23.3.3.7"));
+  }
+}
+
 }  // namespace

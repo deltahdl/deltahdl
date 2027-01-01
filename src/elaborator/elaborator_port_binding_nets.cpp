@@ -19,6 +19,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/port_expression.h"
 #include "elaborator/property_instance.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -134,12 +135,21 @@ static void CheckMatchingNettypePorts(
   }
 }
 
+static bool StandsForNet(const RtlirPort& port, std::string_view name) {
+  if (!port.is_explicit_named) return port.name == name;
+  return ObjectsNamedIn(port.port_expr) == std::vector{name};
+}
+
 static void RetypeNet(RtlirModule* parent_mod, std::string_view name,
                       NetType type) {
   const auto kNet = std::ranges::find(parent_mod->nets, name, &RtlirNet::name);
-  if (kNet != parent_mod->nets.end()) kNet->net_type = type;
+  if (kNet != parent_mod->nets.end()) {
+    if (kNet->retyped_from == NetType::kNone)
+      kNet->retyped_from = kNet->net_type;
+    kNet->net_type = type;
+  }
   for (RtlirPort& port : parent_mod->ports) {
-    if (port.Declares(name) && port.net_type != NetType::kNone)
+    if (StandsForNet(port, name) && port.net_type != NetType::kNone)
       port.net_type = type;
   }
 }

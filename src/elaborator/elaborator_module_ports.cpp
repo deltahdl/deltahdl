@@ -754,8 +754,47 @@ static void TakeExprType(const ExprTypeScope& scope, RtlirPort& port) {
   port.is_4state = Is4stateType(kElement, scope.typedefs);
   port.type_is_array = PortTypeIsArray(kElement, scope.typedefs,
                                        scope.array_tables->typedef_dims);
-  if (port.net_type == NetType::kNone)
+  if (port.is_explicit_named || port.net_type == NetType::kNone)
     port.type_kind = KindJudgedOf(port, kElement, scope.typedefs);
+}
+
+struct NetTypes {
+  NetType now;
+  NetType declared;
+};
+
+static std::optional<NetTypes> NetTypesOf(std::string_view name,
+                                          const RtlirModule& mod) {
+  auto net = std::ranges::find(mod.nets, name, &RtlirNet::name);
+  if (net != mod.nets.end()) {
+    const bool kRetyped = net->retyped_from != NetType::kNone;
+    return NetTypes{.now = net->net_type,
+                    .declared = kRetyped ? net->retyped_from : net->net_type};
+  }
+  auto port = std::ranges::find_if(mod.ports, [&](const RtlirPort& each) {
+    return each.Declares(name) && each.net_type != NetType::kNone;
+  });
+  if (port == mod.ports.end()) return std::nullopt;
+  return NetTypes{.now = port->net_type, .declared = port->declared_net_type};
+}
+
+static NetType OfBoth(NetType one, NetType other) {
+  return one == other ? one : NetType::kWire;
+}
+
+static void TakeNetType(const RtlirModule& mod, RtlirPort& port) {
+  std::optional<NetTypes> all;
+  for (std::string_view name : ObjectsNamedIn(port.port_expr)) {
+    const std::optional<NetTypes> kOne = NetTypesOf(name, mod);
+    if (!kOne || kOne->now == NetType::kInterconnect) return;
+    all = all ? NetTypes{.now = OfBoth(all->now, kOne->now),
+                         .declared = OfBoth(all->declared, kOne->declared)}
+              : *kOne;
+  }
+  if (!all) return;
+  port.is_var = false;
+  port.net_type = all->now;
+  port.declared_net_type = all->declared;
 }
 
 static bool HasExpressionPorts(const RtlirModule& mod) {
@@ -768,7 +807,9 @@ void Elaborator::TypePortsByTheirExpressions(RtlirModule& mod) {
   if (!HasExpressionPorts(mod)) return;
   InExprTypeScope(mod, [&](const ExprTypeScope& scope) {
     for (RtlirPort& port : mod.ports) {
-      if (port.port_expr != nullptr) TakeExprType(scope, port);
+      if (port.port_expr == nullptr) continue;
+      TakeExprType(scope, port);
+      if (port.is_explicit_named) TakeNetType(mod, port);
     }
   });
 }
