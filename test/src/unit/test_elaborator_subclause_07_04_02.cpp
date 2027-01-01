@@ -801,4 +801,58 @@ endmodule
   ExpectReportsAlone(kCheckers, {}, "k");
 }
 
+TEST(UnpackedDimensionConstants,
+     ADimensionCallingNoConstantFunctionIsReported) {
+  ExpectReportsAlone(
+      R"(module m;
+  int v = 3;
+  function int g();
+    return $urandom % 4 + 1;
+  endfunction
+  function int h();
+    return v;
+  endfunction
+  function int cf(int n);
+    return n;
+  endfunction
+  int c [cf(3)];
+  int a [$urandom:0];
+  int b [$urandom];
+  int d [g()];
+  int e [h()];
+  wire w [g()];
+  wire x [$urandom];
+  initial begin
+    int p [h()];
+    int q [$urandom];
+    int r [cf(2)];
+  end
+endmodule
+)",
+      {{13,
+        "unpacked dimension calls '$urandom', which is no constant system "
+        "function",
+        "7.4.2"},
+       {14,
+        "unpacked dimension calls '$urandom', which is no constant system "
+        "function",
+        "7.4.2"},
+       {15, "unpacked dimension calls a function that is no constant function",
+        "7.4.2"},
+       {16, "unpacked dimension calls a function that is no constant function",
+        "7.4.2"},
+       {17, "unpacked dimension calls a function that is no constant function",
+        "7.4.2"},
+       {18,
+        "unpacked dimension calls '$urandom', which is no constant system "
+        "function",
+        "7.4.2"},
+       {20, "unpacked dimension calls a function that is no constant function",
+        "7.4.2"},
+       {21,
+        "unpacked dimension calls '$urandom', which is no constant system "
+        "function",
+        "7.4.2"}});
+}
+
 }  // namespace
