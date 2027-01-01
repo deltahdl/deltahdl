@@ -2,6 +2,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "helpers_designs_printing.h"
 #include "simulator/net.h"
 #include "simulator/variable.h"
 
@@ -36,6 +37,52 @@ TEST(UwireResolution, UndrivenResolvesToZ) {
   net.Resolve(arena);
   EXPECT_EQ(var->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(var->value.words[0].bval & 1u, 1u);
+}
+
+TEST(UwireDrivenThroughPorts, OneDriverOfEachBitIsAccepted) {
+  ExpectEachPrints({
+      {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  uwire o;
+  m u(.o(o));
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "1\n"},
+      {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  uwire [1:0] o;
+  m u(.o(o[0]));
+  m v(.o(o[1]));
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "11\n"},
+      {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module t;
+  uwire [1:0] o;
+  m u[2](.o(o));
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "11\n"},
+      {R"(module m(inout wire o);
+endmodule
+module t;
+  uwire o;
+  assign o = 0;
+  m u(.o(o));
+  initial #1 $display("%b", o);
+endmodule
+)",
+       "0\n"},
+  });
 }
 
 }  // namespace

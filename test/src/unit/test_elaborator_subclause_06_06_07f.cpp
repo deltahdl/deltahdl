@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -319,6 +320,25 @@ TEST(UnresolvedNettypeDrivers, EveryKindOfDataType) {
     EXPECT_TRUE(UnresolvedReported(kSrc, "n", "nt",
                                    LinesHolding(kSrc, "assign n").back()));
   }
+}
+
+TEST(UnresolvedNettypeThroughPorts, ASecondDriverIsReported) {
+  ExpectEachReported("6.6.7",
+                     {
+                         {R"(nettype real nt;
+module m(output nt o);
+  assign o = 1.0;
+endmodule
+module t;
+  nt o;
+  m u(.o(o));
+  m v(.o(o));
+endmodule
+)",
+                          "net 'o' of nettype 'nt' has no resolution function, "
+                          "so it cannot have multiple drivers",
+                          8},
+                     });
 }
 
 }  // namespace
