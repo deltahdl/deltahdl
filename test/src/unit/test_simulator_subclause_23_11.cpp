@@ -581,4 +581,28 @@ bind t p::c u(.clk(clk), .v(a));
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(BindInstantiation, AModuleDeclaredAfterAnotherIsBound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic a = 1;
+  module other(input logic v);
+    initial begin
+      #1;
+      $display("other %b", v);
+    end
+  endmodule
+  module n #(parameter string S = "bound")(input logic v);
+    initial begin
+      #2;
+      $display("%s %b", S, v);
+    end
+  endmodule
+  other o(a);
+endmodule
+bind t n u(a);
+)",
+                       f),
+            "other 1\nbound 1\n");
+}
+
 }  // namespace
