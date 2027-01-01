@@ -228,6 +228,7 @@ struct PortElabContext {
   const NetTypeNames& net_types;
   const std::unordered_set<std::string_view>& nettype_names;
   const std::function<void(const PortDecl&)>& declare_variable_size;
+  const std::function<void(const PortDecl&, const RtlirPort&)>& register_net;
 };
 
 static bool DeclareVariableSizePortObject(const ModuleDecl* decl,
@@ -627,6 +628,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
     RtlirPort rp = ElaborateOnePort(decl, obj, ctx);
     if (DeclareVariableSizePortObject(decl, obj, rp, ctx)) continue;
     const NamedEnumeration kEnumeration = EnumerationOfPortObject(obj, rp, ctx);
+    ctx.register_net(obj, rp);
     if (rp.net_type != NetType::kNone) {
       RtlirNet net;
       net.name = obj.name;
@@ -792,6 +794,13 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_);
   const std::function<void(const PortDecl&)> kDeclareVariableSize =
       [&](const PortDecl& port) { DeclareVariableSizePort(port, mod); };
+  const std::function<void(const PortDecl&, const RtlirPort&)> kRegisterNet =
+      [&](const PortDecl& port, const RtlirPort& rp) {
+        RegisterPortNetNames(
+            decl, port, rp,
+            {interconnect_names_, net_names_, uwire_drivers_,
+             declared_interconnects_, UnresolvedNettypeOf(port.data_type)});
+      };
   PortElabContext ctx{typedefs_,
                       kParamScope,
                       non_ansi_complete_ports_,
@@ -803,7 +812,8 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
                       kShapes,
                       kNetTypes,
                       nettype_names_,
-                      kDeclareVariableSize};
+                      kDeclareVariableSize,
+                      kRegisterNet};
 
   const TypeRefResolver kResolve =
       [&](DataType& dt, SourceLoc loc,
@@ -829,10 +839,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
     if (port.port_expr != nullptr && rp.direction == Direction::kNone) {
       rp.direction = PortExprDirection(decl, port.port_expr);
     }
-    RegisterPortNetNames(
-        decl, port, rp,
-        {interconnect_names_, net_names_, uwire_drivers_,
-         declared_interconnects_, UnresolvedNettypeOf(port.data_type)});
+    kRegisterNet(port, rp);
     rp.loc = port.loc;
     {
       ParamRangeRegistryGuard registry(mod);

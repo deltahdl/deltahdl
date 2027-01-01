@@ -123,4 +123,84 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NetBehindAnExplicitPort, TakesSeveralDrivers) {
+  const PrintingDesign kDesigns[] = {
+      {R"(module drv(output o);
+  assign o = 0;
+endmodule
+module mid(.w(x), .v(y));
+  inout x;
+  output y;
+  tri1 k;
+  assign x = 1'bz;
+  drv d(.o(x));
+  assign y = k;
+endmodule
+module t;
+  wire p, q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b", p, q);
+endmodule
+)",
+       "0 1\n"},
+      {R"(module drv(output [1:0] o);
+  assign o = 2'b0z;
+endmodule
+module mid(.w(x), .v(y));
+  inout [1:0] x;
+  output y;
+  assign x = 2'bz1;
+  drv d(.o(x));
+  assign y = 1'b1;
+  buf b(y, 1'b0);
+endmodule
+module t;
+  wire [1:0] p;
+  wire q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b", p, q);
+endmodule
+)",
+       "01 x\n"},
+      {R"(module drv(output o);
+  assign o = 0;
+endmodule
+module mid(.w({a, b}));
+  output a, b;
+  assign a = 1'bz;
+  drv d(.o(a));
+  assign b = 1;
+  drv e(.o(b));
+endmodule
+module t;
+  wire [1:0] p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+       "0x\n"},
+      {R"(module drv(output [1:0] o);
+  assign o = 2'bz0;
+endmodule
+module mid(.w(x[0]));
+  output [1:0] x;
+  assign x = 2'b1z;
+  drv d(.o(x));
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+       "0\n"},
+  };
+  for (const PrintingDesign& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(each.design, f), each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

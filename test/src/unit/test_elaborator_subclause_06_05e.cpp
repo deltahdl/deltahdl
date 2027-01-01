@@ -270,4 +270,38 @@ TEST(AssertionInASubroutineNames, ItsOwnFormalOrLocalIsNoUseOfTheVariable) {
   }
 }
 
+TEST(NetBehindAnExplicitPort, IsNotAssignedByAProcedure) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid(.w(x));
+  output x;
+  initial x = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 'x' cannot be the target of a procedural assignment", 3, "10.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(NetBehindAnExplicitPort, AVariableThereTakesOneDriver) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drv(output o);
+  assign o = 0;
+endmodule
+module mid(.v(y));
+  output y;
+  logic y;
+  assign y = 1;
+  drv d(.o(y));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'y' driven by both output port and continuous assignment", 8,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
