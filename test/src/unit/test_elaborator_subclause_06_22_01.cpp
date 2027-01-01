@@ -171,6 +171,7 @@ TEST(MatchingTypesElaboration, TypesEachInstanceDeclaresAreDistinct) {
       "  sub #(.t_3(t_6)) s1 ();\n"
       "  sub #(.t_3(t_6)) s2 ();\n"
       "  assign s1.v10 = s2.v10;\n"
+      "  assign s1.w = s2.w;\n"
       "  initial begin\n"
       "    s1.v1 = s2.v1;\n"
       "    s1.v2 = s2.v2;\n"
@@ -186,14 +187,13 @@ TEST(MatchingTypesElaboration, TypesEachInstanceDeclaresAreDistinct) {
       "    s1.v5 = s1.v5;\n"
       "    s1.v5.A = st.v5;\n"
       "    st.v5 = s2.v13;\n"
-      "    s1.w = s2.w;\n"
       "    s1.v13 = 5;\n"
       "    s1.v5 = s2.v13;\n"
       "  end\n"
       "endmodule\n",
       f);
   const std::pair<uint32_t, std::string_view> kAssigns[] = {
-      {34, "v10"}, {40, "v5"}, {41, "v7"}, {43, "v9"}, {44, "v11"}};
+      {34, "v10"}, {41, "v5"}, {42, "v7"}, {44, "v9"}, {45, "v11"}};
   for (const auto& [kLine, kVar] : kAssigns) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
@@ -204,7 +204,7 @@ TEST(MatchingTypesElaboration, TypesEachInstanceDeclaresAreDistinct) {
         kLine, "6.22"));
   }
   for (uint32_t line :
-       {36U, 37U, 38U, 39U, 42U, 45U, 46U, 47U, 48U, 49U, 50U, 51U, 52U}) {
+       {35U, 37U, 38U, 39U, 40U, 43U, 46U, 47U, 48U, 49U, 50U, 51U, 52U}) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                                "each declare for themselves", line, "6.22"));
   }

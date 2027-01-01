@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -284,6 +285,38 @@ TEST(ProceduralAssignSim, ProgramAndInterfaceProceduresAssignVariables) {
                  f),
       "I 4\nP 2\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetOfAnotherScope, VariablesLocalsAndForcesAreAssigned) {
+  ExpectEachPrints({
+      {R"(interface bus;
+  wire o;
+  logic v;
+endinterface
+module t;
+  bus b();
+  initial b.v = 1;
+  initial begin
+    struct packed {logic o;} b;
+    b.o = 0;
+    #1 $display("%b %b", t.b.v, b.o);
+  end
+endmodule
+)",
+       "1 0\n"},
+      {R"(interface bus;
+  wire o;
+endinterface
+module t;
+  bus b();
+  initial begin
+    force b.o = 1;
+    #1 $display("%b", b.o);
+  end
+endmodule
+)",
+       "1\n"},
+  });
 }
 
 }  // namespace

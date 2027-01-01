@@ -7,6 +7,7 @@
 
 #include "fixture_elaborator.h"
 #include "fixture_simulator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_generate_block_items.h"
 #include "helpers_reported_error.h"
 
@@ -273,6 +274,73 @@ TEST(ProceduralAssignmentElaboration,
       "net 'w' cannot be the target of a procedural assignment", "10.4"));
   EXPECT_TRUE(
       AcceptedInsideGenerateBlocks({"", "logic v;", "task t; v = 1; endtask"}));
+}
+
+TEST(NetOfAnotherScope, IsNotAssignedByAProcedure) {
+  ExpectEachReported(
+      "10.4",
+      {
+          {R"(interface bus;
+  wire o;
+endinterface
+module t;
+  bus b();
+  initial b.o = 0;
+endmodule
+)",
+           "net 'b.o' cannot be the target of a procedural assignment", 6},
+          {R"(module m;
+  wire o;
+endmodule
+module t;
+  m b();
+  initial b.o = 0;
+endmodule
+)",
+           "net 'b.o' cannot be the target of a procedural assignment", 6},
+          {R"(interface bus;
+  wire o;
+endinterface
+module t;
+  bus b();
+  assign b.o = 1;
+  initial b.o = 0;
+endmodule
+)",
+           "net 'b.o' cannot be the target of a procedural assignment", 7},
+          {R"(interface bus;
+  wire o;
+endinterface
+module m(bus b);
+  initial b.o = 0;
+endmodule
+module t;
+  bus b();
+  m u(b);
+endmodule
+)",
+           "net 'b.o' cannot be the target of a procedural assignment", 5},
+          {R"(module t;
+  if (1) begin : g
+    wire o;
+  end
+  initial g.o = 0;
+endmodule
+)",
+           "net 'g.o' cannot be the target of a procedural assignment", 5},
+          {R"(interface bus;
+  wire o;
+endinterface
+module t;
+  bus b();
+  task clear;
+    b.o = 0;
+  endtask
+  initial clear();
+endmodule
+)",
+           "net 'b.o' cannot be the target of a procedural assignment", 7},
+      });
 }
 
 }  // namespace

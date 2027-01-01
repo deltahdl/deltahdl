@@ -704,6 +704,51 @@ static void CheckUwiresOfOtherScopes(const std::vector<UwireDriver>& drivers,
   }
 }
 
+namespace {
+
+struct WrittenTargets {
+  std::unordered_set<std::string> not_local;
+  std::vector<std::pair<std::string, const Expr*>> in_order;
+};
+
+}  // namespace
+
+static WrittenTargets TargetsOfProcedures(
+    const ModuleDecl& decl, const ClassPropertyDriverNames& names) {
+  WrittenTargets targets;
+  const DriverPrefixer kKeep = [&](const Expr* target) {
+    std::string prefix = names.WrittenPrefix(target);
+    targets.in_order.emplace_back(prefix, target);
+    return prefix;
+  };
+  for (const ModuleItem* item : decl.items) {
+    if (IsProceduralItemKind(item->kind))
+      CollectStmtLhsPrefixes(item->body, targets.not_local, kKeep);
+    if (!item->method_class.empty()) continue;
+    std::vector<std::string_view> locals = FunctionOwnNames(*item);
+    for (const Stmt* stmt : item->func_body_stmts)
+      CollectLhsPrefixesInScope(stmt, targets.not_local, kKeep, locals);
+  }
+  return targets;
+}
+
+static void CheckProceduresAssignNoFarNet(const WrittenTargets& targets,
+                                          ObjectFinder& finder,
+                                          DiagEngine& diag) {
+  for (const auto& [kPrefix, kTarget] : targets.in_order) {
+    if (!targets.not_local.contains(kPrefix)) continue;
+    const std::optional<ReachedObject> kObject = finder.Find(kTarget);
+    if (!kObject || !kObject->net ||
+        kObject->whole->kind != ExprKind::kMemberAccess)
+      continue;
+    diag.Error(kTarget->range.start,
+               std::format("net '{}' cannot be the target of a procedural "
+                           "assignment",
+                           kPrefix),
+               Subclause("10.4"));
+  }
+}
+
 const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port,
                                                bool is_of_this_module) const {
   std::string_view name = port.interface_type_name;
@@ -757,6 +802,8 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
       diag_);
   for (UwireDriver& driver : uwires)
     uwire_drivers_.AddPath(std::move(driver.path));
+  CheckProceduresAssignNoFarNet(TargetsOfProcedures(*decl, names), finder,
+                                diag_);
   CheckOverlappingContTargets(targets.conts, diag_);
   CheckContProcElementMix(targets.conts, targets.proc_prefixes, diag_);
   CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names),
