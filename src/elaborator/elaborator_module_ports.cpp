@@ -235,6 +235,7 @@ struct PortElabContext {
   const TypeShapeTables& shapes;
   const NetTypeNames& net_types;
   const std::unordered_set<std::string_view>& nettype_names;
+  const std::unordered_map<std::string_view, std::string_view>& resolve_funcs;
   const std::function<void(const PortDecl&)>& declare_variable_size;
   const std::function<void(const PortDecl&, const RtlirPort&)>& register_net;
 };
@@ -321,6 +322,13 @@ static bool NettypeStandsAlone(const PortDecl& port,
                                const PortElabContext& ctx) {
   return NamesNettype(port, ctx) && !port.has_explicit_var &&
          port.data_type.net_keyword == DataTypeKind::kImplicit;
+}
+
+static void TakeNettype(const PortDecl& port, const PortElabContext& ctx,
+                        RtlirPort& rp) {
+  rp.nettype_name = *ctx.nettype_names.find(NamedTypeKey(port.data_type));
+  const auto kFunc = ctx.resolve_funcs.find(rp.nettype_name);
+  if (kFunc != ctx.resolve_funcs.end()) rp.resolve_func = kFunc->second;
 }
 
 static void ValidateNetPortDataType(const ModuleDecl* decl,
@@ -441,8 +449,7 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
   rp.bits_by_selects = BitsBySelects(port.data_type, port.unpacked_dims,
                                      ctx.shapes, ctx.param_scope);
-  if (NettypeStandsAlone(port, ctx))
-    rp.nettype_name = *ctx.nettype_names.find(NamedTypeKey(port.data_type));
+  if (NettypeStandsAlone(port, ctx)) TakeNettype(port, ctx, rp);
   rp.data_kind = ResolvedTypeKind(port.data_type, ctx.typedefs);
   rp.is_4state = PortNetType(port.data_type.kind) != NetType::kNone ||
                  Is4stateType(port.data_type, ctx.typedefs);
@@ -662,6 +669,8 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
       net.enum_type = kEnumeration.type;
       net.is_signed = rp.is_signed;
       net.is_4state = rp.is_4state;
+      net.is_user_nettype = !rp.resolve_func.empty();
+      net.resolve_func = rp.resolve_func;
       mod->nets.push_back(net);
       continue;
     }
@@ -912,6 +921,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
                       kShapes,
                       kNetTypes,
                       nettype_names_,
+                      nettype_resolve_funcs_,
                       kDeclareVariableSize,
                       kRegisterNet};
 

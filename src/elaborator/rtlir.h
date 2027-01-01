@@ -87,6 +87,7 @@ struct RtlirPort {
   std::vector<Expr*> expr_dims;
   std::vector<uint32_t> bits_by_selects;
   std::string_view nettype_name;
+  std::string_view resolve_func;
   SourceLoc loc;
 
   [[nodiscard]] bool Declares(std::string_view declared) const {

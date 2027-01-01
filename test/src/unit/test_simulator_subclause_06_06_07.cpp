@@ -7,6 +7,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_net_body_places.h"
 #include "simulator/net.h"
 #include "simulator/variable.h"
@@ -671,4 +672,64 @@ TEST(UserNettypeSim, ArraysOfVectorsRealsStructsAndBytesResolveWhole) {
       "        v[0], v[1], s0.a, s0.b, s1.a, s1.b, b[0], b[1]);\n"
       "  end\n",
       "0011 x100 2.00 2.50 11 22 33 44 -3 -7\n");
+}
+
+TEST(NettypeOfAPort, ResolvesTheDriversInside) {
+  ExpectEachPrints({
+      {R"(function automatic logic [3:0] count(input logic [3:0] driver[]);
+  return driver.size();
+endfunction
+nettype logic [3:0] cnt with count;
+module ansi(output cnt x);
+  assign x = 4'd7;
+  assign x = 4'd5;
+endmodule
+module plain(x);
+  output cnt x;
+  assign x = 4'd7;
+  assign x = 4'd5;
+endmodule
+module named(.w(x));
+  output cnt x;
+  assign x = 4'd7;
+  assign x = 4'd5;
+endmodule
+module t;
+  wire [3:0] p, q, r;
+  ansi a(.x(p));
+  plain b(.x(q));
+  named c(.w(r));
+  initial #1 $display("%0d %0d %0d", p, q, r);
+endmodule
+)",
+       "2 2 2\n"},
+      {R"(function automatic logic [3:0] count(input logic [3:0] driver[]);
+  return driver.size();
+endfunction
+nettype logic [3:0] cnt with count;
+nettype logic [3:0] bare;
+module mid(input cnt x, input bare y);
+endmodule
+module t;
+  logic [3:0] v = 9;
+  mid m(.x(v), .y(v));
+  initial #1 $display("%0d %0d", m.x, m.y);
+endmodule
+)",
+       "1 9\n"},
+      {R"(nettype logic bit_net;
+module mid(.w(x), .v(y));
+  input bit_net x;
+  output bit_net y;
+  assign y = x;
+endmodule
+module t;
+  logic p = 1;
+  wire q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b", m.x, q);
+endmodule
+)",
+       "1 1\n"},
+  });
 }

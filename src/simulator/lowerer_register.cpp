@@ -352,6 +352,17 @@ static const DataType* PortPackedType(const RtlirPort& port) {
   return port.dtype != nullptr ? port.dtype : port.declared_type;
 }
 
+static Net* CreatePortNet(std::string_view name, const RtlirPort& port,
+                          SimContext& ctx) {
+  Net* net =
+      ctx.CreateNet(name, port.net_type, port.width,
+                    NetSpec{.is_user_nettype = !port.resolve_func.empty(),
+                            .resolve_func = port.resolve_func,
+                            .is_signed = port.is_signed});
+  AttachNettypeResolution(*net, port.resolve_func, ctx);
+  return net;
+}
+
 static bool CreatePortArrayElements(std::string_view name,
                                     const RtlirPort& port, SimContext& ctx,
                                     Arena& arena) {
@@ -374,9 +385,7 @@ static bool CreatePortArrayElements(std::string_view name,
                                           std::to_string(info.lo + i) + "]");
     Variable* elem = nullptr;
     if (port.net_type != NetType::kNone) {
-      elem = ctx.CreateNet(*key, port.net_type, port.width,
-                           NetSpec{.is_signed = port.is_signed})
-                 ->resolved;
+      elem = CreatePortNet(*key, port, ctx)->resolved;
     } else {
       elem = ctx.CreateVariable(*key, port.width);
       FillWithX(elem->value);
@@ -398,9 +407,7 @@ void CreatePortVariable(std::string_view name, const RtlirPort& port,
   Variable* v = nullptr;
   bool is_net = port.net_type != NetType::kNone;
   if (is_net) {
-    v = ctx.CreateNet(name, port.net_type, port.width,
-                      NetSpec{.is_signed = port.is_signed})
-            ->resolved;
+    v = CreatePortNet(name, port, ctx)->resolved;
   } else {
     v = ctx.CreateVariable(
         name, port.data_kind == DataTypeKind::kString ? 0 : port.width);
