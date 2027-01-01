@@ -13,19 +13,19 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/bound_reads.h"
 #include "elaborator/class_parameter_flow.h"
 #include "elaborator/class_specialization_walk.h"
-#include "elaborator/const_eval.h"
 #include "elaborator/constant_function_calls.h"
 #include "elaborator/constant_xz_bits.h"
 #include "elaborator/elaborator_helpers.h"
-#include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/system_function_types.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/unit_scope_order.h"
+#include "elaborator/unpacked_dim_reads.h"
 #include "elaborator/value_scopes.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -99,12 +99,6 @@ std::unordered_map<std::string_view, const Expr*> ValuesWritten(
   return written;
 }
 
-const std::vector<ModuleItem*>* ItemsAround(const NameScope& scope) {
-  const NameScope* at = &scope;
-  while (at->items == nullptr) at = at->outer;
-  return at->items;
-}
-
 using ConstantDependences = std::unordered_map<const Expr*, Dependence>;
 
 using DefaultDependences =
@@ -115,11 +109,6 @@ struct Findings {
   Dependence real = {};
   Dependence variable = {};
 };
-
-bool IsScopedName(const Expr& e) {
-  return e.kind == ExprKind::kIdentifier ||
-         (e.kind == ExprKind::kMemberAccess && e.is_scope_resolution);
-}
 
 bool TakesTheTypeOfItsValue(const ValueSymbol& parameter) {
   return parameter.type->kind == DataTypeKind::kImplicit &&
@@ -254,7 +243,11 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     Findings found;
     JudgeUnknownBits(&bound, scope, found.xz);
     if (bound.kind != ExprKind::kIntegerLiteral) {
-      JudgeReads(&bound, scope, found.variable);
+      BoundReads reads;
+      CollectBoundReads(&bound, scope, Scopes(), reads);
+      found.variable.always = !reads.not_constant.empty();
+      for (const Expr* formal : reads.checker_formals)
+        found.variable.on.push_back(formal->text);
       JudgeReal(&bound, scope, found.real);
     }
     const SourceLoc kLoc = bound.range.start;
@@ -279,38 +272,6 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     if (kWaiting == 0) return;
     open_[ItemsAround(scope)].push_back(
         {loc, found.xz.on, found.real.on, found.variable.on});
-  }
-
-  void JudgeReads(const Expr* e, const NameScope& scope, Dependence& variable) {
-    if (e == nullptr) return;
-    if (IsScopedName(*e)) {
-      JudgeName(*e, scope, variable);
-      return;
-    }
-    if (e->kind == ExprKind::kMemberAccess) return;
-    if (e->kind == ExprKind::kSystemCall) {
-      if (IsConstantWhateverItsArguments(e)) return;
-      if (!IsConstantSysFunc(e->callee)) variable.always = true;
-    }
-    ForEachExprChild(e, [&](const Expr* child) {
-      if (e->kind == ExprKind::kCall && child == e->lhs) return;
-      if (std::ranges::contains(e->pattern_keys, child)) return;
-      JudgeReads(child, scope, variable);
-    });
-  }
-
-  void JudgeName(const Expr& name, const NameScope& scope,
-                 Dependence& variable) {
-    const ValueSymbol kNamed = Scopes().SymbolNamedBy(name, scope);
-    if (kNamed.is_checker_formal) {
-      variable.on.push_back(name.text);
-    } else if (kNamed.is_variable && kNamed.declared_at.IsValid() &&
-               PrecedesInText(name.range.start, kNamed.declared_at) &&
-               Scopes().Declares(name.text, *kNamed.where->outer)) {
-      JudgeName(name, *kNamed.where->outer, variable);
-    } else if (kNamed.is_variable) {
-      variable.always = true;
-    }
   }
 
   using JudgeValue = void (PackedBoundWalk::*)(const Expr*, const NameScope&,
@@ -570,6 +531,10 @@ void JudgeOpenPackedBounds(
     if (kAnyIn(bound.real_if, real) ||
         !std::ranges::all_of(bound.variable_unless_constant, is_constant)) {
       ReportNoConstantInteger(bound.loc, diag);
+    }
+    if (bound.unpacked_read != nullptr &&
+        !is_constant(bound.unpacked_read->text)) {
+      ReportReadInUnpackedDim(*bound.unpacked_read, bound.unpacked_rule, diag);
     }
   }
 }

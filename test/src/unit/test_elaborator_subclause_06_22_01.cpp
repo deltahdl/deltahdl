@@ -544,9 +544,9 @@ TEST(MatchingTypeComparison, ArraysOfNoConstantSizeAreNotCompared) {
       "endmodule\n",
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "unpacked dimension of 'a' reads 'n'", 3, "7.4.2"));
+                            "unpacked dimension reads 'n'", 3, "7.4.2"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "unpacked dimension of 'b' reads 'n'", 4, "7.4.2"));
+                            "unpacked dimension reads 'n'", 4, "7.4.2"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "unpacked dimension size shall be a positive "
                             "integer",

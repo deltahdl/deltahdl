@@ -4,6 +4,7 @@
 #include <format>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -496,19 +497,19 @@ TEST(UnpackedArrayValidation, VariableReadInUnpackedDimIsReported) {
       "endmodule\n",
       f);
   const struct {
-    const char* declared;
     const char* read;
     uint32_t line;
-  } kReads[] = {{"a", "n", 5}, {"b", "n", 6}, {"w", "n", 7},
-                {"q", "v", 8}, {"g", "k", 9}, {"c", "n", 11}};
+    const char* rule;
+  } kReads[] = {{"n", 5, "7.4.2"}, {"n", 6, "7.4.2"}, {"n", 7, "7.4.2"},
+                {"v", 8, "7.10"},  {"k", 9, "7.4.2"}, {"n", 11, "7.4.2"}};
   for (const auto& read : kReads) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
-        std::format("unpacked dimension of '{}' reads '{}', which is no "
-                    "constant, so the dimension is not a constant expression",
-                    read.declared, read.read),
-        read.line, "7.4.2"))
-        << read.declared;
+        std::format("unpacked dimension reads '{}', which is no constant, so "
+                    "the dimension is not a constant expression",
+                    read.read),
+        read.line, read.rule))
+        << read.line;
   }
 }
 
@@ -540,17 +541,10 @@ TEST(UnpackedArrayValidation, ConstantsInUnpackedDimsAreNotReported) {
       "  end\n"
       "endmodule\n",
       f);
-  const struct {
-    const char* declared;
-    uint32_t line;
-  } kDims[] = {{"s", 7},  {"t", 8},  {"u", 9},  {"d", 10},
-               {"e", 11}, {"h", 15}, {"c", 19}, {"z", 21}};
-  for (const auto& dim : kDims) {
-    EXPECT_FALSE(ReportedError(
-        f.diag.Diagnostics(),
-        std::format("unpacked dimension of '{}' reads", dim.declared), dim.line,
-        "7.4.2"))
-        << dim.declared;
+  for (const uint32_t line : {7U, 8U, 9U, 10U, 11U, 15U, 19U, 21U}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "unpacked dimension", line,
+                               "7.4.2"))
+        << line;
   }
 }
 
@@ -669,6 +663,142 @@ TEST(UnpackedArrayValidation, SizeReadFromAPackedStructureParameterMember) {
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(ParamValue(design, "R"), 7);
+}
+
+struct DimensionReport {
+  uint32_t line;
+  const char* message;
+  const char* rule;
+};
+
+void ExpectReportsAlone(const char* design,
+                        const std::vector<DimensionReport>& reports,
+                        std::string_view top = "") {
+  ElabFixture f;
+  ElaborateSrc(design, f, top);
+  EXPECT_EQ(f.diag.ErrorCount(), reports.size()) << design;
+  for (const DimensionReport& report : reports) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report.message, report.line,
+                              report.rule))
+        << report.line << "\n"
+        << design;
+  }
+}
+
+TEST(UnpackedDimensionConstants,
+     ADimensionReadingAVariableIsReportedInEveryScope) {
+  ExpectReportsAlone(
+      R"(package p;
+  int v = 3;
+  typedef int a_t [v];
+endpackage
+class K;
+  static int v = 3;
+  int q [v];
+  typedef int a_t [v];
+  typedef int ok_t [3];
+endclass
+module t;
+  int v = 3;
+  typedef int a_t [v];
+  typedef struct {
+    int m [v];
+  } s_t;
+  typedef int ok_t [3];
+  int b [v];
+  p::a_t w;
+  K::a_t x;
+  a_t y;
+  s_t z;
+  ok_t o;
+  K k;
+endmodule
+)",
+      {{3, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {7, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {8, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {13, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {15, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {18, "unpacked dimension reads 'v', which is no constant", "7.4.2"}});
+  ExpectReportsAlone(
+      R"(int v = 3;
+int u [v];
+int ok [3];
+typedef int ut_t [v:0];
+package p;
+  parameter int W = 3;
+  int w = 3;
+  int ok [W];
+  int q [w];
+  function automatic int f(int a [w]);
+    int b [0:w];
+    int c [W];
+    return 0;
+  endfunction
+endpackage
+class K #(int N = 2);
+  static int s = 3;
+  function int g(int a [s], int d [N]);
+    int b [s];
+    int c [N];
+    return 0;
+  endfunction
+endclass
+module t;
+  K #(3) k;
+endmodule
+)",
+      {{2, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {4, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {9, "unpacked dimension reads 'w', which is no constant", "7.4.2"},
+       {10, "unpacked dimension reads 'w', which is no constant", "7.4.2"},
+       {11, "unpacked dimension reads 'w', which is no constant", "7.4.2"},
+       {18, "unpacked dimension reads 's', which is no constant", "7.4.2"},
+       {19, "unpacked dimension reads 's', which is no constant", "7.4.2"}});
+  ExpectReportsAlone(
+      R"(module m;
+  int v = 3;
+  if (1) begin : g
+    int a [v];
+    int b [2];
+  end
+  for (genvar i = 1; i < 3; i++) begin : h
+    int c [i];
+  end
+endmodule
+interface ifc;
+  int v = 3; int a [v];
+endinterface
+module n;
+  int v = 3; int q [$:v];
+  int k [$:3];
+  ifc i();
+  function void f(int a [v]);
+  endfunction
+endmodule
+)",
+      {{4, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {12, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {15, "unpacked dimension reads 'v', which is no constant", "7.10"},
+       {18, "unpacked dimension reads 'v', which is no constant", "7.4.2"}});
+}
+
+TEST(UnpackedDimensionConstants, ACheckersDimensionIsJudgedByItsActual) {
+  const char* const kCheckers =
+      R"(checker c(int n); int a [n]; endchecker module m; int v = 3; c bad(v); endmodule
+checker d(int n);
+  int a [n];
+endchecker
+module k;
+  localparam int L = 3;
+  d ok(L);
+endmodule
+)";
+  ExpectReportsAlone(
+      kCheckers,
+      {{1, "unpacked dimension reads 'n', which is no constant", "7.4.2"}},
+      "m");
+  ExpectReportsAlone(kCheckers, {}, "k");
 }
 
 }  // namespace

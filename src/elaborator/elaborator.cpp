@@ -44,6 +44,7 @@
 #include "elaborator/unit_param_values.h"
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/unit_scope_switch.h"
+#include "elaborator/unpacked_dim_reads.h"
 #include "elaborator/unresolved_scope_prefixes.h"
 #include "elaborator/viewport_resolution.h"
 #include "elaborator/virtual_interface_target.h"
@@ -393,6 +394,7 @@ void Elaborator::RunPreElaborationValidations() {
   ReportUnitParamValueTypes({kTables, cu_param_scope_, unit_}, diag_);
 
   ReportPackedBounds(*unit_, typedefs_, open_packed_bounds_, diag_);
+  ReportReadsInUnpackedDims(*unit_, open_packed_bounds_, diag_);
 
   RunPreElaborationClassValidations();
 

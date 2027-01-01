@@ -418,7 +418,7 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
       "endmodule\n",
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "unpacked dimension of 'a' reads 'n', which is no "
+                            "unpacked dimension reads 'n', which is no "
                             "constant",
                             5, "7.4.2"));
   EXPECT_EQ(f.diag.ErrorCount(), 1U);

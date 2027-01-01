@@ -592,6 +592,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/chandle_ports.cpp
     elaborator/chandle_events.cpp
     elaborator/local_variable_paths.cpp
+    elaborator/bound_reads.cpp
     elaborator/packed_bound_rules.cpp
     elaborator/class_specialization_walk.cpp
     elaborator/constant_function_calls.cpp

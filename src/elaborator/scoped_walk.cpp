@@ -99,16 +99,24 @@ void ScopedWalk::VisitRanges(const std::vector<Expr*>& bounds,
   }
 }
 
-void ScopedWalk::WalkRanges(const std::vector<Expr*>& bounds,
-                            const NameScope& scope) {
-  VisitRanges(bounds, scope);
-  WalkExprs(bounds, scope);
+void ScopedWalk::VisitDims(const std::vector<Expr*>& dims,
+                           const NameScope& scope) {
+  VisitRanges(dims, scope);
+  for (const Expr* dim : dims) {
+    if (dim != nullptr) VisitUnpackedDim(*dim, scope);
+  }
+}
+
+void ScopedWalk::WalkDims(const std::vector<Expr*>& dims,
+                          const NameScope& scope) {
+  VisitDims(dims, scope);
+  WalkExprs(dims, scope);
 }
 
 void ScopedWalk::WalkParamPorts(
     const std::unordered_map<std::string_view, std::vector<Expr*>>& dims,
     const NameScope& scope) {
-  for (const auto& [kName, kBounds] : dims) WalkRanges(kBounds, scope);
+  for (const auto& [kName, kBounds] : dims) WalkDims(kBounds, scope);
 }
 
 void ScopedWalk::WalkWith(const Expr& call, const NameScope& scope) {
@@ -295,7 +303,7 @@ void ScopedWalk::VisitTypeRanges(const DataType& type, const NameScope& scope) {
   for (const DataType& param : type.type_params) VisitTypeRanges(param, scope);
   for (const StructMember& member : type.struct_members) {
     VisitTypeRanges(TypeOfMember(member), scope);
-    VisitRanges(member.unpacked_dims, scope);
+    VisitDims(member.unpacked_dims, scope);
   }
 }
 
@@ -388,7 +396,7 @@ void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   if (stmt->kind == StmtKind::kVarDecl) {
     if (stmt->var_is_param) VisitItem(*stmt->decl_item, scope);
     WalkDeclaredType(stmt->var_decl_type, stmt->range.start, scope);
-    VisitRanges(stmt->var_unpacked_dims, scope);
+    VisitDims(stmt->var_unpacked_dims, scope);
   }
   WalkDeclaredTypes(stmt->for_init_types, stmt->range.start, scope);
   WalkAttributes(stmt->attrs, scope);
@@ -417,7 +425,7 @@ void ScopedWalk::WalkFormals(const std::vector<FunctionArg>& formals,
   for (const FunctionArg& formal : formals) {
     WalkDeclaredType(formal.data_type, loc, scope);
     WalkExpr(formal.default_value, scope);
-    WalkRanges(formal.unpacked_dims, scope);
+    WalkDims(formal.unpacked_dims, scope);
   }
 }
 
@@ -465,7 +473,7 @@ void ScopedWalk::WalkPropertyOrSequence(const ModuleItem& item,
   WalkLocals(item.prop_locals, item.loc, scope);
   WalkLocals(item.seq_linear.locals, item.loc, scope);
   for (const auto& dims : item.prop_formal_unpacked_dims) {
-    WalkRanges(dims, outer);
+    WalkDims(dims, outer);
   }
   WalkExprs(item.prop_formal_defaults, outer);
   WalkEvents(item.prop_clock, scope);
@@ -567,7 +575,7 @@ void ScopedWalk::WalkClass(const ClassDecl& cls, const NameScope& scope) {
     WalkAttributes(member->attrs, scope);
     WalkDeclaredType(member->data_type, member->loc, scope);
     if (member->typedef_item != nullptr) WalkItem(*member->typedef_item, scope);
-    WalkRanges(member->unpacked_dims, scope);
+    WalkDims(member->unpacked_dims, scope);
     WalkExpr(member->init_expr, scope);
     VisitConstraints(*member, scope);
     WalkConstraints(member->constraint_items, scope);
@@ -671,7 +679,7 @@ void ScopedWalk::WalkItem(const ModuleItem& item, const NameScope& scope) {
   WalkAttributes(item.attrs, scope);
   WalkDeclaredType(item.data_type, item.loc, scope);
   WalkDeclaredType(item.typedef_type, item.loc, scope);
-  WalkRanges(item.unpacked_dims, scope);
+  WalkDims(item.unpacked_dims, scope);
   declared_at_ = nullptr;
   WalkEach({item.assign_lhs, item.assign_rhs, item.assign_delay,
             item.assign_delay_fall, item.assign_delay_decay, item.net_delay,
@@ -724,7 +732,7 @@ void ScopedWalk::WalkModule(const ModuleDecl& decl, const NameScope& scope) {
                      port.declared_at.IsValid() ? port.declared_at : port.loc,
                      scope);
     WalkEach({port.default_value, port.port_expr}, scope);
-    WalkRanges(port.unpacked_dims, scope);
+    WalkDims(port.unpacked_dims, scope);
   }
   for (const ModportDecl* modport : decl.modports) {
     for (const ModportPort& port : modport->ports) {

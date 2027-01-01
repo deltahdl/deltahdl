@@ -2,89 +2,83 @@
 
 #include <format>
 #include <string_view>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
 
 #include "common/diagnostic.h"
-#include "elaborator/elaborator_validate_internal.h"
+#include "common/source_loc.h"
+#include "elaborator/bound_reads.h"
+#include "elaborator/constant_function_calls.h"
+#include "elaborator/packed_bound_rules.h"
+#include "elaborator/queue_dim.h"
+#include "elaborator/scoped_walk.h"
+#include "elaborator/value_scopes.h"
+#include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_module.h"
-#include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
 namespace {
 
-struct DimReadScan {
-  const std::unordered_map<std::string_view, DataTypeKind>& values;
-  DiagEngine& diag;
-};
+class UnpackedDimWalk : public ScopedWalk {
+ public:
+  UnpackedDimWalk(const CompilationUnit& unit, OpenPackedBounds& open,
+                  DiagEngine& diag)
+      : ScopedWalk(unit),
+        open_(open),
+        diag_(diag),
+        functions_(ScopesForLocals()) {}
 
-using HiddenNames = std::unordered_set<std::string_view>;
+ private:
+  void VisitExpr(const Expr&, const NameScope&) override {}
+
+  void VisitType(const DataType&, SourceLoc, const NameScope&) override {}
+
+  void VisitClass(const ClassDecl&, const NameScope&) override {}
+
+  void VisitUnpackedDim(const Expr& dim, const NameScope& scope) override {
+    const bool kIsQueue = IsQueueDim(&dim);
+    const std::string_view kRule = kIsQueue ? "7.10" : "7.4.2";
+    const Expr* const kBound = kIsQueue ? dim.rhs : &dim;
+    BoundReads reads;
+    CollectBoundReads(kBound, scope, Scopes(), reads);
+    for (const Expr* read : reads.not_constant)
+      ReportReadInUnpackedDim(*read, kRule, diag_);
+    for (const Expr* formal : reads.checker_formals) {
+      open_[ItemsAround(scope)].push_back(
+          {.unpacked_read = formal, .unpacked_rule = kRule});
+    }
+    if (functions_.CallsNonConstantFunction(kBound, scope)) {
+      diag_.ErrorOnce(dim.range.start,
+                      "unpacked dimension calls a function that is no constant "
+                      "function, so the dimension is not a constant expression",
+                      Subclause(kRule));
+    }
+  }
+
+  OpenPackedBounds& open_;
+  DiagEngine& diag_;
+  ConstantFunctionCalls functions_;
+};
 
 }  // namespace
 
-static bool ReadsNoValue(ExprKind kind) {
-  return kind == ExprKind::kCall || kind == ExprKind::kSystemCall ||
-         kind == ExprKind::kMemberAccess || kind == ExprKind::kTypeRef;
+void ReportReadInUnpackedDim(const Expr& read, std::string_view rule,
+                             DiagEngine& diag) {
+  const bool kIsCall = read.kind == ExprKind::kSystemCall;
+  diag.ErrorOnce(
+      read.range.start,
+      std::format("unpacked dimension {} '{}', which is no constant{}, so the "
+                  "dimension is not a constant expression",
+                  kIsCall ? "calls" : "reads",
+                  kIsCall ? read.callee : read.text,
+                  kIsCall ? " system function" : ""),
+      Subclause(rule));
 }
 
-static void ReportValueReads(const Expr* e, std::string_view declared,
-                             const HiddenNames& hidden,
-                             const DimReadScan& scan) {
-  if (e == nullptr || ReadsNoValue(e->kind)) return;
-  if (e->kind == ExprKind::kIdentifier && scan.values.contains(e->text) &&
-      !hidden.contains(e->text)) {
-    scan.diag.Error(e->range.start,
-                    std::format("unpacked dimension of '{}' reads '{}', which "
-                                "is no constant, so the dimension is not a "
-                                "constant expression",
-                                declared, e->text),
-                    Subclause("7.4.2"));
-  }
-  ForEachExprChild(e, [&](const Expr* child) {
-    ReportValueReads(child, declared, hidden, scan);
-  });
-}
-
-static void CheckDims(std::string_view declared, const std::vector<Expr*>& dims,
-                      const HiddenNames& hidden, const DimReadScan& scan) {
-  for (const Expr* dim : dims) ReportValueReads(dim, declared, hidden, scan);
-}
-
-static void CheckStmt(const Stmt* s, HiddenNames& hidden,
-                      const DimReadScan& scan) {
-  if (s == nullptr) return;
-  if (s->kind == StmtKind::kVarDecl) {
-    CheckDims(s->var_name, s->var_unpacked_dims, hidden, scan);
-    hidden.insert(s->var_name);
-  }
-  if (s->kind == StmtKind::kBlockItemDecl) hidden.insert(s->decl_item->name);
-  if (s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork) {
-    HiddenNames inner = hidden;
-    ForEachChildStmt(s, [&](Stmt* const& sub) { CheckStmt(sub, inner, scan); });
-    return;
-  }
-  ForEachChildStmt(s, [&](Stmt* const& sub) { CheckStmt(sub, hidden, scan); });
-}
-
-void CheckVariableReadsInUnpackedDims(
-    const ModuleDecl* decl,
-    const std::unordered_map<std::string_view, DataTypeKind>& values,
-    DiagEngine& diag) {
-  const DimReadScan kScan{values, diag};
-  for (const ModuleItem* item : decl->items) {
-    if (item->kind == ModuleItemKind::kVarDecl ||
-        item->kind == ModuleItemKind::kNetDecl) {
-      CheckDims(item->name, item->unpacked_dims, {}, kScan);
-    }
-    HiddenNames hidden{item->name};
-    for (const FunctionArg& arg : item->func_args) hidden.insert(arg.name);
-    CheckStmt(item->body, hidden, kScan);
-    for (const Stmt* s : item->func_body_stmts) CheckStmt(s, hidden, kScan);
-  }
+void ReportReadsInUnpackedDims(const CompilationUnit& unit,
+                               OpenPackedBounds& open, DiagEngine& diag) {
+  UnpackedDimWalk(unit, open, diag).WalkUnit(unit);
 }
 
 }  // namespace delta

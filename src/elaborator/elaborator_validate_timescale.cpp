@@ -24,7 +24,6 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/time_literal_scale.h"
 #include "elaborator/unit_scope_switch.h"
-#include "elaborator/unpacked_dim_reads.h"
 #include "elaborator/virtual_interface_target.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -171,7 +170,6 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
       *decl, kInstanceParams.overridden,
       {{typedefs_, td_array_dims_, class_names_}, var_types_, {kScope, kScope}},
       diag_);
-  CheckVariableReadsInUnpackedDims(decl, var_types_, diag_);
   CheckUntypedDefaultPatternValues(decl, diag_);
   CheckContinuousPropertyWrites(decl, class_var_types_, unit_, diag_);
   CheckInstanceLocalTypeAssignments(decl, unit_, diag_);

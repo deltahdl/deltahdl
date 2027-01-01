@@ -1,18 +1,19 @@
 #pragma once
 
 #include <string_view>
-#include <unordered_map>
 
-#include "common/diagnostic.h"
-#include "parser/ast_type.h"
+#include "elaborator/packed_bound_rules.h"
 
 namespace delta {
 
-struct ModuleDecl;
+class DiagEngine;
+struct CompilationUnit;
+struct Expr;
 
-void CheckVariableReadsInUnpackedDims(
-    const ModuleDecl* decl,
-    const std::unordered_map<std::string_view, DataTypeKind>& values,
-    DiagEngine& diag);
+void ReportReadInUnpackedDim(const Expr& read, std::string_view rule,
+                             DiagEngine& diag);
+
+void ReportReadsInUnpackedDims(const CompilationUnit& unit,
+                               OpenPackedBounds& open, DiagEngine& diag);
 
 }  // namespace delta

@@ -73,6 +73,8 @@ class ScopedWalk {
 
   virtual void VisitRange(const Expr&, const NameScope&) {}
 
+  virtual void VisitUnpackedDim(const Expr&, const NameScope&) {}
+
   virtual void VisitStmt(const Stmt&, const NameScope&) {}
 
   virtual void VisitModule(const ModuleDecl&, const NameScope&) {}
@@ -112,9 +114,11 @@ class ScopedWalk {
   void WalkAttributes(const std::vector<Attribute>& attrs,
                       const NameScope& scope);
 
-  void WalkRanges(const std::vector<Expr*>& bounds, const NameScope& scope);
+  void WalkDims(const std::vector<Expr*>& dims, const NameScope& scope);
 
   void VisitRanges(const std::vector<Expr*>& bounds, const NameScope& scope);
+
+  void VisitDims(const std::vector<Expr*>& dims, const NameScope& scope);
 
   void WalkParamPorts(
       const std::unordered_map<std::string_view, std::vector<Expr*>>& dims,

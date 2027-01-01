@@ -12,6 +12,7 @@ namespace delta {
 
 class DiagEngine;
 struct CompilationUnit;
+struct Expr;
 struct ModuleItem;
 struct RtlirModule;
 
@@ -20,6 +21,8 @@ struct OpenPackedBound {
   std::vector<std::string_view> xz_if = {};
   std::vector<std::string_view> real_if = {};
   std::vector<std::string_view> variable_unless_constant = {};
+  const Expr* unpacked_read = nullptr;
+  std::string_view unpacked_rule = {};
 };
 
 using OpenPackedBounds = std::unordered_map<const std::vector<ModuleItem*>*,

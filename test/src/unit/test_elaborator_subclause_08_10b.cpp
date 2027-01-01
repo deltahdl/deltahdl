@@ -144,8 +144,36 @@ TEST(StaticMethodExprPositions, PropertyInAnUnpackedDimensionIsReported) {
   ExpectPropertyAccessReported("int arr2[i];");
 }
 
-TEST(StaticMethodExprPositions, BlockLocalInAnUnpackedDimensionIsAccepted) {
-  ExpectBlockLocalAccepted("int arr2[i];");
+TEST(StaticMethodExprPositions, ABlocksNameInAnUnpackedDimensionIsNoMember) {
+  ElabFixture f;
+  ElaborateSrc(R"(class C;
+  int i;
+  static task t();
+    begin
+      localparam int i = 3;
+      int arr[i];
+    end
+  endtask
+endclass
+class D;
+  int i;
+  static task t();
+    begin
+      int i;
+      int arr[i];
+    end
+  endtask
+endclass
+module m;
+  C c;
+  D d;
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "unpacked dimension reads 'i', which is no constant", 15, "7.4.2"));
 }
 
 TEST(StaticMethodExprPositions, PropertyInARandsequenceWeightIsReported) {
