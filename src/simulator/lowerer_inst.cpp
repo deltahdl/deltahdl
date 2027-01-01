@@ -66,6 +66,11 @@ static void RecordConcatPortDirections(const std::string& prefix,
 
 void CreatePortStorage(const std::string& prefix, const RtlirPort& port,
                        SimContext& ctx, Arena& arena) {
+  if (port.is_explicit_named) {
+    RecordConcatPortDirections(prefix, port.port_expr, port.direction, ctx,
+                               arena);
+    return;
+  }
   if (!port.name.empty()) {
     CreatePortVariable(
         *arena.Create<std::string>(prefix + std::string(port.name)), port, ctx,

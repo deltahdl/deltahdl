@@ -341,7 +341,7 @@ std::vector<InstArrayDim> ArrayDimsNamed(const RtlirModule& mod,
     if (child.array.path == name) return child.array.dims;
   }
   for (const RtlirPort& port : mod.ports) {
-    if (port.name != name) continue;
+    if (!port.Declares(name)) continue;
     std::vector<InstArrayDim> dims;
     dims.reserve(port.unpacked_dims.size());
     for (const RtlirUnpackedDim& dim : port.unpacked_dims)

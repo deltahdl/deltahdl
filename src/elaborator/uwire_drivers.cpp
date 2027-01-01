@@ -134,8 +134,9 @@ static bool ScopeDeclares(std::string_view name, std::string_view declared,
                           const UwireTargetScope& in) {
   if (in.types.count(name) != 0 || in.names.declared.count(declared) != 0)
     return true;
-  return std::ranges::any_of(
-      in.mod->ports, [&](const RtlirPort& port) { return port.name == name; });
+  return std::ranges::any_of(in.mod->ports, [&](const RtlirPort& port) {
+    return port.Declares(name);
+  });
 }
 
 namespace {

@@ -188,7 +188,7 @@ class BoundReach {
 
 bool IsPort(std::string_view name, const RtlirModule& mod) {
   return std::ranges::any_of(
-      mod.ports, [name](const RtlirPort& port) { return port.name == name; });
+      mod.ports, [name](const RtlirPort& port) { return port.Declares(name); });
 }
 
 std::optional<bool> IsConstantName(std::string_view name, const SiteNames& own,

@@ -27,7 +27,7 @@ inline uint32_t FindSignalWidth(std::string_view name, const RtlirModule* mod) {
     if (n.name == name) return n.width;
   }
   for (const auto& p : mod->ports) {
-    if (p.name == name) return p.width;
+    if (p.Declares(name)) return p.width;
   }
   return 0;
 }
@@ -38,7 +38,7 @@ inline NetType FindSignalNetType(std::string_view name,
     if (n.name == name) return n.net_type;
   }
   for (const auto& p : mod->ports) {
-    if (p.name == name) return p.net_type;
+    if (p.Declares(name)) return p.net_type;
   }
   return NetType::kNone;
 }
@@ -109,6 +109,8 @@ void CheckInterfacePortsConnected(const PortBindCtx& ctx,
 void ReportInterfaceArraysOfAnotherShape(const RtlirModuleInst& inst,
                                          const RtlirModule& parent,
                                          DiagEngine& diag);
+
+std::string_view NameInside(const RtlirPortBinding& binding);
 
 void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent);
 

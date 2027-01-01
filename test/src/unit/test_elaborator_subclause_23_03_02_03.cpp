@@ -698,4 +698,60 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+struct OutsideNameConnected {
+  const char* design;
+  uint32_t named_at;
+  uint32_t wildcard_at;
+};
+
+TEST(ImplicitConnectionInsideAnExplicitPort, FindsNoSignalOfTheOutsideName) {
+  const OutsideNameConnected kDesigns[] = {
+      {R"(module inner(inout wand w);
+endmodule
+module mid(.w(x));
+  inout wire x;
+  inner u(.w);
+  inner v(.*);
+endmodule
+)",
+       5, 6},
+      {R"(module inner(input w);
+endmodule
+module mid(input .w(x));
+  wire x;
+  inner u(.w);
+  inner v(.*);
+endmodule
+)",
+       5, 6},
+      {R"(module inner(inout w);
+endmodule
+module mid(.w(x));
+  inout x;
+  if (1) begin : g
+    inner u(.w);
+  end
+endmodule
+)",
+       6, 0},
+  };
+  for (const OutsideNameConnected& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    ElabFixture f;
+    ElaborateSrc(each.design, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "implicit named port connection '.w' requires "
+                              "signal 'w' to be declared in the instantiating "
+                              "scope",
+                              each.named_at, "23.3.2.3"));
+    EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                            "implicit .* port connection finds no declaration "
+                            "of 'w' in the instantiating scope, and the port "
+                            "of module 'inner' has no default value",
+                            each.wildcard_at, "23.3.2.4"),
+              each.wildcard_at != 0);
+    EXPECT_EQ(f.diag.ErrorCount(), each.wildcard_at != 0 ? 2u : 1u);
+  }
+}
+
 }  // namespace

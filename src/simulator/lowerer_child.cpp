@@ -80,7 +80,7 @@ static void CreateChildModulePorts(const std::string& inst_prefix,
 
 static bool NetNamesAPortOf(const RtlirModule* mod, std::string_view name) {
   for (const auto& port : mod->ports) {
-    if (port.name == name) return true;
+    if (port.Declares(name)) return true;
   }
   return false;
 }

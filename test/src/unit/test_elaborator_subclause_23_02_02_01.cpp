@@ -863,4 +863,56 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+struct OutsideNameUsed {
+  const char* design;
+  const char* report;
+  std::vector<uint32_t> lines;
+};
+
+TEST(ExplicitPortName, AUseOfTheOutsideNameInsideIsReported) {
+  const std::string kUnresolved = "reference to unresolved identifier 'w'";
+  const OutsideNameUsed kDesigns[] = {
+      {R"(module mid(.w(x), .v(y));
+  input x;
+  output y;
+  assign y = w;
+endmodule
+)",
+       kUnresolved.c_str(),
+       {4}},
+      {R"(module mid(.w(x));
+  input x;
+  initial #1 $display("%b", w);
+endmodule
+)",
+       kUnresolved.c_str(),
+       {3}},
+      {R"(module mid(input .w(x), output .v(y));
+  wire x, y;
+  assign y = w;
+  initial #1 $display("%b", w);
+endmodule
+)",
+       kUnresolved.c_str(),
+       {3, 4}},
+      {R"(module mid(.w(x));
+  output x;
+  logic x;
+  initial w = 1;
+endmodule
+)",
+       "undeclared identifier 'w'",
+       {4}},
+  };
+  for (const OutsideNameUsed& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    ElabFixture f;
+    ElaborateSrc(each.design, f);
+    for (uint32_t line : each.lines)
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(), each.report, line, "23.9"));
+    EXPECT_EQ(f.diag.ErrorCount(), each.lines.size());
+  }
+}
+
 }  // namespace

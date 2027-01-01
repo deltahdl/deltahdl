@@ -36,7 +36,7 @@ static std::string_view SignalNettypeName(std::string_view name,
     }
   }
   for (const RtlirPort& port : mod->ports) {
-    if (port.name == name) return port.nettype_name;
+    if (port.Declares(name)) return port.nettype_name;
   }
   return {};
 }
@@ -139,7 +139,7 @@ static void RetypeNet(RtlirModule* parent_mod, std::string_view name,
   const auto kNet = std::ranges::find(parent_mod->nets, name, &RtlirNet::name);
   if (kNet != parent_mod->nets.end()) kNet->net_type = type;
   for (RtlirPort& port : parent_mod->ports) {
-    if (port.name == name && port.net_type != NetType::kNone)
+    if (port.Declares(name) && port.net_type != NetType::kNone)
       port.net_type = type;
   }
 }

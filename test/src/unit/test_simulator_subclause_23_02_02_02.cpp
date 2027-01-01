@@ -409,4 +409,48 @@ TEST(ExplicitAnsiPortRun, APortFollowsTheParameterThatSizesItsExpression) {
   }
 }
 
+struct PrintingDesign {
+  const char* design;
+  const char* printed;
+};
+
+TEST(AnsiExplicitPortName, IsFreeInTheBody) {
+  const PrintingDesign kDesigns[] = {
+      {R"(module leaf(output o);
+  assign o = 1;
+endmodule
+module ansi(input .w(x), output .v(y));
+  wire x, y;
+  leaf w(.o(y));
+endmodule
+module t;
+  wire q;
+  ansi n(.w(1'b0), .v(q));
+  initial #1 $display("%b %b", q, n.x);
+endmodule
+)",
+       "1 0\n"},
+      {R"(module mid(input .w(x));
+  wire x;
+  logic [7:0] w;
+  localparam int B = $bits(w);
+  initial begin
+    w = 8'hA5;
+    #1 $display("%h %0d %h %b", w, B, w[7:4], x);
+  end
+endmodule
+module t;
+  mid m(.w(1'b1));
+endmodule
+)",
+       "a5 8 a 1\n"},
+  };
+  for (const PrintingDesign& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(each.design, f), each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

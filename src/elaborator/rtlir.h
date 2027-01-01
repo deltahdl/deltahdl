@@ -88,6 +88,10 @@ struct RtlirPort {
   std::vector<uint32_t> bits_by_selects;
   std::string_view nettype_name;
   SourceLoc loc;
+
+  [[nodiscard]] bool Declares(std::string_view declared) const {
+    return !is_explicit_named && name == declared;
+  }
 };
 
 struct RtlirNet {

@@ -53,8 +53,10 @@ static void CheckDuplicateExplicitPortNames(const ModuleDecl* decl,
 static void CheckDuplicateAnsiPortNames(
     const ModuleDecl* decl,
     std::unordered_set<std::string_view>& ansi_port_names, DiagEngine& diag) {
+  std::unordered_set<std::string_view> port_names;
   for (const auto& port : decl->ports) {
-    if (!ansi_port_names.insert(port.name).second) {
+    if (!port.is_explicit_named) ansi_port_names.insert(port.name);
+    if (!port_names.insert(port.name).second) {
       diag.Error(port.loc, std::format("duplicate port name '{}'", port.name),
                  Subclause("23.2.2.2"));
     }
@@ -594,7 +596,7 @@ struct PortNetNameSets {
 
 static void RegisterPortNetNames(const ModuleDecl* decl, const PortDecl& port,
                                  const RtlirPort& rp, PortNetNameSets sets) {
-  if (port.name.empty()) return;
+  if (port.name.empty() || port.is_explicit_named) return;
   if (port.data_type.is_interconnect) {
     sets.interconnects.insert(port.name);
     sets.declared_interconnects.insert(port.name);

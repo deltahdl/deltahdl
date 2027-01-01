@@ -293,7 +293,7 @@ bool ModuleDeclaresName(const ModuleDecl* decl, std::string_view name) {
              [name](const auto& param) { return param.first == name; }) ||
          std::ranges::any_of(
              decl->ports,
-             [name](const PortDecl& port) { return port.name == name; }) ||
+             [name](const PortDecl& port) { return port.Declares(name); }) ||
          std::ranges::any_of(decl->items, [name](const ModuleItem* item) {
            return item->name == name || DeclaresEnumMember(item, name);
          });

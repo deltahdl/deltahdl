@@ -47,7 +47,9 @@ static std::unordered_set<std::string_view> CollectDeclaredNames(
   std::unordered_set<std::string_view> names;
   for (const auto& v : mod->variables) names.insert(v.name);
   for (const auto& n : mod->nets) names.insert(n.name);
-  for (const auto& p : mod->ports) names.insert(p.name);
+  for (const auto& p : mod->ports) {
+    if (!p.is_explicit_named) names.insert(p.name);
+  }
   for (const auto& c : mod->children) names.insert(c.inst_name);
   return names;
 }

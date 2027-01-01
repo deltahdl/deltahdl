@@ -96,7 +96,7 @@ std::optional<std::string_view> StoredSignal(std::string_view name,
     if (n.name == name) return n.name;
   }
   for (const auto& p : mod.ports) {
-    if (p.name == name) return p.name;
+    if (p.Declares(name)) return p.name;
     if (PortSelectsFrom(p, name)) return SelectedName(p);
   }
   return std::nullopt;

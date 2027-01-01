@@ -502,7 +502,7 @@ void ReportDataUsedAboveItsDeclaration(
   const OuterScopes kAroundTheModule = [&](const AssertionRead& use) {
     return std::ranges::any_of(
                decl.ports,
-               [&](const PortDecl& p) { return p.name == use.name; }) ||
+               [&](const PortDecl& p) { return p.Declares(use.name); }) ||
            std::ranges::any_of(
                decl.params,
                [&](const auto& param) { return param.first == use.name; }) ||

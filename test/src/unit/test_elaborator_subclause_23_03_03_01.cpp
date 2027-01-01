@@ -188,4 +188,47 @@ TEST(PortCoercionElaboration, ADrivenInputVariableIsNotCoerced) {
   }
 }
 
+TEST(PortCoercionElaboration, ADrivenInputIsKnownByItsNameInside) {
+  ElabFixture driven;
+  ElaborateSrc(R"(module m(.a(x), .x(y));
+  input x;
+  inout y;
+  assign x = 1'b1;
+endmodule
+module t;
+  wire p, q;
+  m u(.a(p), .x(q));
+  initial #1 $display("%b %b", u.x, q);
+endmodule
+)",
+               driven);
+  EXPECT_FALSE(driven.diag.HasErrors());
+  EXPECT_TRUE(ReportedWarning(driven.diag.Diagnostics(),
+                              "port 'a' is declared as input but is driven "
+                              "inside module 'm'",
+                              8, "23.3.3.1"));
+  EXPECT_EQ(WarningCount(driven.diag), 1u);
+  ElabFixture crossed;
+  ElaborateSrc(R"(module m(.a(b), .b(a));
+  input b;
+  output a;
+  assign a = ~b;
+endmodule
+module t;
+  logic i = 0;
+  wire o, q;
+  m u(.a(i), .b(o));
+  m v(i, q);
+  initial begin
+    #1 $display("%b %b", o, q);
+    i = 1;
+    #1 $display("%b %b", o, q);
+  end
+endmodule
+)",
+               crossed);
+  EXPECT_FALSE(crossed.diag.HasErrors());
+  EXPECT_EQ(WarningCount(crossed.diag), 0u);
+}
+
 }  // namespace

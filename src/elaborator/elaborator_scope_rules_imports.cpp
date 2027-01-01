@@ -684,7 +684,8 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
 void SeedImportRuleSeenDecls(const ModuleDecl* decl,
                              std::unordered_set<std::string_view>& seen_decls) {
   for (const auto& port : decl->ports) {
-    if (!port.name.empty()) seen_decls.insert(port.name);
+    if (!port.name.empty() && !port.is_explicit_named)
+      seen_decls.insert(port.name);
   }
   for (const auto& [kPname, kPval] : decl->params) {
     if (!kPname.empty()) seen_decls.insert(kPname);

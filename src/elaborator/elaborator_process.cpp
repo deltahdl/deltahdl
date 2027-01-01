@@ -56,7 +56,7 @@ uint32_t LookupNameWidth(std::string_view name, const RtlirModule* mod) {
     if (n.name == name) return n.width;
   }
   for (const auto& p : mod->ports) {
-    if (p.name == name) return p.width;
+    if (p.Declares(name)) return p.width;
   }
   return 0;
 }
@@ -508,7 +508,8 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
   std::unordered_set<std::string> nets;
   for (const auto& net : mod->nets) nets.emplace(net.name);
   for (const auto& port : mod->ports) {
-    if (port.net_type != NetType::kNone) nets.emplace(port.name);
+    if (port.net_type != NetType::kNone && !port.is_explicit_named)
+      nets.emplace(port.name);
   }
   ClassPropertyDriverNames names(
       [this](const DataType& type) { return ClassTypeOf(type); },

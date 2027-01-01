@@ -288,7 +288,7 @@ bool ModuleDeclaresName(const RtlirModule* mod, std::string_view name) {
     if (var.name == name) return true;
   }
   for (const auto& port : mod->ports) {
-    if (port.name == name) return true;
+    if (port.Declares(name)) return true;
   }
   for (const auto& net : mod->nets) {
     if (net.name == name) return true;

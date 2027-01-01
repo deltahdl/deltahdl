@@ -27,6 +27,13 @@
 
 namespace delta {
 
+std::string_view NameInside(const RtlirPortBinding& binding) {
+  const Expr* inside = binding.port_expr;
+  const bool kIsAName =
+      inside != nullptr && inside->kind == ExprKind::kIdentifier;
+  return kIsAName ? inside->text : binding.port_name;
+}
+
 void Elaborator::CheckPortCoercion(const RtlirModuleInst& inst, SourceLoc loc) {
   std::unordered_set<std::string_view> child_assign_targets;
   for (const auto& ca : inst.resolved->assigns) {
@@ -36,7 +43,7 @@ void Elaborator::CheckPortCoercion(const RtlirModuleInst& inst, SourceLoc loc) {
 
   for (const auto& binding : inst.port_bindings) {
     if (binding.direction == Direction::kInput &&
-        child_assign_targets.count(binding.port_name)) {
+        child_assign_targets.count(NameInside(binding))) {
       diag_.Warning(loc,
                     std::format("port '{}' is declared as input but is driven "
                                 "inside module '{}'",
@@ -67,7 +74,8 @@ void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent) {
   for (const auto& net : parent->nets) parent_nets.insert(net.name);
   for (auto& binding : inst.port_bindings) {
     if (binding.direction != Direction::kInput ||
-        !driven.contains(binding.port_name) || binding.connection == nullptr ||
+        !driven.contains(NameInside(binding)) ||
+        binding.connection == nullptr ||
         binding.connection->kind != ExprKind::kIdentifier ||
         !parent_nets.contains(binding.connection->text)) {
       continue;
@@ -328,7 +336,7 @@ static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
                            IsRealType(net.data_kind)};
   }
   for (const RtlirPort& port : mod->ports) {
-    if (port.name == name && IsASignalOfItsModule(port))
+    if (port.Declares(name) && IsASignalOfItsModule(port))
       return SignalSigning{port.is_signed, port.is_4state,
                            IsRealType(port.data_kind)};
   }

@@ -40,6 +40,10 @@ struct PortDecl {
   SourceLoc loc;
   SourceLoc declared_at = {};
   std::vector<Attribute> attrs;
+
+  [[nodiscard]] bool Declares(std::string_view declared) const {
+    return !is_explicit_named && name == declared;
+  }
 };
 
 enum class InferredDefault : uint8_t { kNone, kClock, kDisable };

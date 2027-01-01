@@ -246,7 +246,7 @@ bool ConnectsToInterconnect(
     const RtlirModule* parent_mod) {
   if (interconnect_names.count(conn_name)) return true;
   for (const auto& p : parent_mod->ports)
-    if (p.name == conn_name && p.is_interconnect) return true;
+    if (p.Declares(conn_name) && p.is_interconnect) return true;
   return false;
 }
 
@@ -280,7 +280,9 @@ static DataTypeKind ConnectedSignalKind(const PortBindCtx& ctx,
   auto vt = ctx.var_types.find(name);
   if (vt != ctx.var_types.end()) return NormalizeForCompatibility(vt->second);
   if (!ctx.net_names.contains(name)) return DataTypeKind::kImplicit;
-  auto port = std::ranges::find(ctx.parent_mod->ports, name, &RtlirPort::name);
+  auto port = std::ranges::find_if(
+      ctx.parent_mod->ports,
+      [name](const RtlirPort& each) { return each.Declares(name); });
   const bool kOfANamedType = port != ctx.parent_mod->ports.end() &&
                              port->type_kind == DataTypeKind::kNamed;
   return kOfANamedType ? DataTypeKind::kNamed : DataTypeKind::kLogic;

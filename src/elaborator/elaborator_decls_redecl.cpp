@@ -112,7 +112,7 @@ bool Elaborator::ReconcilePartialPort(const ModuleItem& item, bool decl_signed,
   bool effective = decl_signed || non_ansi_signed_ports_.count(kName) != 0;
   if (effective) non_ansi_signed_ports_.insert(kName);
   for (auto& p : mod->ports) {
-    if (p.name != kName) continue;
+    if (!p.Declares(kName)) continue;
     TakeTypeOfBody(item.data_type, typedefs_, BuildParamScope(mod), p);
     if (effective) p.is_signed = true;
     p.is_var = net_type == NetType::kNone;

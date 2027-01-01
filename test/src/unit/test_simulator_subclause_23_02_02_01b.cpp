@@ -203,4 +203,192 @@ endmodule
   }
 }
 
+TEST(ExplicitPortName, TheOutsideNameIsFreeInside) {
+  const PrintingDesign kDesigns[] = {
+      {R"(module inner(input w, x);
+  initial #1 $display("%b %b", w, x);
+endmodule
+module mid(.w(x));
+  input x;
+  inner u(.w(w), .x(x));
+endmodule
+module t;
+  mid m(.w(1'b1));
+endmodule
+)",
+       "z 1\n"},
+      {R"(module mid(.w(x));
+  inout x;
+  assign w = 1;
+  initial #1 $display("%b %b", w, x);
+endmodule
+)",
+       "1 z\n"},
+      {R"(module leaf(input i, output o);
+  assign o = ~i;
+endmodule
+module mid(.w(x));
+  input x;
+  leaf a(.i(x), .o(w));
+  initial #1 $display("%b %b", w, x);
+endmodule
+module t;
+  mid m(.w(1'b0));
+endmodule
+)",
+       "1 0\n"},
+      {R"(module leaf(output o);
+  assign o = 1;
+endmodule
+module mid(.w(x), .v(y));
+  input x;
+  output y;
+  leaf w(.o(y));
+endmodule
+module t;
+  wire p;
+  mid m(.w(1'b0), .v(p));
+  initial #1 $display("%b %b", p, m.x);
+endmodule
+)",
+       "1 0\n"},
+      {R"(logic [7:0] w = 8'hA5;
+module inner(input [7:0] w, output [7:0] o);
+  assign o = w;
+endmodule
+module mid(.w(x));
+  input x;
+  wire [7:0] o;
+  localparam int B = $bits(w);
+  inner u(.w(w), .o);
+  initial #1 $display("%h %0d %b %h", w, B, x, o);
+endmodule
+module t;
+  mid m(.w(1'b1));
+endmodule
+)",
+       "a5 8 1 a5\n"},
+      {R"(package p;
+  logic [3:0] w = 7;
+endpackage
+module mid(.w(x));
+  import p::*;
+  input x;
+  initial #1 $display("%0d %b", w, x);
+endmodule
+module t;
+  mid m(.w(1'b1));
+endmodule
+)",
+       "7 1\n"},
+  };
+  for (const PrintingDesign& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(each.design, f), each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(ExplicitPortName, AnObjectOfTheOutsideNameIsItsOwn) {
+  const PrintingDesign kDesigns[] = {
+      {R"(module inner(output w);
+  assign w = 1;
+endmodule
+module mid(.w(x), .v(y));
+  output x, y;
+  wire w, v;
+  assign x = 0;
+  assign y = v;
+  inner u(.w);
+  assign v = w;
+endmodule
+module t;
+  wire p, q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b %b", p, q, m.w);
+endmodule
+)",
+       "0 1 1\n"},
+      {R"(module mid(.w(x));
+  input x;
+  logic w;
+  initial begin
+    w = 0;
+    #1 $display("%b %b", x, w);
+  end
+endmodule
+module t;
+  mid m(.w(1'b1));
+endmodule
+)",
+       "1 0\n"},
+      {R"(module mid(.w(x));
+  input x;
+  wire [7:0] w;
+  localparam int B = $bits(w);
+  assign w = 8'hA5;
+  initial #1 $display("%h %0d %h %b", w, B, w[7:4], x);
+endmodule
+module t;
+  mid m(.w(1'b1));
+endmodule
+)",
+       "a5 8 a 1\n"},
+      {R"(module mid(.w(x));
+  input [7:0] x;
+  struct packed {logic [7:0] hi; logic signed [3:0] lo;} w;
+  initial begin
+    w.hi = 8'd5;
+    w.lo = 2;
+    #1 $display("%0d %h %0d", w.hi, x, w.lo);
+  end
+endmodule
+module t;
+  mid m(.w(8'hC9));
+endmodule
+)",
+       "5 c9 2\n"},
+      {R"(module mid(.a(b), .b(a));
+  input b;
+  output [7:0] a;
+  logic signed [7:0] a;
+  int b;
+  initial #1 a = -b;
+endmodule
+module t;
+  int i = 3;
+  wire signed [7:0] o;
+  mid m(.a(i), .b(o));
+  initial #2 $display("%0d %0d", m.b * 4, o);
+endmodule
+)",
+       "12 -3\n"},
+      {R"(module inner(inout wand w);
+  assign w = 1;
+endmodule
+module mid(.w(x));
+  inout wire x;
+  wire w;
+  assign x = 0;
+  assign w = 0;
+  inner u(.w(w));
+endmodule
+module t;
+  wire p;
+  assign p = 1;
+  mid m(.w(p));
+  initial #1 $display("%b %b %b", m.x, m.w, p);
+endmodule
+)",
+       "x 0 x\n"},
+  };
+  for (const PrintingDesign& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(each.design, f), each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

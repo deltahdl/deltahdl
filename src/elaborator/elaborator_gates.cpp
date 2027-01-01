@@ -71,7 +71,7 @@ static std::optional<SwitchNet> SwitchNetNamed(std::string_view name,
       return SwitchNet{net.net_type, net.nettype_name, &net.bits_by_selects};
   }
   for (const RtlirPort& port : mod.ports) {
-    if (port.name == name && !port.is_var)
+    if (port.Declares(name) && !port.is_var)
       return SwitchNet{port.net_type, port.nettype_name, &port.bits_by_selects};
   }
   return std::nullopt;

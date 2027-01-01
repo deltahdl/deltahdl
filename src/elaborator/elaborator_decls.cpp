@@ -415,7 +415,7 @@ FoundSignalDecl FindSignalDecl(std::string_view name, const RtlirModule* mod) {
     }
   }
   for (const auto& p : mod->ports) {
-    if (p.name == name) {
+    if (p.Declares(name)) {
       return {p.dtype, p.width, p.num_unpacked_dims != 0, p.is_signed};
     }
   }
