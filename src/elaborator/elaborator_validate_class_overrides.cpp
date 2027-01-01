@@ -37,8 +37,6 @@ struct OverrideTypeContext {
   const ClassDecl* base;
   const ClassDecl* derived;
   const DeclaredClasses& declared;
-  const TypedefMap& typedefs;
-  const CompilationUnit* unit;
 };
 
 }  // namespace
@@ -76,61 +74,20 @@ static const ClassMember* FindBaseFinalMethod(const ClassDecl* cls,
       .member;
 }
 
-static DataType ResolvedType(const DataType& type, const ClassDecl& cls,
-                             const TypedefMap& typedefs) {
-  DataType resolved = type;
-  if (resolved.kind == DataTypeKind::kNamed && resolved.scope_name.empty()) {
-    for (const ClassMember* m : cls.members) {
-      if (m->typedef_item != nullptr && m->name == resolved.type_name) {
-        resolved = m->typedef_item->typedef_type;
-      }
-    }
-  }
-  if (const DataType* bound = FindNamedType(resolved, typedefs)) {
-    resolved = *bound;
-  }
-  return resolved;
-}
-
-bool NamesTypeParameter(const DataType& type, const ClassDecl& cls) {
-  return type.kind == DataTypeKind::kNamed && type.scope_name.empty() &&
-         cls.type_param_names.contains(type.type_name);
-}
-
-static DataType TypeWrittenIn(const ScopedValue& found, const DataType& type,
-                              const ClassDecl& cls,
-                              const TypedefMap& typedefs) {
-  const bool kFound = found.written != nullptr && !found.overridable;
-  return kFound ? *found.written : ResolvedType(type, cls, typedefs);
-}
-
-static bool NamesAClass(const ScopedValue& found) {
-  return found.cls != nullptr && !found.overridable;
-}
-
 static bool OverrideTypeMismatch(const DataType& base, const DataType& over,
                                  bool is_return,
                                  const OverrideTypeContext& ctx) {
-  if (NamesTypeParameter(base, *ctx.base) ||
-      NamesTypeParameter(over, *ctx.derived)) {
-    return false;
-  }
-  const ScopedValue kBaseFound = ctx.declared.TypeIn(*ctx.base, base);
-  const ScopedValue kOverFound = ctx.declared.TypeIn(*ctx.derived, over);
-  if (NamesAClass(kBaseFound) && NamesAClass(kOverFound)) {
-    return kBaseFound.cls != kOverFound.cls &&
-           !(is_return &&
-             ctx.declared.MayDeriveFrom(*kOverFound.cls, *kBaseFound.cls));
-  }
-  const DataType kBase =
-      TypeWrittenIn(kBaseFound, base, *ctx.base, ctx.typedefs);
-  const DataType kOver =
-      TypeWrittenIn(kOverFound, over, *ctx.derived, ctx.typedefs);
-  if (TypesMatch(kBase, kOver)) return false;
-  return !is_return || kBase.kind != DataTypeKind::kNamed ||
-         kOver.kind != DataTypeKind::kNamed ||
-         !HandleDerivesFrom({kOver.type_name, &kOver.type_params},
-                            kBase.type_name, {ctx.unit, &ctx.typedefs});
+  const ScopedValue kBase = ctx.declared.TypeIn(*ctx.base, base);
+  const ScopedValue kOver = ctx.declared.TypeIn(*ctx.derived, over);
+  if (IsSetOnceElaborated(kBase) || IsSetOnceElaborated(kOver)) return false;
+  if (kBase.written != nullptr && kOver.written != nullptr)
+    return !TypesMatch(*kBase.written, *kOver.written);
+  const bool kAreOther =
+      kBase.cls != kOver.cls || kBase.std_class != kOver.std_class;
+  const bool kMayDerive = is_return && kBase.cls != nullptr &&
+                          kOver.cls != nullptr &&
+                          ctx.declared.MayDeriveFrom(*kOver.cls, *kBase.cls);
+  return kAreOther && !kMayDerive;
 }
 
 static void ValidateOverrideSignature(const ModuleItem* base_method,
@@ -232,10 +189,9 @@ void ElaboratorClassRules::ValidateOneMethodOverride(const ClassDecl* cls,
   }
 
   if (base_virtual) {
-    ValidateOverrideSignature(
-        base_virtual->method, method,
-        {kBaseVirtual.owner, cls, ClassesAsDeclared(), typedefs_, unit_},
-        diag_);
+    ValidateOverrideSignature(base_virtual->method, method,
+                              {kBaseVirtual.owner, cls, ClassesAsDeclared()},
+                              diag_);
   }
 }
 

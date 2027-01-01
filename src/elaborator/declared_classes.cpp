@@ -14,6 +14,10 @@
 
 namespace delta {
 
+bool IsSetOnceElaborated(const ScopedValue& type) {
+  return type.overridable || type.operand != nullptr;
+}
+
 const ClassScopeWalk& DeclaredClasses::UnitOf(const ClassDecl& cls) const {
   const CompilationUnit& unit = UnitDeclaring(cls, among_);
   const auto [kAt, kFresh] = units_.try_emplace(&unit, unit);

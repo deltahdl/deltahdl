@@ -33,8 +33,6 @@ const DataType* SpecializationArgument(const std::vector<DataType>& args,
                                        std::size_t index,
                                        std::string_view name);
 
-bool NamesTypeParameter(const DataType& type, const ClassDecl& cls);
-
 inline const ModuleItem* MethodBody(const ModuleItem* method) {
   return method->out_of_block_body != nullptr ? method->out_of_block_body
                                               : method;

@@ -34,6 +34,8 @@ class ClassScopeWalk : public ScopedWalk {
   std::unordered_map<const ClassDecl*, const NameScope*> members_;
 };
 
+bool IsSetOnceElaborated(const ScopedValue& type);
+
 class DeclaredClasses {
  public:
   explicit DeclaredClasses(const CompilationUnit& among) : among_(among) {}

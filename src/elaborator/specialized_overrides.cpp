@@ -15,8 +15,8 @@
 #include "common/source_loc.h"
 #include "elaborator/argument_place.h"
 #include "elaborator/class_specialization_walk.h"
+#include "elaborator/declared_classes.h"
 #include "elaborator/elaborator_helpers.h"
-#include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/specialization_comparison.h"
 #include "elaborator/value_scopes.h"
@@ -40,25 +40,14 @@ struct WrittenType {
   const NameScope& members;
 };
 
-struct Ancestry {
-  bool reaches_the_base = false;
-  bool extends_a_parameter = false;
-};
-
-bool DependsOnAParameter(const WrittenType& written) {
-  return NamesTypeParameter(written.type, *written.members.cls);
-}
-
-bool ExtendsAParameter(const ClassDecl& cls) {
-  return cls.base_class_scope.empty() &&
-         cls.type_param_names.contains(cls.base_class);
-}
-
 class SpecializedOverrideWalk : public ScopedWalk {
  public:
   SpecializedOverrideWalk(const CompilationUnit& unit,
                           const ConstantsOfDesign& constants, DiagEngine& diag)
-      : ScopedWalk(unit), diag_(diag), types_(Scopes(), constants) {}
+      : ScopedWalk(unit),
+        diag_(diag),
+        declared_(unit),
+        types_(Scopes(), constants) {}
 
  private:
   void VisitExpr(const Expr& e, const NameScope& scope) override {
@@ -151,9 +140,10 @@ class SpecializedOverrideWalk : public ScopedWalk {
     }
     const WrittenType kOver{over.method->return_type, *over.members};
     const WrittenType kBase{base.method->return_type, *base.members};
-    const Ancestry kResult = AncestryOf(ValueOf(kOver), ValueOf(kBase));
-    if (!kResult.reaches_the_base &&
-        (IsJudgedHere(kOver, kBase) || kResult.extends_a_parameter)) {
+    const ScopedValue kReturned = ValueOf(kOver);
+    const ScopedValue kExpected = ValueOf(kBase);
+    if ((IsJudgedHere(kOver, kBase) || MayDerive(kReturned, kExpected)) &&
+        !LeadsTo(kExpected, kReturned)) {
       Report(kAt,
              named_at == nullptr
                  ? "virtual method override has mismatched return type"
@@ -163,8 +153,13 @@ class SpecializedOverrideWalk : public ScopedWalk {
     }
   }
 
-  static bool IsJudgedHere(const WrittenType& over, const WrittenType& base) {
-    return DependsOnAParameter(over) || DependsOnAParameter(base);
+  bool IsSetHere(const WrittenType& written) const {
+    return IsSetOnceElaborated(
+        declared_.TypeIn(*written.members.cls, written.type));
+  }
+
+  bool IsJudgedHere(const WrittenType& over, const WrittenType& base) const {
+    return IsSetHere(over) || IsSetHere(base);
   }
 
   ScopedValue ValueOf(const WrittenType& written) const {
@@ -172,26 +167,26 @@ class SpecializedOverrideWalk : public ScopedWalk {
   }
 
   bool AreOther(const ScopedValue& a, const ScopedValue& b) const {
-    return types_.AreOtherTypes(InItsInstance(a), InItsInstance(b));
+    return types_.AreOtherTypes({a, Elaborated()}, {b, Elaborated()});
   }
 
-  Ancestry AncestryOf(const ScopedValue& over, const ScopedValue& base) {
-    Ancestry found;
+  bool LeadsTo(const ScopedValue& base, const ScopedValue& over) {
     std::vector<ScopedValue> reached{over};
     for (std::size_t i = 0; i < reached.size(); ++i) {
-      if (!AreOther(reached[i], base)) {
-        found.reaches_the_base = true;
-        return found;
-      }
+      if (!AreOther(reached[i], base)) return true;
       if (base.cls == nullptr || reached[i].cls == nullptr) continue;
-      found.extends_a_parameter |= ExtendsAParameter(*reached[i].cls);
       for (ScopedValue& parent : ParentsOf(Scopes().MembersOf(reached[i]))) {
         if (!std::ranges::contains(reached, parent.cls, &ScopedValue::cls)) {
           reached.push_back(std::move(parent));
         }
       }
     }
-    return found;
+    return false;
+  }
+
+  bool MayDerive(const ScopedValue& over, const ScopedValue& base) const {
+    return over.cls != nullptr && base.cls != nullptr &&
+           declared_.MayDeriveFrom(*over.cls, *base.cls);
   }
 
   std::vector<ScopedValue> ParentsOf(const NameScope& members) {
@@ -211,10 +206,6 @@ class SpecializedOverrideWalk : public ScopedWalk {
     return parents;
   }
 
-  TypeInInstance InItsInstance(const ScopedValue& value) const {
-    return {value, value.instance == nullptr ? Elaborated() : value.instance};
-  }
-
   void Report(SourceLoc loc, const std::string& message) {
     if (reported_
             .insert(std::format("{}:{}:{}:{}", loc.file_id, loc.line,
@@ -225,6 +216,7 @@ class SpecializedOverrideWalk : public ScopedWalk {
   }
 
   DiagEngine& diag_;
+  DeclaredClasses declared_;
   SpecializationComparison types_;
   std::deque<DataType> interfaces_;
   std::unordered_set<std::string> reported_;
@@ -236,10 +228,10 @@ void ReportSpecializedOverrides(const CompilationUnit& unit,
                                 const std::vector<RtlirModule*>& tops,
                                 const ConstantsOfDesign& constants,
                                 DiagEngine& diag) {
-  const bool kSpecializes = std::ranges::any_of(
+  const bool kOverrides = std::ranges::any_of(
       AllClassDecls(&unit),
-      [](const ClassDecl* cls) { return !cls->type_param_names.empty(); });
-  if (kSpecializes) {
+      [](const ClassDecl* cls) { return !cls->base_class.empty(); });
+  if (kOverrides) {
     SpecializedOverrideWalk(unit, constants, diag).WalkElaborated(unit, tops);
   }
 }
