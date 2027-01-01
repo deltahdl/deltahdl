@@ -20,7 +20,7 @@ namespace delta {
 
 namespace {
 
-constexpr std::size_t kDeepestNesting = 16;
+constexpr std::ptrdiff_t kMostThroughOneClass = 8;
 
 using GivenTypes = std::unordered_map<std::string_view, DataType>;
 
@@ -104,20 +104,19 @@ const DataType* DeclaredBody(const ScopedValue& value) {
   }
 }
 
-std::size_t NestingOf(const ScopedValue& value) {
-  const std::size_t kInside =
-      value.inside == nullptr ? 0 : value.inside->nesting;
-  const std::size_t kReferent =
-      value.referent.inside == nullptr ? 0 : value.referent.inside->nesting;
-  return std::max(kInside, kReferent) + value.dims + value.packed;
+std::vector<const NameScope*> NamedThrough(const NameScope& from,
+                                           const NameScope& generic) {
+  const NameScope* at = &from;
+  while (at != nullptr && at->named_through.empty()) at = at->outer;
+  std::vector<const NameScope*> through;
+  if (at != nullptr) through = at->named_through;
+  through.push_back(&generic);
+  return through;
 }
 
-std::size_t NestingWithin(const NameScope& outer,
-                          const std::vector<ScopedValue>& values) {
-  std::size_t deepest = outer.nesting;
-  for (const ScopedValue& value : values)
-    deepest = std::max(deepest, NestingOf(value));
-  return deepest + 1;
+bool MayNeverEnd(const NameScope& specialization) {
+  const std::vector<const NameScope*>& through = specialization.named_through;
+  return std::ranges::count(through, through.back()) > kMostThroughOneClass;
 }
 
 void CopyMembers(const NameScope& generic, NameScope& members) {
@@ -174,9 +173,14 @@ const NameScope& ValueScopes::Intern(std::unique_ptr<BoundScope> fresh) const {
            std::ranges::equal(known->values, fresh->values, SameType);
   });
   if (kKnown != bound.end()) {
-    const NameScope& members = (*kKnown)->members;
+    BoundScope& known = **kKnown;
+    if (fresh->members.named_through.size() <
+        known.members.named_through.size()) {
+      known.header.named_through = fresh->header.named_through;
+      known.members.named_through = fresh->members.named_through;
+    }
     Discard(std::move(fresh));
-    return members;
+    return known.members;
   }
   ++bound_count_;
   return bound.emplace_back(std::move(fresh))->members;
@@ -189,10 +193,11 @@ ScopedValue ValueScopes::DefaultOf(const DataType& type, const NameScope& into,
         return open.type == &type && open.bound->outer == bound.outer &&
                std::ranges::equal(open.bound->values, bound.values, SameType);
       });
-  const bool kDeep =
-      NestingWithin(*bound.outer, bound.values) > kDeepestNesting;
+  const bool kEndless =
+      std::ranges::count(open_defaults_, &type, &OpenDefault::type) >
+      kMostThroughOneClass;
   ScopedValue value;
-  value.overridable = kOpen || kDeep;
+  value.overridable = kOpen || kEndless;
   if (value.overridable) return value;
   open_defaults_.push_back({&type, &bound});
   value = TypeOf(type, into);
@@ -225,8 +230,36 @@ const NameScope* ValueScopes::ClassDeclaredIn(const ClassDecl& cls,
   auto fresh = StartBinding(generic, outer);
   CopyMembers(generic, fresh->members);
   fresh->members.outer = &outer;
-  fresh->members.nesting = NestingWithin(outer, {});
   return &Intern(std::move(fresh));
+}
+
+std::unique_ptr<BoundScope> ValueScopes::StartSpecialization(
+    const ValueSymbol& named, const NameScope& from) const {
+  const ClassDecl& cls = *named.cls;
+  const NameScope& generic = ClassScope(cls);
+  auto fresh = StartBinding(generic, *named.where);
+  fresh->header.outer = named.where;
+  fresh->header.header_of = &cls;
+  fresh->header.named_through = NamedThrough(from, generic);
+  for (const auto& [kName, kDefault] : cls.params) {
+    ValueSymbol& symbol = fresh->header.names[kName];
+    symbol = generic.names.at(kName);
+    symbol.where = &fresh->header;
+  }
+  return fresh;
+}
+
+const NameScope& ValueScopes::FinishSpecialization(
+    std::unique_ptr<BoundScope> fresh) const {
+  CopyMembers(*fresh->generic, fresh->members);
+  fresh->members.outer = &fresh->header;
+  fresh->members.named_through = fresh->header.named_through;
+  for (const TypeParameter& parameter :
+       TypeParametersOf(*fresh->header.header_of)) {
+    fresh->members.names[parameter.name] =
+        fresh->header.names.at(parameter.name);
+  }
+  return Intern(std::move(fresh));
 }
 
 const NameScope* ValueScopes::SpecializationOf(
@@ -239,34 +272,17 @@ const NameScope* ValueScopes::SpecializationOf(
       at = at->outer;
     if (at != nullptr) return at->members == nullptr ? at : at->members;
   }
-  const NameScope& generic = ClassScope(cls);
-  auto fresh = StartBinding(generic, *named.where);
-  fresh->header.outer = named.where;
-  fresh->header.header_of = &cls;
-  for (const auto& [kName, kDefault] : cls.params) {
-    ValueSymbol& symbol = fresh->header.names[kName];
-    symbol = generic.names.at(kName);
-    symbol.where = &fresh->header;
-  }
+  auto fresh = StartSpecialization(named, arguments.where);
   BindTypes(TypeParametersOf(cls), TypesGivenTo(cls, arguments.given),
             arguments.where, fresh->header, *fresh);
-  const std::size_t kNesting = NestingWithin(*named.where, fresh->values);
-  if (kNesting > kDeepestNesting ||
-      std::ranges::any_of(fresh->values, &ScopedValue::overridable)) {
+  if (std::ranges::any_of(fresh->values, &ScopedValue::overridable)) {
     Discard(std::move(fresh));
-    return &generic;
+    return &FinishSpecialization(StartSpecialization(named, arguments.where));
   }
-  CopyMembers(generic, fresh->members);
-  fresh->members.outer = &fresh->header;
-  fresh->members.nesting = kNesting;
-  for (const TypeParameter& parameter : TypeParametersOf(cls)) {
-    fresh->members.names[parameter.name] =
-        fresh->header.names.at(parameter.name);
-  }
-  const NameScope* own = &fresh->members;
-  const NameScope* interned = &Intern(std::move(fresh));
-  if (interned == own) specializations_.push_back(own);
-  return interned;
+  const NameScope& members = FinishSpecialization(std::move(fresh));
+  if (!MayNeverEnd(members) && listed_specializations_.insert(&members).second)
+    specializations_.push_back(&members);
+  return &members;
 }
 
 void ValueScopes::TakeArguments(const ValueSymbol& named,
@@ -328,8 +344,10 @@ const NameScope& ValueScopes::BindInstance(const ModuleDecl& decl,
   CopyMembers(generic, fresh->members);
   fresh->members.outer = fresh->outer;
   BindTypes(TypeParametersOf(decl), given, from, fresh->members, *fresh);
-  if (instance != nullptr) BindInterfacePorts(decl, *instance, from, *fresh);
-  fresh->members.nesting = NestingWithin(*fresh->outer, fresh->values);
+  if (instance == nullptr)
+    fresh->members.named_through = NamedThrough(from, generic);
+  else
+    BindInterfacePorts(decl, *instance, from, *fresh);
   if (fresh->values.empty() && KeepsItsScope(generic, *fresh->outer))
     return generic;
   return Intern(std::move(fresh));

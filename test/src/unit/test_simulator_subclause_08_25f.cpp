@@ -735,4 +735,46 @@ TEST(OwnTypeParameterSim, EachInstancesOperandSizesTheArgument) {
   ExpectOutputs(kDesigns);
 }
 
+TEST(NestedSpecializationSim, AMemberHasTheTypeItsModulesInstanceIsGiven) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+module m;
+  parameter type T = u_t;
+  class c_t #(type P = int);
+    T v;
+  endclass
+  typedef c_t #(int) n1_t;
+  typedef c_t #(n1_t) n2_t;
+  typedef c_t #(n2_t) n3_t;
+  typedef c_t #(n3_t) n4_t;
+  typedef c_t #(n4_t) n5_t;
+  typedef c_t #(n5_t) n6_t;
+  typedef c_t #(n6_t) n7_t;
+  typedef c_t #(n7_t) n8_t;
+  typedef c_t #(n8_t) n9_t;
+  typedef c_t #(n9_t) n10_t;
+  typedef c_t #(n10_t) n11_t;
+  typedef c_t #(n11_t) n12_t;
+  typedef c_t #(n12_t) n13_t;
+  typedef c_t #(n13_t) n14_t;
+  typedef c_t #(n14_t) n15_t;
+  typedef c_t #(n15_t) n16_t;
+  n16_t h = new;
+  w_t z;
+  initial begin
+    z.a = 5;
+    h.v = z;
+    $display("%0d", h.v.a);
+  end
+endmodule
+module t;
+  m #(.T(w_t)) i ();
+endmodule
+)",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

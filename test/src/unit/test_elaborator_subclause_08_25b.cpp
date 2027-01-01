@@ -1,0 +1,235 @@
+#include <gtest/gtest.h>
+
+#include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
+#include "helpers_unlike_structures.h"
+
+namespace {
+
+TEST(NestedSpecializationElaboration,
+     AMemberOfItsClasssTypeParameterIsJudgedAtEveryDepth) {
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c_t #(type P = int, type S = u_t);
+  S v;
+endclass
+typedef c_t #(int) n1_t;
+typedef c_t #(n1_t) n2_t;
+typedef c_t #(n2_t) n3_t;
+typedef c_t #(n3_t) n4_t;
+typedef c_t #(n4_t) n5_t;
+typedef c_t #(n5_t) n6_t;
+typedef c_t #(n6_t) n7_t;
+typedef c_t #(n7_t) n8_t;
+typedef c_t #(n8_t) n9_t;
+typedef c_t #(n9_t) n10_t;
+typedef c_t #(n10_t) n11_t;
+typedef c_t #(n11_t) n12_t;
+typedef c_t #(n12_t) n13_t;
+typedef c_t #(n13_t) n14_t;
+module t;
+  c_t #(n14_t, w_t) g = new;
+  c_t #(c_t #(n14_t), w_t) h = new;
+  c_t #(c_t #(c_t #(n14_t)), w_t) k = new;
+  u_t u;
+  w_t w;
+  initial begin
+    g.v = w;
+    h.v = w;
+    k.v = w;
+    g.v = u;
+    h.v = u;
+    k.v = u;
+  end
+endmodule
+)",
+                           {30, 31, 32});
+}
+
+TEST(NestedSpecializationElaboration,
+     AMemberOfTheModulesTypeParameterIsJudged) {
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+module m;
+  parameter type T = u_t;
+  class c_t #(type P = int);
+    T v;
+  endclass
+  typedef c_t #(int) n1_t;
+  typedef c_t #(n1_t) n2_t;
+  typedef c_t #(n2_t) n3_t;
+  typedef c_t #(n3_t) n4_t;
+  typedef c_t #(n4_t) n5_t;
+  typedef c_t #(n5_t) n6_t;
+  typedef c_t #(n6_t) n7_t;
+  typedef c_t #(n7_t) n8_t;
+  typedef c_t #(n8_t) n9_t;
+  typedef c_t #(n9_t) n10_t;
+  typedef c_t #(n10_t) n11_t;
+  typedef c_t #(n11_t) n12_t;
+  typedef c_t #(n12_t) n13_t;
+  typedef c_t #(n13_t) n14_t;
+  typedef c_t #(n14_t) n15_t;
+  typedef c_t #(n15_t) n16_t;
+  n16_t h = new;
+  w_t z;
+  initial begin
+    z.a = 5;
+    h.v = z;
+    $display("%0d", h.v.a);
+  end
+endmodule
+module t;
+  m i ();
+endmodule
+)",
+                           {28});
+}
+
+TEST(NestedSpecializationElaboration, TheInnermostTypeTellsThemApart) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type P = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+typedef c_t #(int) n1_t;
+typedef c_t #(n1_t) n2_t;
+typedef c_t #(n2_t) n3_t;
+typedef c_t #(n3_t) n4_t;
+typedef c_t #(n4_t) n5_t;
+typedef c_t #(n5_t) n6_t;
+typedef c_t #(n6_t) n7_t;
+typedef c_t #(n7_t) n8_t;
+typedef c_t #(n8_t) n9_t;
+typedef c_t #(n9_t) n10_t;
+typedef c_t #(n10_t) n11_t;
+typedef c_t #(n11_t) n12_t;
+typedef c_t #(n12_t) n13_t;
+typedef c_t #(n13_t) n14_t;
+typedef c_t #(n14_t) n15_t;
+typedef c_t #(n15_t) n16_t;
+typedef c_t #(n16_t) n17_t;
+typedef c_t #(byte) b1_t;
+typedef c_t #(b1_t) b2_t;
+typedef c_t #(b2_t) b3_t;
+typedef c_t #(b3_t) b4_t;
+typedef c_t #(b4_t) b5_t;
+typedef c_t #(b5_t) b6_t;
+typedef c_t #(b6_t) b7_t;
+typedef c_t #(b7_t) b8_t;
+typedef c_t #(b8_t) b9_t;
+typedef c_t #(b9_t) b10_t;
+typedef c_t #(b10_t) b11_t;
+typedef c_t #(b11_t) b12_t;
+typedef c_t #(b12_t) b13_t;
+typedef c_t #(b13_t) b14_t;
+typedef c_t #(b14_t) b15_t;
+typedef c_t #(b15_t) b16_t;
+typedef c_t #(b16_t) b17_t;
+typedef c_t #(int) m1_t;
+typedef c_t #(m1_t) m2_t;
+typedef c_t #(m2_t) m3_t;
+typedef c_t #(m3_t) m4_t;
+typedef c_t #(m4_t) m5_t;
+typedef c_t #(m5_t) m6_t;
+typedef c_t #(m6_t) m7_t;
+typedef c_t #(m7_t) m8_t;
+typedef c_t #(m8_t) m9_t;
+typedef c_t #(m9_t) m10_t;
+typedef c_t #(m10_t) m11_t;
+typedef c_t #(m11_t) m12_t;
+typedef c_t #(m12_t) m13_t;
+typedef c_t #(m13_t) m14_t;
+typedef c_t #(m14_t) m15_t;
+typedef c_t #(m15_t) m16_t;
+typedef c_t #(m16_t) m17_t;
+module t;
+  n15_t x15 = new;
+  b15_t y15 = new;
+  n16_t x16 = new;
+  b16_t y16 = new;
+  n17_t x = new;
+  b17_t y = new;
+  m17_t z = new;
+  initial begin
+    x.s = z.s;
+    x15.s = y15.s;
+    x16.s = y16.s;
+    x.s = y.s;
+  end
+endmodule
+)",
+                           {66, 67, 68});
+}
+
+TEST(NestedSpecializationElaboration,
+     AClassThatNamesALargerSpecializationOfItselfIsJudged) {
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c_t #(type P = int, type S = u_t);
+  S v;
+  c_t #(c_t #(P), S) n;
+endclass
+module t;
+  c_t #(int, w_t) h = new;
+  u_t u;
+  w_t w;
+  initial begin
+    h.v = w;
+    h.v = u;
+    if (h.n != null) begin
+      h.n.v = w;
+      h.n.v = u;
+      h.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.v = w;
+      h.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.n.v = u;
+    end
+  end
+endmodule
+)",
+                           {13, 16, 18});
+}
+
+TEST(NestedSpecializationElaboration, AnOverrideOfItsMethodIsJudged) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c_t #(type P = int, type S = u_t);
+  virtual function void f(S a);
+  endfunction
+endclass
+typedef c_t #(int) n1_t;
+typedef c_t #(n1_t) n2_t;
+typedef c_t #(n2_t) n3_t;
+typedef c_t #(n3_t) n4_t;
+typedef c_t #(n4_t) n5_t;
+typedef c_t #(n5_t) n6_t;
+typedef c_t #(n6_t) n7_t;
+typedef c_t #(n7_t) n8_t;
+typedef c_t #(n8_t) n9_t;
+typedef c_t #(n9_t) n10_t;
+typedef c_t #(n10_t) n11_t;
+typedef c_t #(n11_t) n12_t;
+typedef c_t #(n12_t) n13_t;
+typedef c_t #(n13_t) n14_t;
+typedef c_t #(n14_t) n15_t;
+typedef c_t #(n15_t) n16_t;
+class d_t extends c_t #(n16_t, w_t);
+  virtual function void f(w_t a);
+  endfunction
+endclass
+class e_t extends c_t #(n16_t, w_t);
+  virtual function void f(u_t a);
+  endfunction
+endclass
+module t;
+  d_t d = new;
+  e_t e = new;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override argument 'a' has mismatched type", 28, "8.20"));
+}
+
+}  // namespace

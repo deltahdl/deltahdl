@@ -147,7 +147,7 @@ struct NameScope {
   std::string_view package = {};
   bool is_generate_block = false;
   bool is_bound = false;
-  std::size_t nesting = 0;
+  std::vector<const NameScope*> named_through = {};
   const NameScope* members = nullptr;
   const std::vector<std::string_view>* listed = nullptr;
   const ClassDecl* header_of = nullptr;
@@ -408,6 +408,12 @@ class ValueScopes {
   std::unique_ptr<BoundScope> StartBinding(const NameScope& generic,
                                            const NameScope& outer) const;
 
+  std::unique_ptr<BoundScope> StartSpecialization(const ValueSymbol& named,
+                                                  const NameScope& from) const;
+
+  const NameScope& FinishSpecialization(
+      std::unique_ptr<BoundScope> fresh) const;
+
   const NameScope& Intern(std::unique_ptr<BoundScope> fresh) const;
 
   void Discard(std::unique_ptr<BoundScope> fresh) const;
@@ -538,6 +544,7 @@ class ValueScopes {
   mutable std::vector<std::unique_ptr<BoundScope>> discarded_;
   std::deque<NameScope> locals_;
   mutable std::vector<const NameScope*> specializations_;
+  mutable std::unordered_set<const NameScope*> listed_specializations_;
   mutable const InstancePoint* here_ = nullptr;
   std::vector<const InstancePoint*> tops_;
   std::unordered_map<const ModuleDecl*, std::vector<const RtlirModule*>>
