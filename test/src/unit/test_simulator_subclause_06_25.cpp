@@ -252,4 +252,71 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ParameterizedDataTypesSim, ABoundMayRestOnALabelOfTheClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(virtual class C #(int N = 1);
+  typedef enum {A = N, B} e_t;
+  typedef int size_t [B];
+  typedef int down_t [B:0];
+  typedef int up_t [0:B];
+endclass
+module t;
+  C #(2)::size_t x2;
+  C #(2)::down_t y2;
+  C #(2)::up_t z2;
+  C #(5)::size_t x5;
+  C #(5)::down_t y5;
+  C #(5)::up_t z5;
+  initial begin
+    $display("%0d %0d %0d %0d %0d", $size(x2), $left(y2), $right(y2),
+             $left(z2), $right(z2));
+    $display("%0d %0d %0d %0d %0d", $size(x5), $left(y5), $right(y5),
+             $left(z5), $right(z5));
+  end
+endmodule
+)",
+                       f),
+            "3 3 0 0 3\n6 6 0 0 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ParameterizedDataTypesSim, EveryDimensionTakesTheLabelsOfItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(virtual class C #(int N = 1);
+  typedef enum {A = N, B} e_t;
+  typedef enum {G[2] = N + 4} r_t;
+  static enum {P = N + 1} s;
+  localparam int M = B + 1;
+  typedef logic [B:0] vec_t;
+  typedef int own_t [M];
+  typedef int numbered_t [G1];
+  typedef int placed_t [P];
+  typedef struct {
+    int m [B];
+  } st_t;
+endclass
+module t;
+  C #(2)::vec_t v2;
+  C #(2)::own_t o2;
+  C #(2)::numbered_t n2;
+  C #(2)::placed_t p2;
+  C #(2)::st_t s2;
+  C #(5)::vec_t v5;
+  C #(5)::own_t o5;
+  C #(5)::numbered_t n5;
+  C #(5)::placed_t p5;
+  C #(5)::st_t s5;
+  initial begin
+    $display("%0d %0d %0d %0d %0d", $bits(v2), $size(o2), $size(n2),
+             $size(p2), $size(s2.m));
+    $display("%0d %0d %0d %0d %0d", $bits(v5), $size(o5), $size(n5),
+             $size(p5), $size(s5.m));
+  end
+endmodule
+)",
+                       f),
+            "4 4 7 3 3\n7 7 10 6 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -17,6 +17,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_class_lookup.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -199,7 +200,9 @@ bool BindValue(const ClassDecl& cls, size_t index, const DataType* arg,
 }
 
 void BindBodyConstants(const ClassDecl& cls, SpecializationBindings& bound) {
+  const EnumTypeVisitor kBindLabels = BindingLabelsIn(bound.scope);
   for (const ClassMember* member : cls.members) {
+    ForEachEnumTypeOfMember(*member, kBindLabels);
     if (!member->is_param) continue;
     const std::optional<std::int64_t> kValue =
         ValueHeldBy(*TypeOfParameter(&member->data_type, bound), bound.scope,

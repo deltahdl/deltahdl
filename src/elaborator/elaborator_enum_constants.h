@@ -33,6 +33,8 @@ void ForEachEnumTypeOfMember(const ClassMember& member,
 
 void ForEachEnumTypeOfClass(const ClassDecl& cls, const EnumTypeVisitor& fn);
 
+EnumTypeVisitor BindingLabelsIn(ScopeMap& scope);
+
 const DataType* EnumDeclaringConstantOfItems(std::span<ModuleItem* const> items,
                                              std::string_view name,
                                              const ScopeMap& scope);

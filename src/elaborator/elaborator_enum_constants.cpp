@@ -13,6 +13,7 @@
 
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"
@@ -217,6 +218,17 @@ std::vector<RtlirEnumMember> FoldEnumMembers(
     }
   }
   return std::move(folder.members);
+}
+
+EnumTypeVisitor BindingLabelsIn(ScopeMap& scope) {
+  return [&scope](std::string_view, const DataType& enumeration) {
+    Arena scratch(kScratchBlockSize);
+    for (const RtlirEnumMember& label :
+         FoldEnumMembers(enumeration.enum_members, scope, scratch)) {
+      BindDeclaredConstant(scope, InternedConstantName(label.name),
+                           label.value);
+    }
+  };
 }
 
 std::vector<std::string> EnumMemberDeclaredNames(const EnumMember& member,
