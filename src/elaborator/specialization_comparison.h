@@ -3,13 +3,13 @@
 #include <optional>
 #include <vector>
 
-#include "elaborator/const_eval.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
 struct ClassDecl;
+struct ConstantsOfDesign;
 struct RtlirModule;
 
 struct KnownArguments {
@@ -19,8 +19,9 @@ struct KnownArguments {
 
 class SpecializationComparison {
  public:
-  explicit SpecializationComparison(const ValueScopes& scopes)
-      : scopes_(scopes) {}
+  SpecializationComparison(const ValueScopes& scopes,
+                           const ConstantsOfDesign& design)
+      : scopes_(scopes), design_(design) {}
 
   bool AreKnownToDiffer(const ScopedValue& a, const ScopedValue& b,
                         const RtlirModule* elaborated) const;
@@ -31,12 +32,13 @@ class SpecializationComparison {
 
   KnownArguments ArgumentsGivenTo(const ClassDecl& cls,
                                   const ScopedValue& structure,
-                                  const ScopeMap& constants) const;
+                                  const RtlirModule* instance) const;
 
   const DataType& TypeDeclaredBy(const DataType& written,
                                  const NameScope& members) const;
 
   const ValueScopes& scopes_;
+  const ConstantsOfDesign& design_;
 };
 
 }  // namespace delta

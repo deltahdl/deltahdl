@@ -546,4 +546,40 @@ TEST(SeparateCompilationUnits, StructuresAtOnePlaceOfTwoFilesAreTwoTypes) {
                  "6.22.2");
 }
 
+TEST(SeparateCompilationUnits, AClassArgumentReadsTheConstantOfItsOwnUnit) {
+  const std::string kClass =
+      "class c_t #(int K = 0);\n"
+      "  typedef struct { int a; } u_t;\n"
+      "  u_t u;\n"
+      "endclass\n";
+  const std::string kHandles =
+      "  c_t #(N) x = new;\n"
+      "  c_t #(1) y = new;\n"
+      "  c_t #(2) z = new;\n";
+  ElabFixture f;
+  ElaborateUnits(
+      {"parameter int N = 1;\n" + kClass + "module one;\n" + kHandles +
+           "  initial x.u = y.u;\n"
+           "  initial x.u = z.u;\n"
+           "endmodule\n",
+       "parameter int N = 2;\n" + kClass + "module two;\n" + kHandles +
+           "  initial x.u = z.u;\n"
+           "  initial begin\n"
+           "    x.u = y.u;\n"
+           "  end\n"
+           "endmodule\n"
+           "module top;\n"
+           "  one a();\n"
+           "  two b();\n"
+           "endmodule\n"},
+      f, "top");
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  for (const uint32_t kLine : {11U, 12U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment between non-equivalent aggregate types", kLine, "6.22.2"))
+        << kLine;
+  }
+}
+
 }  // namespace

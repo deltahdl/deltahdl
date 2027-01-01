@@ -174,4 +174,277 @@ endmodule
                            {33, 34, 35, 36, 37, 38});
 }
 
+TEST(SpecializationArgumentElaboration, AFunctionsResultIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(int K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  function automatic int one();
+    return 1;
+  endfunction
+  c_t #(1) x;
+  c_t #(one()) y;
+  c_t #(one() + 1) z;
+  c_t#(1)::u_t v;
+  initial begin
+    x = new;
+    y = new;
+    z = new;
+    x.u = y.u;
+    y.u = x.u;
+    v = y.u;
+    x.u = z.u;
+    z.u = x.u;
+    v = z.u;
+  end
+endmodule
+)",
+                           {20, 21, 22});
+  ExpectUnlikeStructuresAt(R"(package p;
+  function automatic int two(int k);
+    return k * 2;
+  endfunction
+endpackage
+function automatic int next(int k);
+  return k + 1;
+endfunction
+class c_t #(int K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  import p::*;
+  localparam int N = 2;
+  c_t #(4) x;
+  c_t #(p::two(N)) y;
+  c_t #(two(N)) z;
+  c_t #(next(N + 1)) w;
+  c_t #(next(N)) o;
+  initial begin
+    x = new;
+    y = new;
+    z = new;
+    w = new;
+    o = new;
+    x.u = y.u;
+    x.u = z.u;
+    x.u = w.u;
+    z.u = y.u;
+    x.u = o.u;
+    y.u = o.u;
+    z.u = o.u;
+    w.u = o.u;
+  end
+endmodule
+)",
+                           {31, 32, 33, 34});
+}
+
+TEST(SpecializationArgumentElaboration,
+     AGenerateBlocksParameterIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(int N = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(1) x;
+  c_t #(2) y;
+  if (1) begin : g
+    localparam int L = 1;
+    c_t #(L) v;
+    c_t #(L + 1) w;
+    initial begin
+      v = new;
+      w = new;
+      x = new;
+      y = new;
+      v.u = x.u;
+      w.u = y.u;
+      v.u = y.u;
+      w.u = x.u;
+      v.u = w.u;
+    end
+  end
+endmodule
+)",
+                           {19, 20, 21});
+}
+
+TEST(SpecializationArgumentElaboration, RealAndStringValuesAreTold) {
+  ExpectUnlikeStructuresAt(R"(class r_t #(real R = 0.5);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class s_t #(string S = "a");
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  r_t #(1.5) a, b;
+  r_t #(1.75) c;
+  s_t #("ab") d, e;
+  s_t #("ac") f;
+  r_t#(1.5)::u_t v;
+  s_t#("ab")::u_t w;
+  initial begin
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    e = new;
+    f = new;
+    a.u = b.u;
+    d.u = e.u;
+    v = a.u;
+    w = d.u;
+    a.u = c.u;
+    d.u = f.u;
+    v = c.u;
+    w = f.u;
+  end
+endmodule
+)",
+                           {27, 28, 29, 30});
+  ExpectUnlikeStructuresAt(R"(class r_t #(real R = 0.5);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class s_t #(shortreal R = 0.5);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  parameter real P = 1.5;
+  function automatic real half(real r);
+    return r / 2.0;
+  endfunction
+  r_t #(1) a;
+  r_t #(1.0) b;
+  r_t #(P) c;
+  r_t #(1.5) d;
+  r_t #(half(3.0)) e;
+  r_t #(P + 0.25) f;
+  s_t #(0.1) g;
+  s_t #(0.1 + 1.0e-12) h;
+  s_t #(0.2) i;
+  initial begin
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    e = new;
+    f = new;
+    g = new;
+    h = new;
+    i = new;
+    a.u = b.u;
+    c.u = d.u;
+    d.u = e.u;
+    g.u = h.u;
+    a.u = c.u;
+    d.u = f.u;
+    e.u = f.u;
+    g.u = i.u;
+  end
+endmodule
+)",
+                           {37, 38, 39, 40});
+}
+
+TEST(SpecializationArgumentElaboration, EachKindOfConstantIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(package p;
+  parameter int K = 3;
+  typedef enum int { LOW = 3, HIGH = 4 } e_t;
+endpackage
+class c_t #(int N = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  import p::*;
+  c_t #(3) x;
+  c_t #(p::K) a;
+  c_t #(K) b;
+  c_t #(LOW) c;
+  c_t #(HIGH) d;
+  c_t #($clog2(8)) g;
+  c_t #($bits(byte)) h;
+  c_t #(p::K + 1) i;
+  initial begin
+    x = new;
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    g = new;
+    h = new;
+    i = new;
+    x.u = a.u;
+    x.u = b.u;
+    x.u = c.u;
+    x.u = g.u;
+    d.u = i.u;
+    x.u = d.u;
+    x.u = h.u;
+    x.u = i.u;
+  end
+endmodule
+)",
+                           {33, 34, 35});
+}
+
+TEST(SpecializationArgumentElaboration,
+     DISABLED_AConstantOfAnotherClassIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(class k_t #(int A = 0);
+  localparam int B = A + 1;
+endclass
+class c_t #(int N = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(3) x;
+  c_t #(k_t#(2)::B) e;
+  c_t #(k_t#(3)::B) f;
+  c_t #(0) z;
+  initial begin
+    x = new;
+    e = new;
+    f = new;
+    z = new;
+    x.u = e.u;
+    x.u = f.u;
+    e.u = f.u;
+    z.u = e.u;
+  end
+endmodule
+)",
+                           {19, 20, 21});
+}
+
+TEST(SpecializationArgumentElaboration,
+     DISABLED_ALoopIndexIsTheArgumentsValue) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(int N = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(1) x;
+  for (genvar i = 1; i < 3; i++) begin : h
+    c_t #(i) v;
+    initial v = new;
+  end
+  initial begin
+    #1 x = new;
+    x.u = h[1].v.u;
+    h[1].v.u = x.u;
+    x.u = h[2].v.u;
+    h[2].v.u = h[1].v.u;
+  end
+endmodule
+)",
+                           {15, 16});
+}
+
 }  // namespace

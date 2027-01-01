@@ -1,6 +1,7 @@
 #include "elaborator/elaborator_class_typedef_specialization.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -66,15 +67,22 @@ DataType TypeParamActual(const ClassDecl* cls, size_t index,
   return cls->param_types[index];
 }
 
+static std::optional<ParameterValue> RealHeldBy(const DataType& type,
+                                                const ValueWritten& written) {
+  return ConstEvalReal(written.value, written.constants)
+      .transform([&type](double value) {
+        const double kHeld =
+            type.kind == DataTypeKind::kShortreal
+                ? static_cast<double>(static_cast<float>(value))
+                : value;
+        return ParameterValue{
+            .held = kHeld, .width_taken = 0, .high_words = {}};
+      });
+}
+
 static std::optional<ParameterValue> ValueThatGivesItsType(
     const DataType& type, const ValueWritten& written) {
-  if (HoldsRealValue(type, written.value)) {
-    return ConstEvalReal(written.value, written.constants)
-        .transform([](double held) {
-          return ParameterValue{
-              .held = held, .width_taken = 0, .high_words = {}};
-        });
-  }
+  if (HoldsRealValue(type, written.value)) return RealHeldBy(type, written);
   return ConstEvalFull(written.value, written.constants)
       .transform([&type](const ConstVal& folded) {
         const ConstVal kHeld = NormalizeConstVal(
@@ -86,8 +94,13 @@ static std::optional<ParameterValue> ValueThatGivesItsType(
 }
 
 std::optional<int64_t> WholeNumberIn(const ParameterValue& value) {
-  const auto* const kHeld = std::get_if<int64_t>(&value.held);
-  return kHeld == nullptr ? std::nullopt : std::optional<int64_t>(*kHeld);
+  if (const auto* const kHeld = std::get_if<int64_t>(&value.held))
+    return *kHeld;
+  const double kReal = std::get<double>(value.held);
+  const int64_t kNearest = std::llround(kReal);
+  return static_cast<double>(kNearest) == kReal
+             ? std::optional<int64_t>(kNearest)
+             : std::nullopt;
 }
 
 std::optional<ParameterValue> ValueHeldBy(const DataType& type,
@@ -96,8 +109,9 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
   if (TakesItsRangeFromItsValue(type))
     return ValueThatGivesItsType(type, written);
   const ParamTypeShape kShape = ShapeOfParamType(type, around_type);
+  if (kShape.holds_real) return RealHeldBy(type, written);
   const std::optional<ConstVal> kFolded =
-      kShape.width == 0 || kShape.holds_real
+      kShape.width == 0
           ? ConstEvalFull(written.value, written.constants)
           : FoldInParamShape(written.value, kShape, written.constants);
   return kFolded.transform([](const ConstVal& held) {

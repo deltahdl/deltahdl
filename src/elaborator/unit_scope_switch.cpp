@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "elaborator/argument_place.h"
 #include "elaborator/block_import_binding.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/elaborator.h"
@@ -115,6 +116,20 @@ void AddUnitScoped(std::unordered_map<std::string_view, Value>& to,
 }
 
 }  // namespace
+
+std::vector<ConstantsOfUnit> UnitScopeTables::ConstantsOfUnits(
+    const Elaborator& e) {
+  const CompilationUnitSet& units = e.units_;
+  if (units.views.empty())
+    return {{.unit = e.unit_, .constants = &e.cu_param_scope_}};
+  std::vector<ConstantsOfUnit> each;
+  each.reserve(units.views.size());
+  for (size_t k = 0; k < units.views.size(); ++k) {
+    each.push_back({.unit = units.views[k],
+                    .constants = &units.tables[k]->cu_param_scope});
+  }
+  return each;
+}
 
 void UnitScopeTables::PopulateUnitTypeFacts(Elaborator& e,
                                             RtlirDesign* design) {

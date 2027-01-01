@@ -4,13 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string_view>
-#include <vector>
 
-#include "elaborator/const_eval.h"
+#include "elaborator/argument_place.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
-#include "elaborator/elaborator_items_internal.h"
-#include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
@@ -19,23 +15,6 @@
 namespace delta {
 
 namespace {
-
-ScopeMap ConstantsSeenBy(const ScopedValue& structure,
-                         const RtlirModule* elaborated) {
-  std::vector<std::string_view> hiding;
-  const NameScope* at = structure.given_in;
-  for (; at != nullptr && at->module == nullptr; at = at->outer) {
-    for (const auto& [kName, kSymbol] : at->names) hiding.push_back(kName);
-  }
-  const RtlirModule* const kInstance =
-      structure.instance == nullptr ? elaborated : structure.instance;
-  ScopeMap constants;
-  if (at == nullptr || kInstance == nullptr || at->module != kInstance->decl)
-    return constants;
-  BindModuleConstants(*kInstance, {}, constants);
-  for (const std::string_view kName : hiding) constants.erase(kName);
-  return constants;
-}
 
 bool IsOtherValue(const std::optional<ParameterValue>& a,
                   const std::optional<ParameterValue>& b) {
@@ -57,9 +36,12 @@ const DataType& SpecializationComparison::TypeDeclaredBy(
 
 KnownArguments SpecializationComparison::ArgumentsGivenTo(
     const ClassDecl& cls, const ScopedValue& structure,
-    const ScopeMap& constants) const {
+    const RtlirModule* instance) const {
+  const ArgumentSurroundings kAtArguments =
+      SurroundingsOf(*structure.given_in, instance, scopes_, design_);
+  ArgumentSurroundings in_class =
+      SurroundingsOf(*structure.where, instance, scopes_, design_);
   KnownArguments known;
-  ScopeMap values;
   for (std::size_t i = 0; i < cls.params.size(); ++i) {
     const auto& [kName, kDefaultValue] = cls.params[i];
     const DataType* arg = ArgumentFor(*structure.given, i, kName);
@@ -67,13 +49,17 @@ KnownArguments SpecializationComparison::ArgumentsGivenTo(
       known.types.push_back(TypeParamActual(&cls, i, arg));
       continue;
     }
+    const bool kGiven = GivesArgument(arg);
+    const ArgumentPlace kPlace(kGiven ? kAtArguments : in_class);
     const DataType& type = TypeDeclaredBy(cls.param_types[i], *structure.where);
     const std::optional<ParameterValue> kValue =
-        GivesArgument(arg) ? ArgumentHeldBy(type, values, *arg, constants)
-                           : ValueHeldBy(type, values, {kDefaultValue, values});
+        kGiven ? ArgumentHeldBy(type, in_class.constants, *arg,
+                                kAtArguments.constants)
+               : ValueHeldBy(type, in_class.constants,
+                             {kDefaultValue, in_class.constants});
     known.values.push_back(kValue);
     const std::optional<int64_t> kWhole = kValue.and_then(WholeNumberIn);
-    if (kWhole) values[kName] = *kWhole;
+    if (kWhole) in_class.constants.insert_or_assign(kName, *kWhole);
   }
   return known;
 }
@@ -87,8 +73,9 @@ KnownArguments SpecializationComparison::ArgumentsOf(
             .types = kResolved->types};
   }
   if (structure.given == nullptr) return {};
-  return ArgumentsGivenTo(*structure.where->cls, structure,
-                          ConstantsSeenBy(structure, elaborated));
+  return ArgumentsGivenTo(
+      *structure.where->cls, structure,
+      structure.instance == nullptr ? elaborated : structure.instance);
 }
 
 bool SpecializationComparison::AreKnownToDiffer(

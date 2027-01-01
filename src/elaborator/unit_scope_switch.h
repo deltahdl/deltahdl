@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
+#include "elaborator/argument_place.h"
 #include "elaborator/elaborator.h"
 
 namespace delta {
@@ -30,6 +32,8 @@ struct UnitScopeTables {
   static void Put(UnitScopeTables tables, Elaborator& e);
 
   static void RunPreElaborationValidations(Elaborator& e);
+
+  static std::vector<ConstantsOfUnit> ConstantsOfUnits(const Elaborator& e);
 
   static void PopulateUnitTypeFacts(Elaborator& e, RtlirDesign* design);
 

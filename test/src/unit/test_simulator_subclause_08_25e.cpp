@@ -761,4 +761,67 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SpecializationArgumentSim, AConstantHiddenAroundTheArgumentIsNotItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(parameter int N = 7;
+class c_t #(int K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class d_t #(int L = 1);
+  c_t #(L) v;
+  function new();
+    v = new;
+    v.u.a = 4;
+  endfunction
+endclass
+module t;
+  localparam int L = 5;
+  localparam int N = 2;
+  c_t #(1) x;
+  c_t #(2) y;
+  d_t #(1) d;
+  int r[1:4];
+  for (genvar i = 1; i < 2; i++) begin : h
+    localparam int L = i;
+    c_t #(L) v;
+    initial begin
+      v = new;
+      v.u.a = 1;
+      #1 x = new;
+      x.u = v.u;
+      r[1] = x.u.a;
+    end
+  end
+  module n;
+    c_t #(N) v;
+    initial begin
+      v = new;
+      v.u.a = 2;
+      #1 y = new;
+      y.u = v.u;
+      r[2] = y.u.a;
+    end
+  endmodule
+  n i_n();
+  initial begin
+    begin
+      localparam int L = 1;
+      static c_t #(L) v = new;
+      v.u.a = 3;
+      #2 x.u = v.u;
+      r[3] = x.u.a;
+    end
+    d = new;
+    x.u = d.v.u;
+    r[4] = x.u.a;
+    $display("%0d %0d %0d %0d", r[1], r[2], r[3], r[4]);
+  end
+endmodule
+)",
+                       f),
+            "1 2 3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -615,6 +615,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_enclosing_subroutines.cpp
     elaborator/operator_result_members.cpp
     elaborator/string_ranges.cpp
+    elaborator/argument_place.cpp
     elaborator/specialization_comparison.cpp
     elaborator/structure_assignment.cpp
     elaborator/struct_member_selects.cpp

@@ -470,10 +470,11 @@ static void JudgeParamValues(const RtlirDesign& design, DiagEngine& diag) {
 
 static void JudgeCallsAndAssignments(const CompilationUnit& unit,
                                      const std::vector<RtlirModule*>& tops,
+                                     const ConstantsOfDesign& constants,
                                      DiagEngine& diag) {
   CheckElaboratedStdPrototypeCalls(unit, tops, diag);
   ReportNbaAutomaticTargets(unit, tops, diag);
-  ReportUnlikeStructureAssignments(unit, tops, diag);
+  ReportUnlikeStructureAssignments(unit, tops, constants, diag);
 }
 
 void Elaborator::LearnFinalParamValues(
@@ -538,7 +539,11 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
                                             .unit_constants = cu_param_scope_,
                                             .class_names = class_names_,
                                             .rules = kTreeRules});
-  JudgeCallsAndAssignments(*unit_, design->top_modules, diag_);
+  JudgeCallsAndAssignments(
+      *unit_, design->top_modules,
+      {.units = UnitScopeTables::ConstantsOfUnits(*this),
+       .package_functions = PackageConstFuncs(unit_, arena_)},
+      diag_);
   for (auto* top : design->top_modules) {
     ValidateInterfaceConnections(top);
     CollectAllModules(top, design->all_modules);

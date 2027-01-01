@@ -9,6 +9,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/argument_place.h"
 #include "elaborator/expression_spelling.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/specialization_comparison.h"
@@ -53,8 +54,9 @@ std::string TypeLabel(const Side& side, bool by_its_value) {
 
 class StructureAssignmentWalk : public ScopedWalk {
  public:
-  StructureAssignmentWalk(const CompilationUnit& unit, DiagEngine& diag)
-      : ScopedWalk(unit), diag_(diag), specializations_(Scopes()) {}
+  StructureAssignmentWalk(const CompilationUnit& unit,
+                          const ConstantsOfDesign& constants, DiagEngine& diag)
+      : ScopedWalk(unit), diag_(diag), specializations_(Scopes(), constants) {}
 
  private:
   void VisitExpr(const Expr&, const NameScope&) override {}
@@ -127,8 +129,9 @@ class StructureAssignmentWalk : public ScopedWalk {
 
 void ReportUnlikeStructureAssignments(const CompilationUnit& unit,
                                       const std::vector<RtlirModule*>& tops,
+                                      const ConstantsOfDesign& constants,
                                       DiagEngine& diag) {
-  StructureAssignmentWalk(unit, diag).WalkElaborated(unit, tops);
+  StructureAssignmentWalk(unit, constants, diag).WalkElaborated(unit, tops);
 }
 
 }  // namespace delta
