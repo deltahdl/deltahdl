@@ -541,10 +541,10 @@ TEST(UnpackedArrayValidation, ConstantsInUnpackedDimsAreNotReported) {
       "  end\n"
       "endmodule\n",
       f);
-  for (const uint32_t line : {7U, 8U, 9U, 10U, 11U, 15U, 19U, 21U}) {
-    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "unpacked dimension", line,
-                               "7.4.2"))
-        << line;
+  for (const uint32_t kLine : {7U, 8U, 9U, 10U, 11U, 15U, 19U, 21U}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "unpacked dimension",
+                               kLine, "7.4.2"))
+        << kLine;
   }
 }
 

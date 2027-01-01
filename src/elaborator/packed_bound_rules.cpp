@@ -510,6 +510,17 @@ void ReportPackedBounds(const CompilationUnit& unit, const TypedefMap& typedefs,
   walk.ReportSpecializedBounds();
 }
 
+static void JudgeUnpackedRead(
+    const OpenPackedBound& bound,
+    const std::function<bool(std::string_view)>& is_constant,
+    DiagEngine& diag) {
+  if (bound.unpacked_read == nullptr ||
+      is_constant(bound.unpacked_read->text)) {
+    return;
+  }
+  ReportReadInUnpackedDim(*bound.unpacked_read, bound.unpacked_rule, diag);
+}
+
 void JudgeOpenPackedBounds(
     const std::vector<OpenPackedBound>& open, const RtlirModule& mod,
     const std::function<bool(std::string_view)>& is_constant,
@@ -532,10 +543,7 @@ void JudgeOpenPackedBounds(
         !std::ranges::all_of(bound.variable_unless_constant, is_constant)) {
       ReportNoConstantInteger(bound.loc, diag);
     }
-    if (bound.unpacked_read != nullptr &&
-        !is_constant(bound.unpacked_read->text)) {
-      ReportReadInUnpackedDim(*bound.unpacked_read, bound.unpacked_rule, diag);
-    }
+    JudgeUnpackedRead(bound, is_constant, diag);
   }
 }
 

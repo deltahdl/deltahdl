@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -169,11 +170,12 @@ endmodule
                                                         {"M", "9\n"}}) {
     SimFixture f;
     const std::string kShown =
-        RunCapture(kUnit + "bind cpu mon r(" + kName + ");\n", f);
+        RunCapture(std::format("{}bind cpu mon r({});\n", kUnit, kName), f);
     if (f.diag.HasErrors()) {
-      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                                "references undeclared signal '" + kName + "'",
-                                24, "23.11"));
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(),
+                        std::format("references undeclared signal '{}'", kName),
+                        24, "23.11"));
     } else {
       EXPECT_NE(kShown, kHeld) << kName;
     }
