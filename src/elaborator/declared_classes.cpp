@@ -29,7 +29,10 @@ const ClassScopeWalk& DeclaredClasses::UnitOf(const ClassDecl& cls) const {
 ScopedValue DeclaredClasses::TypeIn(const ClassDecl& cls,
                                     const DataType& type) const {
   const ClassScopeWalk& unit = UnitOf(cls);
-  return unit.Scopes().TypeOf(type, unit.MembersOf(cls));
+  const NameScope& members = unit.MembersOf(cls);
+  return type.written_type_ref == nullptr
+             ? unit.Scopes().TypeOf(type, members)
+             : unit.Scopes().TypeReferredTo(*type.written_type_ref, members);
 }
 
 bool DeclaredClasses::MayDeriveFrom(const ClassDecl& cls,

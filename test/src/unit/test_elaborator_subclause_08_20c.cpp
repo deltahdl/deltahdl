@@ -534,4 +534,37 @@ endmodule
                    {{23, kReturn}, {28, kReturn}});
 }
 
+TEST(OverrideOnceElaborated, AnExpressionsTypeIsHeldAgainstThePrototypes) {
+  ExpectMismatches(R"(class base_t;
+  virtual function void f(int a);
+  endfunction
+  virtual function void g(int a);
+  endfunction
+  virtual function int h();
+    return 0;
+  endfunction
+  virtual function int k();
+    return 0;
+  endfunction
+endclass
+module t;
+  int i;
+  byte b;
+  class over_t extends base_t;
+    virtual function void f(var type(i + i) a);
+    endfunction
+    virtual function void g(var type(b + b) a);
+    endfunction
+    virtual function type(i + i) h();
+      return 0;
+    endfunction
+    virtual function type(b + b) k();
+      return 0;
+    endfunction
+  endclass
+endmodule
+)",
+                   {{19, kArgument}, {24, kReturn}});
+}
+
 }  // namespace
