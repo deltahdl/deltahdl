@@ -7,8 +7,6 @@
 #include <span>
 #include <string_view>
 #include <tuple>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "elaborator/aggregate_shape.h"
@@ -106,14 +104,7 @@ bool TypeKeysCoverType(std::span<const std::string_view> keys,
 bool TypeKeysCoverMember(std::span<const std::string_view> keys,
                          const StructMember& member, const TypedefMap& typedefs,
                          const ScopeMap& constants) {
-  static const std::unordered_map<std::string_view, std::vector<Expr*>> kNoDims;
-  static const std::unordered_set<std::string_view> kNoClasses;
-  const TypeShapeTables kTables{typedefs, kNoDims, kNoClasses};
-  const auto kFixed = [&kTables](const Expr* dim) {
-    return IsFixedSizeUnpackedDim(dim, kTables);
-  };
-  return std::ranges::all_of(member.unpacked_dims, kFixed) &&
-         TypeKeysCoverType(keys, MemberWrittenType(member), typedefs,
+  return TypeKeysCoverType(keys, MemberWrittenType(member), typedefs,
                            constants);
 }
 
