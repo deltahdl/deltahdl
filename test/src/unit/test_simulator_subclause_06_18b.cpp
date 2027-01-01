@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -198,6 +199,302 @@ TEST(ScopeClassTypedefSim, AClassTypedefReadInAMethodTakesItsType) {
             "404 3232 1616 111 8083232\n"
             "4095 44 15\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+struct Design {
+  std::string_view source;
+  std::string_view output;
+};
+
+void ExpectOutputs(std::span<const Design> designs) {
+  for (const Design& design : designs) {
+    SCOPED_TRACE(design.source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::string(design.source), f), design.output);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(ScopeClassTypedefSim, ATypedefNamesASpecializationOfTheUnitsClass) {
+  constexpr Design kDesigns[] = {
+      {R"(class K #(type T = int); typedef T y; T x; endclass
+class V #(int W = 1); logic [W-1:0] x; endclass
+class C; int z = 7; endclass
+localparam int W = 6;
+module top; typedef logic [6:0] u; typedef K #(u)::y t; t v;
+  initial begin v = '1; $display("%0d %0d", v, $bits(v)); end
+endmodule
+)",
+       "127 7\n"},
+      {R"(class K #(type T = int); typedef T y; T x; endclass
+class V #(int W = 1); logic [W-1:0] x; endclass
+class C; int z = 7; endclass
+localparam int W = 6;
+module top; typedef K #(C) t; t v;
+  initial begin v = new; v.x = new; $display("%0d", v.x.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class K #(type T = int); typedef T y; T x; endclass
+class V #(int W = 1); logic [W-1:0] x; endclass
+class C; int z = 7; endclass
+localparam int W = 6;
+module top; typedef K #(byte) t; t v;
+  initial begin v = new; v.x = '1; $display("%0d", v.x); end
+endmodule
+)",
+       "-1\n"},
+      {R"(class K #(type T = int); typedef T y; T x; endclass
+class V #(int W = 1); logic [W-1:0] x; endclass
+class C; int z = 7; endclass
+localparam int W = 6;
+module top; typedef V #(W) t; t v;
+  initial begin v = new; v.x = '1; $display("%0d", v.x); end
+endmodule
+)",
+       "63\n"},
+      {R"(class K #(type T = int); typedef T y; T x; endclass
+class V #(int W = 1); logic [W-1:0] x; endclass
+class C; int z = 7; endclass
+localparam int W = 6;
+module top; typedef V #(W + 1) t; t v;
+  initial begin v = new; v.x = '1; $display("%0d", v.x); end
+endmodule
+)",
+       "127\n"},
+      {R"(class V #(int W = 1); logic [W-1:0] x; endclass
+class K #(type T = int); T x; endclass
+class C; int z = 7; endclass
+module top; typedef K #($unit::C) t; t v;
+  initial begin v = new; v.x = new; $display("%0d", v.x.z); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim, ATypedefNamesTheUnitsClassOrAnImportedOne) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7; endclass
+module top; typedef $unit::C t; t v;
+  initial begin v = new; $display("%0d %0d", v.z, v == null); end
+endmodule
+)",
+       "7 0\n"},
+      {R"(package pk; class C; int z = 7; endclass
+endpackage
+module top; import pk::*; typedef C t; t v;
+  initial begin v = new; $display("%0d %0d", v.z, v == null); end
+endmodule
+)",
+       "7 0\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim,
+     AnArrayTypedefHoldsHandlesOfTheUnitsOrAPackagesClass) {
+  constexpr Design kDesigns[] = {
+      {R"(class V #(int W = 1); logic [W-1:0] x; endclass
+class K #(type T = int); T x; endclass
+class C; int z = 7; endclass
+module top; typedef $unit::C t [2]; t v;
+  initial begin v[1] = new; $display("%0d", v[1].z); end
+endmodule
+)",
+       "7\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass
+endpackage
+module top; typedef pk::C t [2]; t v;
+  initial begin v[1] = new; $display("%0d", v[1].z); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim, AStructuresMemberNamesAPackagesClass) {
+  constexpr Design kDesigns[] = {
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass
+endpackage
+module top; typedef struct {pk::C c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass
+endpackage
+module top; typedef struct {pk::V #(4) c; int a;} t; t v;
+  initial begin v.c = new; v.c.x = '1; $display("%0d", v.c.x); end
+endmodule
+)",
+       "15\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass
+endpackage
+module top; import pk::*; typedef struct {C c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass
+endpackage
+module top; import pk::*; typedef struct {V #(4) c; int a;} t; t v;
+  initial begin v.c = new; v.c.x = '1; $display("%0d", v.c.x); end
+endmodule
+)",
+       "15\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  class V #(int W = 1); logic [W-1:0] x; endclass
+endpackage
+module top; typedef struct {pk::C c;} s; typedef struct {s x; int a;} t; t v;
+  initial begin v.x.c = new; $display("%0d", v.x.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(package pk; class C; int z = 7; endclass
+  typedef C D;
+endpackage
+module top; typedef struct {pk::D c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim, AStructuresMemberNamesATypeOfTheUnit) {
+  constexpr Design kDesigns[] = {
+      {R"(class K #(type T = int); typedef T y; T x; endclass
+class V #(int W = 1); logic [W-1:0] x; endclass
+class C; int z = 7; endclass
+localparam int W = 6;
+module top; typedef logic [6:0] u; typedef struct {V #(4) c; u a;} t; t v;
+  initial begin v.a = '1; v.c = new; v.c.x = '1;
+    $display("%0d %0d", v.a, v.c.x); end
+endmodule
+)",
+       "127 15\n"},
+      {R"(typedef logic [6:0] u;
+module top; typedef struct {$unit::u c; int a;} t; t v;
+  initial begin v.c = '1; $display("%0d", v.c); end
+endmodule
+)",
+       "127\n"},
+      {R"(class C; int z = 7; endclass
+typedef C D;
+module top; typedef struct {$unit::D c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class O; class C; int z = 7; endclass endclass
+module top; typedef struct {$unit::O::C c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class O; class C; int z = 7; endclass endclass
+module top; typedef struct {O::C c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(interface class I; pure virtual function int f(); endclass
+class C implements I;
+  virtual function int f(); return 7; endfunction
+endclass
+module top; typedef struct {$unit::I c; int a;} t; t v; C l = new;
+  initial begin v.c = l; $display("%0d", v.c.f()); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim, AHandleIsCopiedOutOfAStructuresMember) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {$unit::C c; int a;} t; t v; C l;
+  initial begin v.a = 3; v.c = new; l = v.c;
+    $display("%0d %0d %0d %0d", v.c == null, l == null, v.a,
+             l == null ? -1 : l.z); end
+endmodule
+)",
+       "0 0 3 7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {$unit::C c; int a;} t; t v; C l = new;
+  initial begin v.c = l; l = v.c; $display("%0d %0d", l == null, v.c.z); end
+endmodule
+)",
+       "0 7\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim,
+     DISABLED_AVariableOfAPackagesClassTypedefHoldsAnObject) {
+  constexpr Design kDesigns[] = {
+      {R"(package pk; class C; int z = 7; endclass
+endpackage
+module top; typedef pk::C t; t v;
+  initial begin v = new; $display("%0d %0d", v.z, v == null); end
+endmodule
+)",
+       "7 0\n"},
+      {R"(package pk; class C; int z = 7;
+  function int f(); return z; endfunction endclass
+endpackage
+module top; typedef pk::C t; t v;
+  initial begin v = new; v.z = 9; $display("%0d %0d", v.f(), v.z); end
+endmodule
+)",
+       "9 9\n"},
+      {R"(package pk; class C; int z = 7; endclass
+endpackage
+typedef pk::C t;
+module top; t v;
+  initial begin v = new; $display("%0d %0d", v.z, v == null); end
+endmodule
+)",
+       "7 0\n"},
+      {R"(package pk; class C; int z = 7; endclass
+endpackage
+module top; typedef pk::C t;
+  initial begin automatic t v = new; $display("%0d %0d", v.z, v == null); end
+endmodule
+)",
+       "7 0\n"},
+  };
+  ExpectOutputs(kDesigns);
+}
+
+TEST(ScopeClassTypedefSim,
+     DISABLED_APropertyIsReadBehindAStructureOfAnObjectOrAnArrayMember) {
+  constexpr Design kDesigns[] = {
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {$unit::C c; int a;} t;
+  class H; t v; endclass H h = new;
+  initial begin h.v.c = new; $display("%0d", h.v.c.z); end
+endmodule
+)",
+       "7\n"},
+      {R"(class C; int z = 7; endclass
+module top; typedef struct {$unit::C c [2]; int a;} t; t v;
+  initial begin v.c[1] = new; $display("%0d", v.c[1].z); end
+endmodule
+)",
+       "7\n"},
+  };
+  ExpectOutputs(kDesigns);
 }
 
 }  // namespace
