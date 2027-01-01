@@ -881,4 +881,26 @@ endmodule
   EXPECT_EQ(lines, (std::vector<uint32_t>{14, 15, 16, 17, 18}));
 }
 
+TEST(ImplicitDeclaration, DISABLED_AFunctionOrASequenceIsNoImplicitNet) {
+  ElabFixture f;
+  ElaborateSrc(R"(module probe (input var int a);
+endmodule
+module cpu;
+  function int fn();
+    return 5;
+  endfunction
+  sequence sq;
+    1;
+  endsequence
+  probe p1 (.a(fn));
+  probe p2 (.a(sq));
+endmodule
+)",
+               f);
+  std::vector<uint32_t> lines;
+  for (const Diagnostic& report : f.diag.Diagnostics())
+    lines.push_back(report.loc.line);
+  EXPECT_EQ(lines, (std::vector<uint32_t>{10, 11}));
+}
+
 }  // namespace

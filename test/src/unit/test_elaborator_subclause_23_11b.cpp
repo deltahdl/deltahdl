@@ -109,6 +109,66 @@ bind cpu probe p5 (gv);
                             "references undeclared signal 'gv'", 19, "23.11"));
 }
 
+TEST(BindVisibility, AFunctionOrASequenceOfTheTargetIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module probe (input var int a);
+endmodule
+module cpu;
+  function int fn();
+    return 5;
+  endfunction
+  sequence sq;
+    1;
+  endsequence
+endmodule
+bind cpu probe p1 (.a(fn));
+bind cpu probe p2 (.a(sq));
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "references undeclared signal 'fn'", 11, "23.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "references undeclared signal 'sq'", 12, "23.11"));
+}
+
+TEST(BindVisibility, AnEventOrAVoidFunctionIsReportedAsForAnInstance) {
+  const char* const kDesign = R"(module probe (input var int a);
+endmodule
+module cpu;
+  event ev;
+  function void vf();
+  endfunction
+endmodule
+module m;
+  event ev; function void vf(); endfunction
+  probe p1 (.a(ev));
+  probe p2 (.a(vf));
+endmodule
+bind cpu probe p1 (.a(ev));
+bind cpu probe p2 (.a(vf));
+)";
+  const char* const kEvent =
+      "port connection type is not assignment compatible with port 'a'";
+  const char* const kVoid = "void function 'vf' used as expression operand";
+  const struct {
+    const char* top;
+    const char* message;
+    uint32_t line;
+    const char* rule;
+  } kReports[] = {{"m", kEvent, 10, "23.3.3"},
+                  {"m", kVoid, 11, "13.4.1"},
+                  {"cpu", kEvent, 13, "23.3.3"},
+                  {"cpu", kVoid, 14, "13.4.1"}};
+  for (const auto& report : kReports) {
+    ElabFixture f;
+    ElaborateSrc(kDesign, f, report.top);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report.message, report.line,
+                              report.rule))
+        << report.line;
+  }
+}
+
 TEST(BindVisibility, AnImplicitNameTheBindCannotSeeIsReported) {
   ElabFixture f;
   ElaborateSrc(R"(package p;

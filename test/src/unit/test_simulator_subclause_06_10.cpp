@@ -518,6 +518,21 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitNetSimulation, DISABLED_ALetIsAnActualAndNoImplicitNet) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module probe (input var int a);
+  initial #1 $display("%0d", a);
+endmodule
+module cpu;
+  let half = 8'h21;
+  probe p (.a(half));
+endmodule
+)",
+                       f),
+            "33\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ImplicitNetSimulation, ANameABlockImportsIsAnImplicitNetOutsideIt) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(package pk;
