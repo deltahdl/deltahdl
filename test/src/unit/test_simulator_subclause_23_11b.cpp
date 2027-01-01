@@ -173,6 +173,30 @@ endmodule
   }
 }
 
+TEST(BindConnectionRun, DISABLED_ANameTheBindCannotSeeIsAnImplicitNet) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  logic k = 1;
+endpackage
+logic g = 1;
+module m(input logic x);
+endmodule
+module c;
+  import p::*;
+endmodule
+module t;
+  c i();
+  initial #1 $display("%b %b", i.u.x, i.v.x);
+endmodule
+
+bind c m u(.x(k));
+bind c m v(g);
+)",
+                       f),
+            "z z\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(BoundCheckerRun, DISABLED_AFormalTakesATruePropertyOfTheTarget) {
   ExpectDesignsShow({
       {R"(module cpu;
