@@ -272,4 +272,83 @@ endmodule
                             "class 'a_t' inherits from itself", 6, "8.13"));
 }
 
+TEST(SpecializationArgumentElaboration,
+     VirtualInterfacesAreToldByParametersAndModport) {
+  ExpectUnlikeStructuresAt(R"(interface a_if #(int W = 1);
+  logic [W-1:0] v;
+  modport in_mp(input v);
+  modport out_mp(output v);
+endinterface
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(virtual a_if #(1)) a = new;
+  c_t #(virtual a_if) b = new;
+  c_t #(virtual a_if #(2)) c = new;
+  c_t #(virtual a_if #(1).in_mp) d = new;
+  c_t #(virtual a_if.in_mp) e = new;
+  c_t #(virtual a_if #(1).out_mp) f = new;
+  initial begin
+    a.u = b.u;
+    d.u = e.u;
+    a.u = c.u;
+    a.u = d.u;
+    d.u = f.u;
+  end
+endmodule
+)",
+                           {20, 21, 22});
+  ExpectUnlikeStructuresAt(R"(package p;
+  parameter int N = 2;
+endpackage
+parameter int U = 2;
+interface body_if;
+  parameter int W = 2;
+  parameter type T = byte;
+  T v;
+  logic [W-1:0] w;
+endinterface
+interface default_if #(localparam int A = U, parameter int W = A);
+  logic [W-1:0] v;
+endinterface
+interface import_if import p::*; #(int W = N);
+  logic [W-1:0] v;
+endinterface
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class g_t #(int P = 1);
+  c_t #(virtual body_if #(P)) x = new;
+endclass
+module t;
+  g_t #(2) g = new;
+  g_t #(3) h = new;
+  c_t #(virtual body_if) a = new;
+  c_t #(virtual body_if #(2, byte)) b = new;
+  c_t #(virtual body_if #(.T(int))) c = new;
+  c_t #(virtual default_if) d = new;
+  c_t #(virtual default_if #(2)) e = new;
+  c_t #(virtual default_if #(3)) f = new;
+  c_t #(virtual import_if) i = new;
+  c_t #(virtual import_if #(2)) j = new;
+  c_t #(virtual import_if #(1)) k = new;
+  initial begin
+    a.u = b.u;
+    a.u = g.x.u;
+    d.u = e.u;
+    i.u = j.u;
+    a.u = c.u;
+    a.u = h.x.u;
+    d.u = f.u;
+    i.u = k.u;
+    d.u = i.u;
+  end
+endmodule
+)",
+                           {41, 42, 43, 44, 45});
+}
+
 }  // namespace

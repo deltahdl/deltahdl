@@ -8,6 +8,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <vector>
 
 #include "common/source_loc.h"
 #include "elaborator/argument_place.h"
@@ -20,6 +21,7 @@
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -46,6 +48,55 @@ bool IsOtherValue(const std::optional<ParameterValue>& a,
   const bool kOtherWidth = a->width_taken != 0 && b->width_taken != 0 &&
                            a->width_taken != b->width_taken;
   return kOtherWidth || a->held != b->held || a->high_words != b->high_words;
+}
+
+struct ParameterWritten {
+  std::string_view name;
+  const DataType& type;
+  const Expr* value;
+  bool is_type;
+  bool is_local;
+};
+
+template <typename Declaration>
+std::vector<ParameterWritten> HeaderParametersOf(const Declaration& decl) {
+  std::vector<ParameterWritten> parameters;
+  parameters.reserve(decl.params.size());
+  for (std::size_t i = 0; i < decl.params.size(); ++i) {
+    const auto& [kName, kValue] = decl.params[i];
+    parameters.push_back({.name = kName,
+                          .type = decl.param_types[i],
+                          .value = kValue,
+                          .is_type = decl.type_param_names.contains(kName),
+                          .is_local = false});
+  }
+  return parameters;
+}
+
+std::vector<ParameterWritten> ParametersOf(const NameScope& members) {
+  if (members.cls != nullptr) return HeaderParametersOf(*members.cls);
+  const ModuleDecl& decl = *members.module;
+  std::vector<ParameterWritten> parameters = HeaderParametersOf(decl);
+  for (ParameterWritten& parameter : parameters) {
+    parameter.is_local = decl.localparam_port_names.contains(parameter.name);
+  }
+  for (const ModuleItem* item : decl.items) {
+    if (item->kind != ModuleItemKind::kParamDecl) continue;
+    parameters.push_back(
+        {.name = item->name,
+         .type = item->data_type,
+         .value = item->init_expr,
+         .is_type = item->data_type.kind == DataTypeKind::kVoid,
+         .is_local = item->is_localparam || decl.has_param_port_list});
+  }
+  return parameters;
+}
+
+DataType NamedType(std::string_view name) {
+  DataType named;
+  named.kind = DataTypeKind::kNamed;
+  named.type_name = name;
+  return named;
 }
 
 struct DeclaredParameter {
@@ -107,31 +158,33 @@ ArgumentSurroundings SpecializationComparison::Around(
 void SpecializationComparison::TakeArguments(
     const WrittenSpecialization& written, const ArgumentSurroundings& around,
     KnownSpecialization& known) const {
-  const ClassDecl& cls = *written.members->cls;
   std::unordered_map<std::string_view, const DataType*> types;
-  for (std::size_t i = 0; i < cls.params.size(); ++i) {
-    const auto& [kName, kDefaultValue] = cls.params[i];
-    const DataType* arg = ArgumentFor(*written.given, i, kName);
+  std::size_t place = 0;
+  for (const ParameterWritten& parameter : ParametersOf(*written.members)) {
+    const DataType* arg =
+        parameter.is_local
+            ? nullptr
+            : ArgumentFor(*written.given, place++, parameter.name);
     const bool kGiven = GivesArgument(arg);
-    if (cls.type_param_names.contains(kName)) {
+    if (parameter.is_type) {
       known.arguments.types.push_back(
           kGiven
               ? scopes_.TypeStandingIn(*arg, *written.given_in, written.within)
-              : written.members->names.at(kName).value);
-      types.emplace(kName, known.arguments.types.back().written);
+              : scopes_.TypeOf(NamedType(parameter.name), *written.members));
+      types.emplace(parameter.name, known.arguments.types.back().written);
       continue;
     }
-    const DataType& declared = cls.param_types[i];
-    const auto kTyped = types.find(declared.type_name);
-    const DataType& type = kTyped == types.end() || kTyped->second == nullptr
-                               ? TypeDeclaredBy(declared, *written.members)
-                               : *kTyped->second;
-    const ArgumentSurroundings& place = kGiven ? around : known.inside;
+    const auto kTyped = types.find(parameter.type.type_name);
+    const DataType& type =
+        kTyped == types.end() || kTyped->second == nullptr
+            ? TypeDeclaredBy(parameter.type, *written.members)
+            : *kTyped->second;
     Expr name;
-    const Expr* value = kGiven ? ValueGivenBy(*arg, name) : kDefaultValue;
     known.arguments.values.push_back(
-        ValueAt(place, {type, known.inside.constants}, value));
-    known.Declare(kName, WholeNumberHeldBy(known.arguments.values.back()));
+        ValueAt(kGiven ? around : known.inside, {type, known.inside.constants},
+                kGiven ? ValueGivenBy(*arg, name) : parameter.value));
+    known.Declare(parameter.name,
+                  WholeNumberHeldBy(known.arguments.values.back()));
   }
 }
 
@@ -161,15 +214,22 @@ KnownSpecialization SpecializationComparison::SpecializeDerived(
       .arguments = {.instance = instance},
       .inside = SurroundingsOf(*written.members, instance, scopes_, design_)};
   if (written.given != nullptr) TakeArguments(written, around, known);
-  TakeInherited(written, derived, known);
-  for (const ClassMember* member : written.members->cls->members) {
+  if (written.members->cls != nullptr) {
+    TakeInherited(written, derived, known);
+    TakeLocalParameters(*written.members->cls, known);
+  }
+  return known;
+}
+
+void SpecializationComparison::TakeLocalParameters(
+    const ClassDecl& cls, KnownSpecialization& known) const {
+  for (const ClassMember* member : cls.members) {
     if (!member->is_param) continue;
     known.Declare(member->name,
                   WholeNumberHeldBy(ValueAt(
                       known.inside, {member->data_type, known.inside.constants},
                       member->init_expr)));
   }
-  return known;
 }
 
 KnownSpecialization SpecializationComparison::Specialize(
@@ -265,9 +325,33 @@ bool SpecializationComparison::AreOtherTypes(const TypeInInstance& a,
     return AreOtherLevels(PackedLevelsOf(x, PlacesOf(a)),
                           PackedLevelsOf(y, PlacesOf(b)));
   }
-  return !TypesMatch(*x.written, *y.written) ||
-         (x.written->kind == DataTypeKind::kVirtualInterface &&
-          x.written->type_name != y.written->type_name);
+  if (x.written->kind == DataTypeKind::kVirtualInterface &&
+      y.written->kind == DataTypeKind::kVirtualInterface)
+    return AreOtherInterfaces(a, b);
+  return !TypesMatch(*x.written, *y.written);
+}
+
+KnownArguments SpecializationComparison::ArgumentsOfInterface(
+    const TypeInInstance& named) const {
+  const ScopedValue& type = named.value;
+  return Specialize({.given = &type.written->type_params,
+                     .given_in = type.where,
+                     .members = type.inside,
+                     .within = type.given == nullptr ? type.within
+                                                     : &scopes_.Keep(WrittenIn(
+                                                           *type.where, type))},
+                    named.instance)
+      .arguments;
+}
+
+bool SpecializationComparison::AreOtherInterfaces(
+    const TypeInInstance& a, const TypeInInstance& b) const {
+  const NameScope* x = a.value.inside;
+  const NameScope* y = b.value.inside;
+  if (x == nullptr || y == nullptr) return false;
+  return x->module != y->module ||
+         a.value.written->modport_name != b.value.written->modport_name ||
+         AreKnownToDiffer(ArgumentsOfInterface(a), ArgumentsOfInterface(b));
 }
 
 bool SpecializationComparison::AreOtherDeclarations(

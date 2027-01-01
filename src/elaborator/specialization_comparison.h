@@ -13,6 +13,7 @@
 
 namespace delta {
 
+struct ClassDecl;
 struct RtlirModule;
 
 struct TypeInInstance {
@@ -62,6 +63,9 @@ class SpecializationComparison {
   void TakeInherited(const WrittenSpecialization& written, int derived,
                      KnownSpecialization& known) const;
 
+  void TakeLocalParameters(const ClassDecl& cls,
+                           KnownSpecialization& known) const;
+
   ArgumentSurroundings Around(const NameScope& place,
                               const WrittenSpecialization* within,
                               const RtlirModule* instance) const;
@@ -77,6 +81,11 @@ class SpecializationComparison {
   bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) const;
 
   bool AreOtherTypes(const TypeInInstance& a, const TypeInInstance& b) const;
+
+  KnownArguments ArgumentsOfInterface(const TypeInInstance& named) const;
+
+  bool AreOtherInterfaces(const TypeInInstance& a,
+                          const TypeInInstance& b) const;
 
   const ValueScopes& scopes_;
   const ConstantsOfDesign& design_;

@@ -8,11 +8,13 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_design.h"
+#include "parser/ast_module.h"
 
 namespace delta {
 
@@ -34,11 +36,17 @@ ConstantsOfUnit UnitOf(const std::vector<const NameScope*>& within,
   return kHolding == design.units.end() ? design.units.front() : *kHolding;
 }
 
-ConstantsOfUnit UnitOf(const RtlirModule& instance,
-                       const ConstantsOfDesign& design) {
-  return design.units.size() == 1
-             ? design.units.front()
-             : design.units.at(static_cast<std::size_t>(instance.unit_index));
+ConstantsOfUnit UnitOfModule(const NameScope* module,
+                             const RtlirModule* instance, const NameScope& unit,
+                             const ConstantsOfDesign& design) {
+  if (design.units.size() == 1) return design.units.front();
+  if (instance != nullptr)
+    return design.units.at(static_cast<std::size_t>(instance->unit_index));
+  while (module->outer != &unit) module = module->outer;
+  return *std::ranges::find_if(design.units, [&](const ConstantsOfUnit& each) {
+    return std::ranges::contains(each.unit->interfaces, module->module) ||
+           std::ranges::contains(each.unit->modules, module->module);
+  });
 }
 
 void TakeDeclarationsOf(const NameScope& scope, ArgumentSurroundings& around) {
@@ -77,6 +85,12 @@ void HideModulesFrom(const NameScope* module, const NameScope& unit,
   for (; module != &unit; module = module->outer) {
     for (const auto& [kName, kSymbol] : module->names) constants.erase(kName);
   }
+}
+
+void BindImports(const ModuleDecl& module, ScopeMap& constants) {
+  const ScopeMap kOfTheUnit = constants;
+  for (const ModuleItem* item : module.items)
+    BindImportConstants(module.items, item, kOfTheUnit, constants);
 }
 
 void EnterScopesWithin(const std::vector<const NameScope*>& within,
@@ -119,16 +133,20 @@ ArgumentSurroundings SurroundingsOf(const NameScope& place,
   around.functions = design.package_functions;
   if (module == nullptr) {
     TakeUnit(UnitOf(within, design), around);
-  } else if (instance != nullptr && module->module == instance->decl) {
-    around.instance = instance;
-    TakeUnit(UnitOf(*instance, design), around);
+  } else {
+    if (instance != nullptr && module->module == instance->decl)
+      around.instance = instance;
+    TakeUnit(UnitOfModule(module, around.instance, scopes.Unit(), design),
+             around);
     HideModulesFrom(module, scopes.Unit(), around.constants);
   }
   EnterScopesWithin(within, around);
   if (around.instance != nullptr) {
     BindModuleConstants(*around.instance, around.blocks, around.constants);
-    TakeVisibleFrom(*module, around);
+  } else if (module != nullptr) {
+    BindImports(*module->module, around.constants);
   }
+  if (module != nullptr) TakeVisibleFrom(*module, around);
   for (const std::string_view kName : around.locals)
     around.constants.erase(kName);
   return around;
