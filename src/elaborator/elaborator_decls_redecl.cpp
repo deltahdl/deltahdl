@@ -42,6 +42,9 @@ static bool IsVector(const DataType& type) {
 static bool RangesDiffer(const PartialPort& port, const DeclTypeRef& object) {
   const std::optional<PackedRanges> kRanges =
       PackedRangesOf(object.dtype, object.scope);
+  const bool kNoneHasARange =
+      port.ranges && port.ranges->empty() && kRanges && kRanges->empty();
+  if (kNoneHasARange) return false;
   if (IsVector(object.dtype) && port.ranges && kRanges)
     return *kRanges != *port.ranges;
   return EvalTypeWidth(object.dtype, object.typedefs, object.scope) !=
@@ -94,7 +97,10 @@ void Elaborator::DeclareInModuleNameSpace(std::string_view name,
 }
 
 static void TakeTypeOfBody(const DataType& type, const TypedefMap& typedefs,
-                           RtlirPort& port) {
+                           const ScopeMap& scope, RtlirPort& port) {
+  if (port.port_expr == nullptr)
+    port.width = EvalTypeWidth(type, typedefs, scope);
+  port.data_kind = ResolvedTypeKind(type, typedefs);
   port.is_4state = IsNetTypeKind(type.kind) || Is4stateType(type, typedefs);
 }
 
@@ -106,7 +112,7 @@ bool Elaborator::ReconcilePartialPort(const ModuleItem& item, bool decl_signed,
   if (effective) non_ansi_signed_ports_.insert(name);
   for (auto& p : mod->ports) {
     if (p.name != name) continue;
-    TakeTypeOfBody(item.data_type, typedefs_, p);
+    TakeTypeOfBody(item.data_type, typedefs_, BuildParamScope(mod), p);
     if (effective) p.is_signed = true;
     p.is_var = net_type == NetType::kNone;
     p.net_type = net_type;

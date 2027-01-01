@@ -666,4 +666,36 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(RedeclaredPortConnection, AVectorIsNoMatchForAPortItsBodyDeclaresReal) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(r);
+  input r;
+  real r;
+endmodule
+module t;
+  real r = 1.5;
+  logic k = 1;
+  if (1) begin : g
+    logic r = 1;
+    c u(.r);
+    c v(.*);
+    c w(.r(k));
+  end
+  c x(.r);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "implicit named port connection '.r' requires equivalent "
+                    "data types (port width 64, signal width 1)",
+                    10, "23.3.2.3"));
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "implicit .* port connection '.r' requires equivalent data "
+                    "types (port width 64, signal width 1)",
+                    11, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

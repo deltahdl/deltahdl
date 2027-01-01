@@ -707,4 +707,64 @@ TEST(PortParameterOverride, ReachesTheExpressionsOfPortsWithoutAName) {
   }
 }
 
+TEST(RedeclaredPortType, AnInputTakesTheTypeItsBodyDeclares) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct packed {logic [3:0] hi; bit [3:0] lo;} pair;
+  typedef enum {a, b} letter;
+endpackage
+module c(r, e, s, q, l);
+  import p::*;
+  input r;
+  input e;
+  input [3:0] s;
+  input q;
+  input l;
+  real r;
+  int e;
+  logic signed [3:0] s;
+  pair q;
+  letter l;
+  initial #1 $display("%0.1f %0d %0d %0d %s", r, e, s, q.lo, l.name());
+endmodule
+module t;
+  import p::*;
+  real r = 2.5;
+  int e = 7;
+  logic signed [3:0] s = -2;
+  pair q = '{5, 3};
+  letter l = b;
+  c u(.r, .e, .s, .q, .l);
+  c v(.*);
+  c w(.r(r), .e(e), .s(s), .q(q), .l(l));
+endmodule
+)",
+                       f),
+            "2.5 7 -2 3 b\n2.5 7 -2 3 b\n2.5 7 -2 3 b\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(RedeclaredPortType, AnOutputTakesTheTypeItsBodyDeclares) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module c(r, e);
+  output r, e;
+  real r;
+  int e;
+  initial begin
+    r = 1.5;
+    e = 9;
+  end
+endmodule
+module t;
+  real r;
+  int e;
+  c u(.r(r), .e(e));
+  initial #1 $display("%0.1f %0d", r, e);
+endmodule
+)",
+                       f),
+            "1.5 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
