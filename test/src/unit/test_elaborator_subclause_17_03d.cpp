@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "fixture_elaborator.h"
+#include "helpers_port_connection_elab.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -633,28 +634,6 @@ TEST(CheckerNettypeConnection, AFormalWithNoDataTypeTakesANetOfAnyNettype) {
                             "port 'x' joins user-defined nettype 'nt' to a "
                             "connection whose data type does not match it",
                             8, "23.3.3"));
-}
-
-struct NoSignal {
-  uint32_t line;
-  const char* name;
-};
-
-void ExpectNoSignalAt(const std::string& source,
-                      const std::vector<NoSignal>& expected) {
-  SCOPED_TRACE(source);
-  ElabFixture f;
-  ElaborateSrc(source, f, "t");
-  EXPECT_EQ(f.diag.ErrorCount(), expected.size());
-  for (const NoSignal& each : expected) {
-    EXPECT_TRUE(ReportedError(
-        f.diag.Diagnostics(),
-        std::format("since the instantiating scope declares '{}' as something "
-                    "that is no signal",
-                    each.name),
-        each.line, "23.3.2.4"))
-        << each.name;
-  }
 }
 
 TEST(CheckerImplicitConnection, ATypeOfTheBlockHidesTheModulesVariable) {
