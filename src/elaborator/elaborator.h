@@ -104,6 +104,8 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateNameSpaces();
 
+  void ValidateConfigs();
+
   void ValidateConfigDesignStatements();
 
   void ValidateConfigDefaultClauses();

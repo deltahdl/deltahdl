@@ -317,11 +317,7 @@ std::string DesignCellNotFoundMessage(std::string_view config_name,
 
 }  // namespace
 
-void Elaborator::RunPreElaborationValidations() {
-  BreakClassInheritanceCycles();
-
-  ValidateNameSpaces();
-
+void Elaborator::ValidateConfigs() {
   ValidateConfigDesignStatements();
   ValidateConfigDefaultClauses();
 
@@ -334,6 +330,14 @@ void Elaborator::RunPreElaborationValidations() {
 
   ValidateConfigLocalparams();
   ValidateConfigParamOverrides();
+}
+
+void Elaborator::RunPreElaborationValidations() {
+  BreakClassInheritanceCycles();
+
+  ValidateNameSpaces();
+
+  ValidateConfigs();
 
   UnitScopeTables::ForEachUnit(
       *this, [this] { ValidateAnonymousProgramNameSharing(); });

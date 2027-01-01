@@ -169,6 +169,23 @@ bool NamesWellFormed(const ClassDecl* cls, const std::vector<DataType>& args) {
   return true;
 }
 
+bool BindValue(const ClassDecl& cls, size_t index, const DataType* arg,
+               const ScopeMap& module_scope, SpecializationBindings& bound) {
+  const auto& [kName, kDefaultValue] = cls.params[index];
+  const bool kGiven = GivesArgument(arg);
+  Expr name;
+  const std::optional<ParameterValue> kHeld =
+      ValueHeldBy(TypeOfParameter(cls, index, bound), bound.scope,
+                  {kGiven ? ValueGivenBy(*arg, name) : kDefaultValue,
+                   kGiven ? module_scope : bound.scope});
+  if (!kHeld) return false;
+  const std::optional<int64_t> kWhole = WholeNumberIn(*kHeld);
+  if (!kWhole) return false;
+  bound.scope[kName] = *kWhole;
+  bound.values.push_back(*kHeld);
+  return true;
+}
+
 std::optional<SpecializationBindings> BindSpecialization(
     const ClassDecl* cls, const std::vector<DataType>& args,
     const ScopeMap& module_scope, const TypedefMap& typedefs) {
@@ -176,7 +193,7 @@ std::optional<SpecializationBindings> BindSpecialization(
   SpecializationBindings bound;
   bound.scope = module_scope;
   for (size_t i = 0; i < cls->params.size(); ++i) {
-    const auto& [kName, kDefaultValue] = cls->params[i];
+    const std::string_view kName = cls->params[i].first;
     const DataType* arg = ArgumentFor(args, i, kName);
     if (cls->type_param_names.count(kName) != 0) {
       DataType type = TypeParamActual(cls, i, arg);
@@ -185,17 +202,7 @@ std::optional<SpecializationBindings> BindSpecialization(
       if (GivesArgument(arg)) bound.given.insert(kName);
       continue;
     }
-    const DataType& type = TypeOfParameter(*cls, i, bound);
-    const bool kGiven = GivesArgument(arg);
-    Expr name;
-    const std::optional<ParameterValue> kHeld =
-        ValueHeldBy(type, bound.scope,
-                    {kGiven ? ValueGivenBy(*arg, name) : kDefaultValue,
-                     kGiven ? module_scope : bound.scope});
-    const std::optional<int64_t> kWhole = kHeld.and_then(WholeNumberIn);
-    if (!kWhole) return std::nullopt;
-    bound.scope[kName] = *kWhole;
-    bound.values.push_back(*kHeld);
+    if (!BindValue(*cls, i, arg, module_scope, bound)) return std::nullopt;
   }
   return bound;
 }

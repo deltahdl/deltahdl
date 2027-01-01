@@ -64,12 +64,12 @@ std::vector<ParameterWritten> HeaderParametersOf(const Declaration& decl) {
   std::vector<ParameterWritten> parameters;
   parameters.reserve(decl.params.size());
   for (std::size_t i = 0; i < decl.params.size(); ++i) {
-    const auto& [kName, kValue] = decl.params[i];
-    parameters.push_back({.name = kName,
-                          .type = decl.param_types[i],
-                          .value = kValue,
-                          .is_type = decl.type_param_names.contains(kName),
-                          .is_local = false});
+    parameters.push_back(
+        {.name = decl.params[i].first,
+         .type = decl.param_types[i],
+         .value = decl.params[i].second,
+         .is_type = decl.type_param_names.contains(decl.params[i].first),
+         .is_local = false});
   }
   return parameters;
 }
@@ -111,10 +111,10 @@ void ForgetWidthOfLocals(const ArgumentSurroundings& place, const Expr* value,
 
 std::optional<std::int64_t> WholeNumberHeldBy(
     const std::optional<ParameterValue>& value) {
-  const std::optional<std::int64_t> kWhole = value.and_then(WholeNumberIn);
-  const bool kFits =
-      kWhole && std::ranges::all_of(value->high_words, std::logical_not<>());
-  return kFits ? kWhole : std::nullopt;
+  if (!value) return std::nullopt;
+  const bool kFits = std::ranges::all_of(
+      value->high_words, [](std::uint64_t word) { return word == 0; });
+  return kFits ? WholeNumberIn(*value) : std::nullopt;
 }
 
 }  // namespace
@@ -364,6 +364,13 @@ bool SpecializationComparison::AreOtherKnownTypes(
   }
   if (x.written == nullptr || y.written == nullptr)
     return x.std_class != y.std_class;
+  return AreOtherWrittenTypes(a, b);
+}
+
+bool SpecializationComparison::AreOtherWrittenTypes(
+    const TypeInInstance& a, const TypeInInstance& b) const {
+  const ScopedValue& x = a.value;
+  const ScopedValue& y = b.value;
   if (x.written->kind == y.written->kind && IsDeclaredBody(*x.written))
     return x.packed != y.packed || AreOtherDeclarations(a, b);
   if (IsPackedVector(*x.written) && IsPackedVector(*y.written)) {

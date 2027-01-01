@@ -119,9 +119,9 @@ ScopedValue ObjectOfClass(const NameScope* members) {
   return object;
 }
 
-const Expr& WithoutConstCast(const Expr& e) {
-  const bool kCast = e.kind == ExprKind::kCast && e.text == "const";
-  return kCast ? WithoutConstCast(*e.lhs) : e;
+const Expr* WithoutConstCast(const Expr* e) {
+  const bool kCast = e->kind == ExprKind::kCast && e->text == "const";
+  return kCast ? WithoutConstCast(e->lhs) : e;
 }
 
 ScopedValue EnclosingObject(const NameScope& scope) {
@@ -273,7 +273,7 @@ ScopedValue ValueScopes::TypeReferredTo(const Expr& reference,
   if (kOperator && reference.type_value != nullptr)
     return TypeOf(*reference.type_value, where);
   const Expr& operand =
-      WithoutConstCast(kOperator ? *reference.lhs : reference);
+      *WithoutConstCast(kOperator ? reference.lhs : &reference);
   ScopedValue value = TypeNamedIn(operand, where);
   const bool kKnown = value.written != nullptr || value.operand != nullptr ||
                       value.cls != nullptr || !value.std_class.empty();

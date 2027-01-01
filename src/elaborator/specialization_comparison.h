@@ -96,6 +96,9 @@ class SpecializationComparison {
   bool AreOtherKnownTypes(const TypeInInstance& a,
                           const TypeInInstance& b) const;
 
+  bool AreOtherWrittenTypes(const TypeInInstance& a,
+                            const TypeInInstance& b) const;
+
   KnownArguments ArgumentsOfInterface(const TypeInInstance& named) const;
 
   bool AreOtherInterfaces(const TypeInInstance& a,
