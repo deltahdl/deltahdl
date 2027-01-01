@@ -685,6 +685,39 @@ void ExpectReportsAlone(const char* design,
   }
 }
 
+TEST(UnpackedDimensionConstants, AClasssTypedefReadingAVariableIsReported) {
+  ExpectReportsAlone(
+      R"(virtual class C #(int N = 1);
+  static int v = 3;
+  typedef int ok_t [N:0];
+  typedef int size_t [v];
+  typedef int down_t [v:0];
+  typedef int up_t [0:v];
+endclass
+module t;
+  C #(2)::ok_t w;
+  C #(2)::size_t x;
+  C #(2)::down_t y;
+  C #(2)::up_t z;
+endmodule
+)",
+      {{4, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {5, "unpacked dimension reads 'v', which is no constant", "7.4.2"},
+       {6, "unpacked dimension reads 'v', which is no constant", "7.4.2"}});
+  ExpectReportsAlone(
+      R"(virtual class C #(int N = 1);
+  static int v = 3;
+  typedef int ok_t [N + 1];
+  typedef int sum_t [v + 1];
+endclass
+module t;
+  C #(2)::ok_t w;
+  C #(2)::sum_t x;
+endmodule
+)",
+      {{4, "unpacked dimension reads 'v', which is no constant", "7.4.2"}});
+}
+
 TEST(UnpackedDimensionConstants,
      ADimensionReadingAVariableIsReportedInEveryScope) {
   ExpectReportsAlone(
