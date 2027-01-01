@@ -697,8 +697,7 @@ module t; logic clk = 0; initial begin #5 clk = 1; #1 $finish(0); end
       "23.3.2.4");
 }
 
-TEST(CheckerImplicitConnection,
-     DISABLED_ATwoStateFormalGivenFourStatesIsReported) {
+TEST(CheckerImplicitConnection, ATwoStateFormalGivenFourStatesIsReported) {
   ExpectRefusedAt(
       R"(checker c(logic clk, bit [7:0] n); a1: assert property (@(posedge clk) n == 3); endchecker
 module t; logic clk = 0; logic [7:0] n = 3; c u(.clk, .n); endmodule
@@ -731,6 +730,43 @@ module t; logic clk = 0, n = 1; always @(posedge clk) begin typedef int n; c u(.
 module t; logic clk = 0, n = 1; always @(posedge clk) begin typedef int n; c u(.clk(clk), .n(n)); end endmodule
 )",
       2, "'n'", "23.3.2.2");
+}
+
+TEST(CheckerImplicitConnection,
+     FourStateVariablesOnTwoStateFormalsAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(checker c(logic clk, int n);
+  a1: assert property (@(posedge clk) n == 3);
+endchecker
+checker d(logic clk, bit [7:0] k);
+  a1: assert property (@(posedge clk) k == 3);
+endchecker
+module t;
+  logic clk = 0;
+  integer n = 3;
+  logic [7:0] k = 3;
+  c u(.*);
+  c v(.clk, .n);
+  d w(.*);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      11, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      12, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.k' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      13, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
 }  // namespace

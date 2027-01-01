@@ -120,8 +120,7 @@ module t; logic clk = 0; logic [7:0] n = 3; c u(.*); initial begin #5 clk = 1; #
       "pass\n");
 }
 
-TEST(CheckerConnectionNameRun,
-     DISABLED_ATwoStateFormalTakesAVariableOfItsType) {
+TEST(CheckerConnectionNameRun, ATwoStateFormalTakesAVariableOfItsType) {
   ExpectOutput(
       R"(checker c(logic clk, bit n); a1: assert property (@(posedge clk) n == 1) $display("pass"); else $display("fail"); endchecker
 module t; logic clk = 0; bit n = 1; c u(.*); initial begin #5 clk = 1; #1 $finish(0); end endmodule
@@ -273,6 +272,104 @@ module t;
 endmodule
 )",
                "3\n3\n");
+}
+
+TEST(CheckerConnectionNameRun, ATwoStateFormalOfEachTypeTakesAVariableOfIt) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(checker c(logic clk, bit a, byte b, shortint s, int i, longint l, bit [7:0] v, bit signed [7:0] w);
+  a1: assert property (@(posedge clk) a == 1 && b == -2 && s == -3 && i == -4 && l == -5 && v == 250 && w == -7)
+    $display("pass");
+  else $display("fail");
+endchecker
+module t;
+  logic clk = 0;
+  bit a = 1;
+  byte b = -2;
+  shortint s = -3;
+  int i = -4;
+  longint l = -5;
+  bit [7:0] v = 250;
+  bit signed [7:0] w = -7;
+  c x(.*);
+  c y(.clk, .a, .b, .s, .i, .l, .v, .w);
+  initial begin
+    #5 clk = 1;
+    #1 $finish(0);
+  end
+endmodule
+)",
+          f),
+      "pass\npass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(CheckerConnectionNameRun, ATwoStateFormalOfANamedTypeTakesAVariableOfIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef bit signed [3:0] nibble;
+typedef enum bit [1:0] {red, green, blue} color;
+typedef struct packed {bit [3:0] hi; byte lo;} pair;
+checker c(logic clk, nibble a, color b, pair d);
+  a1: assert property (@(posedge clk) a == -2 && b == blue && d == 12'h4ff)
+    $display("pass");
+  else $display("fail");
+endchecker
+module t;
+  logic clk = 0;
+  nibble a = -2;
+  color b = blue;
+  pair d = 12'h4ff;
+  c x(.*);
+  c y(.clk, .a, .b, .d);
+  initial begin
+    #5 clk = 1;
+    #1 $finish(0);
+  end
+endmodule
+)",
+                       f),
+            "pass\npass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(CheckerConnectionNameRun, ATwoStateFormalIsConnectedInEachPlace) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(checker c(logic clk, int n);
+  a1: assert property (@(posedge clk) n == 3) $display("pass");
+  else $display("fail");
+endchecker
+checker outer(logic clk, int n);
+  c x(.*);
+endchecker
+interface bus(input logic clk);
+  int n = 3;
+  c x(.clk, .n);
+endinterface
+program p(input logic clk);
+  int n = 3;
+  c x(.*);
+endprogram
+module t;
+  logic clk = 0;
+  int n = 3;
+  bus b(clk);
+  p q(clk);
+  outer o(.*);
+  if (1) begin : g
+    c x(.*);
+  end
+  always @(posedge clk) c x(.clk, .n);
+  initial begin
+    #5 clk = 1;
+    #5 clk = 0;
+    $finish(0);
+  end
+endmodule
+)",
+                       f),
+            "pass\npass\npass\npass\npass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace
