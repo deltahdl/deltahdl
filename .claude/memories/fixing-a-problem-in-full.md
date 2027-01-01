@@ -1,6 +1,6 @@
 ---
 name: fixing-a-problem-in-full
-description: "The cases an issue lists when its work starts are all it will hold: each gets a test and passes before the issue closes. The fix is written for the rule and not for the example, but a form found wrong or untested after the first change goes to an issue of its own, unless the fix itself broke it."
+description: "The cases an issue lists when its work starts are all it will hold: each gets a test and passes before the issue closes. The fix is written for the rule and not for the example, but a form found wrong or untested after the first change goes to an issue of its own, solved in the same push, unless the fix itself broke it."
 metadata:
   node_type: memory
   type: feedback
@@ -10,14 +10,14 @@ metadata:
 
 # Fixing a problem in full
 
-An issue is finished when every case it listed at the start of its work has a passing test. The list is settled then and does not grow, so that the issue can close after one push.
+An issue is finished when every case it listed at the start of its work has a passing test. The list is settled then and does not grow, so that what the issue asks for stays plain.
 
 - **Before the first change**, read the list against the clause. When its cases need more than one fix, split the issue so that each part has one ([one-indivisible-problem-per-issue](one-indivisible-problem-per-issue.md)). Do not lengthen the list with other forms of the rule: file those that turn out wrong or untested.
 - **The fix is written for the rule**, not shaped to the example the issue gives, so it may well correct forms the issue never lists.
-- **After the first change** the list is closed. Another form of the rule found wrong or untested, in another place, with another type or written another way, is filed as an issue of its own, and the forms that one fix would correct together go into one issue ([finish-what-is-started](finish-what-is-started.md)).
+- **After the first change** the list is closed. Another form of the rule found wrong or untested, in another place, with another type or written another way, is filed as an issue of its own, and the forms that one fix would correct together go into one issue. That issue is solved in the same push ([finish-what-is-started](finish-what-is-started.md)).
 - **What the fix breaks, it mends.** A form that was right before the fix and is wrong after it belongs to the same issue, and so do the coverage gaps on the lines its commits add.
 
-**Why:** Until 2026-12-28 the rule was to list every form in every place with every type, and to fix all that no other issue listed before closing. On that day #14409 grew from 6 cases to 16 and #14418 from 5 to 19 while they were worked, 9 of the first one's 10 new cases needed a second fix, and after four and a half hours neither was closed. The user chose issues small enough to close. The price, which they accepted, is more issues and more CI runs, the very thing the old rule was there to save.
+**Why:** Until 2026-12-28 the rule was to list every form in every place with every type, and to fix all that no other issue listed before closing. On that day #14409 grew from 6 cases to 16 and #14418 from 5 to 19 while they were worked, 9 of the first one's 10 new cases needed a second fix, and after four and a half hours neither was closed. The user chose issues small enough to close. On 2026-12-31 they chose that what is found along the way is solved in the same push after all, each problem under an issue of its own.
 
 **How to apply:**
 

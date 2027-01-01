@@ -6,6 +6,7 @@ from typing import NamedTuple
 import autopilot
 import commit_files
 import design_tests
+import findings
 import github
 import guard_bash
 import guard_task
@@ -21,10 +22,14 @@ CASE_LENGTH = 90
 HALF = (
     "One push finishes the whole task in progress, #{number} ({subject}), and this one does not:"
 )
-UNNAMED = "No commit of it that changes deltahdl has a Refs line for these open issues of the task:"
+ASIDE = {started_issues.HOOKS_LABEL, "memories"}
+UNNAMED = (
+    "These open issues of the task have no commit: one of this push that changes deltahdl and has"
+    " their Refs line, or, for an issue about the hooks or the memories, any that has it:"
+)
 BLOCKED = (
-    "These open issues block the task, and each is solved first, in a task in front of this one and"
-    " a push of its own (put the work done here aside meanwhile):"
+    "These open issues block the task, and it does not name them. Solve each in this push too,"
+    " named in the title of the task, or before it, in a task in front of this one:"
 )
 UNTESTED = (
     "These cases, still unticked in the bodies of those issues, name no test that is in the pushed"
@@ -33,6 +38,12 @@ UNTESTED = (
 LOOSE = "These changes of deltahdl are not committed:"
 BEHIND = "These commits of the task stand after the one it sends:"
 STRAY = "These commits name issues, and none that is open in the task:"
+FOUND = (
+    "  These issues were filed along the way, and no task's title names them: {names}. A problem"
+    " found while other work goes on is solved in the push of that work, so name each in the title"
+    " of this task and solve it here. One the user asked for gets a task of its own, and one only a"
+    f" person can decide gets the label '{rules.DECISION_LABEL}'."
+)
 MENDS = "This push mends a failing run, and is held to the standard as every other:"
 WHOLE = (
     "Finish what is missing, commit it, and push the task once. Its issues are those its subject"
@@ -44,6 +55,7 @@ WHOLE = (
 class Issues(NamedTuple):
     bodies: dict[str, str]
     blockers: list[str]
+    aside: set[str]
 
 
 def issues_of(root: Path, text: str, skipped: frozenset[str]) -> Issues:
@@ -62,7 +74,11 @@ def issues_of(root: Path, text: str, skipped: frozenset[str]) -> Issues:
         for answer in found.values()
         for held in started_issues.open_blockers(answer)
     )
-    return Issues({number: answer["body"] for number, answer in found.items()}, [*blockers])
+    return Issues(
+        {number: answer["body"] for number, answer in found.items()},
+        [number for number in blockers if number not in found],
+        {number for number, answer in found.items() if started_issues.labels(answer) & ASIDE},
+    )
 
 
 def in_the_tests(root: Path, tips: Iterable[str], names: set[str]) -> set[str]:
@@ -95,11 +111,14 @@ def lacking(
         for commit, message in (changes | red_runs.changes_to_deltahdl(root, ["HEAD"])).items()
     }
     named = {number for commit in changes for number in refs[commit]}
+    told = {number for tip in tips for number in started_issues.committed(root, tip)}
+    named |= issues.aside & told
+    tested = {number: body for number, body in needed.items() if number not in issues.aside}
     loose = commit_files.status_paths(root, ".")
     found = {
         BLOCKED: [f"#{number}" for number in issues.blockers],
         UNNAMED: [f"#{number}" for number in needed if number not in named],
-        UNTESTED: untested(root, tips, needed),
+        UNTESTED: untested(root, tips, tested),
         LOOSE: sorted(path for path in loose if path.startswith(red_runs.HELD)),
         BEHIND: [
             commit
@@ -133,8 +152,10 @@ def problems(data: rules.Event, root: Path, pushes: Iterable[str]) -> list[str]:
         return [wrong]
     number = guard_task.first(tasks)
     task = tasks[number]
+    found = findings.unsolved(root, scratch, tasks.values(), skipped)
     left = dict.fromkeys([
         *lacking(root, tips, changes, issues_of(root, task.text, skipped)),
+        *([FOUND.format(names=guard_task.describe(found))] if found else []),
         *design_tests.missing(root, tips, scratch),
         *unread,
     ])

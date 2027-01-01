@@ -36,9 +36,9 @@ def test_every_form_sizes_its_groups_by_tracing(form: str) -> None:
 
 
 @pytest.mark.parametrize("label", ["a", "assert-coverage-unit-tests"])
-def test_a_push_of_the_loop_holds_one_issue_whatever_its_label(label: str) -> None:
+def test_a_push_of_the_loop_finishes_its_task_whatever_its_label(label: str) -> None:
     told = autopilot.loop_text("bylabel", options(label=label))
-    assert "One push finishes one task, which holds one issue, every case" in told
+    assert "One push finishes one task, with every issue it names and every problem found" in told
 
 
 @pytest.mark.parametrize(("state", "expected"), [

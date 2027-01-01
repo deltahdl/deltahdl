@@ -35,12 +35,12 @@ session and the files are recalled by relevance.
 ## Tests
 
 - [Every LRM rule has been swept for tests](every-lrm-rule-has-been-swept.md) — each case of IEEE 1800-2023 already has a test, plain if it passes and `DISABLED_` if not; start from those.
-- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed at once, and its test and any fix it needs take their turn.
+- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed at once, and its test and any fix it needs go into the same push.
 - [Searching for a test before adding one](searching-for-a-test-before-adding-one.md) — search all of `test/`, open what is found and trace its code; add only what it would not catch.
 - [A deleted test leaves its cases shown](a-deleted-test-leaves-its-cases-shown.md) — establish what it asserts, what the standard requires and what still shows each correct case; the commit says so.
 - [The standard test pyramid defines the tiers](the-standard-test-pyramid-defines-the-tiers.md) — unit, integration and end-to-end mean what the published pyramid says; another repository's notes are never the reference.
-- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, failing ones under `DISABLED_` with an open issue that lists them, and changes nothing in src/; every other issue lands fix and tests together.
-- [Fixing a problem in full](fixing-a-problem-in-full.md) — the cases an issue lists when its work starts are all it will hold, each tested and passing before it closes; the fix is written for the rule, but another form found wrong or untested later is filed as its own issue, unless the fix broke it.
+- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests, and one that fails for a case an open issue lists goes under `DISABLED_`; a fault no open issue lists is filed and fixed in the same push; every other issue lands fix and tests together.
+- [Fixing a problem in full](fixing-a-problem-in-full.md) — the cases an issue lists when its work starts are all it will hold, each tested and passing before it closes; the fix is written for the rule, but another form found wrong or untested later is filed as its own issue and solved in the same push, unless the fix broke it.
 - [Inputs that discriminate](discriminating-test-inputs.md) — choose values where incorrect code gives a different answer from correct code.
 - [Naming the report in a rejection test](naming-the-report-in-a-rejection-test.md) — use `ReportedError` with message, line and exact `Subclause("…")`.
 - [Renaming rather than deleting a duplicate test](renaming-rather-than-deleting-a-duplicate-test.md) — keep both files covering one rule and qualify the names.
@@ -51,7 +51,7 @@ session and the files are recalled by relevance.
 
 ## Coverage
 
-- [Coverage gap issues are worked like any other](coverage-gap-issues-are-worked-like-any-other.md) — an issue labelled `assert-coverage-unit-tests` gets no place of its own in the order, no task shared with others and no number of gaps to reach.
+- [Coverage gap issues are worked like any other](coverage-gap-issues-are-worked-like-any-other.md) — an issue labelled `assert-coverage-unit-tests` gets no place of its own in the order and no number of gaps to reach.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
 
@@ -77,10 +77,10 @@ session and the files are recalled by relevance.
 
 ## Issues
 
-- [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and waits its turn, a lint error excepted, which gets no issue, and a problem of a hook, which is filed only when real work ran into it and it is likely to matter again, and then comes first; gaps in the hooks are not looked for; work is taken nearest to done first, and an issue that needs another solved first is put aside until that one is closed.
+- [Finish what is started](finish-what-is-started.md) — finishing the issues and tasks already begun is what matters, never where a task came from; a problem met on the way is filed at once and solved in the push of the work it was found in, named in that task's title; a lint error gets no issue, a question for a person waits, and a problem of a hook is filed only when real work ran into it and it is likely to matter again; gaps in the hooks are not looked for; work is taken nearest to done first.
 - [Autopilot asks nothing](autopilot-asks-nothing.md) — a question only the user can settle is filed as an issue labelled 'needs decision', and work goes on beside it, never stopping for the answer; while autopilot runs, everything else is decided and done.
 - [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
-- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, small enough for one push; split an issue holding two, merge repeats; one issue per task and per push.
+- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects; split an issue holding two, merge repeats; a task and its push may hold several issues, each with commits of its own.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/memories/` alone carries `memories`, one about `.claude/hooks/` or `.claude/scripts/` carries `hooks`, plus `needs decision` when its fix loosens a guard.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
 - [Ways to settle a question that looks open](a-question-the-rules-answer-is-not-a-decision.md) — before labelling 'needs decision', go through the ways of reading the clauses that settled earlier questions; no single sentence naming a case does not leave it open.

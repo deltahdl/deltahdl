@@ -235,6 +235,23 @@ def test_a_commit_names_started_work_and_nothing_else(
     assert (expected in said, bool(said)) == (True, bool(expected))
 
 
+@pytest.mark.parametrize(
+    ("subject", "status", "expected"),
+    [
+        ("Mend #5 and #70", "in_progress", ""),
+        ("Mend #70", "in_progress", "This commit names #70, which is neither started"),
+        ("Mend #5 and #70", "pending", "This commit names #70, which is neither started"),
+    ],
+)
+def test_a_problem_found_along_the_way_is_worked_beside_a_started_issue(
+    ask_to_commit: Callable[[str], str], listed: Callable[..., None], subject: str, status: str,
+    expected: str,
+) -> None:
+    listed(1, subject, status)
+    said = ask_to_commit("Refs #70")
+    assert (expected in said, bool(said)) == (True, bool(expected))
+
+
 @pytest.mark.usefixtures("begun")
 @pytest.mark.parametrize(
     ("arguments", "expected"),

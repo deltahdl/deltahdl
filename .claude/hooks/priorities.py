@@ -65,14 +65,15 @@ STARTED = (
     " .claude/hooks/started_issues.py lists every one. One holds back all new work until it is"
     f" closed or labelled '{rules.DECISION_LABEL}': a fix that waits for its run finishes nothing."
     " When another open issue has to be solved first, link that one on GitHub as blocking it, and"
-    " work that one."
+    " work that one. A problem found along the way is named in the title of the task in progress,"
+    " beside the started issue, and worked with it."
 )
 UNLABELLED = (
     "The open issues without a label come before any other task, and these are open: {shown}."
 )
 STRAYS = (
-    "This commit names {strays}, which is neither started nor linked as blocking a started issue,"
-    " so it waits."
+    "This commit names {strays}, which is neither started, nor linked as blocking a started issue,"
+    " nor named beside one in the title of the task in progress, so it waits."
 )
 
 ELSEWHERE = (
@@ -217,9 +218,18 @@ def asked_for(data: rules.Event) -> list[str]:
     return [str(number) for number in group]
 
 
+def beside(data: rules.Event, names: Iterable[str]) -> list[str]:
+    titled = [
+        guard_task.ISSUE.findall(task.subject)
+        for task in guard_task.open_tasks(data).values()
+        if task.begun
+    ]
+    return [issue for issues in titled if not {*issues}.isdisjoint(names) for issue in issues]
+
+
 def later_level(data: rules.Event, root: Path) -> Level | None:
     begun = started_issues.started(root, autopilot.skipped_in(data))
-    known = (*begun.names, *asked_for(data))
+    known = tuple(dict.fromkeys([*begun.names, *asked_for(data), *beside(data, begun.names)]))
     if not begun.left:
         return task_level(data, known)
     return Level(3, told_first(STARTED, begun.left), known)

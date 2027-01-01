@@ -22,9 +22,9 @@ class Started(NamedTuple):
     names: tuple[str, ...]
 
 
-def committed(root: Path) -> set[str]:
+def committed(root: Path, tip: str = "HEAD") -> set[str]:
     known = rules.git_says(root, "rev-parse", "--quiet", "--verify", f"{BEGAN}^{{commit}}")
-    span = f"{BEGAN}..HEAD" if known else "HEAD"
+    span = f"{BEGAN}..{tip}" if known else tip
     return set(REFS.findall(rules.git(root, "log", "--format=%B", span)))
 
 

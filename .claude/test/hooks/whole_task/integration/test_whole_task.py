@@ -12,6 +12,7 @@ SHOWN = "- [ ] it returns — Main.Returns\n"
 HALF = "One push finishes the whole task in progress, #1 (Mend #70), and this one does not:"
 UNTESTED = "name no test that is in the pushed tree"
 UNREAD = "have no outcome that two readings of the standard agree on: one.sv."
+FOUND = "filed along the way, and no task's title names them: #72."
 
 
 def tracked(
@@ -30,6 +31,14 @@ def tracked(
 def fixture_github(program: Callable[[str, str], Path]) -> Callable[[dict[str, Any] | None], None]:
     def leave(issue: dict[str, Any] | None) -> None:
         program("gh", f"print({json.dumps(json.dumps({'data': {'repository': {'i70': issue}}}))})")
+
+    return leave
+
+
+@pytest.fixture(name="issues")
+def fixture_issues(program: Callable[[str, str], Path]) -> Callable[..., None]:
+    def leave(**told: dict[str, Any] | None) -> None:
+        program("gh", f"print({json.dumps(json.dumps({'data': {'repository': told}}))})")
 
     return leave
 
@@ -79,7 +88,7 @@ def test_an_issue_linked_as_blocking_is_solved_first(
 ) -> None:
     github(tracked(by=blockers))
     mend("Mend it\n\nRefs #70")
-    assert ("(put the work done here aside meanwhile): #71." in send()) is expected
+    assert ("in a task in front of this one: #71." in send()) is expected
 
 
 @pytest.mark.usefixtures("begun")
@@ -90,6 +99,98 @@ def test_the_fix_of_a_blocking_issue_does_not_go_out_with_the_issue_it_blocks(
     mend("Mend it\n\nRefs #70")
     mend("Mend what blocks it\n\nRefs #71", "src/spare.cpp")
     assert "and none that is open in the task" in send()
+
+
+def test_one_task_solves_an_issue_and_the_one_that_blocks_it(
+    listed: Callable[..., None], issues: Callable[..., None], mend: Callable[..., None],
+    send: Callable[..., str],
+) -> None:
+    listed(1, "Mend #70 and #71")
+    issues(i70=tracked(by=(tracked(),)), i71=tracked())
+    mend("Mend it\n\nRefs #70")
+    mend("Mend what blocks it\n\nRefs #71", "src/spare.cpp")
+    assert send() == ""
+
+
+@pytest.fixture(name="share")
+def fixture_share(
+    listed: Callable[..., None], issues: Callable[..., None]
+) -> Callable[[dict[str, Any]], None]:
+    def leave(second: dict[str, Any]) -> None:
+        listed(1, "Mend #70 and #72")
+        issues(i70=tracked(), i72=second)
+
+    return leave
+
+
+@pytest.mark.parametrize(("second", "expected"), [("#72", False), ("#70", True)])
+def test_a_push_holds_a_commit_for_every_issue_of_its_task(
+    share: Callable[..., None], mend: Callable[..., None], send: Callable[..., str], second: str,
+    expected: bool,
+) -> None:
+    share(tracked())
+    mend("Mend it\n\nRefs #70")
+    mend(f"Mend more\n\nRefs {second}", "src/spare.cpp")
+    assert ("These open issues of the task have no commit" in send()) is expected
+
+
+@pytest.mark.parametrize("case", [("Refs #72", ""), ("About #72", " any that has it: #72.")])
+@pytest.mark.parametrize("label", ["hooks", "memories"])
+def test_an_issue_about_the_hooks_or_the_memories_needs_a_commit_and_no_test(
+    share: Callable[..., None], mend: Callable[..., None], send: Callable[..., str], label: str,
+    case: tuple[str, str],
+) -> None:
+    share(tracked(label, body="- [ ] the hook says so\n"))
+    line, expected = case
+    mend(f"Mend a hook\n\n{line}", "README.md")
+    mend("Mend it\n\nRefs #70")
+    said = send()
+    assert (expected in said, UNTESTED in said, bool(said)) == (True, False, bool(expected))
+
+
+@pytest.fixture(name="found")
+def fixture_found(
+    listed: Callable[..., None], issues: Callable[..., None], scratch: Path,
+    mend: Callable[..., None],
+) -> Callable[[dict[str, Any] | None], None]:
+    def leave(finding: dict[str, Any] | None) -> None:
+        listed(1, "Mend #70")
+        issues(i70=tracked(), i72=finding)
+        (scratch / "findings.txt").write_text("72\n")
+        mend("Mend it\n\nRefs #70")
+
+    return leave
+
+
+@pytest.mark.parametrize(
+    ("finding", "expected"),
+    [
+        (tracked(), True),
+        (tracked("hooks"), True),
+        (tracked(state="CLOSED"), False),
+        (tracked("needs decision"), False),
+        (None, False),
+    ],
+)
+def test_a_problem_found_along_the_way_is_solved_in_the_push(
+    found: Callable[..., None], send: Callable[..., str], finding: dict[str, Any] | None,
+    expected: bool,
+) -> None:
+    found(finding)
+    assert (FOUND in send()) is expected
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"), [(("Mend #72", ""), False), (("Look around", "See #72"), True)]
+)
+def test_an_issue_that_has_a_task_of_its_own_is_no_finding(
+    found: Callable[..., None], send: Callable[..., str], listed: Callable[..., None],
+    said: tuple[str, str], expected: bool,
+) -> None:
+    found(tracked())
+    subject, about = said
+    listed(2, subject, "pending", (1,), about)
+    assert (FOUND in send()) is expected
 
 
 @pytest.mark.usefixtures("begun")

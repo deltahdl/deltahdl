@@ -263,6 +263,18 @@ def test_a_task_may_hold_several_issues(allowed: Callable[..., bool]) -> None:
     assert [allowed(tool, **given) for tool, given in asked] == [True, True]
 
 
+def test_an_issue_filed_along_the_way_is_recorded(
+    claude_code: Callable[..., list[str]], project: Path, git: Callable[..., str], scratch: Path
+) -> None:
+    git(project, "remote", "set-url", "origin", "git@github.com:deltahdl/deltahdl.git")
+    claude_code(
+        "PostToolUse", "Bash", tool_name="Bash",
+        tool_input={"command": "gh issue create --title 'A slice crashes'"},
+        tool_response={"stdout": "https://github.com/deltahdl/deltahdl/issues/71\n"},
+    )
+    assert (scratch / "findings.txt").read_text() == "71\n"
+
+
 def test_an_issue_is_labelled_once_a_file_is_changed_for_it(
     claude_code: Callable[..., list[str]], project: Path, program: Callable[[str, str], Path],
     listed: Callable[..., None], tmp_path: Path,
