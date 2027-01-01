@@ -648,12 +648,16 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 5U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' has mismatched type",
-                 {33, 37, 45, 58}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override has mismatched return type", {35},
-                 "8.20");
+  for (const uint32_t kLine : {33U, 37U, 45U, 58U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override argument 'x' has mismatched type", kLine,
+        "8.20"))
+        << kLine;
+  }
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override has mismatched return type", 35, "8.20"));
 }
 
 TEST(VirtualOverrideTypes, AClassIsTheOneItsClassSees) {
@@ -710,12 +714,16 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 3U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' has mismatched type",
-                 {34, 41}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override has mismatched return type", {36},
-                 "8.20");
+  for (const uint32_t kLine : {34U, 41U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override argument 'x' has mismatched type", kLine,
+        "8.20"))
+        << kLine;
+  }
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override has mismatched return type", 36, "8.20"));
 }
 
 TEST(VirtualOverrideTypes, ATypedefThatHidesAnotherIsAnotherType) {
@@ -743,9 +751,9 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' has mismatched type",
-                 {17}, "8.20");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override argument 'x' has mismatched type", 17, "8.20"));
 }
 
 TEST(VirtualOverrideTypes, ATypeArgumentIsHeldAgainstTheBaseClasssType) {
@@ -770,10 +778,10 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' of 'e_t::f' has "
-                 "mismatched type in this specialization",
-                 {16}, "8.20");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "virtual method override argument 'x' of 'e_t::f' "
+                            "has mismatched type in this specialization",
+                            16, "8.20"));
 }
 
 TEST(VirtualOverrideTypes, AnInterfaceClassIsTheOneItsClassSees) {
@@ -821,12 +829,12 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' has mismatched type",
-                 {32}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override has mismatched return type", {34},
-                 "8.20");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override argument 'x' has mismatched type", 32, "8.20"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override has mismatched return type", 34, "8.20"));
 }
 
 }  // namespace

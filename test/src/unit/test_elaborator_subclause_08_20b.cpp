@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <initializer_list>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -60,12 +63,19 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 5U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'a' has mismatched type",
-                 {18, 30, 42}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override has mismatched return type", {20, 32},
-                 "8.20");
+  for (const uint32_t kLine : {18U, 30U, 42U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override argument 'a' has mismatched type", kLine,
+        "8.20"))
+        << kLine;
+  }
+  for (const uint32_t kLine : {20U, 32U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override has mismatched return type", kLine, "8.20"))
+        << kLine;
+  }
 }
 
 TEST(SpecializedOverrides,
@@ -93,10 +103,11 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'a' of 'fixed_t::f' has "
-                 "mismatched type in this specialization",
-                 {17}, "8.20");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "virtual method override argument 'a' of 'fixed_t::f' has "
+                    "mismatched type in this specialization",
+                    17, "8.20"));
 }
 
 TEST(SpecializedOverrides, ASpecializationIsJudgedWhereverItIsNamed) {
@@ -140,10 +151,14 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 7U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'a' of 'over_t::f' has "
-                 "mismatched type in this specialization",
-                 {13, 17, 20, 24, 29, 32, 34}, "8.20");
+  for (const uint32_t kLine : {13U, 17U, 20U, 24U, 29U, 32U, 34U}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "virtual method override argument 'a' of 'over_t::f' has "
+                      "mismatched type in this specialization",
+                      kLine, "8.20"))
+        << kLine;
+  }
 }
 
 TEST(SpecializedOverrides, AReturnTypeIsJudgedInEachSpecialization) {
@@ -178,14 +193,14 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override 'number_t::f' has mismatched return "
-                 "type in this specialization",
-                 {23}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override 'handle_t::g' has mismatched return "
-                 "type in this specialization",
-                 {26}, "8.20");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "virtual method override 'number_t::f' has "
+                            "mismatched return type in this specialization",
+                            23, "8.20"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "virtual method override 'handle_t::g' has "
+                            "mismatched return type in this specialization",
+                            26, "8.20"));
 }
 
 TEST(SpecializedOverrides,
@@ -206,10 +221,14 @@ module unlike_m #(type T = int) (); over_t #(T) v; endmodule module u; t below()
 )",
                f, "u");
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'a' of 'over_t::f' has "
-                 "mismatched type in this specialization",
-                 {10, 12}, "8.20");
+  for (const uint32_t kLine : {10U, 12U}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "virtual method override argument 'a' of 'over_t::f' has "
+                      "mismatched type in this specialization",
+                      kLine, "8.20"))
+        << kLine;
+  }
 }
 
 TEST(SpecializedOverrides, AnotherPackagesClassOfTheNameIsAnotherType) {
@@ -238,10 +257,11 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' of 'over_t::f' has "
-                 "mismatched type in this specialization",
-                 {20}, "8.20");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "virtual method override argument 'x' of 'over_t::f' has "
+                    "mismatched type in this specialization",
+                    20, "8.20"));
 }
 
 TEST(SpecializedOverrides,
@@ -282,12 +302,19 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 4U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'x' has mismatched type",
-                 {19, 25}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override has mismatched return type", {21, 27},
-                 "8.20");
+  for (const uint32_t kLine : {19U, 25U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override argument 'x' has mismatched type", kLine,
+        "8.20"))
+        << kLine;
+  }
+  for (const uint32_t kLine : {21U, 27U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override has mismatched return type", kLine, "8.20"))
+        << kLine;
+  }
 }
 
 TEST(SpecializedOverrides, APrefixAndATypedefdBaseAreJudged) {
@@ -317,13 +344,14 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'a' has mismatched type",
-                 {16}, "8.20");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override argument 'a' of 'over_t::f' has "
-                 "mismatched type in this specialization",
-                 {21}, "8.20");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "virtual method override argument 'a' has mismatched type", 16, "8.20"));
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "virtual method override argument 'a' of 'over_t::f' has "
+                    "mismatched type in this specialization",
+                    21, "8.20"));
 }
 
 TEST(SpecializedOverrides, AnInterfaceClassMayComeFromTheOneReturned) {
@@ -358,10 +386,13 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override 'over_t::g' has mismatched return "
-                 "type in this specialization",
-                 {25, 26}, "8.20");
+  for (const uint32_t kLine : {25U, 26U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "virtual method override 'over_t::g' has "
+                              "mismatched return type in this specialization",
+                              kLine, "8.20"))
+        << kLine;
+  }
 }
 
 TEST(SpecializedOverrides, APrefixBeforeANameThroughAnotherClassIsJudged) {
@@ -429,9 +460,12 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 2U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "virtual method override has mismatched return type", {20, 28},
-                 "8.20");
+  for (const uint32_t kLine : {20U, 28U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "virtual method override has mismatched return type", kLine, "8.20"))
+        << kLine;
+  }
 }
 
 }  // namespace

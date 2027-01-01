@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -372,10 +373,13 @@ module t;
 endmodule
 )",
                f, "t");
-  ExpectErrorsOn(
-      f.diag.Diagnostics(),
-      "assignment operator within expression is illegal in this context",
-      {7, 8, 9}, "11.3.6");
+  for (const uint32_t kLine : {7U, 8U, 9U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment operator within expression is illegal in this context",
+        kLine, "11.3.6"))
+        << kLine;
+  }
   EXPECT_EQ(f.diag.ErrorCount(), 3U);
 }
 

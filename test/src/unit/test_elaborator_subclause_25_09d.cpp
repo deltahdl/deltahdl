@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -652,15 +653,26 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 13U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "unknown interface 'gone_if' in virtual interface declaration",
-                 {9, 13, 17, 21, 29, 34, 38, 41, 43}, "25.9");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "unknown interface 'm' in virtual interface declaration",
-                 {31, 35}, "25.9");
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "modport 'gone_mp' not found in interface 'a_if'", {30, 39},
-                 "25.9");
+  for (const uint32_t kLine : {9U, 13U, 17U, 21U, 29U, 34U, 38U, 41U, 43U}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unknown interface 'gone_if' in virtual interface declaration", kLine,
+        "25.9"))
+        << kLine;
+  }
+  for (const uint32_t kLine : {31U, 35U}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "unknown interface 'm' in virtual interface declaration",
+                      kLine, "25.9"))
+        << kLine;
+  }
+  for (const uint32_t kLine : {30U, 39U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "modport 'gone_mp' not found in interface 'a_if'",
+                              kLine, "25.9"))
+        << kLine;
+  }
 }
 
 TEST(VirtualInterfaceElaboration, AStructuresMemberTakesNoBarredInterface) {
@@ -684,10 +696,11 @@ endmodule
 )",
                f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
-  ExpectErrorsOn(f.diag.Diagnostics(),
-                 "interface 'out_if' contains references to objects outside "
-                 "its body and cannot be used as a virtual interface",
-                 {13}, "25.9");
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "interface 'out_if' contains references to objects outside "
+                    "its body and cannot be used as a virtual interface",
+                    13, "25.9"));
 }
 
 }  // namespace
