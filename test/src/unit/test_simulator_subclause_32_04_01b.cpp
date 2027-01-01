@@ -240,4 +240,44 @@ TEST(SdfDeviceMapping, AnInstanceOperandReachesGatesThatDriveItsOutputs) {
   EXPECT_EQ(DriverFound(*run.mgr, "u.", "z"), nullptr);
 }
 
+TEST(SdfDeviceMapping, AGateBehindAnExplicitPortDrivesAnOutput) {
+  for (const char* design :
+       {R"(module gates(.v(y), .u({p, q}), .i(a));
+  output y, p, q;
+  input a;
+  wire n;
+  buf #3 g1(n, a);
+  buf #4 g2(y, n);
+  buf #5 g3(p, a);
+  buf #6 g4(q, a);
+endmodule
+)",
+        R"(module gates(output .v(y), output .u({p, q}), input .i(a));
+  wire y, p, q, a, n;
+  buf #3 g1(n, a);
+  buf #4 g2(y, n);
+  buf #5 g3(p, a);
+  buf #6 g4(q, a);
+endmodule
+)"}) {
+    SCOPED_TRACE(design);
+    SdfDesign held;
+    SpecifyManager* mgr = ManagerOfRun(held, design);
+    ASSERT_NE(mgr, nullptr);
+    SdfFile file;
+    ASSERT_TRUE(
+        ParseSdf("(DELAYFILE (CELL (CELLTYPE \"gates\") (INSTANCE gates)"
+                 " (DELAY (ABSOLUTE (DEVICE (30))))))",
+                 file));
+    AnnotateSdfToManager(file, *mgr, SdfMtm::kTypical);
+    for (const char* output : {"y", "p", "q"}) {
+      SCOPED_TRACE(output);
+      const PrimitiveDriver* driver = DriverFound(*mgr, "", output);
+      ASSERT_NE(driver, nullptr);
+      EXPECT_EQ(driver->delays[kRiseSlot], 30u);
+    }
+    EXPECT_EQ(DriverFound(*mgr, "", "n"), nullptr);
+  }
+}
+
 }  // namespace

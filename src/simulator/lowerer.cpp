@@ -17,6 +17,7 @@
 #include "elaborator/design_scopes.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/global_clocking_sampled_value.h"
+#include "elaborator/port_expression.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sdf_annotate_calls.h"
 #include "elaborator/sensitivity.h"
@@ -520,6 +521,22 @@ static void BindInterconnectTopology(const RtlirDesign* design,
       *design->compilation_unit, *design->top_decls.front()));
 }
 
+static std::vector<std::string_view> ModuleOutputs(const RtlirModule& mod) {
+  std::vector<std::string_view> outputs;
+  for (const RtlirPort& port : mod.ports) {
+    if (port.direction != Direction::kOutput &&
+        port.direction != Direction::kInout)
+      continue;
+    if (!port.is_explicit_named) {
+      outputs.push_back(port.name);
+      continue;
+    }
+    for (std::string_view object : ObjectsNamedIn(port.port_expr))
+      outputs.push_back(object);
+  }
+  return outputs;
+}
+
 void Lowerer::RegisterDesignTiming() {
   SpecifyManager& mgr = ctx_.AcquireSpecifyManager();
   BindInterconnectTopology(design_, mgr);
@@ -527,15 +544,9 @@ void Lowerer::RegisterDesignTiming() {
     ctx_.SetLoweringInstancePrefix(scope.inst_prefix);
     RegisterSpecifyBlocks(scope.module->specify_blocks, scope.inst_prefix, ctx_,
                           arena_, mgr);
-    std::vector<std::string_view> module_outputs;
-    for (const RtlirPort& port : scope.module->ports) {
-      if (port.direction == Direction::kOutput ||
-          port.direction == Direction::kInout) {
-        module_outputs.push_back(port.name);
-      }
-    }
-    RegisterModuleGates({scope.module->gate_insts, module_outputs},
-                        scope.inst_prefix, ctx_, arena_, mgr);
+    RegisterModuleGates(
+        {scope.module->gate_insts, ModuleOutputs(*scope.module)},
+        scope.inst_prefix, ctx_, arena_, mgr);
     RegisterModuleSpecparams(scope.module->specparam_names, scope.inst_prefix,
                              ctx_, arena_, mgr);
     for (const RtlirVariable& var : scope.module->variables) {
