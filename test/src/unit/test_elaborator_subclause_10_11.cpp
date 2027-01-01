@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -717,6 +718,47 @@ TEST(NetAliasingElaboration, ABoundThatIsNotConstantIsReportedAtItsNetAlone) {
         << type;
     EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 5)) << type;
   }
+}
+
+TEST(AliasOfAMember, IsHeldToTheRulesOfANet) {
+  ExpectEachReported(
+      "10.11",
+      {
+          {R"(module t;
+  wire struct packed {logic [3:0] hi; logic [3:0] lo;} s;
+  wire [3:0] p;
+  alias p = s.hi;
+  alias s[7:4] = p;
+endmodule
+)",
+           "alias bit correspondence specified more than once", 5},
+          {R"(module t;
+  struct packed {logic [3:0] hi; logic [3:0] lo;} s;
+  wire [3:0] p;
+  alias p = s.hi;
+endmodule
+)",
+           "'s' is a variable, not a net; variables cannot appear in alias "
+           "statements",
+           4},
+          {R"(module t;
+  wire struct packed {logic [7:0] hi; logic [3:0] lo;} s;
+  wire [7:0] p;
+  alias p = s.lo;
+endmodule
+)",
+           "members of alias statement have different widths", 4},
+          {R"(module holder;
+  wire struct packed {logic [3:0] hi; logic [3:0] lo;} s;
+endmodule
+module t;
+  holder h();
+  wire [3:0] p;
+  alias p = h.s.hi;
+endmodule
+)",
+           "hierarchical references cannot be used in alias statements", 7},
+      });
 }
 
 }  // namespace

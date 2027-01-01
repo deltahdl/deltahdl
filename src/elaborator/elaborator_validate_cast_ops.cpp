@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -9,14 +10,15 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "common/packed_range.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/module_scope_names.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/operand_bits.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -126,15 +128,18 @@ static std::string_view AliasNetIdent(const Expr* e) {
   return {};
 }
 
-static bool ExprContainsHierarchicalRef(const Expr* e) {
-  if (!e) return false;
-  if (e->kind == ExprKind::kMemberAccess) return true;
-  if (ExprContainsHierarchicalRef(e->lhs)) return true;
-  if (ExprContainsHierarchicalRef(e->base)) return true;
-  for (auto* elem : e->elements) {
-    if (ExprContainsHierarchicalRef(elem)) return true;
-  }
-  return false;
+static bool PassesAMember(const Expr* e) {
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  return e->kind == ExprKind::kMemberAccess;
+}
+
+static bool ExprContainsHierarchicalRef(const Expr* e,
+                                        const ExprTypeScope& types) {
+  if (PassesAMember(e)) return !types.value_named(RootOfOperand(e)->text);
+  if (e->kind == ExprKind::kCast) e = e->lhs;
+  return std::ranges::any_of(e->elements, [&](const Expr* element) {
+    return ExprContainsHierarchicalRef(element, types);
+  });
 }
 
 namespace {
@@ -184,14 +189,15 @@ bool CheckAliasOperandForms(const ModuleItem* item, DiagEngine& diag,
   return all;
 }
 
-void CollectAliasLeafNames(const Expr* e, std::vector<std::string_view>& out) {
-  while (e->kind == ExprKind::kSelect) e = e->base;
-  if (e->kind == ExprKind::kIdentifier) {
-    out.push_back(e->text);
+void CollectAliasLeafNames(const Expr* e, const ExprTypeScope& types,
+                           std::vector<std::string_view>& out) {
+  const Expr* root = RootOfOperand(e);
+  if (root->kind == ExprKind::kIdentifier) {
+    if (!ExprContainsHierarchicalRef(e, types)) out.push_back(root->text);
     return;
   }
   if (e->kind == ExprKind::kCast) e = e->lhs;
-  for (const Expr* el : e->elements) CollectAliasLeafNames(el, out);
+  for (const Expr* el : e->elements) CollectAliasLeafNames(el, types, out);
 }
 
 void CheckAliasSelfAlias(const ModuleItem* item, DiagEngine& diag) {
@@ -206,18 +212,22 @@ void CheckAliasSelfAlias(const ModuleItem* item, DiagEngine& diag) {
   }
 }
 
-void CheckAliasOperandKinds(
-    const ModuleItem* item, DiagEngine& diag,
-    const std::unordered_set<std::string_view>& net_names,
-    const std::unordered_set<std::string_view>& declared_names,
-    const std::vector<std::string_view>& leaves) {
-  for (auto* net : item->alias_nets) {
-    if (ExprContainsHierarchicalRef(net)) {
+void CheckAliasHierarchicalRefs(const ModuleItem* item, DiagEngine& diag,
+                                const ExprTypeScope& types) {
+  for (const Expr* net : item->alias_nets) {
+    if (ExprContainsHierarchicalRef(net, types)) {
       diag.Error(item->loc,
                  "hierarchical references cannot be used in alias statements",
                  Subclause("10.11"));
     }
   }
+}
+
+void CheckAliasOperandKinds(
+    const ModuleItem* item, DiagEngine& diag,
+    const std::unordered_set<std::string_view>& net_names,
+    const std::unordered_set<std::string_view>& declared_names,
+    const std::vector<std::string_view>& leaves) {
   for (std::string_view name : leaves) {
     if (!net_names.count(name) && declared_names.count(name)) {
       diag.Error(item->loc,
@@ -308,50 +318,28 @@ template <typename ScopeFn>
 struct AliasExpansionCtx {
   RtlirModule* mod;
   ScopeFn scope;
-  const ScopeMap& param_scope;
+  const ExprTypeScope& types;
 };
 
 template <typename ScopeFn>
-std::optional<std::vector<AliasBitRef>> FlattenAliasIdentBits(
+std::optional<std::vector<AliasBitRef>> FlattenAliasNetBits(
     const Expr* e, const AliasExpansionCtx<ScopeFn>& ctx) {
-  std::string_view scoped = ctx.scope(e->text);
-  const RtlirNet* net = FindAliasNet(ctx.mod, scoped);
-  if (!net) return std::nullopt;
-  std::vector<AliasBitRef> bits;
-  for (uint32_t i = net->width; i-- > 0;) bits.emplace_back(scoped, i);
-  return bits;
-}
-
-template <typename ScopeFn>
-std::optional<std::vector<AliasBitRef>> FlattenAliasSelectBits(
-    const Expr* e, const AliasExpansionCtx<ScopeFn>& ctx) {
-  bool indexed = e->is_part_select_plus || e->is_part_select_minus;
-  if (e->base->kind != ExprKind::kIdentifier || indexed) return std::nullopt;
-  std::string_view scoped = ctx.scope(e->base->text);
+  std::string_view scoped = ctx.scope(RootOfOperand(e)->text);
   if (!FindAliasNet(ctx.mod, scoped)) return std::nullopt;
-  PackedRange range = SignalDeclaredRange(scoped, ctx.mod, ctx.param_scope);
-  int64_t hi =
-      range.OffsetOf(ConstEvalInt(e->index, ctx.param_scope).value_or(0));
-  int64_t lo = hi;
-  if (e->index_end)
-    lo =
-        range.OffsetOf(ConstEvalInt(e->index_end, ctx.param_scope).value_or(0));
+  const std::optional<OperandBits> kSpan = BitsOfOperand(e, ctx.types);
+  if (!kSpan) return std::nullopt;
   std::vector<AliasBitRef> bits;
-  for (int64_t i = hi; i >= lo; --i)
-    bits.emplace_back(scoped, static_cast<uint32_t>(i));
+  for (uint64_t i = kSpan->width; i-- > 0;)
+    bits.emplace_back(scoped, static_cast<uint32_t>(kSpan->low + i));
   return bits;
 }
 
 template <typename ScopeFn>
 std::optional<std::vector<AliasBitRef>> FlattenAliasOperandBits(
     const Expr* e, const AliasExpansionCtx<ScopeFn>& ctx) {
-  if (e->kind == ExprKind::kIdentifier) return FlattenAliasIdentBits(e, ctx);
-  if (e->kind == ExprKind::kSelect) return FlattenAliasSelectBits(e, ctx);
+  if (RootOfOperand(e)->kind == ExprKind::kIdentifier)
+    return FlattenAliasNetBits(e, ctx);
   if (e->kind == ExprKind::kCast) e = e->lhs;
-  if (e->kind != ExprKind::kConcatenation &&
-      e->kind != ExprKind::kAssignmentPattern) {
-    return std::nullopt;
-  }
   std::vector<AliasBitRef> bits;
   for (auto* el : e->elements) {
     auto sub = FlattenAliasOperandBits(el, ctx);
@@ -474,19 +462,23 @@ std::string_view ResolveAliasNetScope(
 void Elaborator::ValidateAlias(const ModuleItem* item, RtlirModule* mod) {
   const ScopeMap kParamScope = BuildConstantScope(mod);
   if (!CheckAliasOperandForms(item, diag_, kParamScope)) return;
-  std::vector<std::string_view> leaves;
-  for (const Expr* net : item->alias_nets) CollectAliasLeafNames(net, leaves);
   auto scoped = [this, mod](std::string_view n) {
     return ResolveAliasNetScope(n, mod, gen_prefix_scopes_);
   };
   CheckAliasSelfAlias(item, diag_);
-  CheckAliasOperandKinds(item, diag_, net_names_, declared_names_, leaves);
-  CheckAliasNetTypeCompat(item, diag_, mod, leaves, scoped);
-  CheckAliasNetWidthCompat(item, diag_, mod,
-                           CollectAliasNetNames(item, net_names_), scoped);
-  const AliasExpansionCtx kCtx{mod, scoped, kParamScope};
-  CheckAliasStructuredWidthCompat(item, diag_, kCtx);
-  CheckAliasBitDuplicates(item, diag_, alias_bit_pairs_, kCtx);
+  InExprTypeScope(*mod, [&](const ExprTypeScope& types) {
+    std::vector<std::string_view> leaves;
+    for (const Expr* net : item->alias_nets)
+      CollectAliasLeafNames(net, types, leaves);
+    CheckAliasHierarchicalRefs(item, diag_, types);
+    CheckAliasOperandKinds(item, diag_, net_names_, declared_names_, leaves);
+    CheckAliasNetTypeCompat(item, diag_, mod, leaves, scoped);
+    CheckAliasNetWidthCompat(item, diag_, mod,
+                             CollectAliasNetNames(item, net_names_), scoped);
+    const AliasExpansionCtx kCtx{mod, scoped, types};
+    CheckAliasStructuredWidthCompat(item, diag_, kCtx);
+    CheckAliasBitDuplicates(item, diag_, alias_bit_pairs_, kCtx);
+  });
 }
 
 void ElaboratorOperationRules::CheckAssocConcatTargetInAssign(const Stmt* s) {

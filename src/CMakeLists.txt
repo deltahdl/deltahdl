@@ -716,6 +716,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/expression_spelling.cpp
     elaborator/final_param_values.cpp
     elaborator/unpacked_array_type.cpp
+    elaborator/operand_bits.cpp
     elaborator/operand_type.cpp
     elaborator/unpacked_levels.cpp
     elaborator/simple_bit_vector.cpp

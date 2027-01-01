@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -457,6 +458,35 @@ TEST(NetAliasingSimulation,
     EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
+}
+
+TEST(AliasOfAMember, JoinsItsBits) {
+  ExpectEachPrints({
+      {R"(module t;
+  typedef struct packed {logic [7:0] hi; logic [7:0] lo;} two;
+  wire two s;
+  wire two [1:0] x;
+  wire [7:0] p, q;
+  alias p = s.hi;
+  alias q = x[1].lo;
+  assign s = {8'hA5, 8'hzz};
+  assign q = 8'h5A;
+  initial #1 $display("%h %h", p, x[1]);
+endmodule
+)",
+       "a5 zz5a\n"},
+      {R"(module t;
+  wire struct packed {logic [7:0] hi; logic [7:0] lo;} s;
+  wire [7:0] p, q;
+  alias p = s.hi;
+  alias q = s.lo;
+  assign p = 8'h5A;
+  assign s = {8'hzz, 8'hA5};
+  initial #1 $display("%h %h %h", p, q, s);
+endmodule
+)",
+       "5a a5 5aa5\n"},
+  });
 }
 
 }  // namespace
