@@ -7,6 +7,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_decls_internal.h"
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -108,7 +109,11 @@ static void TakeTypeOfBody(const DataType& type, const TypedefMap& typedefs,
 bool Elaborator::ReconcilePartialPort(const ModuleItem& item, bool decl_signed,
                                       NetType net_type, RtlirModule* mod) {
   const std::string_view kName = item.name;
-  if (non_ansi_partial_ports_.count(kName) == 0) return decl_signed;
+  const auto kPort = non_ansi_partial_ports_.find(kName);
+  if (kPort == non_ansi_partial_ports_.end()) return decl_signed;
+  if (kPort->second.direction == Direction::kInout &&
+      net_type == NetType::kNone)
+    ReportVariableAsInout(item.loc, kName, diag_);
   bool effective = decl_signed || non_ansi_signed_ports_.count(kName) != 0;
   if (effective) non_ansi_signed_ports_.insert(kName);
   for (auto& p : mod->ports) {

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
@@ -888,6 +889,32 @@ endmodule
                               each.line, "23.3.3.2"));
     EXPECT_EQ(f.diag.ErrorCount(), 1u);
   }
+}
+
+TEST(InoutDeclaredAgain, AsAVariableIsReported) {
+  ExpectEachReported(
+      "23.3.3.2",
+      {
+          {R"(module mid(x);
+  inout x;
+  logic x;
+endmodule
+)",
+           "variable data type is not permitted on inout port 'x'", 3},
+          {R"(module mid(.w(x));
+  inout x;
+  logic x;
+endmodule
+)",
+           "variable data type is not permitted on inout port 'x'", 3},
+          {R"(module mid(.w({a, b}));
+  inout a, b;
+  wire a;
+  logic b;
+endmodule
+)",
+           "variable data type is not permitted on inout port 'b'", 4},
+      });
 }
 
 }  // namespace

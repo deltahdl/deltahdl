@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -866,6 +867,25 @@ endmodule
                        f),
             "1 0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(InoutDeclaredAgain, AsANetIsAccepted) {
+  ExpectEachPrints({
+      {R"(module mid(x, .w(y));
+  inout x, y;
+  wire x;
+  wire y;
+  assign y = x;
+endmodule
+module t;
+  wire a, b;
+  assign a = 1;
+  mid m(.x(a), .w(b));
+  initial #1 $display("%b %b", a, b);
+endmodule
+)",
+       "1 1\n"},
+  });
 }
 
 }  // namespace

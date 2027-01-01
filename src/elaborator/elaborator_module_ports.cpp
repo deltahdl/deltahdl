@@ -342,6 +342,7 @@ static void TrackNonAnsiPortType(const ModuleDecl* decl, const PortDecl& port,
     ctx.complete_ports.insert(port.name);
   } else {
     ctx.partial_ports[port.name] = {
+        .direction = port.direction,
         .width = EvalTypeWidth(port.data_type, ctx.typedefs, ctx.param_scope),
         .ranges = PackedRangesOf(port.data_type, ctx.param_scope)};
     if (port.data_type.is_signed) ctx.signed_ports.insert(port.name);

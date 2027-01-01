@@ -13,6 +13,7 @@
 
 #include "common/packed_range.h"
 #include "elaborator/const_eval.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -224,6 +225,7 @@ using PackedRanges =
 PackedRanges PackedRangesOf(const DataType& type, const ScopeMap& scope);
 
 struct PartialPort {
+  Direction direction;
   uint32_t width;
   PackedRanges ranges;
 };
