@@ -206,7 +206,6 @@ const SpecializedScope* ScopeBoundBy(const ClassDecl& cls,
                                      const SpecializationBindings& bound,
                                      Arena& arena) {
   auto* scope = arena.Create<SpecializedScope>();
-  scope->cls = &cls;
   for (const auto& [kName, kDefault] : cls.params) {
     if (cls.type_param_names.contains(kName)) {
       scope->types.push_back(bound.types.at(kName));

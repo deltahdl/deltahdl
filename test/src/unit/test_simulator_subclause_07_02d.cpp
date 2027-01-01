@@ -617,6 +617,35 @@ TEST(ClassPropertyStructureSim,
 }
 
 TEST(ClassPropertyStructureSim,
+     DISABLED_AnArrayOfStructuresIsReachedThroughAnElementsHandle) {
+  EXPECT_EQ(RunClean(R"(class C;
+  int past [$] = '{4, 6};
+endclass
+typedef struct { C h; byte n; } cell_t;
+typedef struct { cell_t cs [2]; } box_t;
+class H;
+  box_t st;
+endclass
+module t;
+  H ha [2];
+  H o;
+  C a;
+  initial begin
+    a = new;
+    o = new;
+    o.st.cs[1].h = a;
+    ha[1] = o;
+    ha[1].st.cs[1].h.past.push_back(7);
+    a.past[0] = 9;
+    $display("%0d %0d %0d", ha[1].st.cs[1].h.past.size(), a.past[2],
+        ha[1].st.cs[1].h.past[0]);
+  end
+endmodule
+)"),
+            "3 7 9\n");
+}
+
+TEST(ClassPropertyStructureSim,
      DISABLED_AMembersArrayIsReachedInAMethodOfTheOuterClass) {
   EXPECT_EQ(
       RunClean("package q;\n"

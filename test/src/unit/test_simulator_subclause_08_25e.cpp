@@ -696,4 +696,26 @@ endmodule
                "25 25, 2 5\n");
 }
 
+TEST(StructureTypeOfASpecializationSim,
+     DISABLED_AnInheritedTypeIsTheBaseSpecializations) {
+  ExpectOutput(R"(class b_t #(int K = 0);
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+class d_t #(int L = 0) extends b_t #(1);
+endclass
+class e_t #(int L = 0) extends b_t #(1);
+endclass
+class f_t #(int L = 0) extends b_t #(2);
+endclass
+module t;
+  localparam bit A = type(d_t#(0)::p_t) == type(e_t#(0)::p_t);
+  localparam bit B = type(d_t#(0)::p_t) == type(d_t#(5)::p_t);
+  localparam bit C = type(d_t#(0)::p_t) == type(f_t#(0)::p_t);
+  localparam bit D = type(d_t#(0)::p_t) == type(b_t#(1)::p_t);
+  initial $display("%0d %0d %0d %0d", A, B, C, D);
+endmodule
+)",
+               "1 1 0 1\n");
+}
+
 }  // namespace

@@ -230,4 +230,34 @@ TEST(InterfaceNamedBundleSim,
   EXPECT_EQ(out, "1011\n");
 }
 
+TEST(InterfaceNamedBundleSim,
+     DISABLED_AStructureOfAnInstanceBelowIsReachedThroughThePort) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+  p_t v;
+endinterface
+module mid;
+  bus i ();
+endmodule
+module user(bus i);
+  typedef i.p_t q_t;
+  typedef struct { q_t p; int n; } d_t;
+  d_t w;
+  initial begin
+    i.v = 8'h25;
+    w = '{default: i.v};
+    $display("%0h %0h %0h", w.p.a, w.p.b, w.n);
+  end
+endmodule
+module t;
+  mid m ();
+  user u (.i(m.i));
+endmodule
+)",
+                       f),
+            "2 5 25\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -101,7 +101,6 @@ struct StructMember {
   uint32_t written_resolved_width = 0;
 };
 
-struct ClassDecl;
 struct SpecializedScope;
 
 struct TypeOrigin {
@@ -166,7 +165,6 @@ struct DataType {
 };
 
 struct SpecializedScope {
-  const ClassDecl* cls = nullptr;
   std::vector<int64_t> values;
   std::vector<DataType> types;
 };

@@ -210,4 +210,36 @@ endmodule
                "2 5 25\n");
 }
 
+TEST(PropertyBehindAnElementsHandleSim,
+     AQueueOfTheObjectAStructureHoldsBehindTwoHandles) {
+  ExpectOutput(R"(class C;
+  int past [$] = '{4, 6};
+endclass
+typedef struct { C h; byte n; } cell_t;
+typedef struct { cell_t c; } box_t;
+class H;
+  box_t st;
+endclass
+class K;
+  H h;
+endclass
+module t;
+  K k;
+  C a, b;
+  initial begin
+    a = new;
+    b = new;
+    k = new;
+    k.h = new;
+    k.h.st.c.h = a;
+    k.h.st.c.h.past.push_back(7);
+    k.h.st.c.h.past[0] = 9;
+    $display("%0d %0d %0d, %0d", k.h.st.c.h.past.size(), a.past[2], a.past[0],
+        b.past.size());
+  end
+endmodule
+)",
+               "3 7 9, 2\n");
+}
+
 }  // namespace

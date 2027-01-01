@@ -377,6 +377,29 @@ TEST_F(PackedArrayVarsOfARun, AnInlineStructsPackedArrayVarHasMembers) {
   EXPECT_EQ(IntOf(Named(vpiMember, kLeaves[1], "b")), 4);
 }
 
+TEST_F(PackedArrayVarsOfARun, AnInstancesInlineStructsPackedArrayVarHasThem) {
+  Run(R"(module sub;
+  struct packed { logic [3:0] a; logic [3:0] b; } [1:0] v;
+  initial begin
+    v = 16'h1234;
+    $display("%0h %0h %0h %0h", v[1].a, v[1].b, v[0].a, v[0].b);
+  end
+endmodule
+module top;
+  sub x ();
+endmodule
+)");
+  vpiHandle v = By("top.x.v");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, v), vpiPackedArrayVar);
+  const std::vector<vpiHandle> kLeaves = ObjectsOf(vpiElement, v);
+  ASSERT_EQ(kLeaves.size(), 2U);
+  EXPECT_EQ(NamesOf(vpiMember, kLeaves[0]),
+            (std::vector<std::string>{"a", "b"}));
+  EXPECT_EQ(IntOf(Named(vpiMember, kLeaves[0], "a")), 1);
+  EXPECT_EQ(IntOf(Named(vpiMember, kLeaves[1], "b")), 4);
+}
+
 TEST_F(PackedArrayVarsOfARun,
        AnAggregateWithNoPackedDimensionIsNoPackedArrayVar) {
   Run(std::string("module top;\n") + kStructTypedef + kEnumAndUnionTypedefs +

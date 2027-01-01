@@ -37,9 +37,7 @@ bool WritesAStructure(const DataType& type) {
 void GiveOrigin(DataType& type, const TypeOrigin& origin, Arena& arena) {
   type.origin = origin;
   for (StructMember& m : type.struct_members) {
-    if (m.nested_type == nullptr || !m.type_name.empty() ||
-        !WritesAStructure(*m.nested_type))
-      continue;
+    if (m.nested_type == nullptr || !WritesAStructure(*m.nested_type)) continue;
     auto* nested = arena.Create<DataType>(*m.nested_type);
     GiveOrigin(*nested, origin, arena);
     m.nested_type = nested;

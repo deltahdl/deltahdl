@@ -408,4 +408,28 @@ endmodule
                "1 2\n");
 }
 
+TEST(StructureTypeOfAnInstanceSim, ATypeReferenceGivesTheInstancesOwn) {
+  ExpectOutput(R"(module sub;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+  typedef struct packed { p_t p; logic [7:0] n; } d_t;
+  d_t v, k [2];
+  var type(v) w;
+endmodule
+module t;
+  sub x ();
+  sub y ();
+  initial begin
+    x.w = 16'h2534;
+    y.w = 16'h2534;
+    y.k = '{default: x.w};
+    x.k = '{default: x.w};
+    $write("%0h %0h ", y.k[1], x.k[1]);
+    y.k = '{default: y.w};
+    $display("%0h", y.k[1]);
+  end
+endmodule
+)",
+               "4434 2534 2534\n");
+}
+
 }  // namespace

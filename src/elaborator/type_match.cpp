@@ -6,7 +6,6 @@
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
-#include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -72,46 +71,9 @@ static bool SamePackedBounds(const DataType& a, const DataType& b,
   return true;
 }
 
-static bool SameUnpackedDim(const Expr* a, const Expr* b,
-                            const ScopeMap& scope) {
-  bool a_range = a != nullptr && a->kind == ExprKind::kBinary &&
-                 a->op == TokenKind::kColon;
-  bool b_range = b != nullptr && b->kind == ExprKind::kBinary &&
-                 b->op == TokenKind::kColon;
-  if (a_range != b_range) return false;
-  if (!a_range) return SameBound(a, b, scope);
-  return SameBound(a->lhs, b->lhs, scope) && SameBound(a->rhs, b->rhs, scope);
-}
-
-static bool SameMember(const StructMember& a, const StructMember& b,
-                       const ScopeMap& scope) {
-  if (CanonKind(a.type_kind) != CanonKind(b.type_kind) ||
-      a.is_signed != b.is_signed || a.type_name != b.type_name ||
-      a.scope_name != b.scope_name)
-    return false;
-  DataType pa;
-  pa.packed_dim_left = a.packed_dim_left;
-  pa.packed_dim_right = a.packed_dim_right;
-  pa.extra_packed_dims = a.extra_packed_dims;
-  DataType pb;
-  pb.packed_dim_left = b.packed_dim_left;
-  pb.packed_dim_right = b.packed_dim_right;
-  pb.extra_packed_dims = b.extra_packed_dims;
-  if (!SamePackedBounds(pa, pb, scope)) return false;
-  if ((a.nested_type == nullptr) != (b.nested_type == nullptr)) return false;
-  if (a.nested_type != nullptr &&
-      !TypesMatch(*a.nested_type, *b.nested_type, scope))
-    return false;
-  return std::equal(a.unpacked_dims.begin(), a.unpacked_dims.end(),
-                    b.unpacked_dims.begin(), b.unpacked_dims.end(),
-                    [&](const Expr* x, const Expr* y) {
-                      return SameUnpackedDim(x, y, scope);
-                    });
-}
-
 static bool SameSpecializedScope(const SpecializedScope& a,
                                  const SpecializedScope& b) {
-  return a.cls == b.cls && a.values == b.values &&
+  return a.values == b.values &&
          std::ranges::equal(a.types, b.types,
                             [](const DataType& x, const DataType& y) {
                               return TypesMatch(x, y);
@@ -126,22 +88,15 @@ bool OriginsAgree(const TypeOrigin& a, const TypeOrigin& b) {
   return a.instance == b.instance && a.block == b.block;
 }
 
-static bool SameDeclaration(const DataType& a, const DataType& b,
-                            const ScopeMap& scope) {
+static bool SameDeclaration(const DataType& a, const DataType& b) {
   bool declared = a.kind == DataTypeKind::kEnum ||
                   a.kind == DataTypeKind::kStruct ||
                   a.kind == DataTypeKind::kUnion;
   if (!declared) return true;
-  if (a.decl_loc.file_id != b.decl_loc.file_id ||
-      a.decl_loc.line != b.decl_loc.line ||
-      a.decl_loc.column != b.decl_loc.column ||
-      !OriginsAgree(a.origin, b.origin))
-    return false;
-  return std::equal(a.struct_members.begin(), a.struct_members.end(),
-                    b.struct_members.begin(), b.struct_members.end(),
-                    [&](const StructMember& x, const StructMember& y) {
-                      return SameMember(x, y, scope);
-                    });
+  return a.decl_loc.file_id == b.decl_loc.file_id &&
+         a.decl_loc.line == b.decl_loc.line &&
+         a.decl_loc.column == b.decl_loc.column &&
+         OriginsAgree(a.origin, b.origin);
 }
 
 bool TypesMatch(const DataType& a, const DataType& b) {
@@ -154,7 +109,7 @@ bool TypesMatch(const DataType& a, const DataType& b, const ScopeMap& scope) {
   if (CanonKind(a.kind) == CanonKind(b.kind)) {
     if (a.kind == DataTypeKind::kNamed)
       return FirstNameOf(a.type_name) == FirstNameOf(b.type_name);
-    return SameDeclaration(a, b, scope) && SamePackedBounds(a, b, scope);
+    return SameDeclaration(a, b) && SamePackedBounds(a, b, scope);
   }
 
   if (IsIntegerVectorType(a.kind) && HasPredefinedWidth(b.kind)) {
