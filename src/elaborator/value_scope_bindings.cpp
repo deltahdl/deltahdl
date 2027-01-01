@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/expression_spelling.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/value_scopes.h"
@@ -174,6 +175,52 @@ bool SameType(const ScopedValue& a, const ScopedValue& b) {
          DeclaredBody(a) == DeclaredBody(b);
 }
 
+static GivenSpecialization ArgumentsTheScopeLacks(const ScopedValue& type) {
+  const bool kIsInterface = type.kind == DataTypeKind::kVirtualInterface;
+  const bool kScopeHoldsAll =
+      type.cls != nullptr &&
+      type.cls->params.size() == type.cls->type_param_names.size();
+  if (kScopeHoldsAll) return {};
+  return {.given = kIsInterface ? &type.written->type_params : type.given,
+          .given_in = kIsInterface ? type.where : type.given_in,
+          .members = nullptr,
+          .within = type.within};
+}
+
+static bool IsInAClass(const NameScope* scope) {
+  while (scope != nullptr && scope->cls == nullptr &&
+         scope->header_of == nullptr) {
+    scope = scope->outer;
+  }
+  return scope != nullptr;
+}
+
+bool ValueScopes::HaveOneMeaning(const GivenSpecialization& a,
+                                 const GivenSpecialization& b) const {
+  const auto kMeansAnother = [&](std::string_view name) {
+    const NameScope* declared = Find(name, *a.given_in).where;
+    return declared != Find(name, *b.given_in).where ||
+           (a.within != b.within && IsInAClass(declared));
+  };
+  return std::ranges::equal(*a.given, *b.given, SameWriting) &&
+         std::ranges::none_of(*a.given, [&](const DataType& type) {
+           return AnyNameIn(type, kMeansAnother);
+         });
+}
+
+bool ValueScopes::AreSameArguments(const std::vector<ScopedValue>& a,
+                                   const std::vector<ScopedValue>& b) const {
+  return std::ranges::equal(
+      a, b, [this](const ScopedValue& x, const ScopedValue& y) {
+        if (!SameType(x, y)) return false;
+        const GivenSpecialization kX = ArgumentsTheScopeLacks(x);
+        const GivenSpecialization kY = ArgumentsTheScopeLacks(y);
+        if (kX.given == nullptr || kY.given == nullptr)
+          return kX.given == kY.given;
+        return HaveOneMeaning(kX, kY);
+      });
+}
+
 std::unique_ptr<BoundScope> ValueScopes::StartBinding(
     const NameScope& generic, const NameScope& outer) const {
   auto fresh = std::make_unique<BoundScope>();
@@ -190,9 +237,9 @@ void ValueScopes::Discard(std::unique_ptr<BoundScope> fresh) const {
 
 const NameScope& ValueScopes::Intern(std::unique_ptr<BoundScope> fresh) const {
   std::vector<std::unique_ptr<BoundScope>>& bound = bound_[fresh->generic];
-  const auto kKnown = std::ranges::find_if(bound, [&fresh](const auto& known) {
+  const auto kKnown = std::ranges::find_if(bound, [&](const auto& known) {
     return known->outer == fresh->outer &&
-           std::ranges::equal(known->values, fresh->values, SameType);
+           AreSameArguments(known->values, fresh->values);
   });
   if (kKnown != bound.end()) {
     BoundScope& known = **kKnown;
@@ -213,7 +260,7 @@ ScopedValue ValueScopes::DefaultOf(const DataType& type, const NameScope& into,
   const bool kOpen =
       std::ranges::any_of(open_defaults_, [&](const OpenDefault& open) {
         return open.type == &type && open.bound->outer == bound.outer &&
-               std::ranges::equal(open.bound->values, bound.values, SameType);
+               AreSameArguments(open.bound->values, bound.values);
       });
   const bool kEndless =
       std::ranges::count(open_defaults_, &type, &OpenDefault::type) >

@@ -232,4 +232,48 @@ endmodule
       "virtual method override argument 'a' has mismatched type", 28, "8.20"));
 }
 
+TEST(HandedOnArgumentElaboration, AnArgumentKeepsItsValueThroughTwoClasses) {
+  ExpectUnlikeStructuresAt(R"(interface a_if #(int W = 1);
+  logic [W-1:0] v;
+endinterface
+class k_t #(int N = 0);
+endclass
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class h_t #(type T = int);
+  c_t #(T) c = new;
+endclass
+class o_t #(int N = 0);
+  h_t #(k_t #(N)) h = new;
+endclass
+module t;
+  h_t #(k_t #(1)) x = new;
+  h_t #(k_t #(1)) y = new;
+  h_t #(k_t #(2)) z = new;
+  h_t #(mailbox #(int)) m = new;
+  h_t #(mailbox #(int)) n = new;
+  h_t #(mailbox #(byte)) o = new;
+  h_t #(virtual a_if #(4)) p = new;
+  h_t #(virtual a_if #(4)) q = new;
+  h_t #(virtual a_if #(8)) r = new;
+  o_t #(1) f = new;
+  o_t #(2) g = new;
+  initial begin
+    x.c.s = y.c.s;
+    m.c.s = n.c.s;
+    p.c.s = q.c.s;
+    x.c.s = f.h.c.s;
+    x.c.s = z.c.s;
+    m.c.s = o.c.s;
+    p.c.s = r.c.s;
+    x.c.s = g.h.c.s;
+    f.h.c.s = g.h.c.s;
+  end
+endmodule
+)",
+                           {33, 34, 35, 36, 37});
+}
+
 }  // namespace

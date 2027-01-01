@@ -9,6 +9,7 @@
 
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/expression_spelling.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_spelled_by.h"
 #include "parser/ast_class.h"
@@ -554,7 +555,7 @@ ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
   const std::vector<DataType>& given = cls.base_class_type_params;
   if (members.is_bound ||
       std::ranges::none_of(given, [&members](const DataType& type) {
-        return members.names.contains(NamesOnPath(type).front());
+        return members.names.contains(FirstNameOnPath(type));
       })) {
     base.type_params = given;
   }

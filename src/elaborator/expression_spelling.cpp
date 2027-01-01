@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
+#include "common/source_loc.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -44,6 +47,63 @@ bool SameExpression(const Expr* a, const Expr* b) {
   if (OwnSpelling(*a) != OwnSpelling(*b)) return false;
   return SameType(a->type_value, b->type_value) &&
          std::ranges::equal(OperandsOf(*a), OperandsOf(*b), SameExpression);
+}
+
+static auto OwnWriting(const DataType& type) {
+  const SourceLoc& at = type.decl_loc;
+  return std::tie(type.kind, type.is_signed, type.type_name, type.scope_name,
+                  type.outer_scope_names, type.modport_name,
+                  type.param_arg_name, at.file_id, at.line, at.column);
+}
+
+static std::vector<const Expr*> ExpressionsOf(const DataType& type) {
+  std::vector<const Expr*> written = {type.type_ref_expr, type.packed_dim_left,
+                                      type.packed_dim_right};
+  written.reserve(written.size() + 2 * type.extra_packed_dims.size());
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+    written.push_back(kLeft);
+    written.push_back(kRight);
+  }
+  return written;
+}
+
+bool SameWriting(const DataType& a, const DataType& b) {
+  return OwnWriting(a) == OwnWriting(b) &&
+         std::ranges::equal(ExpressionsOf(a), ExpressionsOf(b),
+                            SameExpression) &&
+         std::ranges::equal(a.type_params, b.type_params, SameWriting) &&
+         std::ranges::equal(a.specialized_scopes, b.specialized_scopes,
+                            SameWriting);
+}
+
+std::string_view FirstNameOnPath(const DataType& type) {
+  if (!type.outer_scope_names.empty()) return type.outer_scope_names.front();
+  return type.scope_name.empty() ? type.type_name : type.scope_name;
+}
+
+static bool AnyNameInExpression(
+    const Expr* e, const std::function<bool(std::string_view)>& holds) {
+  if (e == nullptr) return false;
+  if (e->kind == ExprKind::kIdentifier)
+    return holds(e->scope_prefix.empty() ? e->text : e->scope_prefix);
+  if (e->type_value != nullptr && AnyNameIn(*e->type_value, holds)) return true;
+  return std::ranges::any_of(OperandsOf(*e), [&holds](const Expr* operand) {
+    return AnyNameInExpression(operand, holds);
+  });
+}
+
+bool AnyNameIn(const DataType& type,
+               const std::function<bool(std::string_view)>& holds) {
+  const auto kHolds = [&holds](const DataType& part) {
+    return AnyNameIn(part, holds);
+  };
+  return (type.kind == DataTypeKind::kNamed && holds(FirstNameOnPath(type))) ||
+         std::ranges::any_of(ExpressionsOf(type),
+                             [&holds](const Expr* e) {
+                               return AnyNameInExpression(e, holds);
+                             }) ||
+         std::ranges::any_of(type.type_params, kHolds) ||
+         std::ranges::any_of(type.specialized_scopes, kHolds);
 }
 
 std::string Spelling(const Expr& name) {

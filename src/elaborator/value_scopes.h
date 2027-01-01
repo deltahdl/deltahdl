@@ -425,6 +425,12 @@ class ValueScopes {
   const NameScope& FinishSpecialization(
       std::unique_ptr<BoundScope> fresh) const;
 
+  bool HaveOneMeaning(const GivenSpecialization& a,
+                      const GivenSpecialization& b) const;
+
+  bool AreSameArguments(const std::vector<ScopedValue>& a,
+                        const std::vector<ScopedValue>& b) const;
+
   const NameScope& Intern(std::unique_ptr<BoundScope> fresh) const;
 
   void Discard(std::unique_ptr<BoundScope> fresh) const;

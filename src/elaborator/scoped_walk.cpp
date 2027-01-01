@@ -112,14 +112,14 @@ void ScopedWalk::WalkParamPorts(
 }
 
 void ScopedWalk::WalkWith(const Expr& call, const NameScope& scope) {
-  NameScope with{&scope};
+  NameScope& with = scopes_.OpenLocals(scope);
   scopes_.DeclareIterator(call, scope, with);
   WalkExpr(call.with_expr, with);
 }
 
 void ScopedWalk::WalkInlineConstraint(const Expr& call,
                                       const NameScope& scope) {
-  NameScope object{&scope};
+  NameScope& object = scopes_.OpenLocals(scope);
   if (call.lhs->kind == ExprKind::kMemberAccess &&
       !call.lhs->is_scope_resolution) {
     const ScopedValue kObject = scopes_.ValueOf(*call.lhs->lhs, scope);
@@ -186,10 +186,11 @@ void ScopedWalk::WalkDist(const std::vector<ConstraintDistItem>& items,
 void ScopedWalk::WalkConstraints(const std::vector<ConstraintItem*>& items,
                                  const NameScope& scope) {
   for (const ConstraintItem* item : items) {
-    NameScope loop{&scope};
+    NameScope& locals = scopes_.OpenLocals(scope);
     for (const std::string_view kVar : item->loop_vars) {
-      DeclareOther(kVar, loop);
+      DeclareOther(kVar, locals);
     }
+    const NameScope& loop = scopes_.KeepLocals(locals);
     WalkExpr(item->expr, scope);
     WalkDist(item->dist, loop);
     WalkExprs(item->exprs, loop);
@@ -449,7 +450,7 @@ void ScopedWalk::WalkSubroutine(const ModuleItem& item,
 
 void ScopedWalk::WalkPropertyOrSequence(const ModuleItem& item,
                                         const NameScope& outer) {
-  NameScope scope{&outer};
+  NameScope& scope = scopes_.OpenLocals(outer);
   for (std::size_t i = 0; i < item.prop_formals.size(); ++i) {
     if (item.prop_formal_types[i] != nullptr) {
       DeclareData(item.prop_formals[i], *item.prop_formal_types[i],
@@ -484,7 +485,7 @@ void ScopedWalk::WalkValueRanges(
 void ScopedWalk::WalkBins(const BinsOrOptions& bins, const NameScope& scope) {
   WalkEach({bins.option.value, bins.array_size, bins.set_expr, bins.iff},
            scope);
-  NameScope with{&scope};
+  NameScope& with = scopes_.OpenLocals(scope);
   DeclareOther("item", with);
   WalkExpr(bins.with_expr, with);
   WalkValueRanges(bins.ranges, scope);
@@ -508,7 +509,7 @@ void ScopedWalk::WalkBinsSelection(const SelectExpression* select,
 void ScopedWalk::WalkCross(const CoverCrossDecl& cross,
                            const NameScope& scope) {
   WalkExpr(cross.iff, scope);
-  NameScope crossed{&scope};
+  NameScope& crossed = scopes_.OpenLocals(scope);
   for (const CrossItem& item : cross.items) DeclareOther(item.name, crossed);
   for (const CrossBodyItem& item : cross.body) {
     if (item.function != nullptr) WalkBody(*item.function, scope);
@@ -521,7 +522,7 @@ void ScopedWalk::WalkCovergroup(const CovergroupDecl& group, SourceLoc loc,
                                 const NameScope& outer) {
   WalkFormals(group.formals, loc, outer);
   WalkFormals(group.event.sample_formals, loc, outer);
-  NameScope scope{&outer};
+  NameScope& scope = scopes_.OpenLocals(outer);
   DeclareFormals(group.formals, scope);
   DeclareFormals(group.event.sample_formals, scope);
   VisitCovergroup(group, loc, scope);
