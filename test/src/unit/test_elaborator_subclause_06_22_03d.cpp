@@ -661,4 +661,175 @@ endmodule
                            {27, 28, 29, 30, 31, 32, 33});
 }
 
+TEST(TypeParameterStructureElaboration,
+     ATypeParameterOfEachPlaceIsJudgedByItsType) {
+  ExpectUnlikeStructuresAt(R"(package p;
+  typedef struct { int a; } u_t;
+  typedef struct { int a; } w_t;
+endpackage
+module m #(int W = 1);
+  parameter type T = p::u_t;
+  T x;
+  p::u_t y;
+  p::w_t z;
+  initial x = y;
+  initial x = z;
+endmodule
+module t;
+  m #(2) i ();
+endmodule
+)",
+                           {11});
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+parameter type C = u_t;
+module t;
+  C x;
+  u_t y;
+  w_t z;
+  if (1) begin : g
+    parameter type T = u_t;
+    T v;
+    initial v = y;
+    initial v = z;
+  end
+  initial begin
+    x = y;
+    x = z;
+    g.v = y;
+    g.v = z;
+  end
+endmodule
+)",
+                           {12, 16, 18});
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c_t #(int K = 0);
+  parameter type T = u_t;
+  T v;
+  function void f(u_t y, w_t z);
+    v = y;
+    v = z;
+  endfunction
+endclass
+class d_t;
+  parameter type T = u_t;
+  T v;
+endclass
+module t;
+  c_t h;
+  d_t k;
+  u_t y;
+  w_t z;
+  initial begin
+    h = new;
+    k = new;
+    h.v = y;
+    h.v = z;
+    k.v = y;
+    k.v = z;
+  end
+endmodule
+)",
+                           {8, 24, 26});
+  ExpectUnlikeStructuresAt(R"(package p;
+  typedef struct { int a; } u_t;
+  typedef struct { int a; } w_t;
+  parameter type T = u_t;
+  T v;
+endpackage
+module t;
+  p::T x;
+  p::u_t y;
+  p::w_t z;
+  initial begin
+    x = y;
+    x = z;
+    p::v = y;
+    p::v = z;
+  end
+endmodule
+)",
+                           {13, 15});
+}
+
+TEST(TypeParameterStructureElaboration, ATypeParameterIsJudgedInEachInstance) {
+  ExpectUnlikeStructuresAt(R"(package p;
+  typedef struct { int a; } u_t;
+  typedef struct { int a; } w_t;
+endpackage
+module m;
+  parameter type T = p::u_t;
+  T x;
+  p::w_t z;
+  initial x = z;
+endmodule
+module t;
+  m #(.T(p::w_t)) i ();
+  m j ();
+endmodule
+)",
+                           {9});
+}
+
+TEST(TypeParameterStructureElaboration,
+     ATypeParameterIsJudgedInADefaultSpecialization) {
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c_t #(type T = u_t);
+  T v;
+  function void f(w_t z);
+    v = z;
+  endfunction
+endclass
+module t;
+  c_t h = new;
+  w_t z;
+  initial h.f(z);
+endmodule
+)",
+                           {6});
+}
+
+TEST(SpecializationArgumentElaboration,
+     AStructureIsToldByTheTypeArgumentThatNamesIt) {
+  ExpectUnlikeStructuresAt(R"(typedef struct { int a; } s_t;
+typedef struct { int a; } r_t;
+typedef s_t q_t;
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+endclass
+module t;
+  c_t#(s_t)::u_t v;
+  c_t#(q_t)::u_t w;
+  c_t#(r_t)::u_t x;
+  initial begin
+    v = w;
+    w = v;
+    v = x;
+    x = w;
+  end
+endmodule
+)",
+                           {14, 15});
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(int) x, z;
+  c_t #(byte) y;
+  initial begin
+    x = new;
+    y = new;
+    z = new;
+    x.u = z.u;
+    x.u = y.u;
+    y.u = z.u;
+  end
+endmodule
+)",
+                           {13, 14});
+}
+
 }  // namespace

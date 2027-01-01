@@ -824,4 +824,54 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SpecializationArgumentSim, AnInstancesTypeArgumentDecidesAnAssignment) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct { int a; } u_t;
+  typedef struct { int a; } w_t;
+endpackage
+module m;
+  parameter type T = p::u_t;
+  T x;
+  p::w_t z;
+  initial begin
+    z.a = 5;
+    x = z;
+    $display("%0d", x.a);
+  end
+endmodule
+module t;
+  m #(.T(p::w_t)) i ();
+endmodule
+)",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SpecializationArgumentSim, AClassHeadersTypeArgumentDecidesAnAssignment) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c_t #(type T = u_t);
+  T v;
+  function void f(w_t z);
+    v = z;
+  endfunction
+endclass
+module t;
+  c_t #(w_t) h = new;
+  w_t z;
+  initial begin
+    z.a = 5;
+    h.f(z);
+    $display("%0d", h.v.a);
+  end
+endmodule
+)",
+                       f),
+            "5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
