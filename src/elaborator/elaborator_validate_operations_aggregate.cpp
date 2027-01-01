@@ -296,6 +296,8 @@ std::string StructTypeLabel(const Expr* e, const AggregateOperandNames& n) {
   const DataType* written = n.struct_written.at(e->text);
   if (written->kind == DataTypeKind::kNamed)
     return std::format("'{}'", written->type_name);
+  if (written->origin.specialization != nullptr)
+    return std::format("the type of '{}'", e->text);
   return std::format("the anonymous type of '{}'", e->text);
 }
 

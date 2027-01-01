@@ -553,4 +553,32 @@ TEST(MatchingTypeComparison, ArraysOfNoConstantSizeAreNotCompared) {
                             5, "7.4.2"));
 }
 
+TEST(MatchingTypesElaboration, StructuresOfTwoSpecializationsAreNotAssigned) {
+  ElabFixture f;
+  ElaborateSrc(R"(class c_t #(int K = 0, type T = int);
+  typedef struct { int a; int b; } u_t;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+module t;
+  c_t#(1)::u_t v; c_t#(2)::u_t w; c_t#(1, byte)::u_t x;
+  initial begin
+    w = v;
+    x = v;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  const std::pair<uint32_t, std::string_view> kTargets[] = {{8, "w"}, {9, "x"}};
+  for (const auto& [kLine, kTarget] : kTargets) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::format("assignment between non-equivalent aggregate types the "
+                    "type of '{}' and the type of 'v'",
+                    kTarget),
+        kLine, "6.22.2"))
+        << kLine;
+  }
+}
+
 }  // namespace

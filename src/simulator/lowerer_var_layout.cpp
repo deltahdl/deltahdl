@@ -186,18 +186,22 @@ static void RecordHandleMember(const StructMember& m, StructFieldInfo& fi,
 
 static TypeOrigin OriginSeenBy(const TypeOrigin& written,
                                std::string_view holder, Arena& arena) {
+  const TypeOrigin kUnplaced = {
+      .instance = {}, .block = {}, .specialization = written.specialization};
+  if (written.instance.empty()) return kUnplaced;
   const std::string_view kTop =
       written.instance.substr(0, written.instance.find('.'));
   std::size_t end = 0;
   for (auto levels = std::ranges::count(written.instance, '.'); levels > 0;
        --levels) {
     end = holder.find('.', end);
-    if (end == std::string_view::npos) return {};
+    if (end == std::string_view::npos) return kUnplaced;
     ++end;
   }
   return {.instance = *arena.Create<std::string>(
               std::format("{}.{}", kTop, holder.substr(0, end))),
-          .block = written.block};
+          .block = written.block,
+          .specialization = written.specialization};
 }
 
 namespace {
@@ -213,7 +217,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
                                            SimContext& ctx, Arena& arena) {
   auto* info = arena.Create<StructTypeInfo>();
   info->type_name = names.type_name;
-  if (!names.holder.empty() && !dtype->origin.instance.empty())
+  if (!names.holder.empty())
     info->origin = OriginSeenBy(dtype->origin, names.holder, arena);
   info->is_packed = dtype->is_packed;
   info->is_union = (dtype->kind == DataTypeKind::kUnion);

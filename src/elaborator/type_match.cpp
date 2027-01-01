@@ -109,7 +109,19 @@ static bool SameMember(const StructMember& a, const StructMember& b,
                     });
 }
 
+static bool SameSpecializedScope(const SpecializedScope& a,
+                                 const SpecializedScope& b) {
+  return a.cls == b.cls && a.values == b.values &&
+         std::ranges::equal(a.types, b.types,
+                            [](const DataType& x, const DataType& y) {
+                              return TypesMatch(x, y);
+                            });
+}
+
 bool OriginsAgree(const TypeOrigin& a, const TypeOrigin& b) {
+  if (a.specialization != nullptr && b.specialization != nullptr &&
+      !SameSpecializedScope(*a.specialization, *b.specialization))
+    return false;
   if (a.instance.empty() || b.instance.empty()) return true;
   return a.instance == b.instance && a.block == b.block;
 }

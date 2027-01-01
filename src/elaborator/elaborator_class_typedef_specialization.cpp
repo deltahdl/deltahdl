@@ -202,10 +202,26 @@ const ModuleItem* ClassTypedefItem(const ClassDecl* cls,
   return nullptr;
 }
 
+const SpecializedScope* ScopeBoundBy(const ClassDecl& cls,
+                                     const SpecializationBindings& bound,
+                                     Arena& arena) {
+  auto* scope = arena.Create<SpecializedScope>();
+  scope->cls = &cls;
+  for (const auto& [kName, kDefault] : cls.params) {
+    if (cls.type_param_names.contains(kName)) {
+      scope->types.push_back(bound.types.at(kName));
+    } else {
+      scope->values.push_back(bound.scope.at(kName));
+    }
+  }
+  return scope;
+}
+
 struct SpecializationCtx {
   const ClassDecl* cls;
   const SpecializationBindings& bound;
   Arena& arena;
+  const SpecializedScope* scope = ScopeBoundBy(*cls, bound, arena);
 };
 
 std::optional<SpecializedClassType> SpecializeType(
@@ -263,6 +279,10 @@ std::optional<SpecializedClassType> SpecializeType(
     return std::nullopt;
   FoldEnumValues(spec.type, ctx.bound.scope, ctx.arena);
   if (!SpecializeMembers(spec.type, ctx)) return std::nullopt;
+  if (WritesAStructure(type)) {
+    spec.type.origin = {
+        .instance = {}, .block = {}, .specialization = ctx.scope};
+  }
   auto own = FoldUnpackedDims(unpacked_dims, ctx.bound.scope, ctx.arena);
   if (!own) return std::nullopt;
   if (own->empty()) return spec;

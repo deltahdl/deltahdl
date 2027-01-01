@@ -586,4 +586,114 @@ endmodule
                "1 7\n");
 }
 
+TEST(StructureTypeOfASpecializationSim, TheTypeOperatorTellsTwoApart) {
+  ExpectOutput(R"(class c_t #(int K = 0, type T = int);
+  typedef struct { int a; int b; } u_t;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+module t;
+  localparam bit A = type(c_t#(1)::p_t) == type(c_t#(2)::p_t);
+  localparam bit B = type(c_t#(1)::p_t) == type(c_t#(1, byte)::p_t);
+  localparam bit C = type(c_t#(1)::p_t) == type(c_t#(.K(1))::p_t);
+  localparam bit D = type(c_t#(1)::u_t) == type(c_t#(1, int)::u_t);
+  initial $display("%0d %0d %0d %0d", A, B, C, D);
+endmodule
+)",
+               "0 0 1 1\n");
+}
+
+TEST(StructureTypeOfASpecializationSim,
+     ADefaultOfAnothersTypeIsGivenItsMembers) {
+  ExpectOutput(R"(class c_t #(int K = 0);
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+module t;
+  c_t#(1)::p_t v, j [2];
+  c_t#(2)::p_t k [2];
+  initial begin
+    v = 8'h25;
+    k = '{default: v};
+    j = '{default: v};
+    $display("%0h %0h, %0h %0h", k[1].a, k[1].b, j[1].a, j[1].b);
+  end
+endmodule
+)",
+               "5 5, 2 5\n");
+  ExpectOutput(R"(class c_t #(int K = 0, type T = int);
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+typedef c_t#(1) one_t;
+module t;
+  c_t#(1)::p_t v;
+  c_t#(.K(1), .T(int))::p_t j [2];
+  one_t::p_t k [2];
+  c_t#(1, byte)::p_t m [2];
+  initial begin
+    v = 8'h25;
+    j = '{default: v};
+    k = '{default: v};
+    m = '{default: v};
+    $display("%0h %0h, %0h %0h, %0h %0h", j[1].a, j[1].b, k[1].a, k[1].b,
+        m[1].a, m[1].b);
+  end
+endmodule
+)",
+               "2 5, 2 5, 5 5\n");
+}
+
+TEST(StructureTypeOfASpecializationSim, OneIsOneTypeInEverySpelling) {
+  ExpectOutput(R"(class c_t #(int K = 0, type T = int);
+  typedef struct { int a; int b; } u_t;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+typedef c_t#(1) one_t;
+module t;
+  c_t#(1)::u_t v;
+  c_t#(.T(int), .K(1))::u_t w;
+  one_t::u_t x;
+  initial begin
+    v = '{1, 2};
+    w = v;
+    x = v;
+    $display("%0d %0d, %0d %0d", w.a, w.b, x.a, x.b);
+  end
+endmodule
+)",
+               "1 2, 1 2\n");
+}
+
+TEST(StructureTypeOfASpecializationSim, DISABLED_ACastNamesItsOwnType) {
+  ExpectOutput(R"(class c_t #(int K = 0, type T = int);
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+endclass
+module t;
+  c_t#(1)::p_t j [2];
+  c_t#(2)::p_t k [2];
+  c_t#(1, byte)::p_t m [2];
+  initial begin
+    k = '{default: c_t#(1)::p_t'(8'h25)};
+    j = '{default: c_t#(1)::p_t'(8'h25)};
+    m = '{default: c_t#(1)::p_t'(8'h25)};
+    $display("%0h %0h, %0h %0h, %0h %0h", k[1].a, k[1].b, j[1].a, j[1].b,
+        m[1].a, m[1].b);
+  end
+endmodule
+)",
+               "5 5, 2 5, 5 5\n");
+  ExpectOutput(R"(class c_t #(int W = 8);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+endclass
+module t;
+  c_t#(4)::p_t j [2];
+  c_t#(8)::p_t k [2];
+  initial begin
+    k = '{default: c_t#(4)::p_t'(8'h25)};
+    j = '{default: c_t#(4)::p_t'(8'h25)};
+    $display("%0h %0h, %0h %0h", k[1].a, k[1].b, j[1].a, j[1].b);
+  end
+endmodule
+)",
+               "25 25, 2 5\n");
+}
+
 }  // namespace

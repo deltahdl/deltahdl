@@ -101,9 +101,13 @@ struct StructMember {
   uint32_t written_resolved_width = 0;
 };
 
+struct ClassDecl;
+struct SpecializedScope;
+
 struct TypeOrigin {
   std::string_view instance;
   std::string_view block;
+  const SpecializedScope* specialization = nullptr;
 };
 
 struct DataType {
@@ -159,6 +163,12 @@ struct DataType {
   Expr* enum_base_name_dim_left = nullptr;
   Expr* enum_base_name_dim_right = nullptr;
   bool names_class = false;
+};
+
+struct SpecializedScope {
+  const ClassDecl* cls = nullptr;
+  std::vector<int64_t> values;
+  std::vector<DataType> types;
 };
 
 inline std::string_view FirstNameOf(std::string_view type_name) {

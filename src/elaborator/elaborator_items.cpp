@@ -481,10 +481,13 @@ ModuleItem* Elaborator::TypedDeclaration(ModuleItem* item, RtlirModule* mod) {
   ModuleItem* declared =
       ResolveArgumentTypeRefs(DeclarationOfInstance(item, *mod), mod);
   DataType& type = kNamesAType ? declared->typedef_type : declared->data_type;
-  TypeOrigin here;
+  TypeOrigin here{.instance = {},
+                  .block = {},
+                  .specialization = type.origin.specialization};
   if (kWrites) {
     here = {.instance = *arena_.Create<std::string>(module_paths_.at(mod)),
-            .block = InternedGenPrefix()};
+            .block = InternedGenPrefix(),
+            .specialization = nullptr};
   }
   GiveOrigin(type, here, arena_);
   return declared;
