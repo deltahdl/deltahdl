@@ -180,7 +180,7 @@ class SpecializedOverrideWalk : public ScopedWalk {
     BaseClassClimb climb;
     for (std::size_t i = 0; i < reached.size(); ++i) {
       if (!AreOther(reached[i], base)) return true;
-      if (base.cls == nullptr || reached[i].cls == nullptr) continue;
+      if (reached[i].cls == nullptr) continue;
       const NameScope& members = Scopes().MembersOf(reached[i]);
       if (climb.NeverEnds(members)) continue;
       for (ScopedValue& parent : ParentsOf(members)) {
@@ -191,16 +191,14 @@ class SpecializedOverrideWalk : public ScopedWalk {
   }
 
   bool MayDerive(const ScopedValue& over, const ScopedValue& base) const {
-    return over.cls != nullptr && base.cls != nullptr &&
-           declared_.MayDeriveFrom(*over.cls, *base.cls);
+    return over.cls != nullptr && declared_.MayDeriveFrom(*over.cls, base);
   }
 
   std::vector<ScopedValue> ParentsOf(const NameScope& members) const {
     const ClassDecl& cls = *members.cls;
     std::vector<ScopedValue> parents;
-    if (!cls.base_class.empty()) {
+    if (!cls.base_class.empty())
       parents.push_back(Scopes().BaseValueOf(members));
-    }
     for (const InterfaceRef& ref : cls.extends_interfaces) {
       DataType named = TypeNamed(ref.scope, ref.name);
       named.type_params = ref.type_params;

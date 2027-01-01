@@ -42,7 +42,7 @@ class DeclaredClasses {
 
   ScopedValue TypeIn(const ClassDecl& cls, const DataType& type) const;
 
-  bool MayDeriveFrom(const ClassDecl& cls, const ClassDecl& base) const;
+  bool MayDeriveFrom(const ClassDecl& cls, const ScopedValue& base) const;
 
  private:
   const ClassScopeWalk& UnitOf(const ClassDecl& cls) const;

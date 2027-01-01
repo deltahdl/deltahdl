@@ -84,9 +84,8 @@ static bool OverrideTypeMismatch(const DataType& base, const DataType& over,
     return !TypesMatch(*kBase.written, *kOver.written);
   const bool kAreOther =
       kBase.cls != kOver.cls || kBase.std_class != kOver.std_class;
-  const bool kMayDerive = is_return && kBase.cls != nullptr &&
-                          kOver.cls != nullptr &&
-                          ctx.declared.MayDeriveFrom(*kOver.cls, *kBase.cls);
+  const bool kMayDerive = is_return && kOver.cls != nullptr &&
+                          ctx.declared.MayDeriveFrom(*kOver.cls, kBase);
   return kAreOther && !kMayDerive;
 }
 

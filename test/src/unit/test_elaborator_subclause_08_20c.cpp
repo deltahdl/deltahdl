@@ -567,4 +567,52 @@ endmodule
                    {{19, kArgument}, {24, kReturn}});
 }
 
+TEST(OverrideOnceElaborated, ABuiltInClassIsReachedThroughItsExtensions) {
+  ExpectMismatches(R"(class s_t extends semaphore;
+endclass
+class u_t extends s_t;
+endclass
+class m_t extends mailbox #(int);
+endclass
+class base_t;
+  virtual function semaphore a();
+    return null;
+  endfunction
+  virtual function semaphore b();
+    return null;
+  endfunction
+  virtual function mailbox #(int) c();
+    return null;
+  endfunction
+  virtual function mailbox #(byte) d();
+    return null;
+  endfunction
+  virtual function mailbox e();
+    return null;
+  endfunction
+endclass
+class over_t extends base_t;
+  virtual function s_t a();
+    return null;
+  endfunction
+  virtual function u_t b();
+    return null;
+  endfunction
+  virtual function m_t c();
+    return null;
+  endfunction
+  virtual function m_t d();
+    return null;
+  endfunction
+  virtual function s_t e();
+    return null;
+  endfunction
+endclass
+module t;
+  over_t o = new;
+endmodule
+)",
+                   {{34, kReturn}, {37, kReturn}});
+}
+
 }  // namespace
