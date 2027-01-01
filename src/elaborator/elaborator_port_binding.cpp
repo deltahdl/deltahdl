@@ -28,7 +28,9 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unit_scope_order.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -482,6 +484,10 @@ void Elaborator::CheckPortModportConsistency(const PortBindScope& scope,
 void Elaborator::PrepareExplicitConnNet(const PortBindScope& scope,
                                         const ExplicitPortBind& bind) {
   const Expr* conn_expr = bind.conn_expr;
+  if (scope.inst.is_bound && !bind.is_implicit) {
+    SettleNamesOfABind(scope, bind);
+    return;
+  }
   if (!conn_expr || conn_expr->kind != ExprKind::kIdentifier) return;
   bool names_interface =
       !FindBlockInterface(conn_expr->text, gen_prefix_scopes_,
@@ -498,6 +504,48 @@ void Elaborator::PrepareExplicitConnNet(const PortBindScope& scope,
     }
   } else if (!names_interface && !scope.item->inst_in_procedure) {
     MaybeCreateImplicitNet(conn_expr->text, scope.item->loc, scope.parent_mod);
+  }
+}
+
+bool Elaborator::IsInReachOfTheTarget(const PortBindScope& scope,
+                                      std::string_view name) {
+  const SourceLoc kEnd = scope.parent_mod->decl->range.end;
+  return TargetSeen(scope, name, ImportsSeen::kAll).Found() ||
+         UnitDeclaresData(unit_, name, kEnd) ||
+         UnitDeclaresConstant(unit_, name, kEnd);
+}
+
+static bool DeclaresLet(const RtlirModule& mod, std::string_view name) {
+  return std::ranges::contains(mod.let_decls, name, &ModuleItem::name);
+}
+
+void Elaborator::SettleNamesOfABind(const PortBindScope& scope,
+                                    const ExplicitPortBind& bind) {
+  std::vector<const Expr*> names;
+  CollectBareIdents(bind.conn_expr, names);
+  for (const Expr* name : names) {
+    if (!FindBlockInterface(name->text, gen_prefix_scopes_,
+                            interface_inst_types_, interfaces_below_)
+             .empty()) {
+      continue;
+    }
+    const ImplicitPortTarget kTarget =
+        TargetSeen(scope, name->text, ImportsSeen::kClaimed);
+    if (kTarget.Found()) continue;
+    const bool kIsNoSignal = MeetsNoSignal(scope, name->text, kTarget);
+    if (kIsNoSignal && (name != bind.conn_expr ||
+                        DeclaresLet(*scope.parent_mod, name->text))) {
+      continue;
+    }
+    if (!kIsNoSignal && !IsInReachOfTheTarget(scope, name->text)) {
+      CreateImplicitNet(name->text, scope.item->loc, scope.parent_mod);
+      continue;
+    }
+    diag_.Error(scope.item->loc,
+                std::format("bind port connection '{}' references undeclared "
+                            "signal '{}' in target scope '{}'",
+                            bind.port_name, name->text, scope.parent_mod->name),
+                Subclause("23.11"));
   }
 }
 
@@ -698,6 +746,14 @@ void Elaborator::SynthesizeExplicitDefault(const PortBindScope& scope,
   }
 }
 
+static std::string_view NameOfConnectedPort(const PortBindScope& scope,
+                                            size_t index) {
+  const std::string_view kWritten = scope.item->inst_ports[index].first;
+  const auto& ports = scope.inst.resolved->ports;
+  return kWritten.empty() && index < ports.size() ? ports[index].name
+                                                  : kWritten;
+}
+
 bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   const ModuleItem* item = scope.item;
   auto& [kPortName, kConnExpr] = item->inst_ports[index];
@@ -707,7 +763,7 @@ bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   const bool kIsImplicit = item->inst_ports_implicit[index];
   ExplicitPortBind bind{binding,
                         kConnExpr,
-                        kPortName,
+                        NameOfConnectedPort(scope, index),
                         nullptr,
                         kIsImplicit,
                         kIsImplicit ? TargetNamed(scope, kPortName, false)
@@ -723,9 +779,9 @@ bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   return true;
 }
 
-ImplicitPortTarget Elaborator::TargetNamed(const PortBindScope& scope,
-                                           std::string_view name,
-                                           bool is_wildcard) {
+ImplicitPortTarget Elaborator::TargetSeen(const PortBindScope& scope,
+                                          std::string_view name,
+                                          ImportsSeen imports) {
   using Kind = ImplicitPortTarget::Kind;
   const std::function<std::optional<Kind>(std::string_view, std::string_view)>
       kKindInPackage = [this](std::string_view package,
@@ -741,14 +797,24 @@ ImplicitPortTarget Elaborator::TargetNamed(const PortBindScope& scope,
   };
   const std::function<bool(std::size_t)> kWildcardCountsAt =
       [&](std::size_t depth) {
-        return !is_wildcard ||
+        return imports == ImportsSeen::kAll ||
                DepthClaimingFromAWildcard(*scope.parent_mod->decl, name,
                                           scope.item) == depth;
       };
-  const ImplicitPortTarget kTarget = FindImplicitPortTarget(
+  return FindImplicitPortTarget(
       name, {*scope.parent_mod, gen_prefix_scopes_, typedefs_,
              procedure_locals_[scope.item], kKindInPackage, kWildcardCountsAt,
              scope.inst.resolved->is_checker});
+}
+
+ImplicitPortTarget Elaborator::TargetNamed(const PortBindScope& scope,
+                                           std::string_view name,
+                                           bool is_wildcard) {
+  using Kind = ImplicitPortTarget::Kind;
+  const ImportsSeen kOfAnInstance =
+      is_wildcard ? ImportsSeen::kClaimed : ImportsSeen::kAll;
+  const ImplicitPortTarget kTarget = TargetSeen(
+      scope, name, scope.inst.is_bound ? ImportsSeen::kClaimed : kOfAnInstance);
   const auto& ports = scope.inst.resolved->ports;
   const auto kPort = std::ranges::find(ports, name, &RtlirPort::name);
   const bool kDriven =

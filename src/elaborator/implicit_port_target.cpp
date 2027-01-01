@@ -84,7 +84,9 @@ class ImplicitTargetSearch {
           scope_.kind_in_package(import.package_name, name_);
       if (!kKind) continue;
       if (import.is_wildcard && !scope_.wildcard_counts_at(depth)) continue;
-      return ImplicitPortTarget{.kind = *kKind, .package = import.package_name};
+      return ImplicitPortTarget{.kind = *kKind,
+                                .package = import.package_name,
+                                .type = TypeOfSignal(name_, scope_.mod)};
     }
     return std::nullopt;
   }

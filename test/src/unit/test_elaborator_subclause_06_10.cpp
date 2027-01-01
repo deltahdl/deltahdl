@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/diagnostic.h"
 #include "common/types.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
@@ -849,6 +850,35 @@ TEST(ImplicitDeclaration, AVariableOfAnImplicitNetsNameIsARedeclaration) {
                               "redeclaration of '" + kName + "'", kLine,
                               "6.5"));
   }
+}
+
+TEST(ImplicitDeclaration, DISABLED_ANameThatIsNoSignalIsNoImplicitNet) {
+  ElabFixture f;
+  ElaborateSrc(R"(module probe (input var int a);
+endmodule
+module leaf;
+endmodule
+module cpu;
+  typedef int ty;
+  class cl;
+  endclass
+  leaf inst ();
+  if (1) begin : blk
+    wire w;
+  end
+  genvar gv;
+  probe p1 (.a(ty));
+  probe p2 (.a(cl));
+  probe p3 (.a(inst));
+  probe p4 (.a(blk));
+  probe p5 (gv);
+endmodule
+)",
+               f);
+  std::vector<uint32_t> lines;
+  for (const Diagnostic& report : f.diag.Diagnostics())
+    lines.push_back(report.loc.line);
+  EXPECT_EQ(lines, (std::vector<uint32_t>{14, 15, 16, 17, 18}));
 }
 
 }  // namespace

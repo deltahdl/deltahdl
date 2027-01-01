@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_config_unit.h"
@@ -328,9 +329,9 @@ TEST(BindVisibility, DISABLED_NamesImportedIntoTheCompilationUnitAreNotSeen) {
                              "23.11"));
 }
 
-TEST(BindVisibility, ANameOnlyTheDirectivesModuleDeclaresIsNotSeen) {
+TEST(BindVisibility, ANameOnlyTheDirectivesModuleDeclaresIsAnImplicitNet) {
   ElabFixture f;
-  ElaborateSrc(
+  const RtlirDesign* design = ElaborateSrc(
       "module mon(input var int v);\n"
       "endmodule\n"
       "module cpu;\n"
@@ -341,10 +342,10 @@ TEST(BindVisibility, ANameOnlyTheDirectivesModuleDeclaresIsNotSeen) {
       "  bind cpu mon r(z);\n"
       "endmodule\n",
       f, "top");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "bind port connection 'v' references undeclared "
-                            "signal 'z' in target scope 'cpu'",
-                            8, "23.11"));
+  EXPECT_FALSE(f.diag.HasErrors());
+  const std::vector<RtlirNet>& nets = design->all_modules.at("cpu")->nets;
+  ASSERT_EQ(nets.size(), 1U);
+  EXPECT_EQ(nets.front().name, "z");
 }
 
 TEST(BindParameterReach, DISABLED_AGenerateConditionCannotReadIt) {

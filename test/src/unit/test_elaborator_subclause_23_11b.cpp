@@ -44,10 +44,20 @@ TEST(BindVisibility, ImportedNamesOfTheTargetAreSeen) {
                              "23.11"));
 }
 
-TEST(BindVisibility, AnOrderedConnectionIsReportedByItsPort) {
+std::vector<std::string_view> NetsOf(const RtlirDesign* design,
+                                     std::string_view module) {
+  std::vector<std::string_view> names;
+  for (const RtlirNet& net : design->all_modules.at(module)->nets)
+    names.push_back(net.name);
+  return names;
+}
+
+TEST(BindVisibility, AnOrderedNameNothingDeclaresIsAnImplicitNetOfTheTarget) {
   ElabFixture f;
-  ElaborateSrc(
+  const RtlirDesign* design = ElaborateSrc(
       "module mon(input var int v);\n"
+      "endmodule\n"
+      "module pair(input var int v, input var int w);\n"
       "endmodule\n"
       "module cpu;\n"
       "  int a;\n"
@@ -56,14 +66,47 @@ TEST(BindVisibility, AnOrderedConnectionIsReportedByItsPort) {
       "  cpu c();\n"
       "endmodule\n"
       "bind cpu mon r(g);\n"
-      "bind cpu mon s(a, h);\n",
+      "bind cpu pair s(a, h);\n",
       f, "top");
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(NetsOf(design, "cpu"), (std::vector<std::string_view>{"g", "h"}));
+}
+
+TEST(BindVisibility, ANameOfTheTargetThatIsNoSignalIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module probe (input var int a);
+endmodule
+module leaf;
+endmodule
+module cpu;
+  typedef int ty;
+  class cl;
+  endclass
+  leaf inst ();
+  if (1) begin : blk
+    wire w;
+  end
+  genvar gv;
+endmodule
+bind cpu probe p1 (.a(ty));
+bind cpu probe p2 (.a(cl));
+bind cpu probe p3 (.a(inst));
+bind cpu probe p4 (.a(blk));
+bind cpu probe p5 (gv);
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 5U);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "bind port connection 'v' references undeclared "
-                            "signal 'g'",
-                            9, "23.11"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "undeclared signal 'h'", 10,
+                            "references undeclared signal 'ty'", 15, "23.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "references undeclared signal 'cl'", 16, "23.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "references undeclared signal 'inst'", 17,
                             "23.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "references undeclared signal 'blk'", 18, "23.11"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "references undeclared signal 'gv'", 19, "23.11"));
 }
 
 TEST(BindVisibility, ABoundInstancesParameterIsNoConstantOutsideIt) {

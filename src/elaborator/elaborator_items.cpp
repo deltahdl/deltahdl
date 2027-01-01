@@ -125,7 +125,12 @@ bool Elaborator::MaybeCreateImplicitNet(std::string_view name, SourceLoc loc,
   if (IsParamDeclared(name, mod, gen_prefix_scopes_)) return true;
   if (UnitDeclaresData(unit_, name, loc)) return true;
   if (UnitDeclaresConstant(unit_, name, loc)) return true;
-  if (ImportBringsInSignal(mod, unit_, name, true)) return true;
+  if (ImportBringsInSignal(mod, unit_, name)) return true;
+  return CreateImplicitNet(name, loc, mod);
+}
+
+bool Elaborator::CreateImplicitNet(std::string_view name, SourceLoc loc,
+                                   RtlirModule* mod) {
   if (mod->default_nettype == NetType::kNone) {
     diag_.Error(loc,
                 std::format("implicit net '{}' forbidden by "

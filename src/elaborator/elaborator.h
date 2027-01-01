@@ -451,8 +451,13 @@ class Elaborator : public ElaboratorClassRules {
                          RtlirPortBinding& binding);
 
   void BindOneWildcardPort(const PortBindScope& scope, const RtlirPort& port);
+  ImplicitPortTarget TargetSeen(const PortBindScope& scope,
+                                std::string_view name, ImportsSeen imports);
   ImplicitPortTarget TargetNamed(const PortBindScope& scope,
                                  std::string_view name, bool is_wildcard);
+  void SettleNamesOfABind(const PortBindScope& scope,
+                          const ExplicitPortBind& bind);
+  bool IsInReachOfTheTarget(const PortBindScope& scope, std::string_view name);
   void NameTarget(Expr* name, const ImplicitPortTarget& target);
   void BindWildcardDeclaredPort(const PortBindScope& scope,
                                 const RtlirPort& port,
@@ -606,6 +611,8 @@ class Elaborator : public ElaboratorClassRules {
   void RefoldChildOverrides(RtlirModule* mod, const ScopeMap& mod_scope);
   bool MaybeCreateImplicitNet(std::string_view name, SourceLoc loc,
                               RtlirModule* mod);
+  bool CreateImplicitNet(std::string_view name, SourceLoc loc,
+                         RtlirModule* mod);
   bool DeclaresNetOrVariable(std::string_view name) const;
   bool NamesNet(std::string_view name, SourceLoc loc) const;
   std::unordered_set<std::string_view> NetNamesAt(SourceLoc loc) const;

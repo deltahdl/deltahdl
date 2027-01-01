@@ -24,8 +24,6 @@
 #include "elaborator/elaborator_modport_imports.h"
 #include "elaborator/elaborator_module_inst_internal.h"
 #include "elaborator/elaborator_port_binding_internal.h"
-#include "elaborator/elaborator_scope_rules_names.h"
-#include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/unit_scope_switch.h"
 #include "parser/ast_design.h"
@@ -296,70 +294,6 @@ void Elaborator::WalkForBind(RtlirModule* mod, const std::string& hier_path,
   }
 }
 
-static bool TargetHasSignal(const RtlirModule* target, std::string_view name) {
-  for (const auto& v : target->variables)
-    if (v.name == name) return true;
-  for (const auto& n : target->nets)
-    if (n.name == name) return true;
-  for (const auto& p : target->ports)
-    if (p.name == name) return true;
-  return false;
-}
-
-static bool TargetReferencesName(const RtlirModule* target,
-                                 std::string_view name) {
-  if (std::ranges::any_of(target->assigns, [name](const RtlirContAssign& ca) {
-        return ExprContainsIdent(ca.lhs, name) ||
-               ExprContainsIdent(ca.rhs, name);
-      })) {
-    return true;
-  }
-  std::vector<const Expr*> reads;
-  for (const auto& proc : target->processes) {
-    CollectProcRhsIdents(proc.body, {}, reads);
-  }
-  return std::ranges::any_of(
-      reads, [name](const Expr* read) { return read->text == name; });
-}
-
-static bool TargetSeesSignal(const RtlirModule* target,
-                             const CompilationUnit* unit,
-                             std::string_view name) {
-  return TargetHasSignal(target, name) ||
-         ImportBringsInSignal(target, unit, name, false) ||
-         (ImportBringsInSignal(target, unit, name, true) &&
-          TargetReferencesName(target, name));
-}
-
-struct BindConnScopes {
-  const RtlirModule* target;
-  const ModuleDecl* bound;
-  const CompilationUnit* unit;
-};
-
-static bool ValidateBindPortConnections(const BindDirective* bd,
-                                        const ModuleItem* item,
-                                        const BindConnScopes& scopes,
-                                        DiagEngine& diag) {
-  const RtlirModule* target = scopes.target;
-  const ModuleDecl* bound = scopes.bound;
-  for (size_t i = 0; i < item->inst_ports.size(); ++i) {
-    auto [pname, conn_expr] = item->inst_ports[i];
-    if (!conn_expr || conn_expr->kind != ExprKind::kIdentifier) continue;
-    if (pname.empty() && i < bound->ports.size()) pname = bound->ports[i].name;
-    auto name = conn_expr->text;
-    if (!TargetSeesSignal(target, scopes.unit, name)) {
-      diag.Error(bd->loc,
-                 std::format("bind port connection '{}' references "
-                             "undeclared signal '{}' in target scope '{}'",
-                             pname, name, target->name),
-                 Subclause("23.11"));
-      return false;
-    }
-  }
-  return true;
-}
-
 static InterfaceInstTypes InterfacesOf(const RtlirModule& target) {
   InterfaceInstTypes interfaces;
   for (const RtlirModuleInst& child : target.children) {
@@ -404,11 +338,6 @@ const ModuleDecl* Elaborator::CreateBoundInstance(BindDirective* bd,
                             "existing name in target scope '{}'",
                             item->inst_name, target->name),
                 Subclause("23.11"));
-    return nullptr;
-  }
-
-  if (!ValidateBindPortConnections(bd, item, {target, child_decl, unit_},
-                                   diag_)) {
     return nullptr;
   }
 

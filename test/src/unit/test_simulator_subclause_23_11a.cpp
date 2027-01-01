@@ -105,7 +105,7 @@ TEST(BindInstantiation, TargetsAtDifferentDepthsEachTakeTheBind) {
             "1 2\n");
 }
 
-TEST(BindInstantiation, DISABLED_AParameterOfTheTargetIsAnActual) {
+TEST(BindInstantiation, AParameterOfTheTargetIsAnActual) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chk(input var int v);\n"
                        "  initial #1 $display(\"%0d\", v);\n"
@@ -121,7 +121,7 @@ TEST(BindInstantiation, DISABLED_AParameterOfTheTargetIsAnActual) {
             "4\n");
 }
 
-TEST(BindInstantiation, DISABLED_AnInterfaceInstanceOfTheTargetIsAnActual) {
+TEST(BindInstantiation, AnInterfaceInstanceOfTheTargetIsAnActual) {
   SimFixture f;
   EXPECT_EQ(RunCapture("bind t one u(s);\n"
                        "interface ifc; int a = 4; endinterface\n"
@@ -520,7 +520,7 @@ bind t c u(.clk(clk), .s(s));
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(BoundCheckerRun, DISABLED_AFormalTakesTheTargetsSequenceInOrder) {
+TEST(BoundCheckerRun, AFormalTakesTheTargetsSequenceInOrder) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(module cpu;
   checker k(logic clk, sequence s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
@@ -536,7 +536,7 @@ bind cpu k u(clk, s);
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(BoundCheckerRun, DISABLED_AFormalTakesTheTargetsProperty) {
+TEST(BoundCheckerRun, AFormalTakesTheTargetsProperty) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(module cpu;
   checker k(logic clk, property s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
@@ -552,7 +552,7 @@ bind cpu k u(clk, s);
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(BoundCheckerRun, DISABLED_AnEventFormalTakesTheTargetsClockingBlock) {
+TEST(BoundCheckerRun, AnEventFormalTakesTheTargetsClockingBlock) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(module cpu;
   checker k(event e, logic a); a1: assert property (@(e) a) $display("pass"); else $display("fail"); endchecker

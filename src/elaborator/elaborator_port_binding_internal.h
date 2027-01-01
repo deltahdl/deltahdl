@@ -122,7 +122,7 @@ struct ConnectedSignalType {
 ConnectedSignalType TypeOfSignal(std::string_view name, const RtlirModule& mod);
 
 bool ImportBringsInSignal(const RtlirModule* mod, const CompilationUnit* unit,
-                          std::string_view name, bool wildcard_counts);
+                          std::string_view name);
 
 bool PortAndSignalDiffer(const RtlirPort& port, std::string_view name,
                          const RtlirModule* parent);

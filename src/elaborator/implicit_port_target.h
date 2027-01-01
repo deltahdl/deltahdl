@@ -27,6 +27,8 @@ struct ImplicitPortTarget {
   [[nodiscard]] bool Found() const { return kind != Kind::kNone; }
 };
 
+enum class ImportsSeen : uint8_t { kAll, kClaimed };
+
 struct ImplicitTargetScope {
   const RtlirModule& mod;
   const GenBlockPrefixes& blocks;

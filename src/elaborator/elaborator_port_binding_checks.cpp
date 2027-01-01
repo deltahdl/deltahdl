@@ -385,10 +385,10 @@ static bool PackageDeclaresSignal(const CompilationUnit* unit,
 }
 
 bool ImportBringsInSignal(const RtlirModule* mod, const CompilationUnit* unit,
-                          std::string_view name, bool wildcard_counts) {
+                          std::string_view name) {
   return std::ranges::any_of(mod->imports, [&](const RtlirImport& imp) {
-    bool names_it = imp.is_wildcard ? wildcard_counts : imp.item_name == name;
-    return names_it && imp.scope_prefix.empty() &&
+    return (imp.is_wildcard || imp.item_name == name) &&
+           imp.scope_prefix.empty() &&
            PackageDeclaresSignal(unit, imp.package_name, name);
   });
 }
