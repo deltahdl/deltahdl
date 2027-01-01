@@ -293,4 +293,120 @@ TEST(VirtualInterfaceSim, AnArrayPortAndAGenerateBlockAreReached) {
   EXPECT_EQ(RunCapture(kPortsAndBlocks, f), "3 4 7\n8\n3 4\n6\n8 7 15\n");
 }
 
+void ExpectOutput(const std::string& source, const std::string& output) {
+  SCOPED_TRACE(source);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(source, f), output);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(VirtualInterfaceTypeSim,
+     AnInterfaceNestedInAnInstanceIsAssignedByItsPath) {
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+interface i; j m(); endinterface
+module top;
+  i n();
+  virtual j v;
+  initial begin
+    v = n.m; v.a = 99; $display("%0d", n.m.a);
+  end
+endmodule
+)",
+               "99\n");
+}
+
+TEST(VirtualInterfaceTypeSim, DISABLED_ATypedefsVariableReachesItsInterface) {
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+module top;
+  typedef virtual j u; typedef u t; j m();
+  t v;
+  initial begin
+    v = m; v.a = 99; $display("%0d", m.a);
+  end
+endmodule
+)",
+               "99\n");
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+module top;
+  typedef virtual j t; j m();
+  t v;
+  initial begin
+    v = m; v.a = 99; $display("%0d", m.a);
+  end
+endmodule
+)",
+               "99\n");
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+module top;
+  typedef virtual j t; j m(); t v;
+  virtual j w;
+  initial begin
+    v = m; w = m; #1 v.a = 99; #1 $display("%0d", m.a); w.a = 98;
+    $display("%0d %0d", m.a, v.a); m.a = 5; $display("%0d %0d", v.a, w.a);
+  end
+endmodule
+)",
+               "99\n98 98\n5 5\n");
+}
+
+TEST(VirtualInterfaceTypeSim, DISABLED_ATypeOfAPortsInterfaceReachesIt) {
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+interface i; typedef virtual j t; endinterface
+module sub(i p, j q);
+  typedef p.t t;
+  t v;
+  initial begin
+    v = q; v.a = 99; $display("%0d", q.a);
+  end
+endmodule
+module top; i n(); j m(); sub s(n, m); endmodule
+)",
+               "99\n");
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+interface i; typedef virtual j u; typedef u t; endinterface
+module sub(i p, j q);
+  typedef p.t t;
+  t v;
+  initial begin
+    v = q; v.a = 99; $display("%0d", q.a);
+  end
+endmodule
+module top; i n(); j m(); sub s(n, m); endmodule
+)",
+               "99\n");
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+interface i; typedef virtual j t; endinterface
+module sub(i p);
+  typedef p.t t;
+  t v;
+  initial begin
+    v = top.m; v.a = 99; $display("%0d", top.m.a);
+  end
+endmodule
+module top; i n(); j m(); sub s(n); endmodule
+)",
+               "99\n");
+  ExpectOutput(R"(interface j; logic [6:0] a; endinterface
+module sub(j q);
+  typedef virtual j t;
+  t v;
+  initial begin
+    v = q; v.a = 99; $display("%0d", q.a);
+  end
+endmodule
+module top; j m(); sub s(m); endmodule
+)",
+               "99\n");
+  ExpectOutput(
+      R"(interface i; typedef virtual i vt; logic [6:0] a; typedef vt t;
+endinterface
+module sub(i p);
+  typedef p.t t; t v;
+  initial begin v = p; v.a = 99; $display("%0d", p.a); end
+endmodule
+module top; i n(); sub s(n); endmodule
+)",
+      "99\n");
+}
+
 }  // namespace
