@@ -313,4 +313,65 @@ endmodule
   }
 }
 
+TEST(WildcardConnectionRun, ALabelNoReferenceAheadHasImportedLeavesTheDefault) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef enum {A, B} e_t;
+endpackage
+module k (input var p::e_t A = p::B);
+endmodule
+module unread;
+  import p::*;
+  k u (.*);
+endmodule
+module named_import;
+  import p::A;
+  k u (.*);
+endmodule
+module in_a_block;
+  if (1) begin : g
+    import p::*;
+    k u (.*);
+  end
+endmodule
+module t;
+  unread a ();
+  named_import b ();
+  in_a_block c ();
+  initial #1 $display("%0d %0d %0d", a.u.A, b.u.A, c.g.u.A);
+endmodule
+)",
+                       f),
+            "1 0 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WildcardConnectionRun,
+     DISABLED_ALabelAReferenceAheadHasImportedIsConnected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef enum {A, B} e_t;
+endpackage
+module k (input var p::e_t A = p::B);
+endmodule
+module read_before;
+  import p::*;
+  int n = A;
+  k u (.*);
+endmodule
+module named_connection;
+  import p::*;
+  k u (.A);
+endmodule
+module t;
+  read_before a ();
+  named_connection b ();
+  initial #1 $display("%0d %0d", a.u.A, b.u.A);
+endmodule
+)",
+                       f),
+            "0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
