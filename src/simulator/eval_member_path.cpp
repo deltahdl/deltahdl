@@ -24,6 +24,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
@@ -506,9 +507,13 @@ const StructTypeInfo* StructLayoutOfOperand(const Expr* e, SimContext& ctx) {
 static bool NamedStructRoot(const Expr* access, SimContext& ctx,
                             StructRoot& root, std::string& path) {
   std::string key;
-  if (!MemberChainKey(access, key, path) || StartsAtAClassMember(access, ctx))
+  const bool kIndexed = !MemberChainKey(access, key, path);
+  if ((kIndexed && !HeadNamesAnInstance(access, ctx)) ||
+      StartsAtAClassMember(access, ctx))
     return false;
-  const std::string kName = HierarchicalReferenceName(access);
+  const std::string kName =
+      kIndexed ? EvaluatedHierarchicalPath(access, ctx, ctx.GetArena())
+               : HierarchicalReferenceName(access);
   const size_t kDot = MemberPathSplit(kName, ctx);
   if (kDot == std::string::npos) return false;
   const std::string_view kBase = std::string_view(kName).substr(0, kDot);

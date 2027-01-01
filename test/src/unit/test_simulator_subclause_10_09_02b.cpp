@@ -479,4 +479,92 @@ endmodule
                "1.5 2.5 4\n");
 }
 
+TEST(DefaultNamedThroughAScopeSim, AnInstancesMemberIsGivenWhole) {
+  ExpectOutput(R"(module sub;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  typedef struct { p_t p; int n; } d_t;
+  d_t m, w;
+endmodule
+module t;
+  sub x ();
+  initial begin
+    x.m.p = 8'h25;
+    x.w = '{default: x.m.p};
+    $display("%0h %0h %0h", x.w.p.a, x.w.p.b, x.w.n);
+  end
+endmodule
+)",
+               "2 5 25\n");
+}
+
+TEST(DefaultNamedThroughAScopeSim, ABlocksMemberIsGivenWhole) {
+  ExpectOutput(R"(module t;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  typedef struct { p_t p; int n; } d_t;
+  if (1) begin : g
+    d_t m;
+  end
+  d_t w;
+  initial begin
+    g.m.p = 8'h25;
+    w = '{default: g.m.p};
+    $display("%0h %0h %0h", w.p.a, w.p.b, w.n);
+  end
+endmodule
+)",
+               "2 5 25\n");
+  ExpectOutput(R"(module t;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  typedef struct { p_t p; int n; } d_t;
+  for (genvar i = 0; i < 2; i++) begin : g
+    d_t m;
+  end
+  d_t w;
+  initial begin
+    g[1].m.p = 8'h25;
+    w = '{default: g[1].m.p};
+    $display("%0h %0h %0h", w.p.a, w.p.b, w.n);
+  end
+endmodule
+)",
+               "2 5 25\n");
+}
+
+TEST(DefaultNamedThroughAScopeSim,
+     AnElementAndAMemberOfTheModuleAreGivenWholeToo) {
+  ExpectOutput(R"(module sub;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  typedef struct { p_t p; int n; } d_t;
+  p_t k [2];
+  d_t w;
+endmodule
+module t;
+  sub x ();
+  initial begin
+    x.k[1] = 8'h25;
+    x.w = '{default: x.k[1]};
+    $display("%0h %0h %0h", x.w.p.a, x.w.p.b, x.w.n);
+  end
+endmodule
+)",
+               "2 5 25\n");
+  ExpectOutput(R"(module t;
+  typedef struct packed { bit [3:0] a; bit [3:0] b; } p_t;
+  typedef struct { p_t p; int n; } d_t;
+  typedef struct { d_t d; } o_t;
+  d_t m [2], w;
+  o_t o;
+  p_t k [2];
+  initial begin
+    m[1].p = 8'h25;
+    o.d.p = 8'h25;
+    w = '{default: m[1].p};
+    k = '{default: o.d.p};
+    $display("%0h %0h %0h, %0h %0h", w.p.a, w.p.b, w.n, k[1].a, k[1].b);
+  end
+endmodule
+)",
+               "2 5 25, 2 5\n");
+}
+
 }  // namespace

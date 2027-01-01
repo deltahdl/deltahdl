@@ -277,7 +277,7 @@ NamedOperand AccessedOperand(const Expr* access, SimContext& ctx) {
         NamesTheRunningObject(access->lhs) ? ctx.CurrentThis() : nullptr;
     return PropertyOperand(cls, self, access->rhs->text, ctx);
   }
-  if (const StructFieldInfo* field = ResolveStructMember(access, ctx))
+  if (const StructFieldInfo* field = NamedStructMember(access, ctx))
     return MemberOperand(*field, ctx);
   Arena& arena = ctx.GetArena();
   NamedOperand named =
