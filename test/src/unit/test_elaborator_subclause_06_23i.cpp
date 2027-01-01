@@ -10,6 +10,69 @@
 
 namespace {
 
+TEST(TypeOperatorOperandElaboration,
+     ArraysAndStructuresGiveTheirElementsTypes) {
+  ExpectUnlikeStructuresAt(R"(typedef logic [11:0] w_t;
+typedef struct packed signed { logic [3:0] a; logic [3:0] b; } ps_t;
+typedef ps_t [1:0] pp_t;
+typedef struct { int i; logic [4:0] v; byte y [3]; } us_t;
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  int i;
+  int d [];
+  int q [$];
+  int m [string];
+  int g [2][3];
+  logic [7:0] k;
+  byte b;
+  ps_t ps;
+  pp_t pp;
+  us_t us;
+  c_t #(type(d.size() + i)) a1 = new;
+  c_t #(type(q.size() + i)) a2 = new;
+  c_t #(type(m.num() + i)) a3 = new;
+  c_t #(type(g[0].sum() + i)) a4 = new;
+  c_t #(type(ps + ps)) b1 = new;
+  c_t #(type(pp + pp)) b2 = new;
+  c_t #(type(us.v + us.v)) b3 = new;
+  c_t #(type(us.y[0] + b)) b4 = new;
+  c_t #(type(w_t'(i))) e1 = new;
+  c_t #(type({k, k}[4:2])) e2 = new;
+  c_t #(type($signed(k))) e3 = new;
+  c_t #(int) x1 = new;
+  c_t #(logic signed [7:0]) x2 = new;
+  c_t #(logic [4:0]) x4 = new;
+  c_t #(byte) x5 = new;
+  c_t #(w_t) x6 = new;
+  initial begin
+    a1.s = x1.s;
+    a2.s = x1.s;
+    a3.s = x1.s;
+    a4.s = x1.s;
+    b3.s = x4.s;
+    b4.s = x5.s;
+    e1.s = x6.s;
+    e3.s = x2.s;
+    a1.s = x5.s;
+    a2.s = x5.s;
+    a3.s = x5.s;
+    a4.s = x5.s;
+    b1.s = x6.s;
+    b2.s = x2.s;
+    b3.s = x6.s;
+    b4.s = x1.s;
+    e1.s = x4.s;
+    e2.s = x4.s;
+    e3.s = x5.s;
+  end
+endmodule
+)",
+                           {45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55});
+}
+
 TEST(TypeOperatorOperandElaboration, ASizeCastHasTheSizeItNames) {
   ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
   typedef struct { int a; } s_t;
@@ -214,6 +277,195 @@ endmodule
       "6.18"));
 }
 
+TEST(TypeOperatorOperandElaboration, AWithClausesExpressionGivesTheType) {
+  ExpectUnlikeStructuresAt(R"(package p;
+  logic [6:0] x;
+endpackage
+typedef struct { logic [6:0] v; } u_t;
+typedef int a_t [3];
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  u_t us [3];
+  logic [3:0] r [3];
+  byte g [2][3];
+  function automatic a_t ints();
+    return '{1, 2, 3};
+  endfunction
+  function automatic logic [8:0] wide(int n);
+    return 9'(n);
+  endfunction
+  c_t #(type(r.sum with (item + g[0][1]))) a2 = new;
+  c_t #(type(r.sum with (item + wide(1)))) a3 = new;
+  c_t #(type(r.sum with (item + us[0].v))) a4 = new;
+  c_t #(type(r.sum with (item + p::x))) a5 = new;
+  c_t #(type(r.sum with (item.index))) a6 = new;
+  c_t #(type(ints().sum())) a7 = new;
+  c_t #(type(g.sum with (item.sum()))) a8 = new;
+  c_t #(logic [6:0]) x1 = new;
+  c_t #(logic [7:0]) x2 = new;
+  c_t #(logic [8:0]) x3 = new;
+  c_t #(int) x4 = new;
+  c_t #(byte) x5 = new;
+  initial begin
+    a2.s = x2.s;
+    a3.s = x3.s;
+    a4.s = x1.s;
+    a5.s = x1.s;
+    a6.s = x4.s;
+    a7.s = x4.s;
+    a8.s = x5.s;
+    a2.s = x1.s;
+    a3.s = x1.s;
+    a4.s = x2.s;
+    a5.s = x2.s;
+    a6.s = x5.s;
+    a7.s = x5.s;
+    a8.s = x4.s;
+  end
+endmodule
+)",
+                           {40, 41, 42, 43, 44, 45, 46});
+}
+
+TEST(TypeOperatorOperandElaboration, ALetInstanceOfItsBodysTypeIsAccepted) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  logic [7:0] k;
+  let twice(a) = a + a;
+  c_t #(type(twice(k))) x = new;
+  c_t #(type(twice(k) + k)) y = new;
+  c_t #(logic [7:0]) z = new;
+  c_t #(logic [3:0]) n = new;
+  initial begin
+    x.s = z.s;
+    y.s = z.s;
+  end
+endmodule
+)",
+                           {});
+}
+
+TEST(TypeOperatorOperandElaboration,
+     DISABLED_ALetInstanceIsToldFromAnotherType) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  logic [7:0] k;
+  let twice(a) = a + a;
+  c_t #(type(twice(k))) x = new;
+  c_t #(type(twice(k) + k)) y = new;
+  c_t #(logic [7:0]) z = new;
+  c_t #(logic [3:0]) n = new;
+  initial begin
+    x.s = n.s;
+    y.s = n.s;
+  end
+endmodule
+)",
+                           {13, 14});
+}
+
+TEST(TypeOperatorOperandElaboration,
+     AnOperandOfAnUndeclaredPackageIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrc(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  logic [7:0] k;
+  c_t #(type(gone::x + k)) x = new;
+  c_t #(int) y = new;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved package or scope 'gone'",
+                            7, "26.3"));
+}
+
+TEST(TypeOperatorOperandElaboration, AnOperandOfUnknownShapeIsNotJudged) {
+  ExpectUnlikeStructuresAt(
+      R"(typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+typedef struct { int i; byte z [$bits(p_t)]; } zs_t;
+typedef int ia_t [4];
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  zs_t zs;
+  bit b;
+  logic [127:0] w;
+  int i;
+  c_t #(type(b ? zs : zs)) a1 = new;
+  c_t #(type(b ? zs : zs)) b1 = new;
+  c_t #(type(ia_t'(w).sum() + i)) a2 = new;
+  c_t #(int) b2 = new;
+  initial begin
+    a1.s = b1.s;
+    a2.s = b2.s;
+  end
+endmodule
+)",
+      {});
+}
+
+TEST(TypeOperatorOperandElaboration, AnOperandMayStartAtAnExpression) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  logic [7:0] k;
+  int i;
+  c_t #(type({k, k}[2])) a1 = new;
+  c_t #(type(string'("ab").len() + i)) a2 = new;
+  c_t #(logic) b1 = new;
+  c_t #(int) b2 = new;
+  c_t #(logic [7:0]) n1 = new;
+  c_t #(byte) n2 = new;
+  initial begin
+    a1.s = b1.s;
+    a2.s = b2.s;
+    a1.s = n1.s;
+    a2.s = n2.s;
+  end
+endmodule
+)",
+                           {17, 18});
+}
+
+TEST(TypeOperatorOperandElaboration, ACastToANamedTypeHasThatType) {
+  ExpectUnlikeStructuresAt(R"(typedef logic [11:0] w_t;
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  logic [3:0] k;
+  int i;
+  c_t #(type(w_t'(i) + k)) x = new;
+  c_t #(w_t) y = new;
+  c_t #(int) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {14});
+}
+
 TEST(TypeOperatorOperandElaboration, AnIndexLocatorGivesAQueueOfTheIndexType) {
   ExpectUnlikeStructuresAt(R"(typedef int i3_t [3];
 typedef int iq_t [$];
@@ -298,6 +550,24 @@ endmodule
                            {19, 20});
 }
 
+TEST(TypeOperatorOperandElaboration, NewIsNoOperandInAnArgument) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  c_t #(type(new)) x;
+endmodule
+)",
+                                  f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'new' is not an expression and cannot be the "
+                            "operand of the type operator",
+                            6, "A.8.4"));
+}
+
 TEST(TypeOperatorOperandElaboration, AProcessStateAddedToAnIntIsAccepted) {
   ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
   typedef struct { int a; } s_t;
@@ -327,6 +597,22 @@ module t;
 endmodule
 )",
                            {9});
+}
+
+TEST(TypeOperatorOperandElaboration, ACastToATypeAsWideAsAnotherIsAccepted) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module t;
+  logic [7:0] k;
+  typedef logic [$size(k)-1:0] w_t;
+  c_t #(type(w_t'(k) + k)) x = new;
+  c_t #(logic [7:0]) y = new;
+  initial x.s = y.s;
+endmodule
+)",
+                           {});
 }
 
 }  // namespace

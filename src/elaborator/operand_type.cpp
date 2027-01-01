@@ -231,7 +231,7 @@ std::optional<DeclaredValue> OperandTyping::Declared(
   } else if (value.written != nullptr) {
     element = ElementOf(value);
   }
-  if (!element || value.unpacked.size() != value.dims) return std::nullopt;
+  if (!element) return std::nullopt;
   std::vector<Expr*> dims;
   dims.reserve(value.dims);
   for (const UnpackedDimension& dimension : value.unpacked) {
