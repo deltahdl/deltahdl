@@ -723,4 +723,115 @@ endmodule
                   "10.9.1");
 }
 
+TEST(ValueOfAnArrayKeyElaboration, IsHeldToTheInnermostRows) {
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  int a [3][4][2];
+  initial begin
+    a = '{two_t: '{1, 2, 3}};
+    $display("%0d", a[0][0][0]);
+  end
+endmodule
+)",
+      "assignment pattern has 3 elements, but array dimension requires 2", 5,
+      "10.9.1");
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  int a [3][4][2];
+  initial begin
+    a = '{two_t: '{1}};
+    $display("%0d", a[0][0][0]);
+  end
+endmodule
+)",
+      "assignment pattern has 1 elements, but array dimension requires 2", 5,
+      "10.9.1");
+}
+
+TEST(ValueOfAnArrayKeyElaboration, IsHeldToTheRowsRightBelow) {
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  int a [3][2];
+  initial begin
+    a = '{two_t: '{1, 2, 3}};
+    $display("%0d", a[0][0]);
+  end
+endmodule
+)",
+      "assignment pattern has 3 elements, but array dimension requires 2", 5,
+      "10.9.1");
+}
+
+TEST(ValueOfAnArrayKeyElaboration, IsHeldToAMember) {
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{two_t: '{1, 2, 3}, byte: 3};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+      "assignment pattern has 3 elements, but array dimension requires 2", 6,
+      "10.9.1");
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{two_t: '{1}, byte: 3};
+    $display("%0d", m.n);
+  end
+endmodule
+)",
+      "assignment pattern has 1 elements, but array dimension requires 2", 6,
+      "10.9.1");
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t m = '{two_t: '{1, 2, 3}, byte: 3};
+  initial $display("%0d", m.n);
+endmodule
+)",
+      "assignment pattern has 3 elements, but array dimension requires 2", 4,
+      "10.9.1");
+}
+
+TEST(ValueOfAnArrayKeyElaboration, IsHeldToAMemberFurtherIn) {
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  typedef struct { int c [2]; byte n; } d_t;
+  d_t r [2];
+  initial begin
+    r = '{two_t: '{1, 2, 3}, byte: 3};
+    $display("%0d", r[1].n);
+  end
+endmodule
+)",
+      "assignment pattern has 3 elements, but array dimension requires 2", 6,
+      "10.9.1");
+  ExpectOneReport(
+      R"(module t;
+  typedef int two_t [2];
+  typedef struct { int c [2]; byte n; } d_t;
+  typedef struct { d_t in; byte k; } o_t;
+  o_t m;
+  initial begin
+    m = '{two_t: '{1, 2, 3}, byte: 3};
+    $display("%0d", m.k);
+  end
+endmodule
+)",
+      "assignment pattern has 3 elements, but array dimension requires 2", 7,
+      "10.9.1");
+}
+
 }  // namespace

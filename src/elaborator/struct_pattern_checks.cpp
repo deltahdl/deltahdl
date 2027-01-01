@@ -18,6 +18,7 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_key_match.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -42,6 +43,13 @@ void CheckPatternCoverage(const std::vector<StructMember>& members,
   }
 }
 
+void CheckArrayItem(const Expr* item, const UnpackedArrayType& type,
+                    const StructPatternTarget& target) {
+  static const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
+  ArrayPatternCheck{target.types, kNoVariables, target.constants, target.diag}
+      .Check(item, type.element, type.dims, target.loc);
+}
+
 void CheckMemberItem(const Expr* item, const StructMember& member,
                      const StructPatternTarget& target) {
   const DataType kType = MemberWrittenType(member);
@@ -49,9 +57,25 @@ void CheckMemberItem(const Expr* item, const StructMember& member,
     CheckStructPatternFor(item, &kType, target);
     return;
   }
-  static const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  ArrayPatternCheck{target.types, kNoVariables, target.constants, target.diag}
-      .Check(item, kType, member.unpacked_dims, target.loc);
+  CheckArrayItem(item, {kType, member.unpacked_dims}, target);
+}
+
+void CheckArrayKeyValues(const Expr* pattern,
+                         const std::vector<StructMember>& members,
+                         const std::unordered_set<std::string_view>& seen,
+                         const StructPatternTarget& target) {
+  const TypeKeyScope kScope{target.types, target.constants.of_type};
+  for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
+    const std::string kKey = TypeKeyName(pattern->pattern_keys[i]);
+    const UnpackedArrayType kArray = ArrayTypeOfKey(kKey, target.types);
+    if (kArray.dims.empty()) continue;
+    const bool kSetsAMember =
+        std::ranges::any_of(members, [&](const StructMember& m) {
+          return !seen.contains(m.name) &&
+                 TypeKeyReachesMember(kKey, m, kScope);
+        });
+    if (kSetsAMember) CheckArrayItem(pattern->elements[i], kArray, target);
+  }
 }
 
 void CheckPatternKeys(const Expr* pattern,
@@ -91,6 +115,7 @@ void CheckPatternKeys(const Expr* pattern,
           Subclause("10.9.2"));
     }
   }
+  CheckArrayKeyValues(pattern, members, seen, target);
   if (!has_default) CheckPatternCoverage(members, seen, type_keys, target);
 }
 

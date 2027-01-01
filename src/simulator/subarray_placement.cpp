@@ -330,6 +330,20 @@ SubarrayChoice ChooseNonIndexItem(const Expr* pattern, const SubarrayType& sub,
   return {std::nullopt, false, false};
 }
 
+bool MatchesARowFurtherDown(const Expr* pattern, const SubarrayType& sub,
+                            SimContext& ctx, Arena& arena) {
+  for (size_t at = 1; at < sub.dims.size(); ++at) {
+    const SubarrayType kRow{sub.dims.subspan(at), sub.leaf, sub.leaf_width,
+                            sub.layout};
+    const bool kMatched =
+        std::ranges::any_of(pattern->pattern_keys, [&](const Expr* key) {
+          return TypedefMatches(PatternKeyTypeName(key, ctx), kRow, ctx, arena);
+        });
+    if (kMatched) return true;
+  }
+  return false;
+}
+
 Expr* NonIndexPattern(const Expr* pattern, SimContext& ctx, Arena& arena) {
   auto* out = arena.Create<Expr>(*pattern);
   out->pattern_keys.clear();
@@ -407,7 +421,11 @@ SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
                              SimContext& ctx, Arena& arena) {
   const SubarrayChoice kChoice = ChooseNonIndexItem(pattern, sub, ctx, arena);
   const bool kMatched = kChoice.item && (!kChoice.spread || kChoice.by_type);
-  if (sub.layout != nullptr && !kMatched && PatternHasTypeKey(pattern, ctx)) {
+  const bool kHoldsMembers =
+      sub.layout != nullptr && !kMatched && PatternHasTypeKey(pattern, ctx);
+  const bool kHoldsRows =
+      !kChoice.by_type && MatchesARowFurtherDown(pattern, sub, ctx, arena);
+  if (kHoldsMembers || kHoldsRows) {
     return {NonIndexPattern(pattern, ctx, arena),
             false,
             sub.leaf_width,

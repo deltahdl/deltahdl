@@ -21,6 +21,15 @@ bool IsTypeKey(std::string_view key, const TypedefMap& typedefs);
 bool TypeKeyMatchesType(std::string_view key, const UnpackedArrayType& type,
                         const TypeKeyScope& scope);
 
+UnpackedArrayType ArrayTypeOfKey(std::string_view key,
+                                 const TypeShapeTables& types);
+
+bool TypeKeyReachesType(std::string_view key, const UnpackedArrayType& type,
+                        const TypeKeyScope& scope);
+
+bool TypeKeyReachesMember(std::string_view key, const StructMember& member,
+                          const TypeKeyScope& scope);
+
 bool TypeKeysCoverType(std::span<const std::string_view> keys,
                        const UnpackedArrayType& type,
                        const TypeKeyScope& scope);

@@ -175,12 +175,12 @@ static CoveringKeys CoveringKeysOf(const ArrayPatternCheck& check,
   return keys;
 }
 
-static std::vector<Expr*> UnpackedDimsBelow(std::span<const PatternDim> dims) {
-  std::vector<Expr*> below;
-  for (const PatternDim& dim : dims.subspan(1)) {
-    if (!dim.packed) below.push_back(dim.written);
+static std::vector<Expr*> UnpackedDimsOf(std::span<const PatternDim> dims) {
+  std::vector<Expr*> unpacked;
+  for (const PatternDim& dim : dims) {
+    if (!dim.packed) unpacked.push_back(dim.written);
   }
-  return below;
+  return unpacked;
 }
 
 static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
@@ -196,7 +196,7 @@ static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
   if (kKeys.has_default || (dim.packed && !kKeys.types.empty())) return;
   const std::vector<std::string_view> kTypes(kKeys.types.begin(),
                                              kKeys.types.end());
-  if (TypeKeysCoverType(kTypes, {elem_type, UnpackedDimsBelow(dims)},
+  if (TypeKeysCoverType(kTypes, {elem_type, UnpackedDimsOf(dims.subspan(1))},
                         {check.types, check.constants.of_type}))
     return;
   if (static_cast<int64_t>(kKeys.indexes.size()) + kKeys.unidentified <
@@ -300,11 +300,18 @@ static void CheckKeyedItems(const ArrayPatternCheck& check, const Expr* pattern,
                             std::span<const PatternDim> inner, SourceLoc loc) {
   const StructPatternTarget kTarget{check.types, check.constants, loc,
                                     check.diag};
+  const UnpackedArrayType kPart{elem_type, UnpackedDimsOf(inner)};
+  const TypeKeyScope kScope{check.types, check.constants.of_type};
   for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
     const Expr* item = pattern->elements[i];
-    if (!CheckStructKeyValue(item, TypeKeyName(pattern->pattern_keys[i]),
-                             kTarget))
+    const std::string kKey = TypeKeyName(pattern->pattern_keys[i]);
+    if (CheckStructKeyValue(item, kKey, kTarget)) continue;
+    const UnpackedArrayType kArray = ArrayTypeOfKey(kKey, check.types);
+    if (kArray.dims.empty()) {
       CheckPatternItem(check, item, elem_type, inner, loc);
+    } else if (TypeKeyReachesType(kKey, kPart, kScope)) {
+      check.Check(item, kArray.element, kArray.dims, loc);
+    }
   }
 }
 

@@ -89,10 +89,15 @@ bool IsTypeKey(std::string_view key, const TypedefMap& typedefs) {
   return IsTypeKeyword(key) || typedefs.count(key) != 0;
 }
 
+UnpackedArrayType ArrayTypeOfKey(std::string_view key,
+                                 const TypeShapeTables& types) {
+  return WithTypedefDims(TypeNameToDataType(key), {}, types);
+}
+
 bool TypeKeyMatchesType(std::string_view key, const UnpackedArrayType& type,
                         const TypeKeyScope& scope) {
   return UnpackedArrayTypesMatch(
-             WithTypedefDims(TypeNameToDataType(key), {}, scope.types),
+             ArrayTypeOfKey(key, scope.types),
              WithTypedefDims(type.element, type.dims, scope.types), scope.types,
              scope.constants,
              [&scope](const DataType& a, const DataType& b) {
@@ -101,11 +106,9 @@ bool TypeKeyMatchesType(std::string_view key, const UnpackedArrayType& type,
       .value_or(true);
 }
 
-bool TypeKeysCoverType(std::span<const std::string_view> keys,
-                       const UnpackedArrayType& type,
-                       const TypeKeyScope& scope) {
-  UnpackedArrayType part =
-      WithTypedefDims(type.element, type.dims, scope.types);
+static bool MatchesAtSomeDepth(std::span<const std::string_view> keys,
+                               UnpackedArrayType& part,
+                               const TypeKeyScope& scope) {
   const auto kMatchesPart = [&](std::string_view key) {
     return TypeKeyMatchesType(key, part, scope);
   };
@@ -114,11 +117,49 @@ bool TypeKeysCoverType(std::span<const std::string_view> keys,
     part.dims.erase(part.dims.begin());
     matched = std::ranges::any_of(keys, kMatchesPart);
   }
-  if (matched) return true;
+  return matched;
+}
+
+static const DataType* StructureOf(const UnpackedArrayType& part,
+                                   const TypeKeyScope& scope) {
   std::vector<std::string_view> names;
   const DataType* own =
       FollowTypedefs(part.element, scope.types.typedefs, names);
-  return own != nullptr && own->kind == DataTypeKind::kStruct &&
+  return own != nullptr && own->kind == DataTypeKind::kStruct ? own : nullptr;
+}
+
+static UnpackedArrayType TypeOfMember(const StructMember& member) {
+  return {MemberWrittenType(member),
+          {member.unpacked_dims.begin(),
+           member.unpacked_dims.end() -
+               static_cast<std::ptrdiff_t>(member.adopted_unpacked_dims)}};
+}
+
+bool TypeKeyReachesType(std::string_view key, const UnpackedArrayType& type,
+                        const TypeKeyScope& scope) {
+  UnpackedArrayType part =
+      WithTypedefDims(type.element, type.dims, scope.types);
+  if (MatchesAtSomeDepth({&key, 1}, part, scope)) return true;
+  const DataType* own = StructureOf(part, scope);
+  return own != nullptr &&
+         std::ranges::any_of(own->struct_members, [&](const StructMember& m) {
+           return TypeKeyReachesMember(key, m, scope);
+         });
+}
+
+bool TypeKeyReachesMember(std::string_view key, const StructMember& member,
+                          const TypeKeyScope& scope) {
+  return TypeKeyReachesType(key, TypeOfMember(member), scope);
+}
+
+bool TypeKeysCoverType(std::span<const std::string_view> keys,
+                       const UnpackedArrayType& type,
+                       const TypeKeyScope& scope) {
+  UnpackedArrayType part =
+      WithTypedefDims(type.element, type.dims, scope.types);
+  if (MatchesAtSomeDepth(keys, part, scope)) return true;
+  const DataType* own = StructureOf(part, scope);
+  return own != nullptr &&
          std::ranges::all_of(own->struct_members, [&](const StructMember& m) {
            return TypeKeysCoverMember(keys, m, scope);
          });
@@ -127,11 +168,7 @@ bool TypeKeysCoverType(std::span<const std::string_view> keys,
 bool TypeKeysCoverMember(std::span<const std::string_view> keys,
                          const StructMember& member,
                          const TypeKeyScope& scope) {
-  const std::vector<Expr*> kOwnDims(
-      member.unpacked_dims.begin(),
-      member.unpacked_dims.end() -
-          static_cast<std::ptrdiff_t>(member.adopted_unpacked_dims));
-  return TypeKeysCoverType(keys, {MemberWrittenType(member), kOwnDims}, scope);
+  return TypeKeysCoverType(keys, TypeOfMember(member), scope);
 }
 
 }  // namespace delta
