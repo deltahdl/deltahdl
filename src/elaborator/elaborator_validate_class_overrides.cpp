@@ -5,12 +5,10 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "common/source_loc.h"
 #include "elaborator/class_member_names.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/declared_classes.h"

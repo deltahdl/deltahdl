@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "common/source_loc.h"
 #include "elaborator/class_ancestry.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_kind.h"
