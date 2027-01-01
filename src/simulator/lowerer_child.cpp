@@ -26,11 +26,15 @@
 #include "simulator/class_object.h"
 #include "simulator/disable_scope.h"
 #include "simulator/dpi_export.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
+#include "simulator/expr_walk.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/net.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/switch_network.h"
 #include "simulator/unit_scopes.h"
@@ -104,29 +108,9 @@ static void CreateChildModuleNets(const std::string& inst_prefix,
 }
 
 struct AliasBit {
-  Net* net;
-  uint32_t offset;
+  Net* net = nullptr;
+  uint32_t offset = 0;
 };
-
-static std::optional<std::pair<int64_t, int64_t>> AliasSelectOffsets(
-    const Expr* sel, const Variable& var, SimContext& ctx, Arena& arena) {
-  auto value = [&](const Expr* e) {
-    return SelectBoundValue(EvalExpr(e, ctx, arena));
-  };
-  int64_t first = value(sel->index);
-  int64_t second = first;
-  if (sel->is_part_select_plus || sel->is_part_select_minus) {
-    int64_t width = value(sel->index_end);
-    second = sel->is_part_select_plus ? first + width - 1 : first - width + 1;
-  } else if (sel->index_end != nullptr) {
-    second = value(sel->index_end);
-  }
-  PackedRange range = var.DeclaredRange();
-  if (!range.Contains(first) || !range.Contains(second)) return std::nullopt;
-  int64_t a = range.OffsetOf(first);
-  int64_t b = range.OffsetOf(second);
-  return std::make_pair(std::min(a, b), std::max(a, b));
-}
 
 struct AliasScope {
   const std::string& inst_prefix;
@@ -155,22 +139,76 @@ std::string GenBlockObjectKey(const std::string& inst_prefix,
   return inst_prefix + std::string(name);
 }
 
+struct NetSpan {
+  Net* net;
+  uint32_t low;
+  uint32_t width;
+  const StructTypeInfo* layout;
+  uint32_t missing_low = 0;
+};
+
+static std::optional<NetSpan> WholeNet(const std::string& key,
+                                       SimContext& ctx) {
+  Net* net = ctx.FindNet(key);
+  if (net == nullptr) return std::nullopt;
+  return NetSpan{net, 0, net->resolved->value.width,
+                 ctx.GetVariableStructType(key)};
+}
+
+static Expr* NetOperandByKey(const Expr* e, const AliasScope& scope,
+                             SimContext& ctx, Arena& arena) {
+  auto* keyed = arena.Create<Expr>(*e);
+  if (e->kind == ExprKind::kSelect) {
+    keyed->base = NetOperandByKey(e->base, scope, ctx, arena);
+    return keyed;
+  }
+  const bool kIsPath = e->kind == ExprKind::kMemberAccess;
+  const std::string kKey = GenBlockObjectKey(
+      scope.inst_prefix, scope.gen_blocks,
+      kIsPath ? EvaluatedHierarchicalPath(e, ctx, arena) : e->text, ctx);
+  if (kIsPath && ctx.FindNet(kKey) == nullptr) {
+    keyed->lhs = NetOperandByKey(e->lhs, scope, ctx, arena);
+    return keyed;
+  }
+  keyed->kind = ExprKind::kIdentifier;
+  keyed->text = *arena.Create<std::string>(kKey);
+  return keyed;
+}
+
+static std::optional<NetSpan> SpanOfNetOperand(const Expr* e, SimContext& ctx,
+                                               Arena& arena) {
+  if (e->kind == ExprKind::kIdentifier)
+    return WholeNet(std::string(e->text), ctx);
+  if (e->kind == ExprKind::kMemberAccess) {
+    const std::optional<NetSpan> kWhole = SpanOfNetOperand(e->lhs, ctx, arena);
+    if (!kWhole || kWhole->layout == nullptr) return std::nullopt;
+    const StructFieldInfo& field =
+        *FindStructField(kWhole->layout, e->rhs->text);
+    return NetSpan{kWhole->net, kWhole->low + field.bit_offset, field.width,
+                   field.nested};
+  }
+  const std::optional<NetSpan> kWhole = SpanOfNetOperand(e->base, ctx, arena);
+  if (!kWhole) return std::nullopt;
+  std::string element;
+  if (BuildCompoundLhsName(e, ctx, arena, element)) {
+    if (Net* net = ctx.FindNet(element)) {
+      return NetSpan{net, 0, net->resolved->value.width, kWhole->layout};
+    }
+  }
+  const PartSelectBits kBits = PackedSelectWindow(e, kWhole->width, ctx, arena);
+  return NetSpan{kWhole->net, kWhole->low + kBits.lo, kBits.width,
+                 kWhole->layout, kBits.src_lo};
+}
+
 static bool AppendNetOperandBits(const Expr* e, const AliasScope& scope,
                                  SimContext& ctx, Arena& arena,
                                  std::vector<AliasBit>& out) {
-  const Expr* base = e->kind == ExprKind::kSelect ? e->base : e;
-  if (base == nullptr || base->kind != ExprKind::kIdentifier) return false;
-  Net* net = ctx.FindNet(
-      GenBlockObjectKey(scope.inst_prefix, scope.gen_blocks, base->text, ctx));
-  if (net == nullptr || net->resolved == nullptr) return false;
-  std::pair<int64_t, int64_t> span{0, net->resolved->value.width - 1};
-  if (e->kind == ExprKind::kSelect) {
-    auto offsets = AliasSelectOffsets(e, *net->resolved, ctx, arena);
-    if (!offsets) return false;
-    span = *offsets;
-  }
-  for (int64_t off = span.second; off >= span.first; --off)
-    out.push_back({net, static_cast<uint32_t>(off)});
+  const std::optional<NetSpan> kSpan =
+      SpanOfNetOperand(NetOperandByKey(e, scope, ctx, arena), ctx, arena);
+  if (!kSpan) return false;
+  for (uint32_t i = kSpan->width; i-- > 0;)
+    out.push_back({kSpan->net, kSpan->low + i});
+  out.resize(out.size() + kSpan->missing_low);
   return true;
 }
 
@@ -195,7 +233,9 @@ static std::map<std::pair<Net*, Net*>, AliasBitMap> JoinedBitMaps(
   for (size_t pos = 0; pos < operands.front().size(); ++pos) {
     for (const auto& x : operands) {
       for (const auto& y : operands) {
-        if (x[pos].net == y[pos].net) continue;
+        if (x[pos].net == y[pos].net || x[pos].net == nullptr ||
+            y[pos].net == nullptr)
+          continue;
         maps[{x[pos].net, y[pos].net}].emplace_back(x[pos].offset,
                                                     y[pos].offset);
       }
@@ -466,6 +506,16 @@ static void CollectFullPathActuals(const RtlirModuleInst& inst,
   }
 }
 
+static void CollectJoinedPaths(const Expr* conn, const std::string& prefix,
+                               SimContext& ctx,
+                               std::vector<std::string>& paths) {
+  ForEachSubExpr(conn, [&](const Expr* sub) {
+    if (sub->kind == ExprKind::kMemberAccess)
+      paths.push_back(prefix +
+                      EvaluatedHierarchicalPath(sub, ctx, ctx.GetArena()));
+  });
+}
+
 static const RtlirModuleInst* UnplacedPathTarget(
     const std::vector<std::string>& paths, const std::string& prefix,
     const std::vector<RtlirModuleInst>& siblings,
@@ -493,6 +543,10 @@ void Lowerer::LowerChildModules(const RtlirModule* mod) {
     placed[i] = true;
     std::vector<std::string> paths;
     CollectFullPathActuals(children[i], ctx_, paths);
+    for (const RtlirPortBinding& binding : children[i].port_bindings) {
+      if (binding.direction == Direction::kInout)
+        CollectJoinedPaths(binding.connection, inst_prefix_, ctx_, paths);
+    }
     size_t index = 0;
     for (;;) {
       const RtlirModuleInst* ahead =

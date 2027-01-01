@@ -541,4 +541,88 @@ endmodule
   });
 }
 
+TEST(InoutConnectedToAPartOfANet, IsJoinedToIt) {
+  ExpectEachPrints({
+      {R"(module mid(inout wire [7:0] w);
+endmodule
+module t;
+  wire struct packed {logic [7:0] hi; logic [7:0] lo;} s;
+  assign s = {8'hA5, 8'hzz};
+  mid m(.w(s.hi));
+  mid n(.w(s.lo));
+  initial #1 $display("%h %h %h", m.w, n.w, s.hi);
+endmodule
+)",
+       "a5 zz a5\n"},
+      {R"(module mid(inout wire [7:0] w);
+  assign w = 8'hA5;
+endmodule
+module low(inout wire [3:0] w);
+  assign w = 4'h5;
+endmodule
+module t;
+  typedef struct packed {logic [7:0] hi; logic [7:0] lo;} two;
+  wire struct packed {two in; logic [7:0] rest;} s;
+  wire two r;
+  mid m(.w(r.lo));
+  low n(.w(s.in.hi[7:4]));
+  initial #1 $display("%h %h", r, s[23:20]);
+endmodule
+)",
+       "zza5 5\n"},
+      {R"(module mid(inout wire [7:0] w);
+  assign w = 8'hA5;
+endmodule
+module t;
+  wire [7:0] x [0:1];
+  wire [1:0][7:0] y;
+  mid m(.w(x[1]));
+  mid n(.w(y[0]));
+  initial #1 $display("%h %h %h", x[0], x[1], y[0]);
+endmodule
+)",
+       "zz a5 a5\n"},
+      {R"(module mid(inout wire [7:0] w);
+  assign w = 8'hA5;
+endmodule
+module t;
+  typedef struct packed {logic [7:0] hi; logic [7:0] lo;} two;
+  wire two [1:0] y;
+  mid m(.w(y[0].hi));
+  mid n(.w(y[1].lo));
+  initial #1 $display("%h %h", y[1], y[0]);
+endmodule
+)",
+       "zza5 a5zz\n"},
+      {R"(module mid(inout wire [7:0] w);
+  assign w = 8'hA5;
+endmodule
+module holder;
+  wire [7:0] n;
+  wire struct packed {logic [3:0] hi; logic [3:0] lo;} s;
+endmodule
+module t;
+  holder early();
+  mid m(.w(early.n));
+  mid k(.w({late.n[3:0], late.n[7:4]}));
+  mid l(.w({first.s.lo, first.s.hi}));
+  holder late(), first();
+  initial #1 $display("%h %h %h", early.n, late.n, first.s.hi);
+endmodule
+)",
+       "a5 5a 5\n"},
+      {R"(module mid(inout wire [3:0] w);
+  assign w = 4'b1010;
+endmodule
+module t;
+  wire [3:0] x, y;
+  mid m(.w(x[5:2]));
+  mid n(.w(y[1:-2]));
+  initial #1 $display("%b %b", x, y);
+endmodule
+)",
+       "10zz zz10\n"},
+  });
+}
+
 }  // namespace
