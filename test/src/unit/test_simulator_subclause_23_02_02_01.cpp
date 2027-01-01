@@ -767,4 +767,94 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NonAnsiPortExpressionSimulation,
+     AVectorBehindAPortTakesTheSignOfItsNamedType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef logic signed [7:0] octet;
+module c(a[7:0]);
+  input octet a;
+  initial #1 $display("%0d %b", a, a < 0);
+endmodule
+module d({a, b});
+  input octet a, b;
+  initial #2 $display("%0d %b %0d %b", a, a < 0, b, b < 0);
+endmodule
+module e(.p(a));
+  input octet a;
+  initial #3 $display("%0d %b", a, a < 0);
+endmodule
+module t;
+  logic [7:0] k = 253, l = 252;
+  c u(k);
+  d v({k, l});
+  e w(k);
+endmodule
+)",
+                       f),
+            "-3 1\n-3 1 -4 1\n-3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonAnsiPortExpressionSimulation,
+     ABitAndAnOutputSliceLeaveTheirVectorSigned) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef logic signed [7:0] octet;
+typedef logic [7:0] plain;
+module c(a[7], k[7]);
+  input octet a;
+  input plain k;
+  logic [8:0] w, v;
+  initial begin
+    #1 w = a;
+    v = k;
+    $display("%b %b", w[8], v[8]);
+  end
+endmodule
+module d(q[7:0]);
+  output octet q;
+  initial begin
+    q = -3;
+    #2 $display("%0d %b", q, q < 0);
+  end
+endmodule
+module t;
+  logic one = 1;
+  wire signed [7:0] q;
+  c u(one, one);
+  d v(q);
+  initial #3 $display("%0d", q);
+endmodule
+)",
+                       f),
+            "1 0\n-3 1\n-3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonAnsiPortExpressionSimulation, AVectorBehindASliceKeepsItsOwnSign) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef logic [7:0] plain;
+module c(a[7:0]);
+  input plain a;
+  initial #1 $display("%0d %b", a, a < 0);
+endmodule
+module d(a[7:0]);
+  input signed [7:0] a;
+  initial #2 $display("%0d %b", a, a < 0);
+endmodule
+module e(a[7:0]);
+  input [7:0] a;
+  initial #3 $display("%0d %b", a, a < 0);
+endmodule
+module t;
+  logic [7:0] k = 253;
+  c u(k);
+  d v(k);
+  e w(k);
+endmodule
+)",
+                       f),
+            "253 0\n-3 1\n253 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -82,7 +82,7 @@ void CreatePortStorage(const std::string& prefix, const RtlirPort& port,
   RtlirPort vector = port;
   vector.width = port.selected_width;
   vector.type_kind = port.declared_type->kind;
-  vector.is_signed = port.declared_type->is_signed;
+  vector.is_signed = port.selected_is_signed;
   CreatePortVariable(
       *arena.Create<std::string>(prefix + std::string(root->text)), vector, ctx,
       arena);

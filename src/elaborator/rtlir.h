@@ -76,6 +76,7 @@ struct RtlirPort {
   Expr* init_value = nullptr;
   Expr* port_expr = nullptr;
   uint32_t selected_width = 0;
+  bool selected_is_signed = false;
   std::vector<ResolvedAttribute> attrs;
   uint32_t num_unpacked_dims = 0;
   std::vector<uint32_t> unpacked_dim_sizes;

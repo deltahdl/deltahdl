@@ -419,6 +419,7 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   RtlirPort rp =
       BuildRtlirPortBase(port, port_is_var, width, ctx.param_scope, ctx.diag);
   rp.is_signed = IsSignedAsAWhole(port.data_type, ctx.typedefs);
+  rp.selected_is_signed = rp.is_signed;
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
   rp.bits_by_selects = BitsBySelects(port.data_type, port.unpacked_dims,
                                      ctx.shapes, ctx.param_scope);
