@@ -160,20 +160,19 @@ std::optional<DataType> OperandTyping::EnumerationOf(
   const DataType* const kBase = places_.arena.Create<DataType>(
       own.enum_base_kind == DataTypeKind::kImplicit ? EnumBaseType(own)
                                                     : EnumBaseAsWritten(own));
-  const ScopedValue kHeld = places_.scopes.TypeOf(*kBase, *value.where);
-  if (kHeld.written == nullptr || !IsPackedVector(*kHeld.written))
-    return std::nullopt;
-  const std::optional<DataType> kVector = VectorOf(kHeld);
+  const std::optional<DeclaredValue> kHeld =
+      Declared(places_.scopes.TypeOf(*kBase, *value.where));
   const PackedLevels kPacked = PackedLevelsOf(value, places_.around);
   const std::optional<PackedRanges> kOuter =
       RangesOf(std::span(kPacked.levels).first(value.packed));
-  if (!kVector || !kOuter) return std::nullopt;
+  if (!kHeld || !kOuter) return std::nullopt;
+  const DataType& base = kHeld->type;
   own.enum_base_name = {};
-  own.enum_base_kind = kVector->kind;
-  own.is_signed = kVector->is_signed;
-  own.packed_dim_left = kVector->packed_dim_left;
-  own.packed_dim_right = kVector->packed_dim_right;
-  own.extra_packed_dims = kVector->extra_packed_dims;
+  own.enum_base_kind = base.kind;
+  own.is_signed = base.is_signed;
+  own.packed_dim_left = base.packed_dim_left;
+  own.packed_dim_right = base.packed_dim_right;
+  own.extra_packed_dims = base.extra_packed_dims;
   own.enum_array_dims.insert(own.enum_array_dims.begin(), kOuter->begin(),
                              kOuter->end());
   return own;

@@ -85,6 +85,31 @@ endmodule
                            {32, 33, 34, 35, 36, 37});
 }
 
+TEST(TypeOperatorOperandElaboration, AnEnumerationIsBasedOnAnExpressionsType) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class g_t #(type P = logic [7:0]);
+  static P k;
+  localparam type B = type(k + k);
+  typedef enum B { G, H } e_t;
+  static e_t e;
+  c_t #(type(e | e)) x = new;
+  c_t #(type(e | e)) y = new;
+  c_t #(logic [3:0]) z = new;
+endclass
+module t;
+  g_t #(logic [5:0]) g = new;
+  initial begin
+    g.x.s = g.y.s;
+    g.x.s = g.z.s;
+  end
+endmodule
+)",
+                           {18});
+}
+
 std::string ChainOfTypes(std::string_view lifetime, int steps,
                          std::string_view second_operand) {
   std::string chain = std::format("  {}P v0;\n", lifetime);
