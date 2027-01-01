@@ -712,6 +712,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/expression_spelling.cpp
     elaborator/final_param_values.cpp
     elaborator/unpacked_array_type.cpp
+    elaborator/unpacked_levels.cpp
     elaborator/simple_bit_vector.cpp
     elaborator/dollar_contexts.cpp
     elaborator/dollar_scope.cpp

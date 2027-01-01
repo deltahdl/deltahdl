@@ -560,7 +560,7 @@ ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
   }
   const auto [kAt, kFresh] = resolving_.emplace(nullptr, &members);
   if (!kFresh) return {};
-  ScopedValue value = Resolve(base, 0, *members.outer);
+  ScopedValue value = Resolve(base, kNoDims, *members.outer);
   resolving_.erase(kAt);
   if (value.given == &base.type_params) {
     value.given = &given;
@@ -732,16 +732,22 @@ ValueSymbol ValueScopes::MemberOfClass(const ScopedValue& object,
   return found == nullptr ? ValueSymbol{} : *found;
 }
 
-ScopedValue ValueScopes::Resolve(const DataType& type, std::size_t dims,
+ScopedValue ValueScopes::Resolve(const DataType& type,
+                                 const std::vector<Expr*>& dims,
                                  const NameScope& where) const {
   const auto [kAt, kFresh] = resolving_.emplace(&type, &where);
   if (!kFresh) return {};
-  ScopedValue value = ResolveNames(type, dims, where);
+  ScopedValue value = ResolveNames(type, where);
   resolving_.erase(kAt);
+  value.dims += dims.size();
+  std::vector<UnpackedDimension> outer;
+  outer.reserve(value.dims);
+  for (const Expr* dim : dims) outer.push_back({dim, &where});
+  value.unpacked.insert(value.unpacked.begin(), outer.begin(), outer.end());
   return value;
 }
 
-ScopedValue ValueScopes::ResolveNames(const DataType& type, std::size_t dims,
+ScopedValue ValueScopes::ResolveNames(const DataType& type,
                                       const NameScope& where) const {
   ScopedValue value;
   value.where = &where;
@@ -755,7 +761,6 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type, std::size_t dims,
   } else {
     value = ResolveName(type, where);
   }
-  value.dims += dims;
   return value;
 }
 
@@ -838,12 +843,12 @@ ScopedValue ValueScopes::TypeOfSymbol(const ValueSymbol& named,
 ScopedValue ValueScopes::TypeHeldBy(const ValueSymbol& symbol) const {
   return symbol.type == nullptr
              ? symbol.value
-             : Resolve(*symbol.type, symbol.dims, *symbol.where);
+             : Resolve(*symbol.type, *symbol.written_dims, *symbol.where);
 }
 
 ScopedValue ValueScopes::TypeOf(const DataType& type,
                                 const NameScope& scope) const {
-  return Resolve(type, 0, scope);
+  return Resolve(type, kNoDims, scope);
 }
 
 ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
@@ -879,7 +884,7 @@ ScopedValue ValueScopes::ValueOfSymbol(const ValueSymbol& symbol) const {
   if (symbol.kind == SymbolKind::kValue) return symbol.value;
   ScopedValue value;
   if (symbol.type != nullptr) {
-    value = Resolve(*symbol.type, symbol.dims, *symbol.where);
+    value = Resolve(*symbol.type, *symbol.written_dims, *symbol.where);
   } else {
     value.dims = symbol.dims;
     value.inside = InstanceNamed(symbol);
@@ -893,8 +898,8 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
   const auto kFound =
       std::ranges::find(*holder.members, name, &StructMember::name);
   if (kFound == holder.members->end()) return std::nullopt;
-  ScopedValue value = Resolve(TypeWrittenFor(*kFound),
-                              kFound->unpacked_dims.size(), *holder.where);
+  ScopedValue value =
+      Resolve(TypeWrittenFor(*kFound), kFound->unpacked_dims, *holder.where);
   HandOnGiven(WrittenIn(*holder.where, holder), holder.instance, value);
   return value;
 }

@@ -46,6 +46,11 @@ struct PackedOver {
   const PackedOver* inner;
 };
 
+struct UnpackedDimension {
+  const Expr* size;
+  const NameScope* where;
+};
+
 struct WrittenSpecialization {
   const std::vector<DataType>* given;
   const NameScope* given_in;
@@ -63,6 +68,7 @@ struct ScopedValue {
   const ClassDecl* cls = nullptr;
   const NameScope* inside = nullptr;
   bool iterator = false;
+  std::vector<UnpackedDimension> unpacked = {};
   std::size_t packed = 0;
   const PackedOver* packed_over = nullptr;
   std::string_view std_class = {};
@@ -275,6 +281,9 @@ class ValueScopes {
 
   const WrittenSpecialization& Keep(const WrittenSpecialization& written) const;
 
+  std::optional<ScopedValue> IndexTypeOf(const Expr& dim,
+                                         const NameScope& where) const;
+
   ScopedValue TypeNamedBy(const Expr& prefix, const NameScope& scope) const;
 
   const NameScope& MembersOf(const ScopedValue& object) const;
@@ -368,11 +377,10 @@ class ValueScopes {
 
   ValueSymbol FindQualified(const DataType& type, const NameScope& where) const;
 
-  ScopedValue Resolve(const DataType& type, std::size_t dims,
+  ScopedValue Resolve(const DataType& type, const std::vector<Expr*>& dims,
                       const NameScope& where) const;
 
-  ScopedValue ResolveNames(const DataType& type, std::size_t dims,
-                           const NameScope& where) const;
+  ScopedValue ResolveNames(const DataType& type, const NameScope& where) const;
 
   ScopedValue ResolveName(const DataType& type, const NameScope& where) const;
 
@@ -513,6 +521,7 @@ class ValueScopes {
       packed_over_;
   mutable std::unordered_map<const StructMember*, DataType> member_types_;
   mutable std::set<WrittenSpecialization> written_specializations_;
+  mutable std::unordered_map<const Expr*, std::optional<DataType>> index_types_;
   bool binds_ = false;
   mutable std::unordered_map<const NameScope*,
                              std::vector<std::unique_ptr<BoundScope>>>

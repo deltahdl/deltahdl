@@ -1,6 +1,10 @@
+#include <optional>
 #include <string_view>
 
+#include "elaborator/std_package.h"
+#include "elaborator/unpacked_array_type.h"
 #include "elaborator/value_scopes.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -60,6 +64,21 @@ void ValueScopes::HandOnGivenOfObject(const ScopedValue& object,
   const ScopedValue kDeclaring = ObjectDeclaring(object, name);
   HandOnGiven(WrittenIn(MembersOf(kDeclaring), kDeclaring), object.instance,
               value);
+}
+
+std::optional<ScopedValue> ValueScopes::IndexTypeOf(
+    const Expr& dim, const NameScope& where) const {
+  const auto [kAt, kFresh] = index_types_.try_emplace(&dim);
+  if (kFresh) kAt->second = IndexDimType(&dim);
+  if (!kAt->second) return std::nullopt;
+  const DataType& index = *kAt->second;
+  if (index.kind == DataTypeKind::kNamed &&
+      !StdPackageMemberNamed(index.type_name)) {
+    const SymbolKind kKind = FindQualified(index, where).kind;
+    if (kKind != SymbolKind::kType && kKind != SymbolKind::kClass)
+      return std::nullopt;
+  }
+  return TypeOf(index, where);
 }
 
 ScopedValue ValueScopes::TypeStandingIn(

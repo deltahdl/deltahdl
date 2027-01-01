@@ -5,6 +5,7 @@
 #include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "elaborator/const_eval.h"
@@ -21,6 +22,13 @@ enum class UnpackedKind : std::uint8_t {
   kQueue,
   kAssociative
 };
+
+using FixedRange = std::pair<std::int64_t, std::int64_t>;
+
+std::optional<FixedRange> FixedBounds(const Expr* dim,
+                                      const ScopeMap& constants);
+
+bool IsWildcardDim(const Expr* dim);
 
 UnpackedKind UnpackedDimKind(const Expr* dim, const TypeShapeTables& tables);
 

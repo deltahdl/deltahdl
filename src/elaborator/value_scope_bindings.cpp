@@ -195,7 +195,7 @@ ScopedValue ValueScopes::DefaultOf(const DataType& type, const NameScope& into,
   value.overridable = kOpen || kDeep;
   if (value.overridable) return value;
   open_defaults_.push_back({&type, &bound});
-  value = Resolve(type, 0, into);
+  value = TypeOf(type, into);
   open_defaults_.pop_back();
   return value;
 }
@@ -208,9 +208,9 @@ void ValueScopes::BindTypes(const std::vector<TypeParameter>& parameters,
     const bool kReplaced = kGiven != given.end();
     ValueSymbol symbol;
     symbol.kind = SymbolKind::kType;
-    symbol.value =
-        kReplaced ? Resolve(bound.given.emplace_back(kGiven->second), 0, from)
-                  : DefaultOf(*kDefault, into, bound);
+    symbol.value = kReplaced
+                       ? TypeOf(bound.given.emplace_back(kGiven->second), from)
+                       : DefaultOf(*kDefault, into, bound);
     into.names.insert_or_assign(kName, symbol);
     bound.values.push_back(symbol.value);
   }

@@ -16,6 +16,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/packed_levels.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unpacked_levels.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -181,15 +182,33 @@ KnownSpecialization SpecializationComparison::Specialize(
       instance, 0);
 }
 
-PackedLevels SpecializationComparison::LevelsOf(
+PlaceReader SpecializationComparison::PlacesOf(
     const TypeInInstance& type) const {
-  return PackedLevelsOf(type.value, [&](const NameScope& place) {
+  return [this, type](const NameScope& place) {
     const WrittenSpecialization kOwn = WrittenIn(place, type.value);
     const bool kInItsClass =
         &place == type.value.where && type.value.given != nullptr;
     return Around(place, kInItsClass ? &kOwn : type.value.within,
                   type.instance);
-  });
+  };
+}
+
+bool SpecializationComparison::AreOtherDimensions(
+    const TypeInInstance& a, const TypeInInstance& b) const {
+  const std::vector<UnpackedDimension>& of_a = a.value.unpacked;
+  const std::vector<UnpackedDimension>& of_b = b.value.unpacked;
+  return !std::ranges::equal(
+      of_a, of_b, [&](const UnpackedDimension& x, const UnpackedDimension& y) {
+        const UnpackedLevel kX = UnpackedLevelOf(x, scopes_, PlacesOf(a));
+        const UnpackedLevel kY = UnpackedLevelOf(y, scopes_, PlacesOf(b));
+        if (kX.kind != kY.kind || kX.index.has_value() != kY.index.has_value())
+          return false;
+        if (kX.index) {
+          return !AreOtherTypes({*kX.index, a.instance},
+                                {*kY.index, b.instance});
+        }
+        return !kX.bounds || !kY.bounds || *kX.bounds == *kY.bounds;
+      });
 }
 
 KnownArguments SpecializationComparison::ArgumentsAround(
@@ -230,6 +249,9 @@ bool SpecializationComparison::AreOtherTypes(const TypeInInstance& a,
   const ScopedValue& y = b.value;
   if (!IsResolved(x) || !IsResolved(y)) return false;
   if (x.dims != y.dims || x.cls != y.cls) return true;
+  const bool kBothWritten =
+      x.unpacked.size() == x.dims && y.unpacked.size() == y.dims;
+  if (kBothWritten && AreOtherDimensions(a, b)) return true;
   if (x.cls != nullptr) {
     return AreKnownToDiffer(
         Specialize(WrittenIn(scopes_.MembersOf(x), x), a.instance).arguments,
@@ -240,7 +262,8 @@ bool SpecializationComparison::AreOtherTypes(const TypeInInstance& a,
   if (x.written->kind == y.written->kind && IsDeclaredBody(*x.written))
     return x.packed != y.packed || AreOtherDeclarations(a, b);
   if (IsPackedVector(*x.written) && IsPackedVector(*y.written)) {
-    return AreOtherLevels(LevelsOf(a), LevelsOf(b));
+    return AreOtherLevels(PackedLevelsOf(x, PlacesOf(a)),
+                          PackedLevelsOf(y, PlacesOf(b)));
   }
   return !TypesMatch(*x.written, *y.written) ||
          (x.written->kind == DataTypeKind::kVirtualInterface &&

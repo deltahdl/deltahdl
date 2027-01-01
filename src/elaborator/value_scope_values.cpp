@@ -24,17 +24,33 @@ bool Among(std::string_view name, Names names) {
   return std::ranges::find(names, name) != names.end();
 }
 
+const Expr& QueueDimension() {
+  static const Expr kQueue = [] {
+    Expr queue;
+    queue.kind = ExprKind::kIdentifier;
+    queue.text = "$";
+    return queue;
+  }();
+  return kQueue;
+}
+
+void DropOutermostDimension(ScopedValue& array) {
+  --array.dims;
+  if (!array.unpacked.empty()) array.unpacked.erase(array.unpacked.begin());
+}
+
 MethodResult ArrayMethod(const ScopedValue& array, std::string_view name,
                          bool has_with) {
   ScopedValue element = array;
-  --element.dims;
+  DropOutermostDimension(element);
   if (Among(name, {"sum", "product", "and", "or", "xor"})) {
     return {true, has_with ? ScopedValue{} : element};
   }
   ScopedValue queue = element;
   if (Among(name,
             {"min", "max", "unique", "find", "find_first", "find_last"})) {
-    queue.dims = element.dims + 1;
+    ++queue.dims;
+    queue.unpacked.insert(queue.unpacked.begin(), {&QueueDimension(), nullptr});
     return {true, queue};
   }
   if (Among(name, {"unique_index", "find_index", "find_first_index",
@@ -155,9 +171,15 @@ ScopedValue ValueScopes::ValueOfIdentifier(const Expr& e,
 ScopedValue ValueScopes::ValueOfSelect(const Expr& e,
                                        const NameScope& scope) const {
   ScopedValue value = ValueOf(*e.base, scope);
-  std::size_t& levels = value.dims != 0 ? value.dims : value.packed;
-  if (levels == 0) return {};
-  if (e.index_end == nullptr) --levels;
+  const bool kOfElements = value.dims != 0;
+  if (!kOfElements && value.packed == 0) return {};
+  if (e.index_end != nullptr) {
+    value.unpacked.clear();
+  } else if (kOfElements) {
+    DropOutermostDimension(value);
+  } else {
+    --value.packed;
+  }
   return value;
 }
 
@@ -240,7 +262,7 @@ void ValueScopes::DeclareIterator(const Expr& call, const NameScope& scope,
   symbol.kind = SymbolKind::kValue;
   symbol.value = ValueOf(*access->lhs, scope);
   if (symbol.value.dims == 0) return;
-  --symbol.value.dims;
+  DropOutermostDimension(symbol.value);
   symbol.value.iterator = true;
   const bool kNamed = !call.args.empty() && call.args[0] != nullptr;
   with.names.insert_or_assign(

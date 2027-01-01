@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "elaborator/const_eval.h"
@@ -17,28 +16,29 @@
 
 namespace delta {
 
-namespace {
-
-std::optional<std::pair<int64_t, int64_t>> FixedBounds(
-    const Expr* dim, const ScopeMap& constants) {
+std::optional<FixedRange> FixedBounds(const Expr* dim,
+                                      const ScopeMap& constants) {
   if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon) {
     std::optional<int64_t> left = ConstEvalInt(dim->lhs, constants);
     std::optional<int64_t> right = ConstEvalInt(dim->rhs, constants);
     if (!left || !right) return std::nullopt;
-    return std::pair{*left, *right};
+    return FixedRange{*left, *right};
   }
   std::optional<int64_t> size = ConstEvalInt(dim, constants);
   if (!size || *size <= 0) return std::nullopt;
-  return std::pair{int64_t{0}, *size - 1};
+  return FixedRange{0, *size - 1};
 }
 
-bool IsWildcard(const Expr* dim) {
+bool IsWildcardDim(const Expr* dim) {
   return dim->kind == ExprKind::kIdentifier && dim->text == "*";
 }
 
+namespace {
+
 std::optional<bool> SameIndexType(const Expr* a, const Expr* b,
                                   const TypeMatcher& match) {
-  if (IsWildcard(a) || IsWildcard(b)) return IsWildcard(a) && IsWildcard(b);
+  if (IsWildcardDim(a) || IsWildcardDim(b))
+    return IsWildcardDim(a) && IsWildcardDim(b);
   std::optional<DataType> index_a = IndexDimType(a);
   std::optional<DataType> index_b = IndexDimType(b);
   if (!index_a || !index_b) return std::nullopt;
@@ -93,7 +93,7 @@ std::optional<DataType> IndexDimType(const Expr* dim) {
           ? dim->type_value != nullptr
           : (dim->kind == ExprKind::kMemberAccess &&
              dim->is_scope_resolution) ||
-                (dim->kind == ExprKind::kIdentifier && !IsWildcard(dim));
+                (dim->kind == ExprKind::kIdentifier && !IsWildcardDim(dim));
   if (!kTyped) return std::nullopt;
   return AssocDimType(*dim);
 }

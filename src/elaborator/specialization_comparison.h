@@ -66,7 +66,10 @@ class SpecializationComparison {
                               const WrittenSpecialization* within,
                               const RtlirModule* instance) const;
 
-  PackedLevels LevelsOf(const TypeInInstance& type) const;
+  PlaceReader PlacesOf(const TypeInInstance& type) const;
+
+  bool AreOtherDimensions(const TypeInInstance& a,
+                          const TypeInInstance& b) const;
 
   const DataType& TypeDeclaredBy(const DataType& written,
                                  const NameScope& members) const;

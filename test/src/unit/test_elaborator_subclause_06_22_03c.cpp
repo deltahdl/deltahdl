@@ -794,4 +794,54 @@ endmodule
                            {13, 35});
 }
 
+TEST(SpecializationArgumentElaboration,
+     UnpackedArraysAreToldByTheirKindAndBounds) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  localparam int N = 4;
+  typedef int dynamic_t[];
+  typedef int other_dynamic_t[];
+  typedef int queue_t[$];
+  typedef int four_t[4];
+  typedef int n_t[N];
+  typedef int up_t[0:3];
+  typedef int down_t[3:0];
+  typedef int eight_t[8];
+  typedef int by_int_t[int];
+  typedef int by_string_t[string];
+  typedef byte bytes_t[4];
+  typedef four_t again_t;
+  c_t #(dynamic_t) a = new;
+  c_t #(other_dynamic_t) b = new;
+  c_t #(queue_t) c = new;
+  c_t #(four_t) d = new;
+  c_t #(n_t) e = new;
+  c_t #(up_t) f = new;
+  c_t #(down_t) g = new;
+  c_t #(eight_t) h = new;
+  c_t #(by_int_t) i = new;
+  c_t #(by_string_t) j = new;
+  c_t #(bytes_t) k = new;
+  c_t #(again_t) l = new;
+  initial begin
+    a.u = b.u;
+    d.u = e.u;
+    d.u = f.u;
+    d.u = l.u;
+    a.u = c.u;
+    d.u = g.u;
+    d.u = h.u;
+    i.u = j.u;
+    a.u = i.u;
+    d.u = k.u;
+    a.u = d.u;
+  end
+endmodule
+)",
+                           {36, 37, 38, 39, 40, 41, 42});
+}
+
 }  // namespace
