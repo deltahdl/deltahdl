@@ -640,4 +640,70 @@ TEST(SeparateCompilationUnits, EachFilesOwnTypedefTypesItsOverride) {
       "virtual method override argument 'x' has mismatched type", 3, "8.20"));
 }
 
+TEST(SeparateCompilationUnits, AClassOfAModuleAroundReadsItsOwnFilesConstant) {
+  ElabFixture f;
+  ElaborateUnits({R"(parameter int K = 1;
+interface other_if;
+endinterface
+module other;
+endmodule
+)",
+                  R"(parameter int K = 2;
+class c_t #(int N = 0);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+interface a_if;
+  class h_t;
+    c_t #(K) x = new;
+    c_t #(2) y = new;
+    c_t #(1) z = new;
+  endclass
+  interface n_if;
+    h_t h = new;
+    initial begin
+      h.x.s = h.y.s;
+      h.x.s = h.z.s;
+    end
+  endinterface
+  n_if n();
+endinterface
+module t;
+  class h_t;
+    c_t #(K) x = new;
+    c_t #(2) y = new;
+    c_t #(1) z = new;
+  endclass
+  module m;
+    class g_t;
+      c_t #(K) x = new;
+      c_t #(2) y = new;
+      c_t #(1) z = new;
+    endclass
+    module n;
+      h_t h = new;
+      g_t g = new;
+      initial begin
+        h.x.s = h.y.s;
+        g.x.s = g.y.s;
+        h.x.s = h.z.s;
+        g.x.s = g.z.s;
+      end
+    endmodule
+    n i();
+  endmodule
+  m i();
+  a_if a();
+endmodule
+)"},
+                 f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 3U);
+  for (const int kLine : {16, 39, 40}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "assignment between non-equivalent aggregate types", kLine, "6.22.2"))
+        << kLine;
+  }
+}
+
 }  // namespace

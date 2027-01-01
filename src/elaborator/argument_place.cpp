@@ -1,7 +1,6 @@
 #include "elaborator/argument_place.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <ranges>
 #include <string_view>
 #include <vector>
@@ -36,17 +35,11 @@ ConstantsOfUnit UnitOf(const std::vector<const NameScope*>& within,
   return kHolding == design.units.end() ? design.units.front() : *kHolding;
 }
 
-ConstantsOfUnit UnitOfModule(const NameScope* module,
-                             const RtlirModule* instance, const NameScope& unit,
+ConstantsOfUnit UnitOfModule(const NameScope* module, const NameScope& unit,
                              const ConstantsOfDesign& design) {
   if (design.units.size() == 1) return design.units.front();
-  if (instance != nullptr)
-    return design.units.at(static_cast<std::size_t>(instance->unit_index));
   while (module->outer != &unit) module = module->outer;
-  return *std::ranges::find_if(design.units, [&](const ConstantsOfUnit& each) {
-    return std::ranges::contains(each.unit->interfaces, module->module) ||
-           std::ranges::contains(each.unit->modules, module->module);
-  });
+  return design.units.at(design.unit_of_module.at(module->module));
 }
 
 void TakeDeclarationsOf(const NameScope& scope, ArgumentSurroundings& around) {
@@ -136,8 +129,7 @@ ArgumentSurroundings SurroundingsOf(const NameScope& place,
   } else {
     if (instance != nullptr && module->module == instance->decl)
       around.instance = instance;
-    TakeUnit(UnitOfModule(module, around.instance, scopes.Unit(), design),
-             around);
+    TakeUnit(UnitOfModule(module, scopes.Unit(), design), around);
     HideModulesFrom(module, scopes.Unit(), around.constants);
   }
   EnterScopesWithin(within, around);

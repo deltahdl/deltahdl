@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -15,6 +16,7 @@ namespace delta {
 
 struct ClassDecl;
 struct CompilationUnit;
+struct ModuleDecl;
 struct ModuleItem;
 struct RtlirModule;
 
@@ -27,6 +29,7 @@ struct ConstantsOfUnit {
 
 struct ConstantsOfDesign {
   std::vector<ConstantsOfUnit> units;
+  const std::unordered_map<const ModuleDecl*, std::size_t>& unit_of_module;
   FunctionsByName package_functions;
 };
 

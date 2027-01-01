@@ -553,6 +553,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   JudgeCallsAndAssignments(
       *unit_, design->top_modules,
       {.units = UnitScopeTables::ConstantsOfUnits(*this),
+       .unit_of_module = units_.owner,
        .package_functions = PackageConstFuncs(unit_, arena_)},
       diag_);
   for (auto* top : design->top_modules) {
