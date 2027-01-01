@@ -567,4 +567,85 @@ endmodule
                "2 5 25, 2 5\n");
 }
 
+TEST(DefaultOfTheSameDeclarationSim, AnotherInstancesIsNoWholeMember) {
+  ExpectOutput(R"(module sub #(parameter W = 4);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+  typedef struct { p_t p; int n; } d_t;
+  p_t v;
+  d_t m;
+endmodule
+module t;
+  sub #(4) x ();
+  sub #(8) y ();
+  initial begin
+    x.v = 8'h25;
+    y.m = '{default: x.v};
+    x.m = '{default: x.v};
+    $display("%0h %0h %0h, %0h %0h %0h", y.m.p.a, y.m.p.b, y.m.n, x.m.p.a,
+        x.m.p.b, x.m.n);
+  end
+endmodule
+)",
+               "25 25 25, 2 5 25\n");
+}
+
+TEST(DefaultOfTheSameDeclarationSim,
+     DISABLED_AnotherSpecializationsIsNoWholeMember) {
+  ExpectOutput(R"(class c_t #(int W = 8);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+endclass
+module t;
+  typedef struct { c_t#(8)::p_t p; int n; } d_t;
+  c_t#(4)::p_t v;
+  d_t m;
+  c_t#(8)::p_t k [2];
+  initial begin
+    v = 8'h25;
+    m = '{default: v};
+    k = '{default: v};
+    $display("%0h %0h %0h, %0h %0h", m.p.a, m.p.b, m.n, k[1].a, k[1].b);
+  end
+endmodule
+)",
+               "25 25 25, 25 25\n");
+  ExpectOutput(R"(class c_t #(int W = 8);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+endclass
+module t;
+  typedef struct { c_t#(4)::p_t p; int n; } d_t;
+  c_t#(4)::p_t v;
+  d_t m;
+  c_t#(4)::p_t k [2];
+  initial begin
+    v = 8'h25;
+    m = '{default: v};
+    k = '{default: v};
+    $display("%0h %0h %0h, %0h %0h", m.p.a, m.p.b, m.n, k[1].a, k[1].b);
+  end
+endmodule
+)",
+               "2 5 25, 2 5\n");
+  ExpectOutput(R"(class c_t #(int W = 8);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+endclass
+module t;
+  typedef struct { c_t#(4)::p_t p; int n; } d_t;
+  c_t#(4)::p_t v;
+  c_t#(8)::p_t w;
+  bit c;
+  d_t m, k;
+  initial begin
+    v = 8'h25;
+    w = 16'h1234;
+    c = 1;
+    m = '{default: c ? v : w};
+    c = 0;
+    k = '{default: c ? v : w};
+    $display("%0h %0h %0h, %0h %0h %0h", m.p.a, m.p.b, m.n, k.p.a, k.p.b, k.n);
+  end
+endmodule
+)",
+               "5 5 25, 4 4 1234\n");
+}
+
 }  // namespace

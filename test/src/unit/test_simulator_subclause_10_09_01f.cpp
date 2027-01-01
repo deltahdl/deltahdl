@@ -781,4 +781,71 @@ endmodule
                "5 5, 1 1, 3 3\n");
 }
 
+TEST(DefaultOfTheSameDeclarationSim, AnotherSpecializationsIsNoWholeElement) {
+  ExpectOutput(R"(class c_t #(int W = 8);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+endclass
+module t;
+  c_t#(4)::p_t v, j [2];
+  c_t#(8)::p_t k [2];
+  initial begin
+    v = 8'h25;
+    k = '{default: v};
+    j = '{default: v};
+    $display("%0h %0h, %0h %0h", k[1].a, k[1].b, j[1].a, j[1].b);
+  end
+endmodule
+)",
+               "25 25, 2 5\n");
+}
+
+TEST(DefaultOfTheSameDeclarationSim,
+     AConditionalOfTwoSpecializationsIsNoStructure) {
+  ExpectOutput(R"(class c_t #(int W = 8);
+  typedef struct packed { logic [W-1:0] a; logic [W-1:0] b; } p_t;
+endclass
+module t;
+  c_t#(4)::p_t v, j [2], k [2];
+  c_t#(8)::p_t w;
+  bit c;
+  initial begin
+    v = 8'h25;
+    w = 16'h1234;
+    c = 1;
+    j = '{default: c ? v : w};
+    c = 0;
+    k = '{default: c ? v : w};
+    $display("%0h %0h, %0h %0h", j[1].a, j[1].b, k[1].a, k[1].b);
+  end
+endmodule
+)",
+               "5 5, 4 4\n");
+}
+
+TEST(DefaultOfTheSameDeclarationSim,
+     DISABLED_ATypeTakenThroughAPortIsTheConnectedInterfaces) {
+  ExpectOutput(R"(interface ifc;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } p_t;
+  p_t v;
+endinterface
+module sub (ifc i);
+  typedef i.p_t q_t;
+  q_t k [2];
+endmodule
+module t;
+  ifc x ();
+  ifc y ();
+  sub u (x);
+  sub w (y);
+  initial begin
+    x.v = 8'h25;
+    u.k = '{default: x.v};
+    w.k = '{default: x.v};
+    $display("%0h %0h, %0h %0h", u.k[1].a, u.k[1].b, w.k[1].a, w.k[1].b);
+  end
+endmodule
+)",
+               "2 5, 5 5\n");
+}
+
 }  // namespace

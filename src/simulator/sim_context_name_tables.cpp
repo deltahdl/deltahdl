@@ -1,6 +1,5 @@
 #include "simulator/sim_context_name_tables.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -360,13 +359,7 @@ bool SameStructType(const StructTypeInfo& a, const StructTypeInfo& b) {
     return std::tie(loc.file_id, loc.line, loc.column);
   };
   return kPlace(a.decl_loc) == kPlace(b.decl_loc) &&
-         OriginsAgree(a.origin, b.origin) &&
-         std::ranges::equal(
-             a.fields, b.fields,
-             [](const StructFieldInfo& x, const StructFieldInfo& y) {
-               return std::tie(x.name, x.width, x.type_kind, x.is_signed) ==
-                      std::tie(y.name, y.width, y.type_kind, y.is_signed);
-             });
+         OriginsAgree(a.origin, b.origin);
 }
 
 const StructFieldInfo* FindStructField(const StructTypeInfo* info,
