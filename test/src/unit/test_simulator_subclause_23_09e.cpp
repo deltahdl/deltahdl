@@ -377,4 +377,276 @@ endmodule
                "2 3 7\n2 4 7\n3 3 7 9\n2 4 7\n");
 }
 
+void ExpectOutputOfEveryTop(const std::string& source,
+                            const std::string& output) {
+  SCOPED_TRACE(source);
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops(source, f), output);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(LikeNamedTypesSim, AModulesClassHidesTheUnitsUnderItsBareName) {
+  ExpectOutput(R"(class C; int z = 7;
+  function int f(); return z + 1; endfunction endclass
+module top; class C; int z = 9; endclass
+  typedef struct {C c; int a;} t; t v;
+  initial begin v.c = new; $display("%0d", v.c.z); end
+endmodule
+)",
+               "9\n");
+}
+
+TEST(LikeNamedTypesSim, TheUnitsClassIsOneClassBareAndScoped) {
+  ExpectOutput(R"(class C; int x = 7; endclass
+module top; typedef $unit::C t; t v; C w;
+  initial begin w = new; v = w; $display("%0d", v.x); v = new; v.x = 9; w = v;
+    $display("%0d", w.x); end
+endmodule
+)",
+               "7\n9\n");
+}
+
+TEST(LikeNamedTypesSim, APackagesClassStandsBesideAnotherOfItsName) {
+  ExpectOutput(R"(package pk; class C; int z = 7; static int s = 70;
+    function int f(); return 71; endfunction
+    static function int g(); return 72; endfunction endclass
+endpackage
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  pk::C d;
+  initial begin d = new; $display("%0d %0d %0d", d.z, d.f(), $bits(d.z)); end
+endmodule
+)",
+               "7 71 32\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction endclass
+package pk; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction endclass
+endpackage
+module top; C d; pk::C e;
+  initial begin d = new; $display("%0d %0d", d.z, d.f()); e = new;
+    $display("%0d %0d", e.z, e.f()); end
+endmodule
+)",
+               "7 71\n9 91\n");
+}
+
+TEST(LikeNamedTypesSim, AScopedTypeStandsBesideAModulesTypedefOfItsName) {
+  ExpectOutput(R"(package pk; typedef logic [6:0] u;
+endpackage
+module top; typedef logic [1:0] u; typedef pk::u t; t v;
+  initial begin v = '1;
+    $display("%0d %0d %0d %0d", v, $bits(t), $bits(v), $bits(pk::u)); end
+endmodule
+)",
+               "127 7 7 7\n");
+  ExpectOutput(R"(class C; int x = 7; endclass
+module top; typedef $unit::C t; typedef logic C; t v; C w;
+  initial begin w = 1; v = new; $display("%0d %0d", v.x, w); end
+endmodule
+)",
+               "7 1\n");
+}
+
+TEST(LikeNamedTypesSim, DISABLED_TheUnitsClassIsReachedPastTheModules) {
+  ExpectOutput(R"(class C; int z = 7;
+  function int f(); return z + 1; endfunction endclass
+module top; class C; int z = 9; endclass
+  typedef struct {$unit::C c; int a;} t; t v; $unit::C d; C e;
+  initial begin d = new; e = new; $display("%0d %0d", d.z, e.z); v.c = new;
+    $display("%0d", v.c.z); end
+endmodule
+)",
+               "7 9\n7\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  $unit::C d;
+  initial begin d = new; $display("%0d %0d %0d", d.z, d.f(), $bits(d.z)); end
+endmodule
+)",
+               "7 71 32\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  initial begin automatic $unit::C d = new; $display("%0d %0d", d.z, d.f()); end
+endmodule
+)",
+               "7 71\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  typedef $unit::C t; t d;
+  initial begin d = new; $display("%0d %0d %0d", d.z, d.f(), $bits(d.z)); end
+endmodule
+)",
+               "7 71 32\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  initial $display("%0d %0d %0d %0d", $unit::C::s, $unit::C::g(), C::s, C::g());
+endmodule
+)",
+               "70 72 90 92\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  class H; $unit::C d = new; endclass
+  H h = new;
+  initial $display("%0d %0d", h.d.z, h.d.f());
+endmodule
+)",
+               "7 71\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  function int f($unit::C d); return d.z; endfunction C e; $unit::C d;
+  initial begin d = new; $display("%0d", f(d)); end
+endmodule
+)",
+               "7\n");
+}
+
+TEST(LikeNamedTypesSim, DISABLED_AnotherModulesClassIsNotTheOneNamed) {
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module a; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  C e;
+  initial e = new;
+endmodule
+module top; a x(); C d;
+  initial begin d = new; $display("%0d %0d %0d", d.z, d.f(), $bits(d.z)); end
+endmodule
+)",
+               "7 71 32\n");
+  ExpectOutput(R"(module a; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction endclass
+  C e;
+  initial begin e = new; $display("%0d %0d", e.z, e.f()); end
+endmodule
+module top; a x(); class C; int z = 7; static int s = 70;
+    function int f(); return 71; endfunction endclass
+  C d;
+  initial begin #1 d = new; $display("%0d %0d", d.z, d.f()); end
+endmodule
+)",
+               "9 91\n7 71\n");
+  ExpectOutputOfEveryTop(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction endclass
+module a; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction endclass
+  C e;
+endmodule
+module top; C d;
+  initial begin d = new; $display("%0d %0d", d.z, d.f()); end
+endmodule
+)",
+                         "7 71\n");
+  ExpectOutputOfEveryTop(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction endclass
+module top; b x(); C d;
+  initial begin d = new; $display("%0d %0d", d.z, d.f()); end
+endmodule
+module b; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction endclass
+  C e;
+  initial begin #1 e = new; $display("%0d %0d", e.z, e.f()); end
+endmodule
+)",
+                         "7 71\n9 91\n");
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction endclass
+module a; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction endclass
+  C e;
+endmodule
+module top; a x();
+  initial $display("%0d", C::s);
+endmodule
+)",
+               "70\n");
+  ExpectOutput(R"(package pk; class C; int z = 7; static int s = 70;
+    function int f(); return 71; endfunction endclass
+endpackage
+module a; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction endclass
+  C e;
+endmodule
+module top; import pk::*; a x(); C d;
+  initial begin d = new; $display("%0d %0d", d.z, d.f()); end
+endmodule
+)",
+               "7 71\n");
+  ExpectOutput(R"(module a; class C; int x = 7; endclass
+  C v;
+  initial begin v = new; $display("%0d", v.x); end
+endmodule
+module b; class C; int y = 3; endclass
+  C v;
+  initial begin #1 v = new; $display("%0d", v.y); end
+endmodule
+module top; a a1(); b b1();
+endmodule
+)",
+               "7\n3\n");
+}
+
+TEST(LikeNamedTypesSim, DISABLED_ABaseNamedThroughTheUnitIsNotTheModulesClass) {
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction
+  static function int g(); return 72; endfunction endclass
+module top; class C; int z = 9; static int s = 90;
+    function int f(); return 91; endfunction
+    static function int g(); return 92; endfunction endclass
+  class D extends $unit::C; endclass
+  D d = new;
+  initial $display("%0d %0d", d.z, d.f());
+endmodule
+)",
+               "7 71\n");
+}
+
+TEST(LikeNamedTypesSim,
+     DISABLED_APackagesClassStandsBesideAModulesTypedefOfItsName) {
+  ExpectOutput(R"(package pk; class C; int x = 7; endclass
+endpackage
+module top; typedef pk::C t; typedef logic C; t v; C w;
+  initial begin w = 1; v = new; $display("%0d %0d", v.x, w); end
+endmodule
+)",
+               "7 1\n");
+}
+
+TEST(LikeNamedTypesSim, DISABLED_BitsOfTheUnitsTypeAreNotThoseOfTheModules) {
+  ExpectOutput(R"(typedef logic [6:0] u;
+module top; typedef logic [1:0] u; typedef $unit::u t; t v;
+  initial begin v = '1;
+    $display("%0d %0d %0d %0d", v, $bits(t), $bits(v), $bits($unit::u)); end
+endmodule
+)",
+               "127 7 7 7\n");
+}
+
 }  // namespace
