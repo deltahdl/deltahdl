@@ -449,8 +449,10 @@ const StructTypeInfo* ContainerElementLayout(const Expr* base,
   if (base->kind != ExprKind::kMemberAccess) return nullptr;
   std::string_view name;
   std::string path;
-  if (!MemberChainPath(base, name, path))
-    return LayoutBehindAnInstance(base, ctx);
+  if (!MemberChainPath(base, name, path)) {
+    const StructTypeInfo* held = LayoutBehindAHandle(base, ctx);
+    return held != nullptr ? held : LayoutBehindAnInstance(base, ctx);
+  }
   ClassObject* obj = nullptr;
   const bool kOneLevel = path.find('.') == std::string::npos;
   if (kOneLevel && name == "this") {
@@ -665,7 +667,9 @@ const StructFieldInfo* ResolveStructMember(const Expr* access,
   std::string path;
   if (!MemberChainKey(access, key, path)) {
     ContainerMember member;
-    return FindContainerMember(access, ctx, member) ? member.field : nullptr;
+    return FindContainerMember(access, ctx, member)
+               ? member.field
+               : PropertyMemberBehindAHandle(access, ctx);
   }
   StructRoot root;
   if (!FindStructRoot(key, path, ctx, root))

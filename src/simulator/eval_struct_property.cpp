@@ -2,15 +2,18 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -141,6 +144,28 @@ static const StructTypeInfo* PropertyStructOf(const ClassTypeInfo* type,
                                               SimContext& ctx) {
   const ClassTypeInfo::PropertyInfo* prop = type->FindProperty(name);
   return prop != nullptr ? ctx.FindStructType(prop->type_name) : nullptr;
+}
+
+const StructTypeInfo* LayoutBehindAHandle(const Expr* property,
+                                          SimContext& ctx) {
+  const ClassTypeInfo* held = DeclaredClassOfHandle(property->lhs, ctx);
+  return held != nullptr ? PropertyStructOf(held, property->rhs->text, ctx)
+                         : nullptr;
+}
+
+const StructFieldInfo* PropertyMemberBehindAHandle(const Expr* access,
+                                                   SimContext& ctx) {
+  std::string path(access->rhs->text);
+  for (const Expr* at = access->lhs;
+       at->kind == ExprKind::kMemberAccess && !at->is_scope_resolution;
+       at = at->lhs) {
+    if (const StructTypeInfo* info = LayoutBehindAHandle(at, ctx)) {
+      uint32_t offset = 0;
+      return ResolveStructField(info, path, &offset);
+    }
+    path = std::format("{}.{}", at->rhs->text, path);
+  }
+  return nullptr;
 }
 
 bool TryImplicitThisHandleMember(std::string_view base_name,

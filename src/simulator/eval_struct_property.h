@@ -14,6 +14,7 @@ class Arena;
 class SimContext;
 struct ClassObject;
 struct ClassTypeInfo;
+struct Expr;
 struct StructFieldInfo;
 struct StructTypeInfo;
 
@@ -44,6 +45,12 @@ std::optional<Logic4Vec> StructMemberObjectRead(const Logic4Vec& value,
                                                 const StructTypeInfo* info,
                                                 std::string_view field,
                                                 SimContext& ctx, Arena& arena);
+
+const StructTypeInfo* LayoutBehindAHandle(const Expr* property,
+                                          SimContext& ctx);
+
+const StructFieldInfo* PropertyMemberBehindAHandle(const Expr* access,
+                                                   SimContext& ctx);
 
 bool TryImplicitThisHandleMember(std::string_view base_name,
                                  std::string_view field_name, SimContext& ctx,
