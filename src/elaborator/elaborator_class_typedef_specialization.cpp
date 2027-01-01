@@ -396,6 +396,49 @@ std::optional<bool> SameSpecialization(const ClassSpecialization& a,
   });
 }
 
+KnownArguments ArgumentsKnown(const ClassDecl& cls,
+                              const ArgumentsGiven& given) {
+  KnownArguments known;
+  ScopeMap values;
+  for (size_t i = 0; i < cls.params.size(); ++i) {
+    const auto& [kName, kDefaultValue] = cls.params[i];
+    const DataType* arg = ArgumentFor(given.types, i, kName);
+    if (cls.type_param_names.contains(kName)) {
+      known.types.push_back(TypeParamActual(&cls, i, arg));
+      continue;
+    }
+    const std::optional<int64_t> kValue =
+        GivesArgument(arg) ? ArgumentValue(*arg, given.constants)
+                           : ConstEvalInt(kDefaultValue, values);
+    known.values.push_back(kValue);
+    if (kValue) values[kName] = *kValue;
+  }
+  return known;
+}
+
+KnownArguments ArgumentsKnown(const SpecializedScope& scope) {
+  return {.values = {scope.values.begin(), scope.values.end()},
+          .types = scope.types};
+}
+
+bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) {
+  const auto kOtherValue = [](const std::optional<int64_t>& x,
+                              const std::optional<int64_t>& y) {
+    return x.has_value() && y.has_value() && *x != *y;
+  };
+  const auto kOtherType = [](const DataType& x, const DataType& y) {
+    return x.kind != DataTypeKind::kNamed && y.kind != DataTypeKind::kNamed &&
+           !TypesMatch(x, y);
+  };
+  for (size_t i = 0; i < std::min(a.values.size(), b.values.size()); ++i) {
+    if (kOtherValue(a.values[i], b.values[i])) return true;
+  }
+  for (size_t i = 0; i < std::min(a.types.size(), b.types.size()); ++i) {
+    if (kOtherType(a.types[i], b.types[i])) return true;
+  }
+  return false;
+}
+
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,
     const ScopeMap& module_scope, const TypedefMap& typedefs, Arena& arena) {

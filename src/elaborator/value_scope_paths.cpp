@@ -384,6 +384,8 @@ ValueScopes::PathEnd ValueScopes::Follow(const NamedScopes& named,
     PathEnd below;
     if (steps.size() == 1) {
       below.value = MemberOf(ValueOfScope(*at.scope), item);
+      if (below.value && at.point != nullptr)
+        below.value->instance = at.point->mod;
     } else {
       below = Follow(ScopesNamed(steps[1].name, {at.scope, at.point}),
                      steps.subspan(1), item);

@@ -12,6 +12,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/class_default_specialization.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/expression_spelling.h"
 #include "elaborator/std_package.h"
 #include "elaborator/subroutine_names.h"
 #include "parser/ast_class.h"
@@ -70,20 +71,6 @@ std::string SpecializationKey(const WrittenSpecialization& found) {
                        arg.scope_name, arg.type_name, arg.param_arg_name);
   }
   return key;
-}
-
-std::string Spelling(const Expr& name) {
-  if (name.kind == ExprKind::kSelect) {
-    return std::format("{}[{}]", Spelling(*name.base), Spelling(*name.index));
-  }
-  if (name.kind == ExprKind::kCall) return Spelling(*name.lhs) + "()";
-  if (name.kind == ExprKind::kTernary) {
-    return std::format("({} ? {} : {})", Spelling(*name.condition),
-                       Spelling(*name.true_expr), Spelling(*name.false_expr));
-  }
-  if (name.kind != ExprKind::kMemberAccess) return std::string(name.text);
-  return std::format("{}{}{}", Spelling(*name.lhs),
-                     name.is_scope_resolution ? "::" : ".", name.rhs->text);
 }
 
 class RestrictedCalls {

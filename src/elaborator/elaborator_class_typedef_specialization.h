@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -51,6 +52,23 @@ std::optional<bool> SameSpecialization(const ClassSpecialization& a,
                                        const ClassSpecialization& b,
                                        const ScopeMap& module_scope,
                                        const TypedefMap& typedefs);
+
+struct ArgumentsGiven {
+  const std::vector<DataType>& types;
+  ScopeMap constants;
+};
+
+struct KnownArguments {
+  std::vector<std::optional<int64_t>> values;
+  std::vector<DataType> types;
+};
+
+KnownArguments ArgumentsKnown(const ClassDecl& cls,
+                              const ArgumentsGiven& given);
+
+KnownArguments ArgumentsKnown(const SpecializedScope& scope);
+
+bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b);
 
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,

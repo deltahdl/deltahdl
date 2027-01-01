@@ -315,16 +315,6 @@ void CheckStructComparison(const Expr* e, const AggregateOperandNames& n,
       Subclause("6.22.2"));
 }
 
-void CheckStructAssignment(const Expr* lhs, const Expr* rhs, SourceLoc loc,
-                           const AggregateOperandNames& n, DiagEngine& diag) {
-  if (!NonEquivalentStructs(lhs, rhs, n)) return;
-  diag.Error(loc,
-             std::format("assignment between non-equivalent aggregate types "
-                         "{} and {}",
-                         StructTypeLabel(lhs, n), StructTypeLabel(rhs, n)),
-             Subclause("6.22.2"));
-}
-
 bool NamesUnpackedAggregate(const Expr* e, const AggregateOperandNames& n) {
   return NamesIn(e, n.structs) ||
          UnpackedArrayOperand(e, n.declared) != nullptr;
@@ -432,9 +422,6 @@ void WalkStmtChildrenForAggregateOperands(const Stmt* s,
                                           const AggregateOperandNames& n,
                                           DiagEngine& diag) {
   ReportUntypedPattern(s->condition, diag);
-  if (s->kind == StmtKind::kBlockingAssign ||
-      s->kind == StmtKind::kNonblockingAssign)
-    CheckStructAssignment(s->lhs, s->rhs, s->range.start, n, diag);
   ForEachChildExpr(
       s, [&](Expr* const& e) { WalkExprForAggregateOperands(e, n, diag); });
   ForEachChildStmt(
@@ -479,17 +466,8 @@ void ElaboratorOperationRules::ValidateAggregateOperands(
   for (const auto* item : decl->items) {
     if (IsProceduralItemKind(item->kind))
       WalkStmtForAggregateOperands(item->body, names, diag_);
-    if (item->kind == ModuleItemKind::kContAssign) {
-      CheckStructAssignment(item->assign_lhs, item->assign_rhs, item->loc,
-                            names, diag_);
+    if (item->kind == ModuleItemKind::kContAssign)
       WalkExprForAggregateOperands(item->assign_rhs, names, diag_);
-    }
-    if (structs.contains(item->name) && item->init_expr != nullptr) {
-      Expr target;
-      target.kind = ExprKind::kIdentifier;
-      target.text = item->name;
-      CheckStructAssignment(&target, item->init_expr, item->loc, names, diag_);
-    }
   }
 }
 

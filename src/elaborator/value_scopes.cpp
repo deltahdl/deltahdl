@@ -768,6 +768,28 @@ ValueSymbol ValueScopes::FindQualified(const DataType& type,
   return found;
 }
 
+static void TakeGiven(const ValueSymbol& named, const DataType& type,
+                      const NameScope& where, ScopedValue& value) {
+  if (named.kind == SymbolKind::kClass) {
+    value.given = &type.type_params;
+    value.given_in = &where;
+  }
+  if (value.given != nullptr || value.where != named.where) return;
+  const auto kScope = std::ranges::find(type.specialized_scopes,
+                                        type.scope_name, &DataType::type_name);
+  if (kScope == type.specialized_scopes.end()) return;
+  value.given = &kScope->type_params;
+  value.given_in = &where;
+}
+
+static void HandOnGiven(const ScopedValue& holder, const NameScope* declaring,
+                        ScopedValue& value) {
+  if (value.given != nullptr || value.where != declaring) return;
+  value.given = holder.given;
+  value.given_in = holder.given_in;
+  value.instance = holder.instance;
+}
+
 ScopedValue ValueScopes::ResolveName(const DataType& type,
                                      const NameScope& where) const {
   const ValueSymbol kNamed = FindQualified(type, where);
@@ -779,6 +801,8 @@ ScopedValue ValueScopes::ResolveName(const DataType& type,
       type.scope_param_assignment_written && !type.param_assignment_written;
   TakeArguments(kNamed, {kOfTheScope ? kNoArguments : type.type_params, where},
                 value);
+  value.type_name = type.type_name;
+  TakeGiven(kNamed, type, where, value);
   return value;
 }
 
@@ -813,8 +837,22 @@ ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
       prefix.kind == ExprKind::kMemberAccess ? prefix.rhs : &prefix;
   const ValueSymbol kNamed = SymbolNamedBy(prefix, scope);
   ScopedValue value = TypeOfSymbol(kNamed, last->text);
-  const std::vector<DataType> kGiven = SpecializationArguments(prefix);
-  TakeArguments(kNamed, {kGiven, scope, !prefix.has_param_spec}, value);
+  const auto [kWritten, kFresh] = written_arguments_.try_emplace(&prefix);
+  if (kFresh) kWritten->second = SpecializationArguments(prefix);
+  const std::vector<DataType>& given = kWritten->second;
+  TakeArguments(kNamed, {given, scope, !prefix.has_param_spec}, value);
+  if (kNamed.kind == SymbolKind::kClass && prefix.has_param_spec) {
+    value.given = &given;
+    value.given_in = &scope;
+  }
+  return value;
+}
+
+ScopedValue ValueScopes::ValueBehindScope(const Expr& name,
+                                          const NameScope& scope) const {
+  ScopedValue value = ValueOfSymbol(SymbolNamedBy(name, scope));
+  const ScopedValue kHolder = TypeNamedBy(*name.lhs, scope);
+  if (kHolder.cls != nullptr) HandOnGiven(kHolder, &MembersOf(kHolder), value);
   return value;
 }
 
@@ -843,7 +881,9 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
   if (kFound == holder.members->end()) return std::nullopt;
   const std::size_t kDims = kFound->unpacked_dims.size();
   if (kFound->nested_type != nullptr) {
-    return Resolve(*kFound->nested_type, kDims, *holder.where);
+    ScopedValue nested = Resolve(*kFound->nested_type, kDims, *holder.where);
+    HandOnGiven(holder, holder.where, nested);
+    return nested;
   }
   DataType written;
   written.kind = kFound->type_kind;
@@ -858,6 +898,8 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
     value.members = nullptr;
     value.written = nullptr;
   }
+  if (value.given == &written.type_params) value.given = &kFound->type_params;
+  HandOnGiven(holder, holder.where, value);
   return value;
 }
 
@@ -873,7 +915,9 @@ std::optional<ScopedValue> ValueScopes::MemberOf(const ScopedValue& holder,
     return StructMemberOf(holder, name);
   }
   if (found == nullptr) return std::nullopt;
-  return ValueOfSymbol(*found);
+  ScopedValue value = ValueOfSymbol(*found);
+  if (holder.cls != nullptr) HandOnGiven(holder, &MembersOf(holder), value);
+  return value;
 }
 
 }  // namespace delta

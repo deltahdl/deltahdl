@@ -1,6 +1,8 @@
 #include "elaborator/expression_spelling.h"
 
 #include <algorithm>
+#include <format>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -42,6 +44,20 @@ bool SameExpression(const Expr* a, const Expr* b) {
   if (OwnSpelling(*a) != OwnSpelling(*b)) return false;
   return SameType(a->type_value, b->type_value) &&
          std::ranges::equal(OperandsOf(*a), OperandsOf(*b), SameExpression);
+}
+
+std::string Spelling(const Expr& name) {
+  if (name.kind == ExprKind::kSelect) {
+    return std::format("{}[{}]", Spelling(*name.base), Spelling(*name.index));
+  }
+  if (name.kind == ExprKind::kCall) return Spelling(*name.lhs) + "()";
+  if (name.kind == ExprKind::kTernary) {
+    return std::format("({} ? {} : {})", Spelling(*name.condition),
+                       Spelling(*name.true_expr), Spelling(*name.false_expr));
+  }
+  if (name.kind != ExprKind::kMemberAccess) return std::string(name.text);
+  return std::format("{}{}{}", Spelling(*name.lhs),
+                     name.is_scope_resolution ? "::" : ".", name.rhs->text);
 }
 
 }  // namespace delta

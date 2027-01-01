@@ -51,6 +51,10 @@ struct ScopedValue {
   std::string_view std_class = {};
   std::string_view mode = {};
   const DataType* written = nullptr;
+  std::string_view type_name = {};
+  const std::vector<DataType>* given = nullptr;
+  const NameScope* given_in = nullptr;
+  const RtlirModule* instance = nullptr;
   bool overridable = false;
   HandleClass referent = {};
   const std::vector<InstancePoint>* builds = nullptr;
@@ -443,6 +447,8 @@ class ValueScopes {
 
   ScopedValue ValueOfConcatenation(const Expr& e, const NameScope& scope) const;
 
+  ScopedValue ValueBehindScope(const Expr& name, const NameScope& scope) const;
+
   ScopedValue ValueOfName(const Expr& name, const Expr& written,
                           const NameScope& scope) const;
 
@@ -474,6 +480,8 @@ class ValueScopes {
   mutable std::map<std::pair<const ModuleItem*, const InstancePoint*>,
                    std::vector<InstancePoint>>
       points_below_;
+  mutable std::unordered_map<const Expr*, std::vector<DataType>>
+      written_arguments_;
   mutable bool left_instance_ = false;
   mutable bool saw_blocks_ = false;
   mutable std::map<std::pair<const void*, const NameScope*>, NameScope>

@@ -101,6 +101,8 @@ class ScopedWalk {
 
   ValueScopes& ScopesForLocals() { return scopes_; }
 
+  const RtlirModule* Elaborated() const { return elaborated_; }
+
  private:
   void WalkExprs(const std::vector<Expr*>& exprs, const NameScope& scope);
 

@@ -203,9 +203,8 @@ ScopedValue ValueScopes::ValueOfName(const Expr& name, const Expr& written,
     case ExprKind::kSelect:
       return ValueOfSelect(name, scope);
     case ExprKind::kMemberAccess:
-      return name.is_scope_resolution
-                 ? ValueOfSymbol(SymbolNamedBy(name, scope))
-                 : ValueOfAccess(name, written, scope);
+      return name.is_scope_resolution ? ValueBehindScope(name, scope)
+                                      : ValueOfAccess(name, written, scope);
     default:
       return {};
   }
