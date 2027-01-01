@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
-#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -202,14 +201,12 @@ class SpecializedOverrideWalk : public ScopedWalk {
     if (!cls.base_class.empty()) {
       parents.push_back(Scopes().BaseValueOf(members));
     }
-    for (const auto* refs : {&cls.extends_interfaces, &cls.implements_types}) {
-      for (const InterfaceRef& ref : *refs) {
-        DataType named = TypeNamed(ref.scope, ref.name);
-        named.type_params = ref.type_params;
-        ScopedValue parent = Scopes().TypeOf(named, *members.outer);
-        if (parent.given == &named.type_params) parent.given = &ref.type_params;
-        parents.push_back(parent);
-      }
+    for (const InterfaceRef& ref : cls.extends_interfaces) {
+      DataType named = TypeNamed(ref.scope, ref.name);
+      named.type_params = ref.type_params;
+      ScopedValue parent = Scopes().TypeOf(named, *members.outer);
+      if (parent.given == &named.type_params) parent.given = &ref.type_params;
+      parents.push_back(parent);
     }
     return parents;
   }

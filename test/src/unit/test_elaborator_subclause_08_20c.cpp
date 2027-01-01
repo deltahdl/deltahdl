@@ -447,4 +447,91 @@ endmodule
                    {{21, kArgument}, {23, kReturn}});
 }
 
+TEST(OverrideOnceElaborated, AClassThatOnlyImplementsIsNotDerived) {
+  ExpectMismatches(R"(interface class i_if;
+endclass
+interface class x_if extends i_if;
+endclass
+class k_t implements i_if;
+endclass
+class l_t extends k_t;
+endclass
+class b_t;
+  virtual function i_if f();
+    return null;
+  endfunction
+endclass
+class c_t extends b_t;
+  virtual function i_if f();
+    return null;
+  endfunction
+endclass
+class d_t extends b_t;
+  virtual function x_if f();
+    return null;
+  endfunction
+endclass
+class e_t extends b_t;
+  virtual function k_t f();
+    return null;
+  endfunction
+endclass
+class g_t extends b_t;
+  virtual function l_t f();
+    return null;
+  endfunction
+endclass
+module t;
+  i_if h;
+  k_t k = new;
+  c_t c;
+  d_t d;
+  e_t e;
+  g_t g;
+  initial h = k;
+endmodule
+)",
+                   {{25, kReturn}, {30, kReturn}});
+}
+
+TEST(OverrideOnceElaborated, AnInterfaceClassIsFollowedThroughItsTypedef) {
+  ExpectMismatches(R"(interface class i_if #(int N = 0);
+endclass
+typedef i_if #(1) one_if;
+typedef i_if #(2) two_if;
+interface class x_if extends one_if;
+endclass
+interface class y_if extends two_if;
+endclass
+class k_t implements one_if;
+endclass
+class b_t;
+  virtual function i_if #(1) f();
+    return null;
+  endfunction
+  virtual function i_if #(1) g();
+    return null;
+  endfunction
+endclass
+class d_t extends b_t;
+  virtual function x_if f();
+    return null;
+  endfunction
+  virtual function k_t g();
+    return null;
+  endfunction
+endclass
+class e_t extends b_t;
+  virtual function y_if f();
+    return null;
+  endfunction
+endclass
+module t;
+  d_t d;
+  e_t e;
+endmodule
+)",
+                   {{23, kReturn}, {28, kReturn}});
+}
+
 }  // namespace

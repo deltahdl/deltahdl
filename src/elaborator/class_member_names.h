@@ -17,8 +17,9 @@ struct ClassDecl;
 struct CompilationUnit;
 struct ModuleItem;
 
-std::vector<std::pair<std::string_view, std::string_view>> NamedBasesOf(
-    const ClassDecl& cls);
+using ScopedNames = std::vector<std::pair<std::string_view, std::string_view>>;
+
+ScopedNames NamedBasesOf(const ClassDecl& cls);
 
 class SoleClassIndex {
  public:

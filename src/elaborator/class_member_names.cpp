@@ -44,17 +44,20 @@ void AddOwnMemberNames(const ClassDecl& cls,
 
 }  // namespace
 
-std::vector<std::pair<std::string_view, std::string_view>> NamedBasesOf(
-    const ClassDecl& cls) {
-  std::vector<std::pair<std::string_view, std::string_view>> bases;
-  if (!cls.base_class.empty()) {
+ScopedNames NamedBasesOf(const ClassDecl& cls) {
+  ScopedNames bases;
+  if (!cls.base_class.empty())
     bases.emplace_back(cls.base_class_scope, cls.base_class);
-  }
-  for (const auto* refs : {&cls.extends_interfaces, &cls.implements_types}) {
-    for (const InterfaceRef& ref : *refs)
-      bases.emplace_back(ref.scope, ref.name);
-  }
+  for (const InterfaceRef& ref : cls.extends_interfaces)
+    bases.emplace_back(ref.scope, ref.name);
   return bases;
+}
+
+static ScopedNames BasesAndImplementedOf(const ClassDecl& cls) {
+  ScopedNames named = NamedBasesOf(cls);
+  for (const InterfaceRef& ref : cls.implements_types)
+    named.emplace_back(ref.scope, ref.name);
+  return named;
 }
 
 void SoleClassIndex::Build() const {
@@ -136,7 +139,7 @@ bool SoleClassIndex::SelectableNames(
     work.pop_back();
     if (!seen.insert(walked).second) continue;
     AddOwnMemberNames(*walked, names, generated_);
-    for (const auto& [kScope, kName] : NamedBasesOf(*walked)) {
+    for (const auto& [kScope, kName] : BasesAndImplementedOf(*walked)) {
       const ClassDecl* base = FindFrom(*walked, kScope, kName);
       if (base == nullptr) return false;
       work.push_back(base);
