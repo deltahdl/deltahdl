@@ -2,12 +2,12 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <initializer_list>
 #include <string>
 #include <vector>
 
 #include "fixture_elaborator.h"
+#include "helpers_filled_source.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -366,6 +366,34 @@ TEST(InheritanceElaboration,
 }
 
 TEST(InheritanceElaboration,
+     DISABLED_AFinalClassExtendedThroughAParameterIsAnError) {
+  for (const std::string kBase : {"E #(F)", "E #(F #(W #(T)))"}) {
+    ElabFixture f;
+    ElaborateSrc(Filled(R"(class C;
+endclass
+class W #(type X = int);
+  X x;
+endclass
+class E #(type P = C) extends P;
+endclass
+class :final F #(type T = int) extends @;
+endclass
+module top;
+  F #() held = new;
+  weak_reference #(C) last = new;
+endmodule
+)",
+                        {kBase}),
+                 f);
+    const auto& diags = f.diag.Diagnostics();
+    EXPECT_TRUE(ReportedError(diags, "cannot extend a class declared ':final'",
+                              6, "8.13"))
+        << kBase;
+    EXPECT_TRUE(ErrorOnLine(diags, 12)) << kBase;
+  }
+}
+
+TEST(InheritanceElaboration,
      DISABLED_ALocalparamNamingAnInheritedParameterIsConstant) {
   ElabFixture f;
   ElaborateSrc(
@@ -480,26 +508,21 @@ TEST(InheritanceElaboration, AnInnerClassOfAPackageTakesThePackagesBase) {
              "module m; endmodule\n"));
 }
 
-std::string SeventyClassesUnder(const std::string& members) {
-  std::string classes = "class c0_t" + members + "\nendclass\n";
-  for (int i = 1; i <= 70; ++i) {
-    classes += std::format("class c{}_t extends c{}_t;\nendclass\n", i, i - 1);
-  }
-  return classes;
-}
-
 TEST(LongInheritanceElaboration, AnInheritedMembersTypeIsJudged) {
-  const std::string kSource =
-      "typedef struct { int a; } u_t;\n"
-      "typedef struct { int a; } w_t;\n" +
-      SeventyClassesUnder(";\n  u_t v;") +
-      "module t;\n"
-      "  c70_t h = new;\n"
-      "  u_t u;\n"
-      "  w_t w;\n"
-      "  initial h.v = u;\n"
-      "  initial h.v = w;\n"
-      "endmodule\n";
+  const std::string kSource = Filled(R"(typedef struct { int a; } u_t;
+typedef struct { int a; } w_t;
+class c0_t;
+  u_t v;
+@endclass
+module t;
+  c70_t h = new;
+  u_t u;
+  w_t w;
+  initial h.v = u;
+  initial h.v = w;
+endmodule
+)",
+                                     {SeventyDerivedClasses()});
   ElabFixture f;
   ElaborateSrc(kSource, f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
@@ -509,22 +532,24 @@ TEST(LongInheritanceElaboration, AnInheritedMembersTypeIsJudged) {
 }
 
 TEST(LongInheritanceElaboration, AnOverrideOfAnInheritedMethodIsJudged) {
-  const std::string kSource = SeventyClassesUnder(
-                                  " #(type T = int);\n"
-                                  "  virtual function void f(T a);\n"
-                                  "  endfunction") +
-                              "class d_t extends c70_t;\n"
-                              "  virtual function void f(int a);\n"
-                              "  endfunction\n"
-                              "endclass\n"
-                              "class e_t extends c70_t;\n"
-                              "  virtual function void f(byte a);\n"
-                              "  endfunction\n"
-                              "endclass\n"
-                              "module t;\n"
-                              "  d_t d;\n"
-                              "  e_t e;\n"
-                              "endmodule\n";
+  const std::string kSource = Filled(R"(class c0_t #(type T = int);
+  virtual function void f(T a);
+  endfunction
+@endclass
+class d_t extends c70_t;
+  virtual function void f(int a);
+  endfunction
+endclass
+class e_t extends c70_t;
+  virtual function void f(byte a);
+  endfunction
+endclass
+module t;
+  d_t d;
+  e_t e;
+endmodule
+)",
+                                     {SeventyDerivedClasses()});
   ElabFixture f;
   ElaborateSrc(kSource, f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);
@@ -535,24 +560,27 @@ TEST(LongInheritanceElaboration, AnOverrideOfAnInheritedMethodIsJudged) {
 }
 
 TEST(LongInheritanceElaboration, AnInheritedConstantIsAnArgumentsValue) {
-  const std::string kSource =
-      "class k_t #(int K = 0);\n"
-      "  typedef struct { int a; } s_t;\n"
-      "  s_t s;\n"
-      "endclass\n" +
-      SeventyClassesUnder(";\n  localparam int N = 2;") +
-      "class d_t extends c70_t;\n"
-      "  k_t #(N) x = new;\n"
-      "  k_t #(2) y = new;\n"
-      "  k_t #(1) z = new;\n"
-      "endclass\n"
-      "module t;\n"
-      "  d_t h = new;\n"
-      "  initial begin\n"
-      "    h.x.s = h.y.s;\n"
-      "    h.x.s = h.z.s;\n"
-      "  end\n"
-      "endmodule\n";
+  const std::string kSource = Filled(R"(class k_t #(int K = 0);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class c0_t;
+  localparam int N = 2;
+@endclass
+class d_t extends c70_t;
+  k_t #(N) x = new;
+  k_t #(2) y = new;
+  k_t #(1) z = new;
+endclass
+module t;
+  d_t h = new;
+  initial begin
+    h.x.s = h.y.s;
+    h.x.s = h.z.s;
+  end
+endmodule
+)",
+                                     {SeventyDerivedClasses()});
   ElabFixture f;
   ElaborateSrc(kSource, f, "t");
   EXPECT_EQ(f.diag.ErrorCount(), 1U);

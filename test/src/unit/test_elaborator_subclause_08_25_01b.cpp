@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fixture_elaborator.h"
+#include "helpers_filled_source.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 #include "helpers_std_object_paths.h"
@@ -69,13 +70,22 @@ TEST(ClassNamedInItsOwnParameterList, AClassOfEverWiderSpecializationsEnds) {
 }
 
 TEST(ClassNamedInItsOwnParameterList, AClassThatExtendsItselfThroughItEnds) {
-  const std::string kMixed = "class E #(type P = C) extends P;\nendclass\n";
   for (const std::string kBase : {"E #(F)", "E #(F #(W #(T)))"}) {
-    ExpectElaboratedToTheEnd(
-        HeldBy(kMixed + "class F #(type T = int) extends " + kBase +
-                   ";\n  function void act();\n    unheard = 1;\n"
-                   "  endfunction\nendclass\n",
-               "F #()"));
+    ExpectElaboratedToTheEnd(Filled(R"(class C;
+endclass
+class W #(type X = int);
+  X x;
+endclass
+class E #(type P = C) extends P;
+endclass
+class :final F #(type T = int) extends @;
+endclass
+module top;
+  F #() held = new;
+  weak_reference #(C) last = new;
+endmodule
+)",
+                                    {kBase}));
   }
 }
 
