@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -14,7 +13,7 @@ struct ClassDecl;
 struct RtlirModule;
 
 struct KnownArguments {
-  std::vector<std::optional<int64_t>> values;
+  std::vector<std::optional<ParameterValue>> values;
   std::vector<DataType> types;
 };
 

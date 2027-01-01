@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "common/source_loc.h"
@@ -164,8 +165,15 @@ struct DataType {
   bool names_class = false;
 };
 
+struct ParameterValue {
+  std::variant<std::int64_t, double> held;
+  std::uint32_t width_taken = 0;
+
+  bool operator==(const ParameterValue&) const = default;
+};
+
 struct SpecializedScope {
-  std::vector<int64_t> values;
+  std::vector<ParameterValue> values;
   std::vector<DataType> types;
 };
 

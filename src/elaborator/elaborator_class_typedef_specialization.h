@@ -68,14 +68,16 @@ struct ValueWritten {
   const ScopeMap& constants;
 };
 
-std::optional<int64_t> ValueHeldBy(const DataType& type,
-                                   const ScopeMap& around_type,
-                                   const ValueWritten& written);
+std::optional<int64_t> WholeNumberIn(const ParameterValue& value);
 
-std::optional<int64_t> ArgumentHeldBy(const DataType& type,
-                                      const ScopeMap& around_type,
-                                      const DataType& arg,
-                                      const ScopeMap& around_arg);
+std::optional<ParameterValue> ValueHeldBy(const DataType& type,
+                                          const ScopeMap& around_type,
+                                          const ValueWritten& written);
+
+std::optional<ParameterValue> ArgumentHeldBy(const DataType& type,
+                                             const ScopeMap& around_type,
+                                             const DataType& arg,
+                                             const ScopeMap& around_arg);
 
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,

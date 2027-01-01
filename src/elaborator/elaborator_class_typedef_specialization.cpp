@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "common/arena.h"
@@ -33,6 +34,7 @@ struct SpecializationBindings {
   std::unordered_map<std::string_view, DataType> types;
   ScopeMap scope;
   std::unordered_set<std::string_view> given;
+  std::vector<ParameterValue> values;
 };
 
 }  // namespace
@@ -64,20 +66,46 @@ DataType TypeParamActual(const ClassDecl* cls, size_t index,
   return cls->param_types[index];
 }
 
-std::optional<int64_t> ValueHeldBy(const DataType& type,
-                                   const ScopeMap& around_type,
-                                   const ValueWritten& written) {
-  const ParamTypeShape kShape = ShapeOfParamType(type, around_type);
-  if (TakesItsRangeFromItsValue(type) || kShape.width == 0 || kShape.holds_real)
-    return ConstEvalInt(written.value, written.constants);
-  return FoldInParamShape(written.value, kShape, written.constants)
-      .transform([](const ConstVal& held) { return held.value; });
+static std::optional<ParameterValue> ValueThatGivesItsType(
+    const DataType& type, const ValueWritten& written) {
+  if (HoldsRealValue(type, written.value)) {
+    return ConstEvalReal(written.value, written.constants)
+        .transform([](double held) {
+          return ParameterValue{.held = held, .width_taken = 0};
+        });
+  }
+  return ConstEvalFull(written.value, written.constants)
+      .transform([&type](const ConstVal& folded) {
+        const ConstVal kHeld = NormalizeConstVal(
+            folded.value, folded.width, type.is_signed || folded.is_signed);
+        return ParameterValue{.held = kHeld.value, .width_taken = kHeld.width};
+      });
 }
 
-std::optional<int64_t> ArgumentHeldBy(const DataType& type,
-                                      const ScopeMap& around_type,
-                                      const DataType& arg,
-                                      const ScopeMap& around_arg) {
+std::optional<int64_t> WholeNumberIn(const ParameterValue& value) {
+  const auto* const kHeld = std::get_if<int64_t>(&value.held);
+  return kHeld == nullptr ? std::nullopt : std::optional<int64_t>(*kHeld);
+}
+
+std::optional<ParameterValue> ValueHeldBy(const DataType& type,
+                                          const ScopeMap& around_type,
+                                          const ValueWritten& written) {
+  if (TakesItsRangeFromItsValue(type))
+    return ValueThatGivesItsType(type, written);
+  const ParamTypeShape kShape = ShapeOfParamType(type, around_type);
+  const std::optional<ConstVal> kFolded =
+      kShape.width == 0 || kShape.holds_real
+          ? ConstEvalFull(written.value, written.constants)
+          : FoldInParamShape(written.value, kShape, written.constants);
+  return kFolded.transform([](const ConstVal& held) {
+    return ParameterValue{.held = held.value, .width_taken = 0};
+  });
+}
+
+std::optional<ParameterValue> ArgumentHeldBy(const DataType& type,
+                                             const ScopeMap& around_type,
+                                             const DataType& arg,
+                                             const ScopeMap& around_arg) {
   if (arg.type_ref_expr != nullptr)
     return ValueHeldBy(type, around_type, {arg.type_ref_expr, around_arg});
   if (arg.kind != DataTypeKind::kNamed || !arg.scope_name.empty())
@@ -139,12 +167,14 @@ std::optional<SpecializationBindings> BindSpecialization(
       continue;
     }
     const DataType& type = TypeOfParameter(*cls, i, bound);
-    std::optional<int64_t> value =
+    const std::optional<ParameterValue> kHeld =
         GivesArgument(arg)
             ? ArgumentHeldBy(type, bound.scope, *arg, module_scope)
             : ValueHeldBy(type, bound.scope, {kDefaultValue, bound.scope});
-    if (!value) return std::nullopt;
-    bound.scope[kName] = *value;
+    const std::optional<int64_t> kWhole = kHeld.and_then(WholeNumberIn);
+    if (!kWhole) return std::nullopt;
+    bound.scope[kName] = *kWhole;
+    bound.values.push_back(*kHeld);
   }
   return bound;
 }
@@ -238,12 +268,10 @@ const SpecializedScope* ScopeBoundBy(const ClassDecl& cls,
                                      const SpecializationBindings& bound,
                                      Arena& arena) {
   auto* scope = arena.Create<SpecializedScope>();
+  scope->values = bound.values;
   for (const auto& [kName, kDefault] : cls.params) {
-    if (cls.type_param_names.contains(kName)) {
+    if (cls.type_param_names.contains(kName))
       scope->types.push_back(bound.types.at(kName));
-    } else {
-      scope->values.push_back(bound.scope.at(kName));
-    }
   }
   return scope;
 }

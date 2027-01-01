@@ -37,8 +37,8 @@ ScopeMap ConstantsSeenBy(const ScopedValue& structure,
   return constants;
 }
 
-bool IsOtherValue(const std::optional<int64_t>& a,
-                  const std::optional<int64_t>& b) {
+bool IsOtherValue(const std::optional<ParameterValue>& a,
+                  const std::optional<ParameterValue>& b) {
   return a.has_value() && b.has_value() && *a != *b;
 }
 
@@ -68,11 +68,12 @@ KnownArguments SpecializationComparison::ArgumentsGivenTo(
       continue;
     }
     const DataType& type = TypeDeclaredBy(cls.param_types[i], *structure.where);
-    const std::optional<int64_t> kValue =
+    const std::optional<ParameterValue> kValue =
         GivesArgument(arg) ? ArgumentHeldBy(type, values, *arg, constants)
                            : ValueHeldBy(type, values, {kDefaultValue, values});
     known.values.push_back(kValue);
-    if (kValue) values[kName] = *kValue;
+    const std::optional<int64_t> kWhole = kValue.and_then(WholeNumberIn);
+    if (kWhole) values[kName] = *kWhole;
   }
   return known;
 }
