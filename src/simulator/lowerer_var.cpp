@@ -123,8 +123,8 @@ static void InitArrayFromNamed(const RtlirVariable& var, uint32_t idx,
                                Arena& arena) {
   const Expr* pat = var.init_expr;
   if (const Expr* indexed = IndexKeyedItem(pat, idx, ctx, arena)) {
-    target.elem->value =
-        CoerceArrayInitItem(var, EvalExpr(indexed, ctx, arena), arena);
+    target.elem->value = CoerceArrayInitItem(
+        var, EvalItemForLayout(indexed, target.layout, ctx, arena), arena);
     return;
   }
   const Expr* item =
@@ -145,7 +145,7 @@ static void InitArrayFromNamed(const RtlirVariable& var, uint32_t idx,
   if (!val) {
     val = item == fallback
               ? EvalDefaultForElement(item, target.layout, ctx, arena)
-              : EvalExpr(item, ctx, arena);
+              : EvalItemForLayout(item, target.layout, ctx, arena);
   }
   target.elem->value = CoerceArrayInitItem(var, *val, arena);
 }

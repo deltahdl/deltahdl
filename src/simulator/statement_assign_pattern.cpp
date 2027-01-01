@@ -62,12 +62,12 @@ static Logic4Vec FindArrayKeyedValue(const Expr* rhs,
                                      const PatternArrayElem& slot,
                                      SimContext& ctx, Arena& arena) {
   if (const Expr* item = IndexKeyedItem(rhs, slot.idx, ctx, arena))
-    return EvalExpr(item, ctx, arena);
+    return EvalItemForLayout(item, slot.layout, ctx, arena);
   if (const Expr* item =
           TypeKeyedItem(rhs, SubjectOfElement(slot.info, ctx), ctx)) {
     std::optional<Logic4Vec> cast =
         CastArrayToLeaf(item, slot.info.elem_width, ctx, arena);
-    return cast ? *cast : EvalExpr(item, ctx, arena);
+    return cast ? *cast : EvalItemForLayout(item, slot.layout, ctx, arena);
   }
   if (slot.layout != nullptr && PatternHasTypeKey(rhs, ctx))
     return EvalStructPatternValue(rhs, slot.layout, ctx, arena);

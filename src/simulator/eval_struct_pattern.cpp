@@ -180,12 +180,18 @@ static void ApplyMemberKeys(const Expr* expr, const StructTypeInfo* info,
 }
 
 namespace {
+struct TypeKeyItem {
+  PatternKeyType type;
+  const Expr* item;
+  std::optional<Logic4Vec> value;
+};
+
 struct TypeAndDefaultKeys {
-  std::vector<std::pair<PatternKeyType, Logic4Vec>> types;
+  std::vector<TypeKeyItem> types;
   bool has_default = false;
   Logic4Vec default_value;
   const StructTypeInfo* default_layout = nullptr;
-  const SimContext* ctx = nullptr;
+  SimContext* ctx = nullptr;
 };
 }  // namespace
 
@@ -213,7 +219,11 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
     std::optional<PatternKeyType> type =
         ResolvePatternKeyType(StableKeyName(expr->pattern_keys[i], arena), ctx);
     if (!type) continue;
-    keys.types.emplace_back(*type, EvalExpr(expr->elements[i], ctx, arena));
+    const Expr* item = expr->elements[i];
+    const bool kPattern = item->kind == ExprKind::kAssignmentPattern;
+    keys.types.push_back(
+        {*type, item,
+         kPattern ? std::nullopt : std::optional(EvalExpr(item, ctx, arena))});
   }
   return keys;
 }
@@ -221,9 +231,13 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
 static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
                                uint32_t base, const TypeAndDefaultKeys& keys,
                                Arena& arena) {
-  for (const auto& [kType, kVal] : keys.types) {
-    if (!PatternKeyMatches(kType, SubjectOfField(f, *keys.ctx))) continue;
-    PlaceKeyValue(result, f, kVal, arena, base);
+  for (const TypeKeyItem& key : keys.types) {
+    if (!PatternKeyMatches(key.type, SubjectOfField(f, *keys.ctx))) continue;
+    PlaceKeyValue(result, f,
+                  key.value
+                      ? *key.value
+                      : EvalItemForLayout(key.item, f.nested, *keys.ctx, arena),
+                  arena, base);
     return;
   }
   if (f.nested != nullptr &&

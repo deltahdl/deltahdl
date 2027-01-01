@@ -597,4 +597,43 @@ endmodule
                "2 5 8\n3 6 9\n");
 }
 
+TEST(PatternUnderAKeySim, AnElementTakesItByMemberName) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  s_t m [2];
+  s_t n [2] = '{1: '{b: 6, a: 5}, default: 3};
+  s_t k [2];
+  initial begin
+    m = '{0: '{b: 6, a: 5}, default: 3};
+    k = '{s_t: '{b: 4, a: 1}};
+    $display("%0d %0d, %0d %0d", m[0].a, m[0].b, m[1].a, m[1].b);
+    $display("%0d %0d, %0d %0d", n[0].a, n[0].b, n[1].a, n[1].b);
+    $display("%0d %0d, %0d %0d", k[0].a, k[0].b, k[1].a, k[1].b);
+  end
+endmodule
+)",
+               "5 6, 3 3\n3 3, 5 6\n1 4, 1 4\n");
+}
+
+TEST(PatternUnderAKeySim, AMemberTakesItByMemberName) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef struct { s_t in; int n; } o_t;
+  typedef struct { o_t o; int k; } q_t;
+  o_t o;
+  o_t m [2];
+  q_t q;
+  initial begin
+    o = '{s_t: '{b: 4, a: 1}, int: 7};
+    m = '{s_t: '{b: 5, a: 2}, int: 8};
+    q = '{s_t: '{b: 6, a: 3}, int: 9};
+    $display("%0d %0d %0d", o.in.a, o.in.b, o.n);
+    $display("%0d %0d %0d", m[1].in.a, m[1].in.b, m[1].n);
+    $display("%0d %0d %0d %0d", q.o.in.a, q.o.in.b, q.o.n, q.k);
+  end
+endmodule
+)",
+               "1 4 7\n2 5 8\n3 6 9 9\n");
+}
+
 }  // namespace
