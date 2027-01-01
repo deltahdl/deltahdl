@@ -762,4 +762,34 @@ TEST(PackedArraySimulation, AnEnumerationIsTheElementOfAnArrayInEveryHolder) {
        {"rows[1][0][1]", 255}});
 }
 
+TEST(PackedArraySimulation, APortThatIsAnArrayOfASignedTypeIsUnsignedAsAWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef logic signed [7:0] octet;
+typedef octet [1:0] two;
+typedef enum logic signed [7:0] {none = 0, all = -1} [1:0] marks;
+module c(input octet [1:0] n);
+  initial #1 $display("%0d %b %0d", n, n < 0, n[1]);
+endmodule
+module d(input var octet [1:0] n);
+  initial #2 $display("%0d %b %0d", n, n < 0, n[1]);
+endmodule
+module e(input two n);
+  initial #3 $display("%0d %b %0d", n, n < 0, n[1]);
+endmodule
+module f(input var marks n);
+  initial #4 $display("%0d %b", n, n < 0);
+endmodule
+module t;
+  wire [15:0] ones = '1;
+  c u(ones);
+  d v(ones);
+  e w(ones);
+  f x(ones);
+endmodule
+)",
+                       f),
+            "65535 0 -1\n65535 0 -1\n65535 0 -1\n65535 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -346,8 +346,7 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(WildcardConnectionRun,
-     DISABLED_ALabelAReferenceAheadHasImportedIsConnected) {
+TEST(WildcardConnectionRun, ALabelAReferenceAheadHasImportedIsConnected) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(package p;
   typedef enum {A, B} e_t;
@@ -391,6 +390,69 @@ endmodule
 )",
                        f),
             "1 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WildcardConnectionRun, ASignalOfThePortsNamedSignedTypeIsConnected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef int whole;
+typedef logic signed [7:0] octet;
+typedef enum int {lo = -5, hi = 5} ends;
+typedef struct packed signed {logic [3:0] a, b;} pair;
+module c(input var whole a, input octet b, input var ends e, input pair p);
+  initial #1 $display("%0d %0d %0d %0d", a, b, e, p);
+endmodule
+module t;
+  whole a = -3;
+  octet b = -4;
+  ends e = lo;
+  pair p = -6;
+  c u(.*);
+endmodule
+)",
+                       f),
+            "-3 -4 -5 -6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WildcardConnectionRun, ATypedefOfASignedTypeMatchesThatType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef int whole;
+typedef logic signed [7:0] octet;
+module c(input var whole a, input octet b, input var int d);
+  initial #1 $display("%0d %0d %0d", a, b, d);
+endmodule
+module t;
+  int a = -3;
+  logic signed [7:0] b = -4;
+  whole d = -7;
+  c u(.*);
+endmodule
+)",
+                       f),
+            "-3 -4 -7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WildcardConnectionRun, ASignalOfThePortsTypeParameterIsConnected) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops(R"(module c #(type T = logic)(input T n);
+  initial #1 $display("%0d", n);
+endmodule
+module d #(type T = logic)(input T n);
+  initial #2 $display("%0d", n);
+endmodule
+module s;
+  logic signed [7:0] n = -3;
+  c #(.T(logic signed [7:0])) u(.*);
+endmodule
+module r;
+  logic [7:0] n = 253;
+  d #(.T(logic [7:0])) u(.n);
+endmodule
+)",
+                              f),
+            "-3\n253\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

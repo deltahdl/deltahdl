@@ -392,4 +392,20 @@ TEST(ImplicitConnectionToAConstant, TakesTheValueOfAnImportedConstant) {
       {".y"});
 }
 
+TEST(ImplicitNamedConnectionRun, DISABLED_AnArrayOfASignedTypeIsConnected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef logic signed [7:0] octet;
+module c(input var octet [1:0] n);
+  initial #1 $display("%0d %b", n, n < 0);
+endmodule
+module t;
+  octet [1:0] n = '1;
+  c u(.n);
+endmodule
+)",
+                       f),
+            "65535 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -354,7 +354,6 @@ static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
   SetPortWidth(port, width, rp);
   rp.port_expr = port.port_expr;
   if (port.data_type.packed_dim_left != nullptr) rp.dtype = &port.data_type;
-  rp.is_signed = port.data_type.is_signed;
   rp.is_var = port_is_var;
   rp.is_interconnect = port.data_type.is_interconnect;
   if (!port_is_var) rp.net_type = WrittenNetType(port.data_type);
@@ -418,6 +417,7 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   uint32_t width = EvalTypeWidth(port.data_type, ctx.typedefs, ctx.param_scope);
   RtlirPort rp =
       BuildRtlirPortBase(port, port_is_var, width, ctx.param_scope, ctx.diag);
+  rp.is_signed = IsSignedAsAWhole(port.data_type, ctx.typedefs);
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
   rp.bits_by_selects = BitsBySelects(port.data_type, port.unpacked_dims,
                                      ctx.shapes, ctx.param_scope);

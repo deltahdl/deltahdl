@@ -272,4 +272,77 @@ TEST(SignedAndUnsigned, ForInitLogicVectorLoopVariableStaysUnsigned) {
   EXPECT_EQ(f.ctx.FindVariable("count")->value.ToUint64(), 255u);
 }
 
+TEST(SignedAndUnsigned, AnInputTakesTheSignOfItsNamedType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef int whole;
+typedef logic signed [7:0] octet;
+typedef enum int {lo = -5, hi = 5} ends;
+typedef struct packed signed {logic [3:0] a, b;} pair;
+module c(input var whole a, input var octet b, input var ends e, input var pair p);
+  initial #1 $display("%0d %b %0d %b %0d %b %0d %b", a, a < 0, b, b < 0, e, e < 0, p, p < 0);
+endmodule
+module n(input octet b, input pair p);
+  initial #2 $display("%0d %b %0d %b", b, b < 0, p, p < 0);
+endmodule
+module t;
+  whole a = -3;
+  octet b = -4;
+  ends e = lo;
+  pair p = -6;
+  c u(a, b, e, p);
+  n v(b, p);
+endmodule
+)",
+                       f),
+            "-3 1 -4 1 -5 1 -6 1\n-4 1 -6 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SignedAndUnsigned, AnOutputTakesTheSignOfItsNamedType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef int whole;
+typedef logic signed [7:0] octet;
+typedef enum int {lo = -5, hi = 5} ends;
+typedef struct packed signed {logic [3:0] a, b;} pair;
+module c(output whole a, output octet b, output ends e, output pair p,
+         output wire octet nb, output wire pair np);
+  initial begin a = -3; b = -4; e = lo; p = -6; end
+  assign nb = -4;
+  assign np = -6;
+endmodule
+module t;
+  longint a, b, e, p, nb, np;
+  c u(a, b, e, p, nb, np);
+  initial #1 $display("%0d %0d %0d %0d %0d %0d", a, b, e, p, nb, np);
+endmodule
+)",
+                       f),
+            "-3 -4 -5 -6 -4 -6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SignedAndUnsigned, APortTakesTheSignOfItsTypeParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module c #(type T = logic)(input T i, output T o);
+  assign o = i;
+  initial #1 $display("%0d %b", i, i < 0);
+endmodule
+module d #(type T = logic)(input T i, output T o);
+  assign o = i;
+  initial #2 $display("%0d %b", i, i < 0);
+endmodule
+module t;
+  logic signed [7:0] s = -3;
+  logic [7:0] k = 253;
+  longint so, ko;
+  c #(.T(logic signed [7:0])) u(s, so);
+  d #(.T(logic [7:0])) v(k, ko);
+  initial #3 $display("%0d", so);
+endmodule
+)",
+                       f),
+            "-3 1\n253 0\n-3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

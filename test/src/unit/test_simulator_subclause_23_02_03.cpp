@@ -34,8 +34,7 @@ TEST(TypeParameterPortSimulation, APositionalOverrideRetypesThePort) {
             "16\n");
 }
 
-TEST(TypeParameterPortSimulation,
-     DISABLED_TheRetypedPortKeepsTheSignednessOfItsType) {
+TEST(TypeParameterPortSimulation, TheRetypedPortKeepsTheSignednessOfItsType) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m #(parameter type T = int)(input var T a);\n"
                        "  initial #1 $display(\"%0d\", a);\n"
@@ -62,7 +61,7 @@ TEST(TypeParameterPortSimulation, AnInterfacePortTakesTheOverridingType) {
 }
 
 TEST(TypeParameterPortSimulation,
-     DISABLED_TheDefaultTypedPortKeepsTheSignednessOfItsType) {
+     TheDefaultTypedPortKeepsTheSignednessOfItsType) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m #(parameter type T = int)(input var T a);\n"
                        "  initial #1 $display(\"%0d\", a);\n"

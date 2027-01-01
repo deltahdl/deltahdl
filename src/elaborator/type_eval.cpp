@@ -517,6 +517,13 @@ bool IsSignedType(const DataType& dtype, const TypedefMap& typedefs) {
   return dtype.is_signed;
 }
 
+bool IsSignedAsAWhole(const DataType& dtype, const TypedefMap& typedefs) {
+  const DataType* named = FindNamedType(dtype, typedefs);
+  if (named == nullptr)
+    return dtype.enum_array_dims.empty() && IsSignedType(dtype, typedefs);
+  return dtype.packed_dim_left == nullptr && IsSignedAsAWhole(*named, typedefs);
+}
+
 bool IsAggregateType(const DataType& dtype) {
   if (dtype.kind == DataTypeKind::kStruct || dtype.kind == DataTypeKind::kUnion)
     return !(dtype.is_packed || dtype.is_soft);

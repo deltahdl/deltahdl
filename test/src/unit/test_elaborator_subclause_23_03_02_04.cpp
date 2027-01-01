@@ -646,4 +646,33 @@ endmodule
                    {{10, "n"}});
 }
 
+TEST(WildcardConnectionRules, ANamedSignedTypeIsNoMatchForAnUnsignedSignal) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef int whole;
+typedef logic signed [7:0] octet;
+module c(input var whole a);
+endmodule
+module d(input octet b);
+endmodule
+module t;
+  int unsigned a = 3;
+  logic [7:0] b = 4;
+  c u(.*);
+  d v(.b);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.a' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      10, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.b' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      11, "23.3.2.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

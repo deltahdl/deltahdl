@@ -193,6 +193,7 @@ DataType TypeNameToDataType(std::string_view name);
 bool Is4stateType(const DataType& dtype, const TypedefMap& typedefs);
 
 bool IsSignedType(const DataType& dtype, const TypedefMap& typedefs);
+bool IsSignedAsAWhole(const DataType& dtype, const TypedefMap& typedefs);
 
 struct Expr;
 
