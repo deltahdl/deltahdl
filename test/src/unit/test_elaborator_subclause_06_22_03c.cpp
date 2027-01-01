@@ -508,4 +508,290 @@ endmodule
                            {24, 25, 26, 27});
 }
 
+TEST(SpecializationArgumentElaboration,
+     TypeArgumentsAreToldByWhetherTheyMatch) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  typedef bit signed [7:0] byte_t;
+  typedef logic [3:0] nib_t;
+  c_t #(byte) a;
+  c_t #(byte_t) b;
+  c_t #(bit signed [7:0]) c;
+  c_t #(byte signed) d;
+  c_t #(bit signed [0:7]) e;
+  c_t #(logic [3:0]) f;
+  c_t #(reg [3:0]) g;
+  c_t #(nib_t) h;
+  c_t #(nib_t [1:0]) i;
+  c_t #(logic [1:0][3:0]) j;
+  c_t #(logic [7:0]) k;
+  c_t#(byte)::u_t v;
+  initial begin
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    e = new;
+    f = new;
+    g = new;
+    h = new;
+    i = new;
+    j = new;
+    k = new;
+    a.u = b.u;
+    a.u = c.u;
+    a.u = d.u;
+    v = b.u;
+    v = c.u;
+    f.u = g.u;
+    f.u = h.u;
+    i.u = j.u;
+    a.u = e.u;
+    b.u = e.u;
+    v = e.u;
+    f.u = a.u;
+    h.u = i.u;
+    i.u = k.u;
+    j.u = k.u;
+  end
+endmodule
+)",
+                           {40, 41, 42, 43, 44, 45, 46});
+  ExpectUnlikeStructuresAt(R"(interface a_if;
+  int v;
+endinterface
+interface b_if;
+  int v;
+endinterface
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(virtual a_if) a;
+  c_t #(virtual a_if) b;
+  c_t #(virtual b_if) c;
+  c_t #(mailbox) d;
+  c_t #(mailbox) e;
+  c_t #(semaphore) f;
+  c_t #(int) g;
+  c_t #(string) h;
+  c_t #(real) i;
+  c_t #(realtime) j;
+  initial begin
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    e = new;
+    f = new;
+    g = new;
+    h = new;
+    i = new;
+    j = new;
+    a.u = b.u;
+    d.u = e.u;
+    i.u = j.u;
+    a.u = c.u;
+    d.u = f.u;
+    d.u = g.u;
+    g.u = f.u;
+    g.u = h.u;
+    h.u = i.u;
+    a.u = g.u;
+  end
+endmodule
+)",
+                           {36, 37, 38, 39, 40, 41, 42});
+}
+
+TEST(SpecializationArgumentElaboration,
+     ARangeIsReadWhereTheTypeArgumentIsWritten) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  parameter int W = 8;
+  typedef logic [W-1:0] w_t;
+  c_t #(logic [W-1:0]) x;
+  c_t #(logic [7:0]) y;
+  c_t #(w_t) z;
+  c_t #(logic [8:0]) o;
+  c_t#(w_t)::u_t v;
+  initial begin
+    x = new;
+    y = new;
+    z = new;
+    o = new;
+    x.u = y.u;
+    x.u = z.u;
+    y.u = z.u;
+    v = y.u;
+    v = z.u;
+    x.u = o.u;
+    z.u = o.u;
+    v = o.u;
+  end
+endmodule
+)",
+                           {23, 24, 25});
+}
+
+TEST(SpecializationArgumentElaboration,
+     ADeclaredTypeArgumentIsToldByItsDeclaration) {
+  ExpectUnlikeStructuresAt(R"(class d_t #(int K = 0);
+endclass
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  typedef d_t #(1) n_t;
+  c_t #(d_t #(1)) x;
+  c_t #(d_t #(1)) y;
+  c_t #(n_t) z;
+  c_t #(d_t #(2)) o;
+  c_t#(d_t #(1))::u_t v;
+  c_t#(d_t #(2))::u_t w;
+  initial begin
+    x = new;
+    y = new;
+    z = new;
+    o = new;
+    x.u = y.u;
+    x.u = z.u;
+    v = x.u;
+    v = z.u;
+    w = o.u;
+    x.u = o.u;
+    z.u = o.u;
+    v = o.u;
+    w = z.u;
+    v = w;
+  end
+endmodule
+)",
+                           {25, 26, 27, 28, 29});
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class k_t #(int K = 0);
+  typedef struct { int a; } i_t;
+endclass
+module t;
+  typedef struct { int a; } s_t;
+  typedef struct { int a; } r_t;
+  typedef s_t q_t;
+  c_t #(s_t) x;
+  c_t #(q_t) y;
+  c_t #(r_t) o;
+  c_t #(k_t#(1)::i_t) f;
+  c_t #(k_t#(1)::i_t) g;
+  c_t #(k_t#(2)::i_t) h;
+  c_t#(s_t)::u_t v;
+  initial begin
+    x = new;
+    y = new;
+    o = new;
+    f = new;
+    g = new;
+    h = new;
+    x.u = y.u;
+    v = x.u;
+    v = y.u;
+    f.u = g.u;
+    x.u = o.u;
+    y.u = o.u;
+    v = o.u;
+    f.u = h.u;
+    x.u = f.u;
+  end
+endmodule
+)",
+                           {30, 31, 32, 33, 34});
+  ExpectUnlikeStructuresAt(R"(package p;
+  class a_t;
+  endclass
+  typedef a_t n_t;
+endpackage
+class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  import p::n_t;
+  class a_t;
+  endclass
+  c_t #(p::a_t) x;
+  c_t #(n_t) y;
+  c_t #(a_t) o;
+  c_t#(p::a_t)::u_t v;
+  c_t#(n_t)::u_t w;
+  c_t#(a_t)::u_t r;
+  initial begin
+    x = new;
+    y = new;
+    o = new;
+    x.u = y.u;
+    v = w;
+    v = y.u;
+    w = x.u;
+    r = o.u;
+    x.u = o.u;
+    y.u = o.u;
+    v = r;
+    w = r;
+    w = o.u;
+    r = y.u;
+  end
+endmodule
+)",
+                           {29, 30, 31, 32, 33, 34});
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class d_t #(type U = int);
+  c_t #(U) x;
+  c_t #(byte) y;
+  function new();
+    x = new;
+    y = new;
+  endfunction
+  function void mix();
+    x.u = y.u;
+  endfunction
+endclass
+class e_t #(type U = int);
+  c_t #(U) x;
+  c_t #(byte) y;
+  function new();
+    x = new;
+    y = new;
+  endfunction
+  function void mix();
+    x.u = y.u;
+  endfunction
+endclass
+module t;
+  d_t #(int) d;
+  e_t #(byte) e;
+  initial begin
+    d = new;
+    e = new;
+    e.mix();
+    e.x.u = e.y.u;
+    d.x.u = e.y.u;
+    d.y.u = e.x.u;
+  end
+endmodule
+)",
+                           {13, 35});
+}
+
 }  // namespace
