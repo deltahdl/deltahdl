@@ -849,4 +849,45 @@ TEST(PortConnectionRulesForVariablesElaboration,
   }
 }
 
+struct AssignedInput {
+  const char* design;
+  const char* name;
+  uint32_t line;
+};
+
+TEST(VariableBehindAnExplicitPort, AnInputIsNotAssignedInside) {
+  const AssignedInput kDesigns[] = {
+      {R"(module mid(.w(x));
+  input x;
+  logic x;
+  assign x = 1;
+endmodule
+)",
+       "x", 4},
+      {R"(module mid(.w({x, y}));
+  input var logic x, y;
+  initial y = 1;
+endmodule
+)",
+       "y", 3},
+      {R"(module mid(input .w(x));
+  logic x;
+  assign x = 1;
+endmodule
+)",
+       "x", 3},
+  };
+  for (const AssignedInput& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    ElabFixture f;
+    ElaborateSrc(each.design, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              std::string("variable '") + each.name +
+                                  "' is declared as an input port and cannot "
+                                  "be the target of an assignment",
+                              each.line, "23.3.3.2"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  }
+}
+
 }  // namespace

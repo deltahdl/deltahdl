@@ -217,29 +217,49 @@ static bool InputPortIsVariable(const ModuleDecl* decl, const PortDecl& port) {
   return !port.data_type.is_net;
 }
 
+static void AddVariablesOf(const ModuleDecl* decl, const Expr* expr,
+                           std::vector<std::string_view>& names) {
+  if (expr->kind == ExprKind::kIdentifier &&
+      NonAnsiPortIsVariable(decl, expr->text))
+    names.push_back(expr->text);
+  for (const Expr* part : expr->elements) AddVariablesOf(decl, part, names);
+}
+
+static std::vector<std::string_view> InputsNotAssigned(const ModuleDecl* decl) {
+  const bool kIsChecker = decl->decl_kind == ModuleDeclKind::kChecker;
+  std::vector<std::string_view> names;
+  for (const auto* ports : {&decl->ports, &decl->port_expr_objects}) {
+    for (const PortDecl& port : *ports) {
+      if (port.direction != Direction::kInput) continue;
+      if (port.port_expr != nullptr && port.is_explicit_named) {
+        AddVariablesOf(decl, port.port_expr, names);
+      } else if (kIsChecker || InputPortIsVariable(decl, port)) {
+        names.push_back(port.name);
+      }
+    }
+  }
+  return names;
+}
+
 void Elaborator::ValidateInputPortAssignments(const ModuleDecl* decl) {
   bool is_checker = decl->decl_kind == ModuleDeclKind::kChecker;
-  for (const auto& port : decl->ports) {
-    if (port.direction != Direction::kInput) continue;
-    bool port_is_var = InputPortIsVariable(decl, port);
-    if (!port_is_var && !is_checker) continue;
-
+  for (std::string_view name : InputsNotAssigned(decl)) {
     std::string msg =
         is_checker ? std::format(
                          "input formal argument '{}' cannot be modified "
                          "inside checker '{}'",
-                         port.name, decl->name)
+                         name, decl->name)
                    : std::format(
                          "variable '{}' is declared as an input port and "
                          "cannot be the target of an assignment",
-                         port.name);
+                         name);
     Subclause subclause =
         is_checker ? Subclause("17.2") : Subclause("23.3.3.2");
-    auto ca = cont_assign_targets_.find(port.name);
+    auto ca = cont_assign_targets_.find(name);
     if (ca != cont_assign_targets_.end()) {
       diag_.Error(ca->second, msg, subclause);
     }
-    auto pa = proc_assign_targets_.find(port.name);
+    auto pa = proc_assign_targets_.find(name);
     if (pa != proc_assign_targets_.end()) {
       diag_.Error(pa->second, msg, subclause);
     }

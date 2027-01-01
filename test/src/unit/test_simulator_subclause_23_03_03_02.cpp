@@ -849,4 +849,23 @@ TEST(NamedTypePortSim, ARefStringPortIsTheWholeStringItIsConnectedTo) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(VariableBehindAnExplicitPort, AnOutputIsAssignedInside) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(.w(x), .v(y));
+  output x, y;
+  logic x, y;
+  assign x = 1;
+  initial y = 0;
+endmodule
+module t;
+  wire p, q;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b %b", p, q);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
