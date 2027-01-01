@@ -155,6 +155,10 @@ Logic4Vec EvalStructMemberValue(const Expr* elem, const StructFieldInfo& field,
     q->AssignFreshIds();
     return handle;
   }
+  if (field.is_assoc) {
+    const AssocArrayObject& empty = *AssocMemberEmpty(field, ctx);
+    return AssocMemberHandle(field, AssocOfItem(empty, elem, ctx, arena), ctx);
+  }
   if (field.elem_count > 0) return EvalArrayMember(elem, field, ctx, arena);
   const bool kTakesMemberType =
       elem->kind == ExprKind::kTagged ||

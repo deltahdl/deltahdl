@@ -362,4 +362,75 @@ endmodule
                "0 0 1 1 1\n");
 }
 
+TEST(AssociativeLiteralOfAMemberSim, GivesItItsEntriesByNameAndByPosition) {
+  ExpectOutput(R"(module t;
+  typedef struct { int a [string]; int n; } d_t;
+  d_t m;
+  initial begin
+    m = '{a: '{"x": 1, "y": 2}, n: 5};
+    $display("%0d %0d %0d", m.a.num(), m.a["x"], m.n);
+  end
+endmodule
+)",
+               "2 1 5\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int a [int]; int n; } d_t;
+  d_t m;
+  d_t k = '{a: '{7: 1, 9: 2}, n: 6};
+  initial begin
+    m = '{'{3: 4}, 5};
+    $display("%0d %0d %0d, %0d %0d %0d", m.a.num(), m.a[3], m.n, k.a.num(),
+        k.a[9], k.n);
+  end
+endmodule
+)",
+               "1 4 5, 2 2 6\n");
+}
+
+TEST(AssociativeLiteralOfAMemberSim, GivesItADefaultBesideThem) {
+  ExpectOutput(R"(module t;
+  typedef struct { int a [string]; int n; } d_t;
+  d_t m;
+  initial begin
+    m = '{a: '{"x": 1, default: 9}, n: 5};
+    $display("%0d %0d %0d %0d", m.a.num(), m.a["x"], m.a["z"], m.n);
+  end
+endmodule
+)",
+               "1 1 9 5\n");
+}
+
+TEST(AssociativeLiteralOfAMemberSim, MayBeAnotherAssociativeArray) {
+  ExpectOutput(R"(module t;
+  typedef struct { int a [string]; int n; } d_t;
+  int b [string];
+  d_t m;
+  initial begin
+    b["x"] = 1;
+    b["y"] = 2;
+    m = '{a: b, n: 5};
+    $display("%0d %0d %0d %0d", m.a.num(), m.a["x"], m.a["y"], m.n);
+    m.a["z"] = 3;
+    b["x"] = 8;
+    $display("%0d %0d %0d, %0d", m.a.num(), b["x"], m.a["x"], b.num());
+  end
+endmodule
+)",
+               "2 1 2 5\n3 8 1, 2\n");
+  ExpectOutput(R"(module t;
+  typedef struct { int a [string]; int n; } d_t;
+  d_t x, m;
+  initial begin
+    x.a["x"] = 1;
+    x.a["y"] = 2;
+    m = '{a: x.a, n: 5};
+    x.a.delete("y");
+    $display("%0d %0d %0d, %0d %0d", m.a.num(), m.a["y"], m.n, x.a.num(),
+        m.a.num());
+  end
+endmodule
+)",
+               "2 2 5, 1 2\n");
+}
+
 }  // namespace

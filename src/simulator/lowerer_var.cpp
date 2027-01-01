@@ -266,16 +266,8 @@ void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {
   InitQueueFromDeclInit(q, var.init_expr, ctx_, arena_);
 }
 
-namespace {
-
-struct AssocDeclItem {
-  Logic4Vec value;
-  QueueObject* elements = nullptr;
-  AssocArrayObject* inner = nullptr;
-};
-
-AssocArrayObject* InnerAssocOf(const AssocArrayObject& shape, const Expr* value,
-                               SimContext& ctx, Arena& arena) {
+AssocArrayObject* AssocOfItem(const AssocArrayObject& shape, const Expr* value,
+                              SimContext& ctx, Arena& arena) {
   value = UnwrapTypedPattern(value);
   if (value->kind != ExprKind::kAssignmentPattern) {
     if (const AssocArrayObject* src = FindAssocArrayOfBase(value, ctx, arena))
@@ -285,6 +277,14 @@ AssocArrayObject* InnerAssocOf(const AssocArrayObject& shape, const Expr* value,
   InitAssocFromDeclInit(value, inner, ctx, arena);
   return inner;
 }
+
+namespace {
+
+struct AssocDeclItem {
+  Logic4Vec value;
+  QueueObject* elements = nullptr;
+  AssocArrayObject* inner = nullptr;
+};
 
 Logic4Vec AssocItemValue(const Expr* value, bool is_default,
                          const AssocArrayObject& aa, SimContext& ctx,
@@ -309,7 +309,7 @@ AssocDeclItem AssocDeclItemOf(const Expr* value, bool is_default,
   }
   if (aa->element_assoc != nullptr) {
     return {AssocAllocValue(aa, arena), nullptr,
-            InnerAssocOf(*aa->element_assoc, value, ctx, arena)};
+            AssocOfItem(*aa->element_assoc, value, ctx, arena)};
   }
   const Logic4Vec kValue = AssocItemValue(value, is_default, *aa, ctx, arena);
   return {AssocStoredValue(*aa, kValue, arena), nullptr, nullptr};

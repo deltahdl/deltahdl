@@ -68,6 +68,8 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena);
 void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
                            SimContext& ctx, Arena& arena);
+AssocArrayObject* AssocOfItem(const AssocArrayObject& shape, const Expr* value,
+                              SimContext& ctx, Arena& arena);
 void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena);
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
