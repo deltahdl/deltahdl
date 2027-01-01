@@ -504,4 +504,41 @@ TEST(TypeKeyOfAnInstance, AnOverrideReadsTheNamesOfTheBlockThatGivesIt) {
       "8: 9 9\n9: 9 2\n10: 7 7\n11: 6 6\n");
 }
 
+TEST(TypeKeyOfAScopeSim, AFunctionReadsTheNamesOfTheBlockThatDeclaresIt) {
+  ExpectPrinted(R"(module t;
+  if (1) begin : g
+    localparam int K = 3;
+    typedef logic [7:0] n_t;
+    function automatic logic [7:0] f(); logic [7:0] r [2]; r = '{n_t: 9,
+      default: 1}; return r[1] + K; endfunction
+    if (1) begin : h
+      localparam int K = 50;
+      typedef logic [3:0] n_t;
+      logic [7:0] v = f();
+      logic [7:0] w;
+      initial begin w = f(); $display("%0d %0d", v, w); end
+    end
+  end
+endmodule
+)",
+                "12 12\n");
+}
+
+TEST(TypeKeyOfAScopeSim, DISABLED_AClassPropertysPatternReadsItsKeys) {
+  ExpectPrinted(R"(module t;
+  typedef logic [7:0] f_t;
+  class C; int ci [2]; logic [7:0] ca [2];
+    static logic [7:0] cs [2] = '{f_t: 9, default: 1};
+    function void set(); ci = '{int: 9, default: 1}; ca = '{f_t: 9,
+      default: 1}; endfunction endclass
+  C c;
+  initial begin
+    c = new; c.set();
+    $display("%0d %0d %0d", c.ci[1], c.ca[1], C::cs[1]);
+  end
+endmodule
+)",
+                "9 9 9\n");
+}
+
 }  // namespace

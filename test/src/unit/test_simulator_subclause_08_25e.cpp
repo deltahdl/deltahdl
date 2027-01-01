@@ -554,4 +554,36 @@ TEST(ClassTypedefOfASpecializationSim, ATypedefOfABuiltInClassNamesIt) {
   }
 }
 
+void ExpectOutput(const std::string& source, const std::string& output) {
+  SCOPED_TRACE(source);
+  SimFixture f;
+  EXPECT_EQ(RunCapture(source, f), output);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(TypeParameterNameSim, AnArgumentNamedLikeAnotherParameterKeepsItsOwnType) {
+  ExpectOutput(R"(typedef logic [2:0] T;
+class G #(type T = int); T v; endclass
+module top;
+  G #(T) g = new;
+  initial begin g.v = '1; $display("%0d", g.v); end
+endmodule
+)",
+               "7\n");
+  ExpectOutput(R"(class A; int x; endclass
+class B; int y; endclass
+class C #(type A = int, type B = int); A a; endclass
+module top;
+  C #(B, A) c = new;
+  initial begin
+    $write("%0d ", c.a == null);
+    c.a = new;
+    c.a.y = 7;
+    $display("%0d", c.a.y);
+  end
+endmodule
+)",
+               "1 7\n");
+}
+
 }  // namespace
