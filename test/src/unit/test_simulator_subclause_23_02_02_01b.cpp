@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 
 using namespace delta;
 
@@ -389,6 +390,23 @@ endmodule
     EXPECT_EQ(RunCapture(each.design, f), each.printed);
     EXPECT_FALSE(f.diag.HasErrors());
   }
+}
+
+TEST(DeclaredAgainBehindAnExplicitPort, IsSignedByEitherDeclaration) {
+  ExpectEachPrints({
+      {R"(module mid(.w(x), .v(y));
+  input signed [3:0] x;
+  input [3:0] y;
+  wire [3:0] x;
+  wire signed [3:0] y;
+  initial #1 $display("%0d %0d", x, y);
+endmodule
+module t;
+  mid m(.w(4'hF), .v(4'hE));
+endmodule
+)",
+       "-1 -2\n"},
+  });
 }
 
 }  // namespace

@@ -8,6 +8,7 @@
 #include "common/types.h"
 #include "elaborator/elaborator_helpers.h"
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 namespace {
@@ -913,6 +914,27 @@ endmodule
           ReportedError(f.diag.Diagnostics(), each.report, line, "23.9"));
     EXPECT_EQ(f.diag.ErrorCount(), each.lines.size());
   }
+}
+
+TEST(DeclaredAgainBehindAnExplicitPort, IsHeldToItsPortDeclaration) {
+  ExpectEachReported(
+      "23.2.2.1",
+      {
+          {R"(module mid(.w(x));
+  inout [3:0] x;
+  wire [7:0] x;
+endmodule
+)",
+           "vector range of net 'x' does not match its port declaration", 3},
+          {R"(module mid(.w({x, y}));
+  inout wire x;
+  wire x;
+  inout y;
+  wire y;
+endmodule
+)",
+           "redeclaration of port 'x' that has a complete port declaration", 3},
+      });
 }
 
 }  // namespace

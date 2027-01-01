@@ -640,7 +640,10 @@ static NamedEnumeration EnumerationOfPortObject(const PortDecl& obj,
 static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
                                    PortElabContext& ctx) {
   for (const PortDecl& obj : decl->port_expr_objects) {
-    if (BodyDeclaresObject(decl, obj.name)) continue;
+    if (BodyDeclaresObject(decl, obj.name)) {
+      TrackNonAnsiPortType(decl, obj, ctx);
+      continue;
+    }
     RtlirPort rp = ElaborateOnePort(decl, obj, ctx);
     if (DeclareVariableSizePortObject(decl, obj, rp, ctx)) continue;
     const NamedEnumeration kEnumeration = EnumerationOfPortObject(obj, rp, ctx);
