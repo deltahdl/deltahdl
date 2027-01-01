@@ -1,11 +1,19 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
 
 namespace {
+
+void ExpectOutput(const std::string& source, const std::string& output) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(source, f), output);
+  EXPECT_FALSE(f.has_errors);
+}
 
 TEST(InterfaceClassSim, FifoAndStackOverAQueuePropertyThroughInterfaceHandles) {
   EXPECT_EQ(RunAndGet("interface class PutImp#(type PUT_T = logic);\n"
@@ -84,6 +92,109 @@ TEST(InterfaceClassSim, ImplementationIsImplicitOrInheritedFromAVirtualMethod) {
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r1", 1u}, {"r2", 6u}, {"r3", 8u}, {"r4", 1u}});
+}
+
+TEST(InterfaceClassSim, DISABLED_AnInterfaceClassIsNamedThroughTheUnit) {
+  ExpectOutput(R"(interface class I;
+  pure virtual function int f(); endclass
+module top;
+  class D implements $unit::I;
+    virtual function int f(); return 5; endfunction endclass
+  D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+  ExpectOutput(R"(interface class I;
+  pure virtual function int f(); endclass
+module top;
+  interface class J extends $unit::I; endclass
+  class D implements J;
+    virtual function int f(); return 5; endfunction endclass
+  D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+}
+
+TEST(InterfaceClassSim, DISABLED_AClassImplementsAnInterfaceClassOfAPackage) {
+  ExpectOutput(R"(package pk;
+  interface class I;
+    pure virtual function int f(); endclass
+endpackage
+module top;
+  class D implements pk::I;
+    virtual function int f(); return 5; endfunction endclass
+  D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+  ExpectOutput(R"(package pk;
+  interface class I;
+    pure virtual function int f(); endclass
+endpackage
+module top; import pk::*;
+  class D implements I;
+    virtual function int f(); return 5; endfunction endclass
+  D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+  ExpectOutput(R"(package pk;
+  interface class I;
+    pure virtual function int f(); endclass
+endpackage
+module top; import pk::I;
+  class D implements I;
+    virtual function int f(); return 5; endfunction endclass
+  D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+  ExpectOutput(R"(package pk;
+  interface class I;
+    pure virtual function int f(); endclass
+endpackage
+class D implements pk::I;
+  virtual function int f(); return 5; endfunction endclass
+module top; D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+  ExpectOutput(R"(package pk;
+  interface class I;
+    pure virtual function int f(); endclass
+endpackage
+package q;
+  class D implements pk::I;
+    virtual function int f(); return 5; endfunction endclass
+endpackage
+module top; import q::*; D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
+}
+
+TEST(InterfaceClassSim, DISABLED_AnInterfaceClassExtendsOneOfAPackage) {
+  ExpectOutput(R"(package pk;
+  interface class I;
+    pure virtual function int f(); endclass
+endpackage
+module top;
+  interface class J extends pk::I; endclass
+  class D implements J;
+    virtual function int f(); return 5; endfunction endclass
+  D d;
+  initial begin d = new; $display("%0d", d.f()); end
+endmodule
+)",
+               "5\n");
 }
 
 }  // namespace

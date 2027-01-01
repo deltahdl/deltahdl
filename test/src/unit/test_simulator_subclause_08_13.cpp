@@ -13,6 +13,12 @@ using namespace delta;
 
 namespace {
 
+void ExpectOutput(const std::string& source, const std::string& output) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(source, f), output);
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(InheritanceSimulation, InheritanceParentLink) {
   SimFixture f;
   auto* base = MakeClassType(f, "Base", {"x"});
@@ -779,6 +785,41 @@ TEST(InheritanceSimulation, AClassMayBearTheNameOfItsBasesBase) {
                    f),
         "1\n");
   }
+}
+
+TEST(InheritanceSimulation, DISABLED_ABaseIsNamedThroughTheUnit) {
+  ExpectOutput(R"(class C; int z = 7; static int s = 70;
+  function int f(); return 71; endfunction endclass
+module top;
+  class D extends $unit::C; endclass
+  D d;
+  initial begin d = new; $display("%0d %0d", d.z, d.f()); end
+endmodule
+)",
+               "7 71\n");
+  ExpectOutput(R"(class K #(int W = 1); logic [W-1:0] x; endclass
+module top;
+  class D extends $unit::K #(4); endclass
+  D d;
+  initial begin d = new; d.x = '1; $display("%0d", d.x); end
+endmodule
+)",
+               "15\n");
+  ExpectOutput(R"(class O; class C; int z = 7; endclass endclass
+module top;
+  class D extends $unit::O::C; endclass
+  D d;
+  initial begin d = new; $display("%0d", d.z); end
+endmodule
+)",
+               "7\n");
+  ExpectOutput(R"(class C; int z = 7; endclass
+class D extends $unit::C; endclass
+module top; D d;
+  initial begin d = new; $display("%0d", d.z); end
+endmodule
+)",
+               "7\n");
 }
 
 }  // namespace
