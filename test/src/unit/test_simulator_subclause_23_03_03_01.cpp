@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 
 using namespace delta;
 
@@ -36,6 +37,23 @@ TEST(PortCoercionSim, CoercedPortDriversResolveAndVariablesStayInputs) {
                        "endmodule\n",
                        f),
             "w x v 0\n");
+}
+
+TEST(PortCoercionSim, ADrivenInputBehindAnotherNameHoldsItsDriver) {
+  ExpectEachPrints({
+      {R"(module m(.a(x), .x(y));
+  input x;
+  inout y;
+  assign x = 1'b1;
+endmodule
+module t;
+  wire p, q;
+  m u(.a(p), .x(q));
+  initial #1 $display("%b %b", u.x, q);
+endmodule
+)",
+       "1 z\n"},
+  });
 }
 
 }  // namespace

@@ -198,7 +198,6 @@ endmodule
 module t;
   wire p, q;
   m u(.a(p), .x(q));
-  initial #1 $display("%b %b", u.x, q);
 endmodule
 )",
                driven);
@@ -219,11 +218,6 @@ module t;
   wire o, q;
   m u(.a(i), .b(o));
   m v(i, q);
-  initial begin
-    #1 $display("%b %b", o, q);
-    i = 1;
-    #1 $display("%b %b", o, q);
-  end
 endmodule
 )",
                crossed);
