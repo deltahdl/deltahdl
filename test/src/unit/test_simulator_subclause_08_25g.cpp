@@ -722,4 +722,158 @@ TEST(OwnTypeParameterSim, AClassHandsItsParameterOn) {
   ExpectOutputs(kDesigns);
 }
 
+TEST(ClassConstantSizesRun, APropertyIsSizedByTheLabelsOfItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class P;
+  typedef enum {A = 2, B} e_t;
+  enum {C = 3, D} e;
+  localparam int M = B + 1;
+  int q [B];
+  bit [B:0] v;
+  int r [D];
+  int s [M];
+endclass
+class S #(int N = 2);
+  typedef enum {A = N, B} e_t;
+  enum {C = N + 1, D} e;
+  localparam int M = B + 1;
+  int q [B];
+  bit [B:0] v;
+  int r [D];
+  int s [M];
+endclass
+module m;
+  P p = new;
+  S #() d = new;
+  S #(5) w = new;
+  initial begin
+    p.q[2] = 9;
+    d.q[2] = 9;
+    w.q[5] = 9;
+    $display("%0d %0d %0d %0d %0d", $size(p.q), $bits(p.v), $size(p.r),
+             $size(p.s), p.q[2]);
+    $display("%0d %0d %0d %0d %0d", $size(d.q), $bits(d.v), $size(d.r),
+             $size(d.s), d.q[2]);
+    $display("%0d %0d %0d %0d %0d", $size(w.q), $bits(w.v), $size(w.r),
+             $size(w.s), w.q[5]);
+  end
+endmodule
+)",
+                       f),
+            "3 4 4 4 9\n3 4 4 4 9\n6 7 7 7 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstantSizesRun, APropertyIsSizedByTheConstantsOfItsBaseClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class B0 #(int N = 2);
+  typedef enum {A = N, B} e_t;
+  localparam int M = N + 2;
+endclass
+class D0 extends B0;
+  int q [M];
+  int r [B];
+  bit [M:0] v;
+endclass
+class D1 extends B0 #(4);
+  int q [M];
+  int r [B];
+  bit [M:0] v;
+endclass
+class D2 #(int K = 1) extends B0 #(K);
+  int q [M];
+  int r [B];
+  bit [M:0] v;
+endclass
+module m;
+  D0 a = new;
+  D1 b = new;
+  D2 #(5) c = new;
+  D2 #(7) d = new;
+  initial begin
+    $display("%0d %0d %0d", $size(a.q), $size(a.r), $bits(a.v));
+    $display("%0d %0d %0d", $size(b.q), $size(b.r), $bits(b.v));
+    $display("%0d %0d %0d", $size(c.q), $size(c.r), $bits(c.v));
+    $display("%0d %0d %0d", $size(d.q), $size(d.r), $bits(d.v));
+  end
+endmodule
+)",
+                       f),
+            "4 3 5\n6 5 7\n7 6 8\n9 8 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstantSizesRun, ANestedClasssPropertyIsSizedByTheLabelsAroundIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class O #(int N = 2);
+  typedef enum {A = N, B} e_t;
+  localparam int M = N + 2;
+  class I;
+    int q [B];
+    int r [M];
+    bit [B:0] v;
+  endclass
+  I i = new;
+endclass
+module m;
+  O #() o = new;
+  O #(5) w = new;
+  initial begin
+    $display("%0d %0d %0d", $size(o.i.q), $size(o.i.r), $bits(o.i.v));
+    $display("%0d %0d %0d", $size(w.i.q), $size(w.i.r), $bits(w.i.v));
+  end
+endmodule
+)",
+                       f),
+            "3 4 4\n6 7 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstantSizesRun, AMembersOwnTypeTakesTheLabelsOfItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class S #(int N = 2);
+  typedef enum {A = N, B} e_t;
+  localparam bit [B:0] P = '1;
+  typedef struct packed {
+    bit [B:0] f;
+  } s_t;
+  s_t p;
+endclass
+module m;
+  S #() d = new;
+  S #(5) w = new;
+  initial $display("%0d %0d %0d %0d", S #()::P, S #(5)::P, $bits(d.p),
+                   $bits(w.p));
+endmodule
+)",
+                       f),
+            "15 127 4 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassConstantSizesRun,
+     AStaticPropertyIsSizedByTheConstantsOfItsBaseClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class B0 #(int N = 2);
+  typedef enum {A = N, B} e_t;
+  localparam int M = N + 2;
+endclass
+class D extends B0 #(4);
+  static int q [M];
+  static int r [B];
+  static bit [M:0] v;
+endclass
+module m;
+  initial begin
+    D::q[5] = 9;
+    $display("%0d %0d %0d %0d", $size(D::q), $size(D::r), D::q[5],
+             $bits(D::v));
+  end
+endmodule
+)",
+                       f),
+            "6 5 9 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

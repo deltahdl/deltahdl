@@ -21,6 +21,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/assoc_element.h"
+#include "simulator/class_constants.h"
 #include "simulator/class_enum_members.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
@@ -115,14 +116,18 @@ static void ClearStaticArrayElements(ClassTypeInfo* info,
   });
 }
 
+void CreateStaticProperty(ClassTypeInfo* info,
+                          const ClassTypeInfo::PropertyInfo& p, Arena& arena) {
+  info->static_properties[std::string(p.name)] =
+      p.is_4state ? MakeAllX(arena, p.width)
+                  : MakeLogic4VecVal(arena, p.width, 0);
+  if (p.IsArray() || !p.dim_sizes.empty())
+    ClearStaticArrayElements(info, p.name);
+}
+
 static void CreateStaticProperties(ClassTypeInfo* info, Arena& arena) {
   for (const auto& p : info->properties) {
-    if (!p.is_static) continue;
-    info->static_properties[std::string(p.name)] =
-        p.is_4state ? MakeAllX(arena, p.width)
-                    : MakeLogic4VecVal(arena, p.width, 0);
-    if (p.IsArray() || !p.dim_sizes.empty())
-      ClearStaticArrayElements(info, p.name);
+    if (p.is_static) CreateStaticProperty(info, p, arena);
   }
 }
 
@@ -267,22 +272,6 @@ struct ClassDeclScope {
   const std::vector<ModuleItem*>& items;
   const ScopeMap& constants;
 };
-
-static ScopeMap ClassParamScope(const ClassDecl* cls,
-                                const ScopeMap& constants) {
-  ScopeMap scope = constants;
-  for (const auto& [kPname, kPexpr] : cls->params) {
-    if (kPexpr == nullptr) continue;
-    if (auto v = ConstEvalInt(kPexpr, scope)) scope[kPname] = *v;
-  }
-  for (const auto* member : cls->members) {
-    if (member->kind != ClassMemberKind::kProperty || !member->is_param)
-      continue;
-    if (auto v = ConstEvalInt(member->init_expr, scope))
-      scope[member->name] = *v;
-  }
-  return scope;
-}
 
 static const StructTypeInfo* StructPropertyLayout(const DataType& type,
                                                   std::string_view key,
@@ -448,8 +437,7 @@ static void AddEnclosingTypes(const ClassTypeInfo* info, TypedefMap& own,
 }
 
 static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
-                                const ScopeMap& constants, SimContext& ctx) {
-  ScopeMap params = ClassParamScope(cls, constants);
+                                const ScopeMap& params, SimContext& ctx) {
   TypedefMap type_params = TypeParamTypes(cls, {}, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
   TypedefMap named_types = ClassNamedTypes(cls, type_params, ctx);
@@ -716,7 +704,7 @@ void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
 }
 
 static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
-                                  const ScopeMap& constants, SimContext& ctx,
+                                  const ScopeMap& scope, SimContext& ctx,
                                   Arena& arena) {
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty || !member->is_param)
@@ -727,7 +715,6 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
         IsAssocPropertyDecl(member, info, ctx))
       prop->is_static = true;
   }
-  ScopeMap scope = ClassParamScope(cls, constants);
   const TypedefMap kNamedTypes =
       ClassNamedTypes(cls, TypeParamTypes(cls, {}, ctx), ctx);
   for (size_t i = 0; i < cls->params.size(); ++i) {
@@ -863,18 +850,16 @@ static void PopulateClassType(ClassTypeInfo* info, const ClassDecl* cls,
     auto* iface = InterfaceClassType(ref, ctx);
     if (iface) info->extended_interfaces.push_back(iface);
   }
-  CollectClassMembers(info, cls, scope.constants, ctx);
+  const ScopeMap kConstants = ConstantsOfDeclaration(*info, scope.constants);
+  CollectClassMembers(info, cls, kConstants, ctx);
   AttachScopeMethodBodies(info, cls, scope.items);
-  ShapeArrayProperties(info, cls, ClassParamScope(cls, scope.constants), ctx,
-                       arena);
-  MakeParamArraysStatic(info, cls, scope.constants, ctx, arena);
-  SizeDefaultTypeParamProperties(info, {},
-                                 ClassParamScope(cls, scope.constants), ctx);
+  ShapeArrayProperties(info, cls, kConstants, ctx, arena);
+  MakeParamArraysStatic(info, cls, kConstants, ctx, arena);
+  SizeDefaultTypeParamProperties(info, {}, kConstants, ctx);
   BuildVTable(info);
   CreateStaticProperties(info, arena);
   InitClassParams(info, cls, ctx, arena);
-  CollectClassEnumMembers(info, cls, ClassParamScope(cls, scope.constants), ctx,
-                          arena);
+  CollectClassEnumMembers(info, cls, kConstants, ctx, arena);
   if (cls->is_interface) InheritInterfaceMembers(info);
 }
 
@@ -882,28 +867,6 @@ static void RecordMethodPackages(const ClassTypeInfo& info, SimContext& ctx) {
   if (info.package.empty()) return;
   for (const auto& entry : info.methods)
     ctx.RegisterSubroutinePackage(entry.second, info.package);
-}
-
-static void AddClassConstant(ScopeMap& scope, const ClassTypeInfo& cls,
-                             std::string_view name) {
-  const Logic4Vec& value = cls.static_properties.at(std::string(name));
-  if (value.is_real || !value.IsKnown()) return;
-  scope[name] = SelectBoundValue(value);
-}
-
-static const ScopeMap& EnclosingConstants(const ClassTypeInfo& outer,
-                                          Arena& arena) {
-  auto* scope = arena.Create<ScopeMap>(*outer.unit_constants);
-  const ClassDecl* decl = outer.decl;
-  for (const auto& [kName, kDefault] : decl->params) {
-    if (decl->type_param_names.count(kName) == 0)
-      AddClassConstant(*scope, outer, kName);
-  }
-  for (const ClassMember* member : decl->members) {
-    if (member->kind == ClassMemberKind::kProperty && member->is_param)
-      AddClassConstant(*scope, outer, member->name);
-  }
-  return *scope;
 }
 
 static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
@@ -919,8 +882,9 @@ static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
   info->instance_scope = outer->instance_scope;
   info->package = outer->package;
   const std::vector<ModuleItem*> kNoItems;
-  PopulateClassType(info, nested, {kNoItems, EnclosingConstants(*outer, arena)},
-                    ctx, arena);
+  PopulateClassType(info, nested,
+                    {kNoItems, ConstantsAroundNestedClass(*outer, arena)}, ctx,
+                    arena);
   RecordMethodPackages(*info, ctx);
   ctx.RegisterClassType(info->name, info);
   BindDeclarationBase(info, ctx, arena);

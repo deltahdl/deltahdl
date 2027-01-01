@@ -188,6 +188,9 @@ void RegisterTypeTargets(const RtlirDesign* design, SimContext& ctx);
 void RegisterModuleSequenceDecls(const RtlirModule* mod, SimContext& ctx);
 void RegisterProcessClassType(SimContext& ctx, Arena& arena);
 
+void CreateStaticProperty(ClassTypeInfo* info,
+                          const ClassTypeInfo::PropertyInfo& p, Arena& arena);
+
 void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
                           const ScopeMap& scope, SimContext& ctx, Arena& arena);
 

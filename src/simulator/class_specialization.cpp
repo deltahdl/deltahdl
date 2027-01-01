@@ -21,6 +21,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/class_constants.h"
 #include "simulator/class_enum_members.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization_key.h"
@@ -435,8 +436,6 @@ ClassTypeInfo* ClassNamedByTypeParam(std::string_view name, SimContext& ctx,
 
 namespace {
 
-using ParamValues = std::vector<std::pair<std::string_view, Logic4Vec>>;
-
 struct WrittenActuals {
   const std::vector<DataType>* spelled = nullptr;
   const std::vector<DataType>* sized = nullptr;
@@ -626,22 +625,6 @@ void SizeTypeParamProperties(ClassTypeInfo* spec,
   }
 }
 
-ScopeMap SpecializationParamScope(const ClassTypeInfo* spec,
-                                  const ParamValues& values) {
-  ScopeMap scope;
-  if (spec->unit_constants != nullptr) scope = *spec->unit_constants;
-  for (const auto& [kPname, kValue] : values)
-    scope[kPname] = SelectBoundValue(kValue);
-  for (const auto* member : spec->decl->members) {
-    if (member->kind != ClassMemberKind::kProperty || !member->is_param) {
-      continue;
-    }
-    if (auto v = ConstEvalInt(member->init_expr, scope))
-      scope[member->name] = *v;
-  }
-  return scope;
-}
-
 bool SizeClassTypedefProperty(ClassTypeInfo::PropertyInfo& prop,
                               const DataType& type, const ClassTypeInfo* spec,
                               const ScopeMap& scope, SimContext& ctx) {
@@ -708,10 +691,9 @@ uint32_t SpecializationTypeWidth(const DataType& type,
   return width;
 }
 
-void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
-                              const std::vector<DataType>& actuals,
-                              SimContext& ctx, Arena& arena) {
-  ScopeMap scope = SpecializationParamScope(spec, values);
+void SizePropertiesUnder(ClassTypeInfo* spec, const ScopeMap& scope,
+                         const std::vector<DataType>& actuals, SimContext& ctx,
+                         Arena& arena) {
   TypedefMap type_params = TypeParamTypes(spec->decl, actuals, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
   const TypedefMap kNamedTypes = ClassNamedTypes(spec->decl, type_params, ctx);
@@ -807,13 +789,12 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   SizeTypeParamProperties(spec, spelled, ctx);
   for (auto& [kPname, kValue] : values)
     spec->static_properties[std::string(kPname)] = kValue;
-  SizeValueParamProperties(spec, values, spelled, ctx, arena);
-  SizeDefaultTypeParamProperties(spec, spelled,
-                                 SpecializationParamScope(spec, values), ctx);
-  CollectClassEnumMembers(spec, spec->decl,
-                          SpecializationParamScope(spec, values), ctx, arena);
-  TakeParamArrayActuals(spec, spelled);
   BindSpecializationBase(spec, spelled, ctx, arena);
+  const ScopeMap kConstants = ConstantsOfSpecialization(*spec, values);
+  SizePropertiesUnder(spec, kConstants, spelled, ctx, arena);
+  SizeDefaultTypeParamProperties(spec, spelled, kConstants, ctx);
+  CollectClassEnumMembers(spec, spec->decl, kConstants, ctx, arena);
+  TakeParamArrayActuals(spec, spelled);
   SizeBaseTypedefProperties(spec, ctx);
   BuildVTable(spec);
   ClassParamSizer body_sizer(generic->decl, generic->name);
@@ -885,6 +866,13 @@ void BindDeclarationBase(ClassTypeInfo* info, SimContext& ctx, Arena& arena) {
   ClassTypeInfo* spec = BaseUnderOwnParams(info, base, ctx, arena);
   if (spec == base) return;
   info->parent = spec;
+  SizePropertiesUnder(info,
+                      ConstantsOfDeclaration(*info, *info->unit_constants), {},
+                      ctx, arena);
+  for (const auto& p : info->properties) {
+    if (p.is_static && DeclaredProperty(info->decl, p.name) != nullptr)
+      CreateStaticProperty(info, p, arena);
+  }
   BuildVTable(info);
   SizeBaseTypedefProperties(info, ctx);
 }

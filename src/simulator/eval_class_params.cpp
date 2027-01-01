@@ -13,7 +13,9 @@
 #include "common/types.h"
 #include "elaborator/assertion_walk.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -300,6 +302,27 @@ const DataType* ClassParamSizer::TypeParamType(size_t i) const {
 void ClassParamSizer::BindTypeParam(size_t i, SimContext& ctx) const {
   if (const DataType* type = TypeParamType(i))
     ctx.BindScopeTypeActual(decl_->params[i].first, type);
+}
+
+void ClassParamSizer::BindLabels(const DataType& enumeration, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  const uint32_t kWidth =
+      EvalTypeWidth(EnumArrayElement(enumeration), TypedefMap{}, scope_);
+  for (const RtlirEnumMember& label :
+       FoldEnumMembers(enumeration.enum_members, scope_, arena)) {
+    BindDeclaredConstant(scope_, label.name, label.value);
+    const EnumMemberInfo kHeld = EnumMemberInfoOf(label, kWidth, ctx, arena);
+    Logic4Vec value = MakeLogic4VecVal(arena, kWidth, kHeld.value);
+    value.words[0].bval = kHeld.xz;
+    value.is_signed = IsSignedType(enumeration, TypedefMap{});
+    CreateParamLocal(label.name, nullptr, value, ctx, arena);
+  }
+}
+
+EnumTypeVisitor ClassParamSizer::BindingLabels(SimContext& ctx) {
+  return [this, &ctx](std::string_view, const DataType& enumeration) {
+    BindLabels(enumeration, ctx);
+  };
 }
 
 void ClassParamSizer::Record(size_t i, const Logic4Vec& val) {
@@ -790,6 +813,7 @@ void FoldClassBodyParams(ClassParamSizer sizer,
                          Arena& arena) {
   const ClassDecl* decl = sizer.Decl();
   ctx.PushScope();
+  const EnumTypeVisitor kBindLabels = sizer.BindingLabels(ctx);
   for (size_t i = 0; i < decl->params.size(); ++i) {
     std::string_view pname = decl->params[i].first;
     if (decl->type_param_names.count(pname) != 0) {
@@ -804,7 +828,8 @@ void FoldClassBodyParams(ClassParamSizer sizer,
   if (storage.declared_by != nullptr)
     EnterClassDeclaration(*storage.declared_by, ctx);
   for (const auto* m : decl->members) {
-    if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
+    ForEachEnumTypeOfMember(*m, kBindLabels);
+    if (!m->is_param) continue;
     Logic4Vec value = OwnRhsWords(
         sizer.Value(m->name, &m->data_type, m->init_expr, ctx, arena), arena);
     storage.store(m->name, value);

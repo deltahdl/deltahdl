@@ -9,6 +9,7 @@
 
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/type_eval.h"
 #include "simulator/sim_context_types.h"
 
@@ -51,7 +52,11 @@ class ClassParamSizer {
 
   void BindTypeParam(size_t i, SimContext& ctx) const;
 
+  EnumTypeVisitor BindingLabels(SimContext& ctx);
+
  private:
+  void BindLabels(const DataType& enumeration, SimContext& ctx);
+
   const DataType* TypeParamType(size_t i) const;
 
   DataType BoundType(const DataType& type, std::string_view name) const;
