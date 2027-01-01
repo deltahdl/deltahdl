@@ -78,8 +78,9 @@ static Logic4Vec ElementBits(const StructFieldInfo& f, const Logic4Vec& val,
 static void PlaceFieldValue(Logic4Vec& result, const StructFieldInfo& f,
                             const Logic4Vec& val, Arena& arena,
                             uint32_t base = 0) {
-  Logic4Vec bits = f.elem_count == 0 ? ElementBits(f, val, f.width, arena)
-                                     : MemberBits(val, f.width, arena);
+  const bool kOneElement = f.elem_count == 0 && !f.is_dynamic && !f.is_assoc;
+  Logic4Vec bits = kOneElement ? ElementBits(f, val, f.width, arena)
+                               : MemberBits(val, f.width, arena);
   DepositBitField(result, base + f.bit_offset, bits, f.width);
 }
 

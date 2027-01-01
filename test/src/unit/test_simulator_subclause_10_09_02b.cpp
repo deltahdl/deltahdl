@@ -433,4 +433,50 @@ endmodule
                "2 2 5, 1 2\n");
 }
 
+TEST(RealElementsOfAMemberSim, AreGivenByName) {
+  ExpectOutput(R"(module t;
+  typedef struct { real r [$]; real d []; real a [string]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{r: '{1.5}, d: '{2.5}, a: '{"x": 3.5}, n: 4};
+    $display("%0.1f %0.1f %0.1f %0d", m.r[0], m.d[0], m.a["x"], m.n);
+  end
+endmodule
+)",
+               "1.5 2.5 3.5 4\n");
+  ExpectOutput(R"(module t;
+  typedef struct { string s [$]; real r [$]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{s: '{"a", "b"}, r: '{1.5}, n: 3};
+    $display("%0d %s %0.1f %0d", m.s.size(), m.s[1], m.r[0], m.n);
+  end
+endmodule
+)",
+               "2 b 1.5 3\n");
+}
+
+TEST(RealElementsOfAMemberSim, AreGivenByPosition) {
+  ExpectOutput(R"(module t;
+  typedef struct { real r [$]; real d []; real a [string]; byte n; } d_t;
+  d_t m;
+  initial begin
+    m = '{'{1.5}, '{2.5}, '{"x": 3.5}, 4};
+    $display("%0.1f %0.1f %0.1f %0d", m.r[0], m.d[0], m.a["x"], m.n);
+  end
+endmodule
+)",
+               "1.5 2.5 3.5 4\n");
+}
+
+TEST(RealElementsOfAMemberSim, AreGivenInADeclaration) {
+  ExpectOutput(R"(module t;
+  typedef struct { shortreal r [$]; realtime d []; byte n; } d_t;
+  d_t m = '{r: '{1.5}, d: '{2.5}, n: 4};
+  initial $display("%0.1f %0.1f %0d", m.r[0], m.d[0], m.n);
+endmodule
+)",
+               "1.5 2.5 4\n");
+}
+
 }  // namespace
