@@ -720,7 +720,7 @@ TEST(MultidimensionalArraySimulation,
 }
 
 TEST(MultidimensionalArraySimulation,
-     DISABLED_PackedArrayOfPackedStructSelectsInAModuleAndAClass) {
+     PackedArrayOfPackedStructSelectsInAModuleAndAClass) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(
