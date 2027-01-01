@@ -287,7 +287,7 @@ class ElaboratorData {
   std::set<std::pair<AliasBitRef, AliasBitRef>> alias_bit_pairs_;
 
   std::unordered_set<std::string_view> non_ansi_complete_ports_;
-  std::unordered_map<std::string_view, uint32_t> non_ansi_partial_ports_;
+  std::unordered_map<std::string_view, PartialPort> non_ansi_partial_ports_;
   std::unordered_set<std::string_view> non_ansi_signed_ports_;
 
   std::unordered_set<std::string_view> ansi_port_names_;

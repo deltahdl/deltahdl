@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <unordered_set>
 #include <utility>
@@ -515,6 +516,23 @@ bool IsSignedType(const DataType& dtype, const TypedefMap& typedefs) {
   if (resolved) return IsSignedType(*resolved, typedefs);
   if (dtype.kind == DataTypeKind::kEnum) return IsSignedEnum(dtype, typedefs);
   return dtype.is_signed;
+}
+
+std::optional<PackedRanges> PackedRangesOf(const DataType& type,
+                                           const ScopeMap& scope) {
+  PackedRanges ranges;
+  if (type.packed_dim_left == nullptr) return ranges;
+  const auto kFold = [&](const Expr* left, const Expr* right) {
+    const std::optional<int64_t> kLeft = ConstEvalInt(left, scope);
+    const std::optional<int64_t> kRight = ConstEvalInt(right, scope);
+    if (kLeft && kRight) ranges.emplace_back(*kLeft, *kRight);
+    return kLeft && kRight;
+  };
+  if (!kFold(type.packed_dim_left, type.packed_dim_right)) return std::nullopt;
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+    if (!kFold(kLeft, kRight)) return std::nullopt;
+  }
+  return ranges;
 }
 
 bool IsSignedAsAWhole(const DataType& dtype, const TypedefMap& typedefs) {

@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string_view>
 
 #include "common/diagnostic.h"
@@ -32,22 +33,34 @@ static void CheckPortNameRedeclaration(const ModuleItem* item,
   }
 }
 
+static bool IsVector(const DataType& type) {
+  return type.packed_dim_left != nullptr && type.kind != DataTypeKind::kNamed &&
+         type.kind != DataTypeKind::kStruct &&
+         type.kind != DataTypeKind::kUnion && type.kind != DataTypeKind::kEnum;
+}
+
+static bool RangesDiffer(const PartialPort& port, const DeclTypeRef& object) {
+  const std::optional<PackedRanges> kRanges =
+      PackedRangesOf(object.dtype, object.scope);
+  if (IsVector(object.dtype) && port.ranges && kRanges)
+    return *kRanges != *port.ranges;
+  return EvalTypeWidth(object.dtype, object.typedefs, object.scope) !=
+         port.width;
+}
+
 static void CheckPartialPortOrNameRedeclaration(const ModuleItem* item,
                                                 const DeclTypeRef& decl_type,
                                                 DeclNameTables tables,
                                                 std::string_view kind_word,
                                                 DiagEngine& diag) {
   auto it = tables.non_ansi_partial_ports.find(item->name);
-  if (it != tables.non_ansi_partial_ports.end()) {
-    uint32_t decl_width =
-        EvalTypeWidth(decl_type.dtype, decl_type.typedefs, decl_type.scope);
-    if (decl_width != it->second) {
-      diag.Error(item->loc,
-                 std::format("vector range of {} '{}' does not match its port "
-                             "declaration",
-                             kind_word, item->name),
-                 Subclause("23.2.2.1"));
-    }
+  if (it != tables.non_ansi_partial_ports.end() &&
+      RangesDiffer(it->second, decl_type)) {
+    diag.Error(item->loc,
+               std::format("vector range of {} '{}' does not match its port "
+                           "declaration",
+                           kind_word, item->name),
+               Subclause("23.2.2.1"));
   }
   if (!tables.declared_names.insert(tables.scoped_name).second) {
     diag.Error(item->loc, std::format("redeclaration of '{}'", item->name),

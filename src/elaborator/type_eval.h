@@ -8,6 +8,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/packed_range.h"
@@ -216,6 +217,16 @@ bool HasPredefinedWidth(DataTypeKind kind);
 bool IsMemberlessKind(DataTypeKind kind);
 
 bool IsNetTypeKind(DataTypeKind kind);
+
+using PackedRanges = std::vector<std::pair<int64_t, int64_t>>;
+
+std::optional<PackedRanges> PackedRangesOf(const DataType& type,
+                                           const ScopeMap& scope);
+
+struct PartialPort {
+  uint32_t width;
+  std::optional<PackedRanges> ranges;
+};
 
 bool IsUnpackedAggregateType(const DataType& type);
 

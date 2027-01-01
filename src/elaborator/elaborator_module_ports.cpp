@@ -219,7 +219,7 @@ struct PortElabContext {
   const TypedefMap& typedefs;
   const ScopeMap& param_scope;
   std::unordered_set<std::string_view>& complete_ports;
-  std::unordered_map<std::string_view, uint32_t>& partial_ports;
+  std::unordered_map<std::string_view, PartialPort>& partial_ports;
   std::unordered_set<std::string_view>& signed_ports;
   DiagEngine& diag;
   Arena& arena;
@@ -325,8 +325,9 @@ static void TrackNonAnsiPortType(const ModuleDecl* decl, const PortDecl& port,
   if (port.data_type.kind != DataTypeKind::kImplicit || port.has_explicit_var) {
     ctx.complete_ports.insert(port.name);
   } else {
-    ctx.partial_ports[port.name] =
-        EvalTypeWidth(port.data_type, ctx.typedefs, ctx.param_scope);
+    ctx.partial_ports[port.name] = {
+        .width = EvalTypeWidth(port.data_type, ctx.typedefs, ctx.param_scope),
+        .ranges = PackedRangesOf(port.data_type, ctx.param_scope)};
     if (port.data_type.is_signed) ctx.signed_ports.insert(port.name);
   }
 }

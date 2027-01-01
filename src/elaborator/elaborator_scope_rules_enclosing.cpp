@@ -137,7 +137,7 @@ std::unordered_set<std::string_view> Elaborator::CaptureCurrentScopeNames()
   scope.insert(checker_inst_names_.begin(), checker_inst_names_.end());
   for (const auto& [kName, kKind] : var_types_) scope.insert(kName);
   for (const auto& [kName, kItem] : func_decls_) scope.insert(kName);
-  for (const auto& [kName, kWidth] : non_ansi_partial_ports_)
+  for (const auto& [kName, kPort] : non_ansi_partial_ports_)
     scope.insert(kName);
   for (const auto& [kName, kType] : interface_inst_types_) scope.insert(kName);
   for (const auto& [kName, kType] : typedefs_) scope.insert(kName);

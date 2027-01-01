@@ -33,7 +33,8 @@ struct TypeNameContext {
 struct DeclNameTables {
   const std::unordered_set<std::string_view>& ansi_port_names;
   const std::unordered_set<std::string_view>& non_ansi_complete_ports;
-  const std::unordered_map<std::string_view, uint32_t>& non_ansi_partial_ports;
+  const std::unordered_map<std::string_view, PartialPort>&
+      non_ansi_partial_ports;
   std::unordered_set<std::string_view>& declared_names;
   std::string_view scoped_name;
   bool redeclares_net_or_variable;

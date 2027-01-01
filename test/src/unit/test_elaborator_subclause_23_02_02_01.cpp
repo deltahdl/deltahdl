@@ -737,4 +737,55 @@ TEST(NonAnsiStylePortDeclarations, TwoEmptyPositionsShareNoName) {
              "endmodule\n"));
 }
 
+TEST(RedeclaredPortRange, AnotherRangeOfTheSameSizeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(a, b, d, e, f);
+  input [7:0] a, b, e;
+  input d, f;
+  wire [0:7] a;
+  logic [8:1] b;
+  logic [0:0] d;
+  logic [7:0] e;
+  wire f;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "vector range of net 'a' does not match its port declaration", 4,
+      "23.2.2.1"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "vector range of variable 'b' does not match its port declaration", 5,
+      "23.2.2.1"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "vector range of variable 'd' does not match its port declaration", 6,
+      "23.2.2.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(RedeclaredPortRange, OtherPackedDimensionsOfTheSameSizeAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(a, b, d);
+  parameter N = 4;
+  output [3:0][1:0] a, b;
+  output [N-1:0][1:0] d;
+  logic [1:0][3:0] a;
+  logic [7:0] b;
+  logic [3:0][2-1:0] d;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "vector range of variable 'a' does not match its port declaration", 5,
+      "23.2.2.1"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "vector range of variable 'b' does not match its port declaration", 6,
+      "23.2.2.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace
