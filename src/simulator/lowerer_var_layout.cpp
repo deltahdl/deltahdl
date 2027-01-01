@@ -193,6 +193,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
   info->is_packed = dtype->is_packed;
   info->is_union = (dtype->kind == DataTypeKind::kUnion);
   info->is_soft = dtype->is_soft;
+  info->decl_loc = dtype->decl_loc;
   info->total_width = total_width;
 
   uint32_t offset = total_width;

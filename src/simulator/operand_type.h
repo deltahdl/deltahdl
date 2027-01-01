@@ -58,6 +58,8 @@ OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx);
 std::optional<PackedLevel> CallResultLevel(const Expr* call, uint32_t width,
                                            SimContext& ctx);
 
+const StructTypeInfo* StructLayoutOfValue(const Expr* value, SimContext& ctx);
+
 const DataType* DeclaredCallResult(const Expr* call, SimContext& ctx);
 
 const Expr* TypedOperand(const Expr* expr, SimContext& ctx);

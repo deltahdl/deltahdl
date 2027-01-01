@@ -1,14 +1,17 @@
 #include "simulator/sim_context_name_tables.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "common/packed_range.h"
+#include "common/source_loc.h"
 #include "elaborator/rtlir_typedef_facts.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -349,6 +352,19 @@ const EnumTypeInfo* DeclaredNameTables::FindEnumTypeDeclaringMember(
     if (scoped == nullptr) scoped = &kInfo;
   }
   return scoped;
+}
+
+bool SameStructType(const StructTypeInfo& a, const StructTypeInfo& b) {
+  const auto kPlace = [](const SourceLoc& loc) {
+    return std::tie(loc.file_id, loc.line, loc.column);
+  };
+  return kPlace(a.decl_loc) == kPlace(b.decl_loc) &&
+         std::ranges::equal(
+             a.fields, b.fields,
+             [](const StructFieldInfo& x, const StructFieldInfo& y) {
+               return std::tie(x.name, x.width, x.type_kind, x.is_signed) ==
+                      std::tie(y.name, y.width, y.type_kind, y.is_signed);
+             });
 }
 
 const StructFieldInfo* FindStructField(const StructTypeInfo* info,

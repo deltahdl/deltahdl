@@ -15,6 +15,7 @@
 #include "parser/ast_type.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/evaluation.h"
+#include "simulator/operand_type.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -183,28 +184,10 @@ struct TypeAndDefaultKeys {
   std::vector<std::pair<PatternKeyType, Logic4Vec>> types;
   bool has_default = false;
   Logic4Vec default_value;
-  std::string_view default_type;
+  const StructTypeInfo* default_layout = nullptr;
   const SimContext* ctx = nullptr;
 };
 }  // namespace
-
-static std::string_view LayoutTypeName(std::string_view name, SimContext& ctx) {
-  const Variable* var = ctx.FindVariable(name);
-  if (var == nullptr || var->declared_type == nullptr ||
-      var->declared_type->type_name.empty())
-    return name;
-  const DataType* t = var->declared_type;
-  if (t->scope_name.empty()) return t->type_name;
-  return *ctx.GetArena().Create<std::string>(std::string(t->scope_name) +
-                                             "::" + std::string(t->type_name));
-}
-
-static std::string_view StructTypeOfValue(const Expr* value, SimContext& ctx) {
-  if (value->kind != ExprKind::kIdentifier) return {};
-  const StructTypeInfo* layout = ctx.GetVariableStructType(value->text);
-  return layout != nullptr ? LayoutTypeName(layout->type_name, ctx)
-                           : std::string_view{};
-}
 
 static std::string_view StableKeyName(const Expr* key, Arena& arena) {
   std::string name = TypeKeyName(key);
@@ -224,7 +207,7 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
     if (key == "default") {
       keys.has_default = true;
       keys.default_value = EvalExpr(expr->elements[i], ctx, arena);
-      keys.default_type = StructTypeOfValue(expr->elements[i], ctx);
+      keys.default_layout = StructLayoutOfValue(expr->elements[i], ctx);
       continue;
     }
     std::optional<PatternKeyType> type =
@@ -244,7 +227,8 @@ static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
     return;
   }
   if (f.nested != nullptr &&
-      (keys.default_type.empty() || f.nested->type_name != keys.default_type)) {
+      (keys.default_layout == nullptr ||
+       !SameStructType(*f.nested, *keys.default_layout))) {
     for (const auto& sub : f.nested->fields)
       PlaceTypeOrDefault(result, sub, base + f.bit_offset, keys, arena);
     return;
@@ -324,12 +308,10 @@ Logic4Vec EvalItemForLayout(const Expr* item, const StructTypeInfo* layout,
 
 Logic4Vec EvalDefaultForElement(const Expr* value, const StructTypeInfo* layout,
                                 SimContext& ctx, Arena& arena) {
-  std::string_view value_type = StructTypeOfValue(value, ctx);
-  if (layout == nullptr ||
-      (!value_type.empty() &&
-       value_type == LayoutTypeName(layout->type_name, ctx))) {
+  const StructTypeInfo* own =
+      layout != nullptr ? StructLayoutOfValue(value, ctx) : nullptr;
+  if (layout == nullptr || (own != nullptr && SameStructType(*own, *layout)))
     return EvalExpr(value, ctx, arena);
-  }
   auto* key = arena.Create<Expr>();
   key->kind = ExprKind::kIdentifier;
   key->text = "default";

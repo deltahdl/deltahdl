@@ -739,6 +739,23 @@ OperandType DeclaredOperandType(const Expr* operand, SimContext& ctx) {
   return selects == kNamed.unpacked && !kRange ? kNamed.element : OperandType{};
 }
 
+const StructTypeInfo* StructLayoutOfValue(const Expr* value, SimContext& ctx) {
+  if (value->kind == ExprKind::kTernary) {
+    const StructTypeInfo* first = StructLayoutOfValue(value->true_expr, ctx);
+    const StructTypeInfo* second = StructLayoutOfValue(value->false_expr, ctx);
+    return first != nullptr && second != nullptr &&
+                   SameStructType(*first, *second)
+               ? first
+               : nullptr;
+  }
+  if (value->kind == ExprKind::kCast)
+    return ctx.FindStructType(CastTypeKey(value, ctx));
+  const auto [kName, kSelects] = RootOfArray(value);
+  const NamedOperand kRoot = RootOperand(kName, ctx);
+  if (value->index_end != nullptr || kRoot.unpacked != kSelects) return nullptr;
+  return LayoutOf(kRoot.source, kName, ctx);
+}
+
 std::optional<PackedLevel> CallResultLevel(const Expr* call, uint32_t width,
                                            SimContext& ctx) {
   const NamedOperand kResult = CalledOperand(*call, ctx);

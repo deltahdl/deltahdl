@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "common/packed_range.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_type.h"
 #include "simulator/assoc_index.h"
@@ -110,7 +111,10 @@ struct StructTypeInfo {
   bool is_packed = false;
   bool is_union = false;
   bool is_soft = false;
+  SourceLoc decl_loc = {};
 };
+
+bool SameStructType(const StructTypeInfo& a, const StructTypeInfo& b);
 
 const StructFieldInfo* FindStructField(const StructTypeInfo* info,
                                        std::string_view name);
