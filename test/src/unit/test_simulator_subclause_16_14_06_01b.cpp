@@ -206,4 +206,19 @@ TEST(ProceduralAssertionArgumentsRun, AnInstanceActualIsSaved) {
   ExpectLines(SavedBench(Changed(kOnEdge, Asserted("sb(k)"))), "V", "5 pass");
 }
 
+TEST(ProceduralAssertionArgumentsRun,
+     TheActionBlockReadsALocalOverTheModulesVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic clk = 0; int n = 7;
+  initial begin #5 clk = 1; #1 $finish(0); end
+  always @(posedge clk) begin automatic int n = 3;
+      a1: assert property (@(posedge clk) 1) $display("%0d", n); end
+endmodule
+)",
+                       f),
+            "3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
