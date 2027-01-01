@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 namespace {
@@ -344,6 +345,70 @@ TEST(NameSpaceRedeclaration, AVariableNamedLikeAnAttributeIsRead) {
              "  logic a;\n"
              "  initial x = a;\n"
              "endmodule\n"));
+}
+
+TEST(PortNameFromOutside, NamesNoSignal) {
+  ExpectEachReported("23.6", {
+                                 {R"(module mid(.w(x));
+  input x;
+endmodule
+module t;
+  mid m(.w(1'b1));
+  initial #1 $display("%b", m.w);
+endmodule
+)",
+                                  "hierarchical reference 'm.w' is unresolved: "
+                                  "'w' is not declared in module 'mid'",
+                                  6},
+                                 {R"(module mid(output .w(x));
+  wire x;
+  assign x = 1;
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+  initial #1 $display("%b", m.w);
+endmodule
+)",
+                                  "hierarchical reference 'm.w' is unresolved: "
+                                  "'w' is not declared in module 'mid'",
+                                  8},
+                                 {R"(module mid(.w(x), .v());
+  input x;
+endmodule
+module t;
+  mid m(.w(1'b1), .v());
+  assign m.w = 1;
+  initial m.v = 1;
+endmodule
+)",
+                                  "hierarchical reference 'm.w' is unresolved: "
+                                  "'w' is not declared in module 'mid'",
+                                  6},
+                                 {R"(module mid(.w(x), .v());
+  input x;
+endmodule
+module t;
+  mid m(.w(1'b1), .v());
+  assign m.w = 1;
+  initial m.v = 1;
+endmodule
+)",
+                                  "hierarchical reference 'm.v' is unresolved: "
+                                  "'v' is not declared in module 'mid'",
+                                  7},
+                                 {R"(module mid(.w(), .v(x));
+  input x;
+endmodule
+module t;
+  initial $display("%b", m.w);
+  mid m(.w(), .v(1'b0));
+endmodule
+)",
+                                  "hierarchical reference 'm.w' is unresolved: "
+                                  "'w' is not declared in module 'mid'",
+                                  5},
+                             });
 }
 
 }  // namespace

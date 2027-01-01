@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 
@@ -162,6 +163,22 @@ TEST(NameSpaceSimulation, NestedModuleNamedLikeATopLevelModuleIsNoClash) {
                        f),
             "inner top.h.l\nouter top.o\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PortNameFromOutside, LeavesASignalOfThatNameAlone) {
+  ExpectEachPrints({
+      {R"(module mid(.w(x));
+  input x;
+  wire [7:0] w;
+  assign w = 8'hA5;
+endmodule
+module t;
+  mid m(.w(1'b1));
+  initial #1 $display("%h %b", m.w, m.x);
+endmodule
+)",
+       "a5 1\n"},
+  });
 }
 
 }  // namespace

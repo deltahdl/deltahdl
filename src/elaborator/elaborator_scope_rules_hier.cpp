@@ -181,12 +181,11 @@ bool RangeHasName(const Range& range, Proj proj, std::string_view name) {
 
 bool ModuleDeclaresMember(const RtlirModule* m, std::string_view name) {
   auto ptr_name = [](const auto* d) { return d->name; };
-  bool selected_by_a_port =
-      std::any_of(m->ports.begin(), m->ports.end(),
-                  [&](const RtlirPort& p) { return PortSelectsFrom(p, name); });
-  return selected_by_a_port ||
-         RangeHasName(
-             m->ports, [](const RtlirPort& p) { return p.name; }, name) ||
+  bool declared_by_a_port =
+      std::any_of(m->ports.begin(), m->ports.end(), [&](const RtlirPort& p) {
+        return p.Declares(name) || PortSelectsFrom(p, name);
+      });
+  return declared_by_a_port ||
          RangeHasName(
              m->nets, [](const RtlirNet& n) { return n.name; }, name) ||
          TakesVariable(m, name, false) ||
