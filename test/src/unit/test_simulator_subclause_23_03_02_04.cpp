@@ -374,4 +374,24 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(WildcardConnectionRun, ALabelOfTheUnitLeavesTheDefaultInPlace) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef enum {A, B} e_t;
+integer n = 3;
+module k (input var e_t A = B);
+endmodule
+module j (input var integer n = 1);
+endmodule
+module t;
+  k a (.*);
+  j b (.*);
+  k c (.A(A));
+  initial #1 $display("%0d %0d %0d", a.A, b.n, c.A);
+endmodule
+)",
+                       f),
+            "1 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

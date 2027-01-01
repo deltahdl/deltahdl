@@ -478,4 +478,21 @@ TEST(ImplicitNamedConnectionRules, ANameThatIsNoPortIsReported) {
                          ".z", "23.3.2.2");
 }
 
+TEST(ImplicitNamedConnectionRules, ALabelOfTheUnitIsNoNameOfTheModule) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef enum {A, B} e_t;
+module k (input var e_t A = B);
+endmodule
+module t;
+  k u (.A);
+  initial #1 $display("%0d", u.A);
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "requires signal 'A' to be declared", 5,
+                            "23.3.2.3"));
+}
+
 }  // namespace

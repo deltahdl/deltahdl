@@ -102,9 +102,7 @@ class ImplicitTargetSearch {
           return variable.is_enum_constant && variable.name == *kSignal;
         });
     const bool kIsLabel = kLabel != scope_.mod.variables.end();
-    if (kIsLabel && (kLabel->is_imported ||
-                     (kLabel->is_declared_outside && !scope_.sees_the_unit)))
-      return std::nullopt;
+    if (kIsLabel && kLabel->is_declared_outside) return std::nullopt;
     return ImplicitPortTarget{
         .kind = kIsLabel ? Kind::kConstant : Kind::kSignal,
         .stored = *kSignal,
