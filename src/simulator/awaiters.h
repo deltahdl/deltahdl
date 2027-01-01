@@ -152,6 +152,8 @@ struct AnyChangeAwaiter {
   static bool StateLivesInValue(SimContext& ctx, const Variable& var,
                                 std::string_view name) {
     if (var.is_event) return false;
+    const ClockingManager* mgr = ctx.GetClockingManager();
+    if (mgr != nullptr && mgr->AwaitsItsFirstSample(&var)) return false;
     return !KeepsElementsApart(name, ctx) &&
            ctx.GetVariableClassType(name).empty();
   }

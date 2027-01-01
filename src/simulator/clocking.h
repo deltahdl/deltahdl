@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -105,6 +106,10 @@ class ClockingManager {
   void SampleInputValue(std::string_view block_name,
                         std::string_view signal_name, Logic4Snapshot value,
                         Arena& arena);
+  bool AwaitsItsFirstSample(const Variable* held) const {
+    return unsampled_.contains(held);
+  }
+
   const Logic4Snapshot* GetSampledVec(std::string_view block_name,
                                       std::string_view signal_name) const;
   const ClockingSignal* FindBlockSignal(const ClockingBlock& block,
@@ -196,6 +201,7 @@ class ClockingManager {
   SimTime history_reach_{0};
   std::unordered_map<SampleKey, Logic4Snapshot, PairHash> edge_samples_;
   std::unordered_map<SampleKey, Variable*, PairHash> sample_vars_;
+  std::unordered_set<const Variable*> unsampled_;
   std::unordered_map<const Variable*, SampleKey> checker_formals_;
 };
 

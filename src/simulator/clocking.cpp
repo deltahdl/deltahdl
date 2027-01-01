@@ -345,7 +345,8 @@ void ClockingManager::SampleInputValue(std::string_view block_name,
   Logic4Snapshot& sampled = sampled_values_[kKey];
   sampled = std::move(value);
   Variable* held = sample_vars_.at(kKey);
-  if (held->value.SameValueAs(sampled.Get())) return;
+  const bool kIsFirst = unsampled_.erase(held) > 0;
+  if (!kIsFirst && held->value.SameValueAs(sampled.Get())) return;
   held->value = OwnRhsWords(sampled.Get(), arena);
   held->NotifyWatchers();
 }
@@ -514,24 +515,16 @@ const ClockingBlock* ResolveClockingBlockOf(const Expr* block_expr,
   return mgr->FindInScope(path, ctx);
 }
 
-static Logic4Vec UnsampledValue(const ClockingBlock& block,
-                                const ClockingSignal& sig, SimContext& ctx,
-                                Arena& arena) {
-  const uint32_t kWidth = PresentValue(block, sig, ctx).width;
-  return sig.variable == nullptr ? MakeAllX(arena, kWidth)
-                                 : MakeLogic4VecVal(arena, kWidth, 0);
-}
-
 void ClockingManager::CreateSampleVariables(SimContext& ctx) {
   for (const auto& block : blocks_) {
     for (const auto& sig : block.signals) {
       if (sig.direction == ClockingDir::kOutput) continue;
-      const Logic4Vec kUnsampled =
-          UnsampledValue(block, sig, ctx, ctx.GetArena());
+      const Logic4Vec kNow = PresentValue(block, sig, ctx);
       auto* key = ctx.GetArena().Create<std::string>(
           SampleVariableName(block.name, sig.signal_name));
-      auto* held = ctx.CreateVariable(*key, kUnsampled.width);
-      held->value = kUnsampled;
+      auto* held = ctx.CreateVariable(*key, kNow.width);
+      held->value = OwnRhsWords(kNow, ctx.GetArena());
+      unsampled_.insert(held);
       sample_vars_[{std::string(block.name), std::string(sig.signal_name)}] =
           held;
     }
@@ -550,7 +543,9 @@ static bool ReadClockvar(const ClockingBlock* block,
     out = OwnRhsWords(held->Get(), arena);
     return true;
   }
-  out = UnsampledValue(*block, *sig, ctx, arena);
+  const uint32_t kWidth = PresentValue(*block, *sig, ctx).width;
+  out = sig->variable == nullptr ? MakeAllX(arena, kWidth)
+                                 : MakeLogic4VecVal(arena, kWidth, 0);
   return true;
 }
 

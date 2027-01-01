@@ -215,6 +215,29 @@ TEST(ClockvarEventSim, EdgeAndMixedEdgeEventsWakeOnTheSampledChange) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ClockvarEventSim, ASliceWakesAtTheChangeAfterItsFirstSample) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic clk = 0;
+  logic [1:0] s = 1;
+  int last = 0;
+  clocking cb @(posedge clk);
+    input s;
+  endclocking
+  always #5 clk = ~clk;
+  initial #7 s = 0;
+  always @(cb.s[0]) last = $time;
+  initial #40 begin
+    $display("%0d", last);
+    $finish(0);
+  end
+endmodule
+)",
+                       f),
+            "15\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClockvarEventSim,
      DISABLED_ASelectsDynamicIndexIsEvaluatedOnceWhenTheWaitStarts) {
   SimFixture f;
