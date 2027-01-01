@@ -127,13 +127,14 @@ void CheckImplicitConnectionTypes(const PortBindCtx& ctx, bool is_wildcard,
   ReportNonEquivalentImplicitConnection(ctx.diag, ctx.item->loc, is_wildcard,
                                         port, target.type);
 
-  NetType pnet = PortNetType(port.type_kind);
-  if (pnet == NetType::kNone) return;
+  const NetType kPortNet = port.declared_net_type;
+  if (kPortNet == NetType::kNone || kPortNet == NetType::kInterconnect) return;
   NetType snet = FindSignalNetType(target.stored, ctx.parent_mod);
   bool declared_interconnect =
       ctx.interconnect_names.count(port.name) != 0 || port.is_interconnect;
   if (snet != NetType::kNone && snet != NetType::kInterconnect &&
-      !declared_interconnect && DissimilarNetTypeRequiresWarning(pnet, snet)) {
+      !declared_interconnect &&
+      DissimilarNetTypeRequiresWarning(kPortNet, snet)) {
     ctx.diag.Error(ctx.item->loc,
                    std::format("implicit {} port connection '.{}' between "
                                "dissimilar net types",
@@ -180,11 +181,11 @@ void CheckExplicitNamedPortNetTypes(const PortBindCtx& ctx, bool is_implicit,
   if (is_implicit || !conn_expr || conn_expr->kind != ExprKind::kIdentifier) {
     return;
   }
-  NetType pnet = PortNetType(port_it->type_kind);
-  if (pnet == NetType::kNone) return;
+  const NetType kPortNet = port_it->declared_net_type;
+  if (kPortNet == NetType::kNone || kPortNet == NetType::kInterconnect) return;
   NetType snet = FindSignalNetType(conn_expr->text, ctx.parent_mod);
-  if (snet != NetType::kNone && snet != pnet &&
-      DissimilarNetTypeRequiresWarning(pnet, snet)) {
+  if (snet != NetType::kNone && snet != kPortNet &&
+      DissimilarNetTypeRequiresWarning(kPortNet, snet)) {
     ctx.diag.Warning(ctx.item->loc,
                      std::format("port '{}' connected between dissimilar "
                                  "net types",

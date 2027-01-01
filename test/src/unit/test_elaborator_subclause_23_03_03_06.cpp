@@ -43,17 +43,35 @@ TEST(SingleSourceNetsElaboration,
 TEST(SingleSourceNetsElaboration,
      ExternalUwireNetConnectedToInternalVariableInputPortWarns) {
   ElabFixture f;
-  auto* design = ElaborateSrc(
-      "module child(input logic a);\n"
-      "endmodule\n"
-      "module top;\n"
-      "  uwire x;\n"
-      "  child u(.a(x));\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(WarningCount(f.diag), 0u);
+  ElaborateSrc(R"(module child(input var logic a);
+endmodule
+module top;
+  uwire x;
+  child u(.a(x));
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_TRUE(ReportedWarning(
+      f.diag.Diagnostics(),
+      "uwire net on port 'a' of instance 'u' is not merged into a single net",
+      5, "23.3.3.6"));
+  EXPECT_EQ(WarningCount(f.diag), 1u);
+}
+
+TEST(SingleSourceNetsElaboration,
+     ExternalUwireNetConnectedToInternalNetInputPortDoesNotWarn) {
+  ElabFixture f;
+  ElaborateSrc(R"(module child(input logic a, input b);
+endmodule
+module top;
+  uwire x, y;
+  child u(.a(x), .b(y));
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,

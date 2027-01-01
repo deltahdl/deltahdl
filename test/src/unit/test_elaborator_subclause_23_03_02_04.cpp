@@ -771,4 +771,66 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
+TEST(WildcardConnectionRules, ANetTypeBeforeADataTypeIsCompared) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(inout wand logic w);
+endmodule
+module d(inout wire logic w);
+endmodule
+typedef logic bit4;
+module e(inout wand bit4 w);
+endmodule
+module t;
+  wor w;
+  c u(.w);
+  e v(.*);
+  d x(.w);
+  c y(.w(w));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.w' between dissimilar net types", 10,
+      "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.w' between dissimilar net types", 11,
+      "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "port 'w' connected between dissimilar net types",
+                              13, "23.3.3.7"));
+  EXPECT_EQ(WarningCount(f.diag), 1u);
+}
+
+TEST(WildcardConnectionRules, ANetTypeThatADirectiveSetsIsCompared) {
+  ElabFixture f;
+  ElaborateWithPreprocessor(R"(`default_nettype wand
+module c(inout w);
+endmodule
+module d(input logic w);
+endmodule
+`default_nettype wire
+module e(inout w);
+endmodule
+module t;
+  wor w;
+  c u(.w);
+  d v(.*);
+  e x(.w);
+endmodule
+)",
+                            f, "", true);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.w' between dissimilar net types", 11,
+      "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.w' between dissimilar net types", 12,
+      "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

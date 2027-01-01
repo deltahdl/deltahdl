@@ -120,7 +120,7 @@ void Elaborator::CheckUwirePortMerge(RtlirModuleInst& inst,
     if (!port_it) continue;
     if (PortLeftUnconnected(child_ports, item, binding.port_name)) continue;
 
-    NetType internal_net = PortNetType(port_it->type_kind);
+    NetType internal_net = port_it->declared_net_type;
     bool internal_is_uwire = (internal_net == NetType::kUwire);
 
     bool external_is_net = false;

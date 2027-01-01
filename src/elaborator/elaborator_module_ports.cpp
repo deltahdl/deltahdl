@@ -440,6 +440,7 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
       ctx.mod->default_nettype != NetType::kNone) {
     rp.net_type = ctx.mod->default_nettype;
   }
+  rp.declared_net_type = rp.net_type;
   return rp;
 }
 

@@ -67,6 +67,7 @@ struct RtlirPort {
   bool is_var = false;
   bool elem_type_is_unpacked_array = false;
   NetType net_type = NetType::kNone;
+  NetType declared_net_type = NetType::kNone;
   bool is_interconnect = false;
   bool is_interface_port = false;
   bool is_explicit_named = false;

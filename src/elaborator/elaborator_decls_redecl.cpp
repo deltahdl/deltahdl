@@ -90,6 +90,7 @@ bool Elaborator::ReconcilePartialPort(std::string_view name, bool decl_signed,
     if (effective) p.is_signed = true;
     p.is_var = net_type == NetType::kNone;
     p.net_type = net_type;
+    p.declared_net_type = net_type;
   }
   return effective;
 }
