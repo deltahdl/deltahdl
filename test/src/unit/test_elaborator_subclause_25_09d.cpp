@@ -703,4 +703,82 @@ endmodule
                     13, "25.9"));
 }
 
+TEST(VirtualInterfaceElaboration, AnInterfaceAroundItsModuleIsNamed) {
+  ElabFixture f;
+  const auto& d = Elab(f, R"(class c_t #(type T = int);
+endclass
+module t;
+  interface b_if;
+    logic v;
+    modport mp(input v);
+  endinterface
+  module n;
+    typedef struct { virtual b_if s; } good_t;
+    typedef struct { virtual gone_if s; } bad_t;
+    c_t #(virtual b_if.mp) h;
+    c_t #(virtual b_if.gone_mp) k;
+  endmodule
+  n i();
+endmodule
+)");
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  EXPECT_TRUE(ReportedError(
+      d, "unknown interface 'gone_if' in virtual interface declaration", 10,
+      "25.9"));
+  EXPECT_TRUE(ReportedError(
+      d, "modport 'gone_mp' not found in interface 'b_if'", 12, "25.9"));
+}
+
+TEST(VirtualInterfaceElaboration, AnArgumentInAProcedureIsReportedOnce) {
+  ElabFixture f;
+  const auto& d = Elab(f, R"(interface a_if;
+  logic v;
+endinterface
+class c_t #(type T = int);
+  static function void f();
+  endfunction
+endclass
+module t;
+  initial begin
+    c_t #(virtual a_if) g;
+    c_t #(virtual gone_if) h;
+    g = null;
+    h = null;
+  end
+  initial begin
+    c_t #(virtual a_if)::f();
+    c_t #(virtual gone_if)::f();
+  end
+endmodule
+)");
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  EXPECT_TRUE(ReportedError(
+      d, "unknown interface 'gone_if' in virtual interface declaration", 11,
+      "25.9"));
+  EXPECT_TRUE(ReportedError(
+      d, "unknown interface 'gone_if' in virtual interface declaration", 17,
+      "25.9"));
+}
+
+TEST(VirtualInterfaceElaboration, AnIndexTypesUnknownInterfaceIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrc(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+interface a_if;
+endinterface
+module t;
+  int a [c_t #(virtual a_if)];
+  int b [c_t #(virtual gone_if)];
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "unknown interface 'gone_if' in virtual interface declaration", 9,
+      "25.9"));
+}
+
 }  // namespace
