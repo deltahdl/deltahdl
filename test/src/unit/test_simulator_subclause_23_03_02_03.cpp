@@ -408,4 +408,32 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitNamedConnectionRun, ARealSignalOfThePortsTypeIsConnected) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCaptureAllTops(
+          R"(module c(input var real a, input var shortreal b, input var realtime d, input var real e);
+  initial #1 $display("%.1f %.1f %.1f %.1f", a, b, d, e);
+endmodule
+module t;
+  real a = 2.5;
+  shortreal b = 1.5;
+  real d = 3.5;
+  localparam real e = 4.5;
+  c u(.*);
+  c v(.a, .b, .d, .e);
+endmodule
+module s;
+  realtime a = 2.5;
+  localparam shortreal b = 1.5;
+  localparam realtime d = 3.5;
+  parameter e = 4.5;
+  c u(.*);
+endmodule
+)",
+          f),
+      "2.5 1.5 3.5 4.5\n2.5 1.5 3.5 4.5\n2.5 1.5 3.5 4.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

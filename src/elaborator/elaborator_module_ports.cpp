@@ -646,6 +646,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
     var.width = rp.width;
     var.is_signed = rp.is_signed;
     var.is_4state = Is4stateType(obj.data_type, ctx.typedefs);
+    var.is_real = IsRealType(rp.data_kind);
     var.dtype = kEnumeration.type != nullptr ? kEnumeration.type : rp.dtype;
     var.enum_type_name = kEnumeration.name;
     var.written_type = &obj.data_type;

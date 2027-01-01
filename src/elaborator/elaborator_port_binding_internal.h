@@ -112,6 +112,7 @@ void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent);
 struct SignalSigning {
   bool is_signed;
   bool is_4state;
+  bool is_real;
 };
 
 struct ConnectedSignalType {

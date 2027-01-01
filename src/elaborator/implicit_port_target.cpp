@@ -28,15 +28,18 @@ ConnectedSignalType TypeOfConstant(const RtlirParamDecl& param,
     return {.width = param.is_string_value ? 0 : kShape.width,
             .signing = SignalSigning{
                 .is_signed = kShape.is_signed,
-                .is_4state = Is4stateType(*param.decl_type, typedefs)}};
+                .is_4state = Is4stateType(*param.decl_type, typedefs),
+                .is_real = ResolvesToRealType(*param.decl_type, typedefs)}};
   }
   if (param.is_real_value) {
     return {.width = param.value_is_shortreal ? 32U : 64U,
-            .signing = SignalSigning{.is_signed = false, .is_4state = false}};
+            .signing = SignalSigning{
+                .is_signed = false, .is_4state = false, .is_real = true}};
   }
-  return {.width = kShape.width,
-          .signing =
-              SignalSigning{.is_signed = kShape.is_signed, .is_4state = true}};
+  return {
+      .width = kShape.width,
+      .signing = SignalSigning{
+          .is_signed = kShape.is_signed, .is_4state = true, .is_real = false}};
 }
 
 std::size_t BlocksIn(const GenBlockPrefixes& steps) {
@@ -118,7 +121,8 @@ class ImplicitTargetSearch {
           .kind = Kind::kConstant,
           .type = {
               .width = 32,
-              .signing = SignalSigning{.is_signed = true, .is_4state = true}}};
+              .signing = SignalSigning{
+                  .is_signed = true, .is_4state = true, .is_real = false}}};
     }
     for (const RtlirParamDecl& param : scope_.mod.params) {
       if (param.name != name_ || param.gen_block_prefix != block) continue;

@@ -495,4 +495,101 @@ endmodule
                             "23.3.2.3"));
 }
 
+TEST(ImplicitNamedConnectionRules, AShortrealIsNoMatchForAVectorOfItsSize) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(input var shortreal n);
+endmodule
+module d(input var bit [31:0] r);
+endmodule
+module t;
+  bit [31:0] n = 3;
+  shortreal r = 2.5;
+  shortreal k = 2.5;
+  c u(.*);
+  c v(.n);
+  d w(.r);
+  c ok(.n(k));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (one of "
+      "the port and the signal is real and the other is not)",
+      9, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (one "
+      "of the port and the signal is real and the other is not)",
+      10, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.r' requires equivalent data types (one "
+      "of the port and the signal is real and the other is not)",
+      11, "23.3.2.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(ImplicitNamedConnectionRules, ARealIsNoMatchForAVectorOfItsSize) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(input var real n);
+endmodule
+module d(input var bit [63:0] r);
+endmodule
+module t;
+  bit [63:0] n = 3;
+  real r = 2.5;
+  c u(.n);
+  d v(.*);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (one "
+      "of the port and the signal is real and the other is not)",
+      8, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.r' requires equivalent data types (one of "
+      "the port and the signal is real and the other is not)",
+      9, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ImplicitConnectionToAConstant, ARealConstantIsNoMatchForAVectorOfItsSize) {
+  ElabFixture f;
+  ElaborateWithPreprocessor(R"(module c(input var bit [63:0] n);
+endmodule
+module d(input var real k);
+  initial #1 $display("%.1f", k);
+endmodule
+module t;
+  localparam real n = 2.5;
+  localparam bit [63:0] k = 3;
+  realtime m = 2.5;
+  wire w;
+  c u(.n);
+  d v(.*);
+endmodule
+module s;
+  realtime k = 2.5;
+  d v(.k);
+  c x(.n(k));
+endmodule
+)",
+                            f, "", true);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (one "
+      "of the port and the signal is real and the other is not)",
+      11, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.k' requires equivalent data types (one of "
+      "the port and the signal is real and the other is not)",
+      12, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

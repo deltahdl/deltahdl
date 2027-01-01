@@ -14,6 +14,7 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/interconnect_merges.h"
 #include "elaborator/rtlir.h"
@@ -314,10 +315,13 @@ static std::optional<ConnectedShape> InterfaceArrayShape(
 static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
                                                       const RtlirModule* mod) {
   for (const auto& var : mod->variables) {
-    if (var.name == name) return SignalSigning{var.is_signed, var.is_4state};
+    if (var.name == name)
+      return SignalSigning{var.is_signed, var.is_4state, var.is_real};
   }
   for (const auto& net : mod->nets) {
-    if (net.name == name) return SignalSigning{net.is_signed, net.is_4state};
+    if (net.name == name)
+      return SignalSigning{net.is_signed, net.is_4state,
+                           IsRealType(net.data_kind)};
   }
   return std::nullopt;
 }
@@ -340,10 +344,17 @@ static bool SigningOrStatesDiffer(const RtlirPort& port,
          signal.signing->is_4state != port.is_4state;
 }
 
+static bool OneAloneIsReal(const RtlirPort& port,
+                           const ConnectedSignalType& signal) {
+  return port.has_data_type && signal.signing &&
+         signal.signing->is_real != IsRealType(port.data_kind);
+}
+
 bool PortAndSignalDiffer(const RtlirPort& port, std::string_view name,
                          const RtlirModule* parent) {
   const ConnectedSignalType kSignal = TypeOfSignal(name, *parent);
-  return WidthsDiffer(port, kSignal) || SigningOrStatesDiffer(port, kSignal);
+  return WidthsDiffer(port, kSignal) || OneAloneIsReal(port, kSignal) ||
+         SigningOrStatesDiffer(port, kSignal);
 }
 
 void ReportNonEquivalentImplicitConnection(DiagEngine& diag, SourceLoc loc,
@@ -358,6 +369,15 @@ void ReportNonEquivalentImplicitConnection(DiagEngine& diag, SourceLoc loc,
                            "equivalent data types (port width {}, signal "
                            "width {})",
                            form, port.name, port.width, signal.width),
+               Subclause(rule));
+    return;
+  }
+  if (OneAloneIsReal(port, signal)) {
+    diag.Error(loc,
+               std::format("implicit {} port connection '.{}' requires "
+                           "equivalent data types (one of the port and the "
+                           "signal is real and the other is not)",
+                           form, port.name),
                Subclause(rule));
     return;
   }
