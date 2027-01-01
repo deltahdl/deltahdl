@@ -9,14 +9,10 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
-#include "elaborator/const_eval.h"
-#include "elaborator/elaborator_class_typedef_specialization.h"
-#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/expression_spelling.h"
-#include "elaborator/rtlir.h"
 #include "elaborator/scoped_walk.h"
+#include "elaborator/specialization_comparison.h"
 #include "elaborator/value_scopes.h"
-#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -58,7 +54,7 @@ std::string TypeLabel(const Side& side, bool by_its_value) {
 class StructureAssignmentWalk : public ScopedWalk {
  public:
   StructureAssignmentWalk(const CompilationUnit& unit, DiagEngine& diag)
-      : ScopedWalk(unit), diag_(diag) {}
+      : ScopedWalk(unit), diag_(diag), specializations_(Scopes()) {}
 
  private:
   void VisitExpr(const Expr&, const NameScope&) override {}
@@ -119,35 +115,11 @@ class StructureAssignmentWalk : public ScopedWalk {
   bool AreUnlike(const ScopedValue& a, const ScopedValue& b) const {
     const bool kInClasses = a.where->cls != nullptr && b.where->cls != nullptr;
     return PlaceOf(a) != PlaceOf(b) || (kInClasses && a.where != b.where) ||
-           AreKnownToDiffer(ArgumentsOf(a), ArgumentsOf(b));
-  }
-
-  KnownArguments ArgumentsOf(const ScopedValue& structure) const {
-    const SpecializedScope* const kResolved =
-        structure.written->origin.specialization;
-    if (kResolved != nullptr) return ArgumentsKnown(*kResolved);
-    if (structure.given == nullptr) return {};
-    return ArgumentsKnown(*structure.where->cls,
-                          {*structure.given, ConstantsSeenBy(structure)});
-  }
-
-  ScopeMap ConstantsSeenBy(const ScopedValue& value) const {
-    std::vector<std::string_view> hiding;
-    const NameScope* at = value.given_in;
-    for (; at != nullptr && at->module == nullptr; at = at->outer) {
-      for (const auto& [kName, kSymbol] : at->names) hiding.push_back(kName);
-    }
-    const RtlirModule* const kInstance =
-        value.instance == nullptr ? Elaborated() : value.instance;
-    ScopeMap constants;
-    if (at == nullptr || kInstance == nullptr || at->module != kInstance->decl)
-      return constants;
-    BindModuleConstants(*kInstance, {}, constants);
-    for (const std::string_view kName : hiding) constants.erase(kName);
-    return constants;
+           specializations_.AreKnownToDiffer(a, b, Elaborated());
   }
 
   DiagEngine& diag_;
+  SpecializationComparison specializations_;
   std::unordered_set<std::string> reported_;
 };
 

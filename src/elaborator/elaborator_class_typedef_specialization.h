@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "elaborator/const_eval.h"
@@ -53,22 +55,27 @@ std::optional<bool> SameSpecialization(const ClassSpecialization& a,
                                        const ScopeMap& module_scope,
                                        const TypedefMap& typedefs);
 
-struct ArgumentsGiven {
-  const std::vector<DataType>& types;
-  ScopeMap constants;
+const DataType* ArgumentFor(const std::vector<DataType>& args,
+                            std::size_t index, std::string_view name);
+
+bool GivesArgument(const DataType* arg);
+
+DataType TypeParamActual(const ClassDecl* cls, std::size_t index,
+                         const DataType* arg);
+
+struct ValueWritten {
+  const Expr* value;
+  const ScopeMap& constants;
 };
 
-struct KnownArguments {
-  std::vector<std::optional<int64_t>> values;
-  std::vector<DataType> types;
-};
+std::optional<int64_t> ValueHeldBy(const DataType& type,
+                                   const ScopeMap& around_type,
+                                   const ValueWritten& written);
 
-KnownArguments ArgumentsKnown(const ClassDecl& cls,
-                              const ArgumentsGiven& given);
-
-KnownArguments ArgumentsKnown(const SpecializedScope& scope);
-
-bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b);
+std::optional<int64_t> ArgumentHeldBy(const DataType& type,
+                                      const ScopeMap& around_type,
+                                      const DataType& arg,
+                                      const ScopeMap& around_arg);
 
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,

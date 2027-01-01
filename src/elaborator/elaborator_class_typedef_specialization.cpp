@@ -13,8 +13,10 @@
 #include "common/arena.h"
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_array_type.h"
@@ -33,6 +35,8 @@ struct SpecializationBindings {
   std::unordered_set<std::string_view> given;
 };
 
+}  // namespace
+
 const DataType* ArgumentFor(const std::vector<DataType>& args, size_t index,
                             std::string_view name) {
   bool named = std::any_of(args.begin(), args.end(), [](const DataType& a) {
@@ -43,26 +47,6 @@ const DataType* ArgumentFor(const std::vector<DataType>& args, size_t index,
     if (a.param_arg_name == name) return &a;
   }
   return nullptr;
-}
-
-DataType InDeclaringModule(const DataType& type, const TypedefMap& typedefs) {
-  const std::vector<const DataType*> kChain = TypesInChain(type, typedefs);
-  const auto kEnd = std::ranges::find_if(kChain, [](const DataType* at) {
-    return at->kind != DataTypeKind::kNamed || !at->scope_name.empty() ||
-           at->packed_dim_left != nullptr;
-  });
-  return kEnd == kChain.end() ? *kChain.back() : **kEnd;
-}
-
-std::optional<int64_t> ArgumentValue(const DataType& arg,
-                                     const ScopeMap& module_scope) {
-  if (arg.type_ref_expr != nullptr)
-    return ConstEvalInt(arg.type_ref_expr, module_scope);
-  if (arg.kind == DataTypeKind::kNamed && arg.scope_name.empty()) {
-    auto it = module_scope.find(arg.type_name);
-    if (it != module_scope.end()) return it->second;
-  }
-  return std::nullopt;
 }
 
 bool GivesArgument(const DataType* arg) {
@@ -78,6 +62,52 @@ DataType TypeParamActual(const ClassDecl* cls, size_t index,
     return actual;
   }
   return cls->param_types[index];
+}
+
+std::optional<int64_t> ValueHeldBy(const DataType& type,
+                                   const ScopeMap& around_type,
+                                   const ValueWritten& written) {
+  const ParamTypeShape kShape = ShapeOfParamType(type, around_type);
+  if (TakesItsRangeFromItsValue(type) || kShape.width == 0 || kShape.holds_real)
+    return ConstEvalInt(written.value, written.constants);
+  return FoldInParamShape(written.value, kShape, written.constants)
+      .transform([](const ConstVal& held) { return held.value; });
+}
+
+std::optional<int64_t> ArgumentHeldBy(const DataType& type,
+                                      const ScopeMap& around_type,
+                                      const DataType& arg,
+                                      const ScopeMap& around_arg) {
+  if (arg.type_ref_expr != nullptr)
+    return ValueHeldBy(type, around_type, {arg.type_ref_expr, around_arg});
+  if (arg.kind != DataTypeKind::kNamed || !arg.scope_name.empty())
+    return std::nullopt;
+  Expr name;
+  name.kind = ExprKind::kIdentifier;
+  name.text = arg.type_name;
+  return ValueHeldBy(type, around_type, {&name, around_arg});
+}
+
+namespace {
+
+DataType InDeclaringModule(const DataType& type, const TypedefMap& typedefs) {
+  const std::vector<const DataType*> kChain = TypesInChain(type, typedefs);
+  const auto kEnd = std::ranges::find_if(kChain, [](const DataType* at) {
+    return at->kind != DataTypeKind::kNamed || !at->scope_name.empty() ||
+           at->packed_dim_left != nullptr;
+  });
+  return kEnd == kChain.end() ? *kChain.back() : **kEnd;
+}
+
+const DataType& TypeOfParameter(const ClassDecl& cls, size_t index,
+                                const SpecializationBindings& bound) {
+  const DataType& declared = cls.param_types[index];
+  if (declared.kind != DataTypeKind::kNamed || !declared.scope_name.empty() ||
+      declared.packed_dim_left != nullptr) {
+    return declared;
+  }
+  const auto kGiven = bound.types.find(declared.type_name);
+  return kGiven == bound.types.end() ? declared : kGiven->second;
 }
 
 bool NamesWellFormed(const ClassDecl* cls, const std::vector<DataType>& args) {
@@ -108,9 +138,11 @@ std::optional<SpecializationBindings> BindSpecialization(
       if (GivesArgument(arg)) bound.given.insert(kName);
       continue;
     }
+    const DataType& type = TypeOfParameter(*cls, i, bound);
     std::optional<int64_t> value =
-        GivesArgument(arg) ? ArgumentValue(*arg, module_scope)
-                           : ConstEvalInt(kDefaultValue, bound.scope);
+        GivesArgument(arg)
+            ? ArgumentHeldBy(type, bound.scope, *arg, module_scope)
+            : ValueHeldBy(type, bound.scope, {kDefaultValue, bound.scope});
     if (!value) return std::nullopt;
     bound.scope[kName] = *value;
   }
@@ -396,49 +428,6 @@ std::optional<bool> SameSpecialization(const ClassSpecialization& a,
   });
 }
 
-KnownArguments ArgumentsKnown(const ClassDecl& cls,
-                              const ArgumentsGiven& given) {
-  KnownArguments known;
-  ScopeMap values;
-  for (size_t i = 0; i < cls.params.size(); ++i) {
-    const auto& [kName, kDefaultValue] = cls.params[i];
-    const DataType* arg = ArgumentFor(given.types, i, kName);
-    if (cls.type_param_names.contains(kName)) {
-      known.types.push_back(TypeParamActual(&cls, i, arg));
-      continue;
-    }
-    const std::optional<int64_t> kValue =
-        GivesArgument(arg) ? ArgumentValue(*arg, given.constants)
-                           : ConstEvalInt(kDefaultValue, values);
-    known.values.push_back(kValue);
-    if (kValue) values[kName] = *kValue;
-  }
-  return known;
-}
-
-KnownArguments ArgumentsKnown(const SpecializedScope& scope) {
-  return {.values = {scope.values.begin(), scope.values.end()},
-          .types = scope.types};
-}
-
-bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) {
-  const auto kOtherValue = [](const std::optional<int64_t>& x,
-                              const std::optional<int64_t>& y) {
-    return x.has_value() && y.has_value() && *x != *y;
-  };
-  const auto kOtherType = [](const DataType& x, const DataType& y) {
-    return x.kind != DataTypeKind::kNamed && y.kind != DataTypeKind::kNamed &&
-           !TypesMatch(x, y);
-  };
-  for (size_t i = 0; i < std::min(a.values.size(), b.values.size()); ++i) {
-    if (kOtherValue(a.values[i], b.values[i])) return true;
-  }
-  for (size_t i = 0; i < std::min(a.types.size(), b.types.size()); ++i) {
-    if (kOtherType(a.types[i], b.types[i])) return true;
-  }
-  return false;
-}
-
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,
     const ScopeMap& module_scope, const TypedefMap& typedefs, Arena& arena) {
@@ -453,7 +442,8 @@ static std::optional<DataType> ExtendsArgument(
     const DataType& written, const ClassDecl* cls,
     const SpecializationBindings& bound, Arena& arena) {
   if (written.type_ref_expr != nullptr) {
-    std::optional<int64_t> value = ArgumentValue(written, bound.scope);
+    std::optional<int64_t> value =
+        ConstEvalInt(written.type_ref_expr, bound.scope);
     if (!value) return std::nullopt;
     DataType arg;
     arg.type_ref_expr = IntLiteral(*value, arena);

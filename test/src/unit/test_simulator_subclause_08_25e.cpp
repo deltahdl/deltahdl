@@ -718,4 +718,47 @@ endmodule
                "1 1 0 1\n");
 }
 
+TEST(SpecializationArgumentSim, ATypesWidthTakesTheConvertedValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class c_t #(logic [3:0] K = 0);
+  typedef logic [K:0] v_t;
+  typedef struct { logic [K:0] a; } u_t;
+endclass
+class s_t #(byte K = 0);
+  typedef logic [3 - K:0] v_t;
+endclass
+module t;
+  c_t#(17)::v_t v;
+  c_t#(1)::v_t w;
+  c_t#(18)::u_t s;
+  s_t#(255)::v_t n;
+  initial $display("%0d %0d %0d %0d", $bits(v), $bits(w), $bits(s.a), $bits(n));
+endmodule
+)",
+                       f),
+            "2 2 3 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SpecializationArgumentSim, ATypesWidthTakesTheValueOfANamedType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef logic [1:0] two_t;
+class c_t #(two_t K = 0);
+  typedef logic [K:0] v_t;
+endclass
+class d_t #(type T = int, T K = 0);
+  typedef logic [K:0] v_t;
+endclass
+module t;
+  c_t#(5)::v_t v;
+  d_t#(byte, 258)::v_t w;
+  d_t#(int, 3)::v_t x;
+  initial $display("%0d %0d %0d", $bits(v), $bits(w), $bits(x));
+endmodule
+)",
+                       f),
+            "2 3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
