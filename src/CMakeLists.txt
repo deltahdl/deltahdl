@@ -287,6 +287,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/type_eval_aggregate.cpp
     elaborator/uwire_drivers.cpp
     elaborator/value_scopes.cpp
+    elaborator/value_scope_holders.cpp
     elaborator/value_scope_paths.cpp
     elaborator/value_scope_values.cpp
     elaborator/value_scope_bindings.cpp

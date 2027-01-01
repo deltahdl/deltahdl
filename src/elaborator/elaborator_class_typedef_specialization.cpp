@@ -106,6 +106,7 @@ std::optional<int64_t> WholeNumberIn(const ParameterValue& value) {
 std::optional<ParameterValue> ValueHeldBy(const DataType& type,
                                           const ScopeMap& around_type,
                                           const ValueWritten& written) {
+  if (written.value == nullptr) return std::nullopt;
   if (TakesItsRangeFromItsValue(type))
     return ValueThatGivesItsType(type, written);
   const ParamTypeShape kShape = ShapeOfParamType(type, around_type);
@@ -120,18 +121,13 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
   });
 }
 
-std::optional<ParameterValue> ArgumentHeldBy(const DataType& type,
-                                             const ScopeMap& around_type,
-                                             const DataType& arg,
-                                             const ScopeMap& around_arg) {
-  if (arg.type_ref_expr != nullptr)
-    return ValueHeldBy(type, around_type, {arg.type_ref_expr, around_arg});
+const Expr* ValueGivenBy(const DataType& arg, Expr& name) {
+  if (arg.type_ref_expr != nullptr) return arg.type_ref_expr;
   if (arg.kind != DataTypeKind::kNamed || !arg.scope_name.empty())
-    return std::nullopt;
-  Expr name;
+    return nullptr;
   name.kind = ExprKind::kIdentifier;
   name.text = arg.type_name;
-  return ValueHeldBy(type, around_type, {&name, around_arg});
+  return &name;
 }
 
 namespace {
@@ -185,10 +181,12 @@ std::optional<SpecializationBindings> BindSpecialization(
       continue;
     }
     const DataType& type = TypeOfParameter(*cls, i, bound);
+    const bool kGiven = GivesArgument(arg);
+    Expr name;
     const std::optional<ParameterValue> kHeld =
-        GivesArgument(arg)
-            ? ArgumentHeldBy(type, bound.scope, *arg, module_scope)
-            : ValueHeldBy(type, bound.scope, {kDefaultValue, bound.scope});
+        ValueHeldBy(type, bound.scope,
+                    {kGiven ? ValueGivenBy(*arg, name) : kDefaultValue,
+                     kGiven ? module_scope : bound.scope});
     const std::optional<int64_t> kWhole = kHeld.and_then(WholeNumberIn);
     if (!kWhole) return std::nullopt;
     bound.scope[kName] = *kWhole;

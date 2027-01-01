@@ -8,6 +8,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/unit_param_values.h"
 #include "elaborator/value_scopes.h"
 
 namespace delta {
@@ -33,6 +34,7 @@ struct ArgumentSurroundings {
   const RtlirModule* instance = nullptr;
   const CompilationUnit* unit = nullptr;
   ScopeMap constants = {};
+  std::string_view package = {};
   GenBlockPrefixes blocks = {};
   std::unordered_set<std::string_view> locals = {};
   FunctionsByName functions = {};
@@ -46,6 +48,7 @@ class ArgumentPlace {
  private:
   ParamRangeRegistryGuard instance_;
   RegisteredGenScopeGuard blocks_;
+  UnitNamePrefixGuard package_;
   ConstFuncUnitGuard unit_;
   ConstFuncRegistryGuard functions_;
   ParamClassRegistryGuard classes_;

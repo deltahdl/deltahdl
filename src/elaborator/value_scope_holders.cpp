@@ -1,0 +1,74 @@
+#include <string_view>
+
+#include "elaborator/value_scopes.h"
+#include "parser/ast_type.h"
+
+namespace delta {
+
+const WrittenSpecialization& ValueScopes::Keep(
+    const WrittenSpecialization& written) const {
+  return *written_specializations_.insert(written).first;
+}
+
+const WrittenSpecialization* NearestOf(const NameScope& members,
+                                       const WrittenSpecialization* within) {
+  while (within != nullptr && within->members != &members)
+    within = within->within;
+  return within;
+}
+
+WrittenSpecialization WrittenIn(const NameScope& members,
+                                const ScopedValue& value) {
+  return {.given = value.given,
+          .given_in = value.given_in,
+          .members = &members,
+          .within = value.within};
+}
+
+void ValueScopes::HandOnGiven(const WrittenSpecialization& holder,
+                              const RtlirModule* instance,
+                              ScopedValue& value) const {
+  if (value.given != nullptr || value.where != holder.members) {
+    value.within = &Keep(holder);
+    return;
+  }
+  value.given = holder.given;
+  value.given_in = holder.given_in;
+  value.instance = instance;
+  value.within = holder.within;
+}
+
+ScopedValue ValueScopes::ObjectDeclaring(const ScopedValue& object,
+                                         std::string_view name) const {
+  ScopedValue at = object;
+  for (int depth = 0; depth < kDeepestChain; ++depth) {
+    const NameScope& members = MembersOf(at);
+    if (members.names.contains(name)) return at;
+    ScopedValue base = BaseValueOf(members);
+    if (base.cls == nullptr) return object;
+    base.instance = at.instance;
+    base.within = &Keep(WrittenIn(members, at));
+    at = base;
+  }
+  return object;
+}
+
+void ValueScopes::HandOnGivenOfObject(const ScopedValue& object,
+                                      std::string_view name,
+                                      ScopedValue& value) const {
+  if (object.cls == nullptr) return;
+  const ScopedValue kDeclaring = ObjectDeclaring(object, name);
+  HandOnGiven(WrittenIn(MembersOf(kDeclaring), kDeclaring), object.instance,
+              value);
+}
+
+ScopedValue ValueScopes::TypeStandingIn(
+    const DataType& type, const NameScope& scope,
+    const WrittenSpecialization* within) const {
+  ScopedValue value = TypeOf(type, scope);
+  const WrittenSpecialization* around = NearestOf(scope, within);
+  if (around != nullptr) HandOnGiven(*around, nullptr, value);
+  return value;
+}
+
+}  // namespace delta

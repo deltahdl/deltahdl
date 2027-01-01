@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -45,6 +46,15 @@ struct PackedOver {
   const PackedOver* inner;
 };
 
+struct WrittenSpecialization {
+  const std::vector<DataType>* given;
+  const NameScope* given_in;
+  const NameScope* members;
+  const WrittenSpecialization* within;
+
+  auto operator<=>(const WrittenSpecialization&) const = default;
+};
+
 struct ScopedValue {
   DataTypeKind kind = DataTypeKind::kImplicit;
   std::size_t dims = 0;
@@ -62,6 +72,7 @@ struct ScopedValue {
   const std::vector<DataType>* given = nullptr;
   const NameScope* given_in = nullptr;
   const RtlirModule* instance = nullptr;
+  const WrittenSpecialization* within = nullptr;
   bool overridable = false;
   HandleClass referent = {};
   const std::vector<InstancePoint>* builds = nullptr;
@@ -127,6 +138,7 @@ struct NameScope {
   const std::unordered_set<std::string_view>* referred_to = nullptr;
   const std::vector<ModuleItem*>* items = nullptr;
   const ModuleDecl* module = nullptr;
+  std::string_view package = {};
   bool is_generate_block = false;
   bool is_bound = false;
   std::size_t nesting = 0;
@@ -174,6 +186,14 @@ struct GenerateBlockScope {
   NameScope loop = {};
   NameScope block = {};
 };
+
+inline constexpr int kDeepestChain = 64;
+
+const WrittenSpecialization* NearestOf(const NameScope& members,
+                                       const WrittenSpecialization* within);
+
+WrittenSpecialization WrittenIn(const NameScope& members,
+                                const ScopedValue& value);
 
 class ValueScopes {
  public:
@@ -250,6 +270,11 @@ class ValueScopes {
 
   ScopedValue TypeOf(const DataType& type, const NameScope& scope) const;
 
+  ScopedValue TypeStandingIn(const DataType& type, const NameScope& scope,
+                             const WrittenSpecialization* within) const;
+
+  const WrittenSpecialization& Keep(const WrittenSpecialization& written) const;
+
   ScopedValue TypeNamedBy(const Expr& prefix, const NameScope& scope) const;
 
   const NameScope& MembersOf(const ScopedValue& object) const;
@@ -319,6 +344,15 @@ class ValueScopes {
                                   const PackedOver* inner) const;
 
   const DataType& TypeWrittenFor(const StructMember& member) const;
+
+  void HandOnGiven(const WrittenSpecialization& holder,
+                   const RtlirModule* instance, ScopedValue& value) const;
+
+  ScopedValue ObjectDeclaring(const ScopedValue& object,
+                              std::string_view name) const;
+
+  void HandOnGivenOfObject(const ScopedValue& object, std::string_view name,
+                           ScopedValue& value) const;
 
   const ValueSymbol* FindInPackage(std::string_view name,
                                    const NameScope& package) const;
@@ -478,6 +512,7 @@ class ValueScopes {
   mutable std::map<std::pair<const DataType*, const NameScope*>, PackedOver>
       packed_over_;
   mutable std::unordered_map<const StructMember*, DataType> member_types_;
+  mutable std::set<WrittenSpecialization> written_specializations_;
   bool binds_ = false;
   mutable std::unordered_map<const NameScope*,
                              std::vector<std::unique_ptr<BoundScope>>>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -8,9 +9,8 @@
 
 namespace delta {
 
-struct ConstantsOfDesign;
+struct ArgumentSurroundings;
 struct DataType;
-struct RtlirModule;
 
 struct PackedLevel {
   std::optional<std::int64_t> left = std::nullopt;
@@ -26,10 +26,9 @@ struct PackedLevels {
 
 bool IsPackedVector(const DataType& type);
 
-PackedLevels PackedLevelsOf(const ScopedValue& type,
-                            const RtlirModule* instance,
-                            const ValueScopes& scopes,
-                            const ConstantsOfDesign& design);
+using PlaceReader = std::function<ArgumentSurroundings(const NameScope&)>;
+
+PackedLevels PackedLevelsOf(const ScopedValue& type, const PlaceReader& around);
 
 bool AreOtherLevels(const PackedLevels& a, const PackedLevels& b);
 

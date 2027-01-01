@@ -74,10 +74,7 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
                                           const ScopeMap& around_type,
                                           const ValueWritten& written);
 
-std::optional<ParameterValue> ArgumentHeldBy(const DataType& type,
-                                             const ScopeMap& around_type,
-                                             const DataType& arg,
-                                             const ScopeMap& around_arg);
+const Expr* ValueGivenBy(const DataType& arg, Expr& name);
 
 std::optional<SpecializedClassType> SpecializedMemberType(
     const ClassSpecialization& handle, const SpecializedClassType& written,

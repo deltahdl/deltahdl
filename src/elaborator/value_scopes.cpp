@@ -23,8 +23,6 @@ namespace delta {
 
 namespace {
 
-constexpr int kDeepestChain = 64;
-
 const std::vector<Expr*> kNoDims;
 
 ValueSymbol DataSymbol(const DataType& type, const std::vector<Expr*>& dims,
@@ -212,6 +210,7 @@ void DeclareResult(const ModuleItem& function, NameScope& scope) {
 ValueScopes::ValueScopes(const CompilationUnit& unit) {
   for (const PackageDecl* package : unit.packages) {
     NameScope& scope = package_scopes_.emplace_back();
+    scope.package = package->name;
     DeclareItems(package->items, scope);
     scope.referred_to = &package->names_referred_to;
     packages_.emplace(package->name, &scope);
@@ -563,6 +562,10 @@ ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
   if (!kFresh) return {};
   ScopedValue value = Resolve(base, 0, *members.outer);
   resolving_.erase(kAt);
+  if (value.given == &base.type_params) {
+    value.given = &given;
+    value.given_in = &members;
+  }
   return value;
 }
 
@@ -783,14 +786,6 @@ static void TakeGiven(const ValueSymbol& named, const DataType& type,
   value.given_in = &where;
 }
 
-static void HandOnGiven(const ScopedValue& holder, const NameScope* declaring,
-                        ScopedValue& value) {
-  if (value.given != nullptr || value.where != declaring) return;
-  value.given = holder.given;
-  value.given_in = holder.given_in;
-  value.instance = holder.instance;
-}
-
 const PackedOver* ValueScopes::AddPackedOver(const DataType& type,
                                              const NameScope& where,
                                              const PackedOver* inner) const {
@@ -871,8 +866,7 @@ ScopedValue ValueScopes::TypeNamedBy(const Expr& prefix,
 ScopedValue ValueScopes::ValueBehindScope(const Expr& name,
                                           const NameScope& scope) const {
   ScopedValue value = ValueOfSymbol(SymbolNamedBy(name, scope));
-  const ScopedValue kHolder = TypeNamedBy(*name.lhs, scope);
-  if (kHolder.cls != nullptr) HandOnGiven(kHolder, &MembersOf(kHolder), value);
+  HandOnGivenOfObject(TypeNamedBy(*name.lhs, scope), name.rhs->text, value);
   return value;
 }
 
@@ -901,7 +895,7 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
   if (kFound == holder.members->end()) return std::nullopt;
   ScopedValue value = Resolve(TypeWrittenFor(*kFound),
                               kFound->unpacked_dims.size(), *holder.where);
-  HandOnGiven(holder, holder.where, value);
+  HandOnGiven(WrittenIn(*holder.where, holder), holder.instance, value);
   return value;
 }
 
@@ -918,7 +912,7 @@ std::optional<ScopedValue> ValueScopes::MemberOf(const ScopedValue& holder,
   }
   if (found == nullptr) return std::nullopt;
   ScopedValue value = ValueOfSymbol(*found);
-  if (holder.cls != nullptr) HandOnGiven(holder, &MembersOf(holder), value);
+  HandOnGivenOfObject(holder, name, value);
   return value;
 }
 

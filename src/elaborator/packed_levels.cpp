@@ -45,14 +45,11 @@ bool IsPackedVector(const DataType& type) {
 }
 
 PackedLevels PackedLevelsOf(const ScopedValue& type,
-                            const RtlirModule* instance,
-                            const ValueScopes& scopes,
-                            const ConstantsOfDesign& design) {
+                            const PlaceReader& around) {
   const DataType& element = *type.written;
   PackedLevels shape{.four_state = Is4stateType(element.kind)};
   for (const PackedOver* at = type.packed_over; at != nullptr; at = at->inner) {
-    AddDimensionsOf(
-        *at->type, SurroundingsOf(*at->where, instance, scopes, design), shape);
+    AddDimensionsOf(*at->type, around(*at->where), shape);
   }
   const auto kSelected =
       static_cast<std::ptrdiff_t>(shape.levels.size() - type.packed);
@@ -61,8 +58,7 @@ PackedLevels PackedLevelsOf(const ScopedValue& type,
   if (HasPredefinedWidth(element.kind)) {
     shape.levels.push_back({.left = EvalTypeWidth(element) - 1, .right = 0});
   } else {
-    AddDimensionsOf(
-        element, SurroundingsOf(*type.where, instance, scopes, design), shape);
+    AddDimensionsOf(element, around(*type.where), shape);
   }
   if (shape.levels.size() > kOwn) {
     shape.levels[kOwn].is_signed = element.is_signed;

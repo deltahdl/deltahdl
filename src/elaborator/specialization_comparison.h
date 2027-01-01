@@ -1,14 +1,18 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
+#include "elaborator/argument_place.h"
+#include "elaborator/packed_levels.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
-struct ConstantsOfDesign;
 struct RtlirModule;
 
 struct TypeInInstance {
@@ -20,6 +24,15 @@ struct KnownArguments {
   std::vector<std::optional<ParameterValue>> values = {};
   std::vector<ScopedValue> types = {};
   const RtlirModule* instance = nullptr;
+};
+
+struct KnownSpecialization {
+  KnownArguments arguments = {};
+  ArgumentSurroundings inside = {};
+  std::unordered_map<std::string_view, std::optional<std::int64_t>> declared =
+      {};
+
+  void Declare(std::string_view name, std::optional<std::int64_t> value);
 };
 
 class SpecializationComparison {
@@ -34,8 +47,26 @@ class SpecializationComparison {
  private:
   KnownArguments ArgumentsAround(const TypeInInstance& declared) const;
 
-  KnownArguments ArgumentsGivenTo(const NameScope& members,
-                                  const TypeInInstance& named) const;
+  KnownSpecialization Specialize(const WrittenSpecialization& written,
+                                 const RtlirModule* instance) const;
+
+  KnownSpecialization SpecializeDerived(const WrittenSpecialization& written,
+                                        const ArgumentSurroundings& around,
+                                        const RtlirModule* instance,
+                                        int derived) const;
+
+  void TakeArguments(const WrittenSpecialization& written,
+                     const ArgumentSurroundings& around,
+                     KnownSpecialization& known) const;
+
+  void TakeInherited(const WrittenSpecialization& written, int derived,
+                     KnownSpecialization& known) const;
+
+  ArgumentSurroundings Around(const NameScope& place,
+                              const WrittenSpecialization* within,
+                              const RtlirModule* instance) const;
+
+  PackedLevels LevelsOf(const TypeInInstance& type) const;
 
   const DataType& TypeDeclaredBy(const DataType& written,
                                  const NameScope& members) const;
