@@ -189,4 +189,67 @@ TEST(ParameterizedDataTypesSim,
       "2 5 7 6 9 6\n7\n");
 }
 
+TEST(ParameterizedDataTypesSim, AClassTypedefGivesItsSpecializationsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class k_t #(int N = 0);
+  function int held();
+    return N;
+  endfunction
+  function logic [N:0] f();
+    return 0;
+  endfunction
+endclass
+class o_t #(int N = 0);
+  localparam int M = N + 1;
+  typedef k_t #(N) v_t;
+  typedef k_t #(.N(N + 3)) w_t;
+  typedef k_t #(N * M) m_t;
+endclass
+module t;
+  localparam int M = 7;
+  o_t #(1)::v_t x = new;
+  o_t #(2)::v_t z = new;
+  o_t #(2)::w_t w = new;
+  o_t #(3)::m_t m = new;
+  initial begin
+    $display("%0d %0d %0d %0d", x.held(), z.held(), w.held(),
+             m.held());
+    $display("%0d %0d %0d %0d", $bits(x.f()), $bits(z.f()),
+             $bits(w.f()), $bits(m.f()));
+  end
+endmodule
+)",
+                       f),
+            "1 2 5 12\n2 3 6 13\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ParameterizedDataTypesSim, ASizeMayRestOnAConstantOfTheClasssBody) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class c_t #(int N = 2);
+  localparam int M = 3;
+  parameter int R = 4;
+  localparam int L = N + M;
+  typedef logic [M-1:0] m_t;
+  typedef logic [R-1:0] r_t;
+  typedef logic [L-1:0] l_t;
+  typedef int a_t [M];
+endclass
+module t;
+  localparam int M = 9;
+  c_t #()::m_t m;
+  c_t #()::r_t r;
+  c_t #()::l_t l;
+  c_t #(4)::l_t k;
+  c_t #(4)::a_t a;
+  initial
+    $display("%0d %0d %0d %0d %0d", $bits(m), $bits(r), $bits(l), $bits(k),
+             $size(a));
+endmodule
+)",
+                       f),
+            "3 4 5 7 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -19,6 +19,7 @@
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_array_type.h"
@@ -158,9 +159,8 @@ DataType InDeclaringModule(const DataType& type, const TypedefMap& typedefs) {
   return kEnd == kChain.end() ? *kChain.back() : **kEnd;
 }
 
-const DataType& TypeOfParameter(const ClassDecl& cls, size_t index,
+const DataType& TypeOfParameter(const DataType& declared,
                                 const SpecializationBindings& bound) {
-  const DataType& declared = cls.param_types[index];
   if (declared.kind != DataTypeKind::kNamed || !declared.scope_name.empty() ||
       declared.packed_dim_left != nullptr) {
     return declared;
@@ -187,7 +187,7 @@ bool BindValue(const ClassDecl& cls, size_t index, const DataType* arg,
   const bool kGiven = GivesArgument(arg);
   NameOfValue name;
   const std::optional<ParameterValue> kHeld =
-      ValueHeldBy(TypeOfParameter(cls, index, bound), bound.scope,
+      ValueHeldBy(TypeOfParameter(cls.param_types[index], bound), bound.scope,
                   {kGiven ? ValueGivenBy(*arg, name) : kDefaultValue,
                    kGiven ? module_scope : bound.scope});
   if (!kHeld) return false;
@@ -196,6 +196,18 @@ bool BindValue(const ClassDecl& cls, size_t index, const DataType* arg,
   bound.scope[kName] = *kWhole;
   bound.values.push_back(*kHeld);
   return true;
+}
+
+void BindBodyConstants(const ClassDecl& cls, SpecializationBindings& bound) {
+  for (const ClassMember* member : cls.members) {
+    if (!member->is_param) continue;
+    const std::optional<std::int64_t> kValue =
+        ValueHeldBy(TypeOfParameter(member->data_type, bound), bound.scope,
+                    {member->init_expr, bound.scope})
+            .and_then(WholeNumberIn);
+    bound.scope.erase(member->name);
+    if (kValue) bound.scope.emplace(member->name, *kValue);
+  }
 }
 
 std::optional<SpecializationBindings> BindSpecialization(
@@ -355,6 +367,32 @@ bool SpecializeMembers(DataType& type, const SpecializationCtx& ctx) {
   return true;
 }
 
+bool NamesAParameterOf(const ClassDecl& cls, const Expr* value) {
+  return std::ranges::any_of(cls.params,
+                             [value](const auto& param) {
+                               return ExprContainsIdent(value, param.first);
+                             }) ||
+         std::ranges::any_of(cls.members, [value](const ClassMember* member) {
+           return member->is_param && ExprContainsIdent(value, member->name);
+         });
+}
+
+DataType SpecializedArgument(const DataType& arg,
+                             const SpecializationCtx& ctx) {
+  DataType given = arg;
+  if (arg.type_ref_expr != nullptr) {
+    if (!NamesAParameterOf(*ctx.cls, arg.type_ref_expr)) return given;
+    Expr* folded = FoldedBound(arg.type_ref_expr, ctx.bound.scope, ctx.arena);
+    if (folded != nullptr) given.type_ref_expr = folded;
+    return given;
+  }
+  std::optional<SpecializedClassType> own = SpecializeType(arg, {}, ctx);
+  if (!own || !own->unpacked_dims.empty()) return given;
+  given = std::move(own->type);
+  given.param_arg_name = arg.param_arg_name;
+  return given;
+}
+
 std::optional<SpecializedClassType> FollowClassTypedef(
     const DataType& type, const SpecializationCtx& ctx) {
   bool names_typedef = type.kind == DataTypeKind::kNamed &&
@@ -362,7 +400,12 @@ std::optional<SpecializedClassType> FollowClassTypedef(
                        ctx.bound.types.count(type.type_name) == 0;
   const ModuleItem* td =
       names_typedef ? ClassTypedefItem(ctx.cls, type.type_name) : nullptr;
-  if (td == nullptr) return SpecializedClassType{type, {}};
+  if (td == nullptr) {
+    SpecializedClassType own{type, {}};
+    for (DataType& arg : own.type.type_params)
+      arg = SpecializedArgument(arg, ctx);
+    return own;
+  }
   if (type.packed_dim_left != nullptr) return std::nullopt;
   return SpecializeType(td->typedef_type, td->unpacked_dims, ctx);
 }
@@ -425,10 +468,13 @@ std::optional<SpecializedClassType> SpecializeClassScopedType(
   if (td == nullptr) return std::nullopt;
   auto bound = BindSpecialization(kCls, *kArgs, module_scope, typedefs);
   if (!bound) return std::nullopt;
+  BindBodyConstants(*kCls, *bound);
   auto spec = SpecializeType(td->typedef_type, td->unpacked_dims,
                              {kCls, *bound, arena});
   if (!spec) return std::nullopt;
   spec->type.is_const = dtype.is_const;
+  if (spec->type.kind == DataTypeKind::kNamed)
+    spec->type.specialized_from = arena.Create<DataType>(dtype);
   std::vector<DataType>& scopes = spec->type.specialized_scopes;
   scopes.insert(scopes.begin(), dtype.specialized_scopes.begin(),
                 dtype.specialized_scopes.end());

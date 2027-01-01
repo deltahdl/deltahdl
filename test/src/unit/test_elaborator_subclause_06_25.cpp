@@ -171,6 +171,57 @@ endmodule
 }
 
 TEST(ParameterizedDataTypeElaboration,
+     AVariableOfATypedefsSpecializationHasItsArguments) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class h_t #(type T = int);
+  c_t #(T) c = new;
+endclass
+class k_t #(int N = 0);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class o_t #(int N = 0, type U = int);
+  typedef k_t #(N) v1_t;
+  typedef h_t #(k_t #(N)) v2_t;
+  typedef c_t #(U) v3_t;
+  typedef c_t #(logic [N:0]) v4_t;
+endclass
+module t;
+  o_t #(1)::v1_t x1 = new;
+  o_t #(1)::v1_t y1 = new;
+  o_t #(2)::v1_t z1 = new;
+  k_t #(1) w1 = new;
+  o_t #(1)::v2_t x2 = new;
+  o_t #(1)::v2_t y2 = new;
+  o_t #(2)::v2_t z2 = new;
+  h_t #(k_t #(1)) w2 = new;
+  o_t #(1, byte)::v3_t x3 = new;
+  o_t #(2, byte)::v3_t y3 = new;
+  o_t #(1, int)::v3_t z3 = new;
+  o_t #(1)::v4_t x4 = new;
+  o_t #(1, byte)::v4_t y4 = new;
+  o_t #(2)::v4_t z4 = new;
+  initial begin
+    x1.s = y1.s;
+    x1.s = w1.s;
+    x2.c.s = y2.c.s;
+    x2.c.s = w2.c.s;
+    x3.s = y3.s;
+    x4.s = y4.s;
+    x1.s = z1.s;
+    x2.c.s = z2.c.s;
+    x3.s = z3.s;
+    x4.s = z4.s;
+  end
+endmodule
+)",
+                           {40, 41, 42, 43});
+}
+
+TEST(ParameterizedDataTypeElaboration,
      ATypedefNamesASpecializationAlreadyWritten) {
   ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
   typedef struct { int a; } s_t;
@@ -317,6 +368,138 @@ endmodule
 }
 
 TEST(ParameterizedDataTypeElaboration,
+     ATypedefReadsTheConstantsAndArraysOfItsClass) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class k_t #(int N = 1);
+endclass
+class o_t #(int N = 1);
+  localparam int M = N + 1;
+  typedef int a_t [N];
+  typedef c_t #(k_t #(M)) m_t;
+  typedef c_t #(k_t #(N + M)) n_t;
+  typedef c_t #(logic [M:0]) l_t;
+  typedef c_t #(a_t) r_t;
+endclass
+module t;
+  localparam int M = 7;
+  typedef int a_t;
+  typedef int i2_t [2];
+  typedef int i3_t [3];
+  o_t #(2)::m_t m = new;
+  o_t #(2)::n_t n = new;
+  o_t #(2)::l_t l = new;
+  o_t #(2)::r_t r = new;
+  c_t #(k_t #(3)) m3 = new;
+  c_t #(k_t #(5)) m5 = new;
+  c_t #(k_t #(7)) m7 = new;
+  c_t #(logic [3:0]) l3 = new;
+  c_t #(logic [7:0]) l7 = new;
+  c_t #(i2_t) r2 = new;
+  c_t #(i3_t) r3 = new;
+  c_t #(int) i = new;
+  initial begin
+    m.s = m3.s;
+    n.s = m5.s;
+    l.s = l3.s;
+    r.s = r2.s;
+    m.s = m7.s;
+    n.s = m3.s;
+    l.s = l7.s;
+    r.s = r3.s;
+    r.s = i.s;
+  end
+endmodule
+)",
+                           {37, 38, 39, 40, 41});
+}
+
+TEST(ParameterizedDataTypeElaboration, ARangeReadFromATypesBitsIsAccepted) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class k_t #(int N = 1);
+endclass
+class o_t #(int N = 1, type T = int);
+  localparam int B = $bits(T);
+  typedef c_t #(logic [B-1:0]) v_t;
+  typedef c_t #(logic [$bits(T)-1:0]) w_t;
+  typedef c_t #(k_t #(N + $bits(T))) x_t;
+endclass
+module t;
+  o_t #(1, byte)::v_t v = new;
+  o_t #(1, byte)::w_t w = new;
+  o_t #(1, byte)::x_t x = new;
+  c_t #(logic [7:0]) y = new;
+  c_t #(k_t #(9)) z = new;
+  initial begin
+    v.s = y.s;
+    w.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {});
+}
+
+TEST(ParameterizedDataTypeElaboration,
+     ATypedefReadsTheNamesOfItsClassNotOfTheModule) {
+  ExpectUnlikeStructuresAt(R"(typedef byte n_t;
+
+class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class k_t #(int N = 1);
+endclass
+class b_t #(type U = int, int V = 1);
+  typedef byte v_t;
+endclass
+class e_t #(type M = int, int L = 1) extends b_t #(M, L);
+  typedef c_t #(n_t) a_t;
+  typedef c_t #(v_t) d_t;
+  typedef c_t #(U) f_t;
+  typedef c_t #(k_t #(V)) g_t;
+  typedef c_t #(logic [V:0]) h_t;
+endclass
+module t;
+  typedef int n_t;
+  typedef int v_t;
+  typedef int U;
+  localparam int V = 7;
+  e_t #(shortint, 2)::a_t a = new;
+  e_t #(shortint, 2)::d_t d = new;
+  e_t #(shortint, 2)::f_t f = new;
+  e_t #(shortint, 2)::g_t g = new;
+  e_t #(shortint, 2)::h_t h = new;
+  c_t #(byte) b = new;
+  c_t #(int) i = new;
+  c_t #(shortint) s = new;
+  c_t #(k_t #(2)) k2 = new;
+  c_t #(k_t #(7)) k7 = new;
+  c_t #(logic [2:0]) l2 = new;
+  c_t #(logic [7:0]) l7 = new;
+  initial begin
+    a.s = b.s;
+    d.s = b.s;
+    f.s = s.s;
+    g.s = k2.s;
+    h.s = l2.s;
+    a.s = i.s;
+    d.s = i.s;
+    f.s = i.s;
+    g.s = k7.s;
+    h.s = l7.s;
+  end
+endmodule
+)",
+                           {42, 43, 44, 45, 46});
+}
+
+TEST(ParameterizedDataTypeElaboration,
      AValueMayBeWrittenThroughScopesAndTypeOperators) {
   ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
   typedef struct { int a; } s_t;
@@ -359,6 +542,67 @@ module t;
 endmodule
 )",
                            {});
+}
+
+TEST(ParameterizedDataTypeElaboration, ATypedefThroughAClassTakesItsArguments) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { T a; } s_t;
+endclass
+class k_t #(int N = 1);
+  typedef struct { int a; } s_t;
+endclass
+class d_t #(type T = int, int N = 1);
+  typedef c_t #(T)::s_t v_t;
+  typedef k_t #(N)::s_t w_t;
+  typedef c_t #(c_t #(T))::s_t x_t;
+  typedef c_t #(type(T))::s_t y_t;
+endclass
+module t;
+  d_t #(byte, 2)::v_t v;
+  d_t #(byte, 2)::w_t w;
+  d_t #(byte, 2)::x_t x;
+  d_t #(byte, 2)::y_t y;
+  c_t #(byte)::s_t vb;
+  c_t #(int)::s_t vi;
+  k_t #(2)::s_t w2;
+  k_t #(1)::s_t w1;
+  c_t #(c_t #(byte))::s_t xb;
+  c_t #(c_t #(int))::s_t xi;
+  initial begin
+    v = vb;
+    w = w2;
+    x = xb;
+    y = vb;
+    v = vi;
+    w = w1;
+    x = xi;
+    y = vi;
+  end
+endmodule
+)",
+                           {29, 30, 31, 32});
+}
+
+TEST(ParameterizedDataTypeElaboration, ATypedefGivenANumberKeepsIt) {
+  ExpectUnlikeStructuresAt(R"(class k_t #(int N = 1);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class o_t #(int N = 1);
+  localparam int M = 3;
+  typedef k_t #(7) v_t;
+endclass
+module t;
+  o_t #(2)::v_t x = new;
+  k_t #(7) y = new;
+  k_t #(3) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+)",
+                           {15});
 }
 
 }  // namespace

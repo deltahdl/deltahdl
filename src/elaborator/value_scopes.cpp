@@ -764,6 +764,8 @@ const Expr* ValueScopes::OperatorOperandOf(const DataType& type,
 
 ScopedValue ValueScopes::ResolveNames(const DataType& type,
                                       const NameScope& where) const {
+  if (type.specialized_from != nullptr)
+    return ResolveNames(*type.specialized_from, where);
   ScopedValue value;
   value.where = &where;
   if (const Expr* reference = OperatorOperandOf(type, where)) {

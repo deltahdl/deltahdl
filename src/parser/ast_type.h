@@ -157,6 +157,7 @@ struct DataType {
   std::vector<DataType> specialized_scopes;
   std::vector<Expr*> operand_unpacked_dims;
   const Expr* written_type_ref = nullptr;
+  const DataType* specialized_from = nullptr;
   bool operand_dims_taken = false;
   bool taken_through_port = false;
   TypeRefUse type_ref_use = TypeRefUse::kDeclared;
