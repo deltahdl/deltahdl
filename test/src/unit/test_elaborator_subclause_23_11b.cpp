@@ -594,4 +594,116 @@ TEST(BindConnection, AVariableTakesOneOutputAlone) {
   });
 }
 
+void ExpectOneReport(const char* design, const char* message, uint32_t line,
+                     const char* rule) {
+  ElabFixture f;
+  ElaborateSrc(design, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U) << design;
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, line, rule))
+      << design;
+}
+
+TEST(BindConnection, AWildcardDoesNotReachIntoAGenerateBlock) {
+  ExpectOneReport(R"(module m(input logic p);
+  initial #1 $display("p=%b", p);
+endmodule
+module t;
+  if (1) begin : g
+    logic p = 1;
+  end
+endmodule
+bind t m u(.*);
+)",
+                  "implicit .* port connection finds no declaration of 'p'", 9,
+                  "23.3.2.4");
+}
+
+TEST(BindConnection, AnInoutTakesNoVariable) {
+  ExpectOneReport(R"(module m(inout wire o);
+endmodule
+module t;
+  logic o;
+endmodule
+bind t m u(.o(o));
+)",
+                  "variable 'o' cannot be connected to inout port 'o'", 6,
+                  "23.3.3.3");
+}
+
+TEST(BindConnection, AVariableTheTargetAssignsTakesNoOutput) {
+  ExpectOneReport(
+      R"(module m(output var logic o);
+  assign o = 1;
+endmodule
+module t;
+  logic o;
+  initial o = 0;
+endmodule
+bind t m u(.o(o));
+)",
+      "variable 'o' driven by output port has procedural assignments", 8,
+      "6.5");
+}
+
+TEST(BindConnection, AnElementBindAndAScopeBindDriveOneVariableTwice) {
+  ExpectOneReport(R"(module m(output var logic o);
+  assign o = 1;
+endmodule
+module c;
+  logic o;
+endmodule
+module t;
+  c a[2]();
+endmodule
+bind t.a[1] m u(.o(o));
+bind c m v(.o(o));
+)",
+                  "variable 'o' driven by multiple outputs", 11, "23.3.3.2");
+}
+
+TEST(BindConnection, DISABLED_AnArrayOfInterfacesOfAnotherSizeIsReported) {
+  ExpectOneReport(R"(interface ifc;
+  int a;
+endinterface
+module probe(ifc p[2]);
+  initial begin
+    p[0].a = 1;
+    p[1].a = 2;
+  end
+  initial #1 $display("%0d %0d", p[0].a, p[1].a);
+endmodule
+module cpu;
+endmodule
+module t;
+  cpu c();
+  initial #2 $display("%0d %0d", c.p[0].a, c.p[1].a);
+endmodule
+bind cpu ifc p[3]();
+bind cpu probe u(.*);
+)",
+                  "unpacked array port 'p' dimension 0 has size 2", 18,
+                  "23.3.3.5");
+  ExpectOneReport(R"(interface ifc;
+  int a;
+endinterface
+module probe(ifc p[2]);
+  initial begin
+    p[0].a = 1;
+    p[1].a = 2;
+  end
+  initial #1 $display("%0d %0d", p[0].a, p[1].a);
+endmodule
+module cpu;
+endmodule
+module t;
+  cpu c();
+  initial #2 $display("%0d %0d", c.p[0].a, c.p[1].a);
+endmodule
+bind cpu probe u(.*);
+bind cpu ifc p[3]();
+)",
+                  "unpacked array port 'p' dimension 0 has size 2", 17,
+                  "23.3.3.5");
+}
+
 }  // namespace

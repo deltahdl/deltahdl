@@ -503,4 +503,40 @@ TEST(ConnectionAboveADeclaration,
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kRRedeclared, 5, "6.5"));
 }
 
+TEST(ImplicitNetSimulation, AnUndrivenImplicitNetReadsHighImpedance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m(input logic x);
+endmodule
+module t;
+  m u(.x(nosuch));
+  m v(.x(~nosuch));
+  initial #1 $display("x=%b y=%b", u.x, v.x);
+endmodule
+)",
+                       f),
+            "x=z y=x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ImplicitNetSimulation, ANameABlockImportsIsAnImplicitNetOutsideIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package pk;
+  logic s = 1;
+endpackage
+module probe (input wire a);
+endmodule
+module m;
+  if (1) begin : g
+    import pk::s;
+    probe q (.a(s));
+  end
+  probe p (.a(s));
+  initial #1 $display("%b %b", p.a, g.q.a);
+endmodule
+)",
+                       f),
+            "z 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
