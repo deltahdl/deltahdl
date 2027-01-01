@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -364,6 +365,56 @@ TEST(SpecifyTerminalElaboration, BodyDeclaredVariableInputAsSourceErrors) {
 
 TEST(SpecifyTerminalElaboration, UntypedVariableOutputAsDestinationElaborates) {
   EXPECT_TRUE(TerminalsAccepted("input i, output var o", "(i => o) = 5;"));
+}
+
+TEST(ModulePathBehindAnExplicitPort, AWrongTerminalIsReported) {
+  ExpectEachReported(
+      "30.4.1",
+      {
+          {R"(module mid(input .w(x), output .v(y));
+  wire x, y;
+  assign y = x;
+  specify
+    (y => y) = 5;
+    (x => x) = 5;
+  endspecify
+endmodule
+)",
+           "module path source 'y' must be connected to an input or inout port",
+           5},
+          {R"(module mid(input .w(x), output .v(y));
+  wire x, y;
+  assign y = x;
+  specify
+    (y => y) = 5;
+    (x => x) = 5;
+  endspecify
+endmodule
+)",
+           "module path destination 'x' must be connected to an output or "
+           "inout port",
+           6},
+          {R"(module mid(input .w(x), output .v(y));
+  logic x;
+  wire y;
+  assign y = x;
+  specify
+    (x => y) = 5;
+  endspecify
+endmodule
+)",
+           "module path source 'x' must be a net", 6},
+          {R"(module mid(input .w(x), output .v(y));
+  wire x, y, w;
+  assign y = x;
+  specify
+    (w => y) = 5;
+  endspecify
+endmodule
+)",
+           "module path source 'w' is not connected to an input or inout port",
+           5},
+      });
 }
 
 }  // namespace

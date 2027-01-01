@@ -14,7 +14,9 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_specify_internal.h"
 #include "elaborator/expression_spelling.h"
+#include "elaborator/port_expression.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/scope_value_type.h"
 #include "elaborator/specify_constants.h"
 #include "elaborator/specify_parameter_uses.h"
 #include "elaborator/specify_path_widths.h"
@@ -71,9 +73,10 @@ TerminalRole DestRole() {
 }
 
 struct ModuleSignals {
-  SignalSet local;
-  SignalSet variable_ports;
-  SignalSet local_nets;
+  const std::vector<PortDecl>& ports;
+  SignalSet local = {};
+  SignalSet variable_ports = {};
+  SignalSet local_nets = {};
 };
 
 struct SignalScope {
@@ -199,11 +202,29 @@ bool CheckPathTerminalPort(const PortDecl* p, const SpecifyTerminal& t,
   return false;
 }
 
-bool PortIsVariable(const PortDecl& p, const ModuleSignals& signals) {
+bool PortIsVariable(const PortDecl& p, std::string_view object,
+                    const ModuleSignals& signals) {
   if (p.data_type.kind == DataTypeKind::kImplicit && !p.has_explicit_var) {
-    return signals.variable_ports.contains(p.name);
+    return signals.variable_ports.contains(object);
   }
   return !p.data_type.is_net;
+}
+
+bool StandsFor(const PortDecl& port, std::string_view object) {
+  return port.is_explicit_named &&
+         std::ranges::contains(ObjectsNamedIn(port.port_expr), object);
+}
+
+const PortDecl* PortMeeting(const PortDecl& first, std::string_view object,
+                            const ModuleSignals& signals, Direction allowed) {
+  const auto kMeets = [allowed](const PortDecl& port) {
+    return port.direction == allowed || port.direction == Direction::kInout;
+  };
+  if (kMeets(first)) return &first;
+  auto other = std::ranges::find_if(signals.ports, [&](const PortDecl& port) {
+    return kMeets(port) && StandsFor(port, object);
+  });
+  return other == signals.ports.end() ? &first : &*other;
 }
 
 void CheckSpecifyPathTerminal(const SpecifyTerminal& t, SourceLoc loc,
@@ -217,8 +238,10 @@ void CheckSpecifyPathTerminal(const SpecifyTerminal& t, SourceLoc loc,
   }
   auto it = scope.port_map.find(t.name);
   if (it != scope.port_map.end()) {
-    if (CheckPathTerminalPort(it->second, t, loc, tr, diag)) return;
-    if (tr.require_net && PortIsVariable(*it->second, scope.signals)) {
+    const PortDecl* port =
+        PortMeeting(*it->second, t.name, scope.signals, tr.allowed_dir);
+    if (CheckPathTerminalPort(port, t, loc, tr, diag)) return;
+    if (tr.require_net && PortIsVariable(*port, t.name, scope.signals)) {
       diag.Error(loc,
                  std::format("module path source '{}' must be a net", t.name),
                  Subclause("30.4.1"));
@@ -235,15 +258,25 @@ void CheckSpecifyPathTerminal(const SpecifyTerminal& t, SourceLoc loc,
 PortMap BuildPortMap(const ModuleDecl* mod) {
   PortMap port_map;
   for (const auto& p : mod->ports) {
-    if (!p.name.empty()) port_map[p.name] = &p;
+    if (!p.name.empty() && !p.is_explicit_named) port_map[p.name] = &p;
   }
   for (const auto& p : mod->port_expr_objects) port_map[p.name] = &p;
+  if (mod->is_non_ansi_ports) return port_map;
+  for (const auto& p : mod->ports) {
+    if (!p.is_explicit_named) continue;
+    for (std::string_view object : ObjectsNamedIn(p.port_expr))
+      port_map.try_emplace(object, &p);
+  }
+  for (const auto& p : mod->ports) {
+    if (p.is_explicit_named && ItemNamed(mod->items, p.name) == nullptr)
+      port_map.try_emplace(p.name, &p);
+  }
   return port_map;
 }
 
 ModuleSignals BuildLocalSignals(const ModuleDecl* mod,
                                 const PortMap& port_map) {
-  ModuleSignals signals;
+  ModuleSignals signals{.ports = mod->ports};
   for (auto* mi : mod->items) {
     if (mi->kind != ModuleItemKind::kNetDecl &&
         mi->kind != ModuleItemKind::kVarDecl) {
@@ -299,7 +332,7 @@ void CheckTimingCheckNotifier(const SpecifyItem* si, const SignalScope& scope,
   if (n.empty()) return;
   auto it = scope.port_map.find(n);
   bool is_net = it != scope.port_map.end()
-                    ? !PortIsVariable(*it->second, scope.signals)
+                    ? !PortIsVariable(*it->second, n, scope.signals)
                     : scope.signals.local_nets.contains(n);
   if (!is_net) return;
   diag.Error(

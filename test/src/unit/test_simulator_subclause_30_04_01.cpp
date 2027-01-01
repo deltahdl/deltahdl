@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 
 using namespace delta;
 
@@ -75,6 +76,95 @@ TEST(ModulePathDestinationRun, FlipFlopOutputTakesTheEdgePathDelay) {
                        "endmodule\n",
                        f),
             "t=14 q=1\nt=36 q=0\n");
+}
+
+TEST(ModulePathBehindAnExplicitPort, DelaysTheSignalsBehindThePorts) {
+  ExpectEachPrints({
+      {R"(module mid(.w(x), .v(y));
+  input x;
+  output y;
+  assign y = x;
+  specify
+    (x => y) = 5;
+  endspecify
+endmodule
+module t;
+  logic p = 0;
+  wire q;
+  mid m(.w(p), .v(q));
+  initial begin
+    #10 p = 1;
+    #4 $write("%b ", q);
+    #2 $display("%b", q);
+  end
+endmodule
+)",
+       "0 1\n"},
+      {R"(module mid(input .w(x), output .v(y));
+  wire x, y;
+  assign y = x;
+  specify
+    (x => y) = 5;
+  endspecify
+endmodule
+module t;
+  logic p = 0;
+  wire q;
+  mid m(.w(p), .v(q));
+  initial begin
+    #10 p = 1;
+    #4 $write("%b ", q);
+    #2 $display("%b", q);
+  end
+endmodule
+)",
+       "0 1\n"},
+      {R"(module mid(input .w(x), output .v(x), output .u(y));
+  wire x, y, z;
+  assign y = x;
+  assign z = 0;
+  specify
+    (x => y) = 5;
+  endspecify
+endmodule
+module t;
+  logic p = 0;
+  wire q, r;
+  mid m(.w(p), .v(r), .u(q));
+  initial begin
+    #10 p = 1;
+    #4 $write("%b ", q);
+    #2 $display("%b", q);
+  end
+endmodule
+)",
+       "0 1\n"},
+      {R"(module mid(input .w({a, b}), output .v(y[1]));
+  wire a, b;
+  wire [1:0] y;
+  assign y[1] = a & b;
+  specify
+    (a => y[1]) = 5;
+    (b => y[1]) = 7;
+  endspecify
+endmodule
+module t;
+  logic [1:0] p = 2'b01;
+  wire q;
+  mid m(.w(p), .v(q));
+  initial begin
+    #10 p = 2'b11;
+    #4 $write("%b ", q);
+    #2 $write("%b ", q);
+    #10 p = 2'b10;
+    #10 p = 2'b11;
+    #6 $write("%b ", q);
+    #2 $display("%b", q);
+  end
+endmodule
+)",
+       "0 1 0 1\n"},
+  });
 }
 
 }  // namespace
