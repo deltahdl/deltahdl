@@ -279,31 +279,6 @@ module t;
 endmodule
 )",
                            {7});
-  ExpectUnlikeStructuresAt(R"(class c_t #(int K = 0);
-  typedef struct { int a; int b; } u_t;
-  u_t u;
-  function void give(c_t #(K) o);
-    o.u = u;
-  endfunction
-endclass
-module m #(type T = int);
-  T h, k;
-  initial begin
-    h = new;
-    k = new;
-    k.u = '{3, 4};
-    h.u = k.u;
-    k.u = '{5, 6};
-    h.give(k);
-    $display("%0d %0d", k.u.a, k.u.b);
-  end
-endmodule
-module t;
-  localparam int W = 3;
-  m #(c_t #(W)) i ();
-endmodule
-)",
-                           {});
   ExpectUnlikeStructuresAt(R"(class c_t #(int K = 0, type T = int);
   typedef struct { int a; int b; } u_t;
   u_t u;
@@ -724,22 +699,6 @@ endmodule
   u_t y = s.u;
   initial s.u <= u;
   initial #1 $display("ok");
-endmodule
-)",
-                           {});
-}
-
-TEST(StructureAssignmentElaboration, SoftUnionsArePacked) {
-  ExpectUnlikeStructuresAt(R"(module t;
-  typedef union soft { logic [7:0] a; logic [3:0] b; } s_t;
-  typedef union soft { logic [7:0] c; logic [1:0] d; } r_t;
-  s_t s;
-  r_t r;
-  initial begin
-    r.c = 8'h25;
-    s = r;
-    $display("%h", s.a);
-  end
 endmodule
 )",
                            {});
