@@ -68,6 +68,17 @@ TEST(ClassNamedInItsOwnParameterList, AClassOfEverWiderSpecializationsEnds) {
   }
 }
 
+TEST(ClassNamedInItsOwnParameterList, AClassThatExtendsItselfThroughItEnds) {
+  const std::string kMixed = "class E #(type P = C) extends P;\nendclass\n";
+  for (const std::string kBase : {"E #(F)", "E #(F #(W #(T)))"}) {
+    ExpectElaboratedToTheEnd(
+        HeldBy(kMixed + "class F #(type T = int) extends " + kBase +
+                   ";\n  function void act();\n    unheard = 1;\n"
+                   "  endfunction\nendclass\n",
+               "F #()"));
+  }
+}
+
 struct Named {
   std::string parameters;
   std::string held;

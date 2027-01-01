@@ -65,13 +65,13 @@ class SpecializationComparison {
   KnownSpecialization SpecializeDerived(const GivenSpecialization& written,
                                         const ArgumentSurroundings& around,
                                         const RtlirModule* instance,
-                                        int derived) const;
+                                        BaseClassClimb& climb) const;
 
   void TakeArguments(const GivenSpecialization& written,
                      const ArgumentSurroundings& around,
                      KnownSpecialization& known) const;
 
-  void TakeInherited(const GivenSpecialization& written, int derived,
+  void TakeInherited(const GivenSpecialization& written, BaseClassClimb& climb,
                      KnownSpecialization& known) const;
 
   void TakeLocalParameters(const GivenSpecialization& written,

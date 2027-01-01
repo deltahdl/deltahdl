@@ -114,9 +114,13 @@ std::vector<const NameScope*> NamedThrough(const NameScope& from,
   return through;
 }
 
+std::ptrdiff_t TimesThrough(const NameScope& generic, const NameScope& scope) {
+  return std::ranges::count(scope.named_through, &generic);
+}
+
 bool MayNeverEnd(const NameScope& specialization) {
-  const std::vector<const NameScope*>& through = specialization.named_through;
-  return std::ranges::count(through, through.back()) > kMostThroughOneClass;
+  return TimesThrough(*specialization.named_through.back(), specialization) >
+         kMostThroughOneClass;
 }
 
 void CopyMembers(const NameScope& generic, NameScope& members) {
@@ -141,7 +145,25 @@ bool KeepsItsScope(const NameScope& generic, const NameScope& outer) {
   return generic.outer == &outer && !outer.is_generate_block;
 }
 
+bool NamesItselfFrom(const NameScope& start, const NameScope& at) {
+  if (at.named_through.empty()) return false;
+  const NameScope& generic = *at.named_through.back();
+  return TimesThrough(generic, at) - TimesThrough(generic, start) >
+         kMostThroughOneClass;
+}
+
 }  // namespace
+
+bool BaseClassClimb::NeverEnds(const NameScope& at) {
+  if (start_ == nullptr) start_ = &at;
+  if (&at == seen_ || NamesItselfFrom(*start_, at)) return true;
+  if (++steps_ == steps_until_next_) {
+    seen_ = &at;
+    steps_ = 0;
+    steps_until_next_ *= 2;
+  }
+  return false;
+}
 
 bool SameType(const ScopedValue& a, const ScopedValue& b) {
   return std::tie(a.kind, a.dims, a.packed, a.cls, a.inside, a.std_class) ==

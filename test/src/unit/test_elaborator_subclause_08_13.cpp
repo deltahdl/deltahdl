@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -477,6 +478,87 @@ TEST(InheritanceElaboration, AnInnerClassOfAPackageTakesThePackagesBase) {
              "  endfunction\n"
              "endpackage\n"
              "module m; endmodule\n"));
+}
+
+std::string SeventyClassesUnder(const std::string& members) {
+  std::string classes = "class c0_t" + members + "\nendclass\n";
+  for (int i = 1; i <= 70; ++i) {
+    classes += std::format("class c{}_t extends c{}_t;\nendclass\n", i, i - 1);
+  }
+  return classes;
+}
+
+TEST(LongInheritanceElaboration, AnInheritedMembersTypeIsJudged) {
+  const std::string kSource =
+      "typedef struct { int a; } u_t;\n"
+      "typedef struct { int a; } w_t;\n" +
+      SeventyClassesUnder(";\n  u_t v;") +
+      "module t;\n"
+      "  c70_t h = new;\n"
+      "  u_t u;\n"
+      "  w_t w;\n"
+      "  initial h.v = u;\n"
+      "  initial h.v = w;\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSource, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "assignment between non-equivalent aggregate types",
+                            LineHolding(kSource, "h.v = w"), "6.22.2"));
+}
+
+TEST(LongInheritanceElaboration, AnOverrideOfAnInheritedMethodIsJudged) {
+  const std::string kSource = SeventyClassesUnder(
+                                  " #(type T = int);\n"
+                                  "  virtual function void f(T a);\n"
+                                  "  endfunction") +
+                              "class d_t extends c70_t;\n"
+                              "  virtual function void f(int a);\n"
+                              "  endfunction\n"
+                              "endclass\n"
+                              "class e_t extends c70_t;\n"
+                              "  virtual function void f(byte a);\n"
+                              "  endfunction\n"
+                              "endclass\n"
+                              "module t;\n"
+                              "  d_t d;\n"
+                              "  e_t e;\n"
+                              "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSource, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "virtual method override argument 'a' has mismatched type",
+                    LineHolding(kSource, "f(byte a)"), "8.20"));
+}
+
+TEST(LongInheritanceElaboration, AnInheritedConstantIsAnArgumentsValue) {
+  const std::string kSource =
+      "class k_t #(int K = 0);\n"
+      "  typedef struct { int a; } s_t;\n"
+      "  s_t s;\n"
+      "endclass\n" +
+      SeventyClassesUnder(";\n  localparam int N = 2;") +
+      "class d_t extends c70_t;\n"
+      "  k_t #(N) x = new;\n"
+      "  k_t #(2) y = new;\n"
+      "  k_t #(1) z = new;\n"
+      "endclass\n"
+      "module t;\n"
+      "  d_t h = new;\n"
+      "  initial begin\n"
+      "    h.x.s = h.y.s;\n"
+      "    h.x.s = h.z.s;\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSource, f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "assignment between non-equivalent aggregate types",
+                            LineHolding(kSource, "h.z.s"), "6.22.2"));
 }
 
 }  // namespace

@@ -572,8 +572,10 @@ ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
 ScopedValue ValueScopes::StdBaseOf(const ScopedValue& object,
                                    std::string_view method) const {
   ScopedValue at = object;
-  for (int depth = 0; at.cls != nullptr && depth < kDeepestChain; ++depth) {
+  BaseClassClimb climb;
+  while (at.cls != nullptr) {
     const NameScope& members = MembersOf(at);
+    if (climb.NeverEnds(members)) break;
     if (members.names.contains(method)) return {};
     at = BaseValueOf(members);
   }
@@ -598,7 +600,8 @@ const ValueSymbol* ValueScopes::FindInClass(std::string_view name,
   if (members.header_of != nullptr && !members.names.contains(name))
     return FindInClass(name, ClassScope(*members.header_of));
   const NameScope* at = &members;
-  for (int depth = 0; depth < kDeepestChain; ++depth) {
+  BaseClassClimb climb;
+  while (!climb.NeverEnds(*at)) {
     const auto kFound = at->names.find(name);
     if (kFound != at->names.end()) return &kFound->second;
     if (at->cls->base_class.empty()) return nullptr;

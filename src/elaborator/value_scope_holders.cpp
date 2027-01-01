@@ -45,14 +45,16 @@ void ValueScopes::HandOnGiven(const GivenSpecialization& holder,
 ScopedValue ValueScopes::ObjectDeclaring(const ScopedValue& object,
                                          std::string_view name) const {
   ScopedValue at = object;
-  for (int depth = 0; depth < kDeepestChain; ++depth) {
-    const NameScope& members = MembersOf(at);
-    if (members.names.contains(name)) return at;
-    ScopedValue base = BaseValueOf(members);
+  BaseClassClimb climb;
+  const NameScope* members = &MembersOf(at);
+  while (!climb.NeverEnds(*members)) {
+    if (members->names.contains(name)) return at;
+    ScopedValue base = BaseValueOf(*members);
     if (base.cls == nullptr) return object;
     base.instance = at.instance;
-    base.within = &Keep(WrittenIn(members, at));
+    base.within = &Keep(WrittenIn(*members, at));
     at = base;
+    members = &MembersOf(at);
   }
   return object;
 }

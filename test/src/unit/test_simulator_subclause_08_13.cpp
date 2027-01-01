@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "common/types.h"
@@ -820,6 +821,33 @@ module top; D d;
 endmodule
 )",
                "7\n");
+}
+
+TEST(LongInheritanceSim, AMemberOfTheTopmostClassIsReached) {
+  std::string source =
+      "typedef struct { int a; } u_t;\n"
+      "class c0_t;\n"
+      "  u_t v;\n"
+      "  int n = 4;\n"
+      "  virtual function int f();\n"
+      "    return n;\n"
+      "  endfunction\n"
+      "endclass\n";
+  for (int i = 1; i <= 70; ++i) {
+    source += std::format("class c{}_t extends c{}_t;\nendclass\n", i, i - 1);
+  }
+  source +=
+      "module t;\n"
+      "  c70_t h = new;\n"
+      "  u_t u;\n"
+      "  initial begin\n"
+      "    u.a = 5;\n"
+      "    h.v = u;\n"
+      "    h.n = h.n + 3;\n"
+      "    $display(\"%0d %0d\", h.v.a, h.f());\n"
+      "  end\n"
+      "endmodule\n";
+  ExpectOutput(source, "5 7\n");
 }
 
 }  // namespace

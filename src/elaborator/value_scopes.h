@@ -195,6 +195,17 @@ struct GenerateBlockScope {
 
 inline constexpr int kDeepestChain = 64;
 
+class BaseClassClimb {
+ public:
+  bool NeverEnds(const NameScope& at);
+
+ private:
+  const NameScope* start_ = nullptr;
+  const NameScope* seen_ = nullptr;
+  std::size_t steps_ = 0;
+  std::size_t steps_until_next_ = 1;
+};
+
 const GivenSpecialization* NearestOf(const NameScope& members,
                                      const GivenSpecialization* within);
 

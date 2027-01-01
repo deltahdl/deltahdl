@@ -212,10 +212,12 @@ void SpecializationComparison::TakeArguments(const GivenSpecialization& written,
 }
 
 void SpecializationComparison::TakeInherited(const GivenSpecialization& written,
-                                             int derived,
+                                             BaseClassClimb& climb,
                                              KnownSpecialization& known) const {
-  if (written.members->cls->base_class.empty() || derived == kDeepestChain)
+  if (written.members->cls->base_class.empty() ||
+      climb.NeverEnds(*written.members)) {
     return;
+  }
   ScopedValue base = scopes_.BaseValueOf(*written.members);
   if (base.cls == nullptr) return;
   base.within = &scopes_.Keep(written);
@@ -224,7 +226,7 @@ void SpecializationComparison::TakeInherited(const GivenSpecialization& written,
       base.given_in == written.members
           ? known.inside
           : Around(*base.given_in, base.within, known.arguments.instance),
-      known.arguments.instance, derived + 1);
+      known.arguments.instance, climb);
   for (const auto& [kName, kValue] : kAbove.declared) {
     if (!written.members->names.contains(kName)) known.Declare(kName, kValue);
   }
@@ -232,13 +234,13 @@ void SpecializationComparison::TakeInherited(const GivenSpecialization& written,
 
 KnownSpecialization SpecializationComparison::SpecializeDerived(
     const GivenSpecialization& written, const ArgumentSurroundings& around,
-    const RtlirModule* instance, int derived) const {
+    const RtlirModule* instance, BaseClassClimb& climb) const {
   KnownSpecialization known{
       .arguments = {.instance = instance},
       .inside = SurroundingsOf(*written.members, instance, scopes_, design_)};
   if (written.given != nullptr) TakeArguments(written, around, known);
   if (written.members->cls != nullptr) {
-    TakeInherited(written, derived, known);
+    TakeInherited(written, climb, known);
     TakeLocalParameters(written, known);
   }
   return known;
@@ -260,12 +262,13 @@ void SpecializationComparison::TakeLocalParameters(
 
 KnownSpecialization SpecializationComparison::Specialize(
     const GivenSpecialization& written, const RtlirModule* instance) const {
+  BaseClassClimb climb;
   return SpecializeDerived(
       written,
       written.given_in == nullptr
           ? ArgumentSurroundings{}
           : Around(*written.given_in, written.within, instance),
-      instance, 0);
+      instance, climb);
 }
 
 PlaceReader SpecializationComparison::PlacesOf(

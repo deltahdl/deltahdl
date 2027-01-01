@@ -110,8 +110,8 @@ class SpecializedOverrideWalk : public ScopedWalk {
   MethodOfClass OverriddenBy(std::string_view name,
                              const NameScope& members) const {
     const NameScope* at = &members;
-    for (int depth = 0; depth < kDeepestChain; ++depth) {
-      if (at->cls->base_class.empty()) break;
+    BaseClassClimb climb;
+    while (!at->cls->base_class.empty() && !climb.NeverEnds(*at)) {
       const ScopedValue kBase = Scopes().BaseValueOf(*at);
       if (kBase.cls == nullptr) break;
       at = &Scopes().MembersOf(kBase);
