@@ -276,13 +276,13 @@ static const Expr* ItemForArrayType(const StructFieldInfo& f,
   return nullptr;
 }
 
-static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
-                               uint32_t base, const TypeAndDefaultKeys& keys,
-                               Arena& arena) {
+static bool PlaceTypeKey(Logic4Vec& result, const StructFieldInfo& f,
+                         uint32_t base, const TypeAndDefaultKeys& keys,
+                         Arena& arena) {
   if (const Expr* whole = ItemForArrayType(f, keys, arena)) {
     DepositBitField(result, base + f.bit_offset,
                     EvalStructMemberValue(whole, f, *keys.ctx, arena), f.width);
-    return;
+    return true;
   }
   for (const TypeKeyItem& key : keys.types) {
     if (!PatternKeyMatches(key.type, SubjectOfField(f, *keys.ctx))) continue;
@@ -291,8 +291,15 @@ static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
                       ? *key.value
                       : EvalItemForLayout(key.item, f.nested, *keys.ctx, arena),
                   arena, base);
-    return;
+    return true;
   }
+  return false;
+}
+
+static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
+                               uint32_t base, const TypeAndDefaultKeys& keys,
+                               Arena& arena) {
+  if (PlaceTypeKey(result, f, base, keys, arena)) return;
   if (f.is_dynamic) return;
   if (f.is_assoc) {
     if (keys.has_default)
