@@ -1,10 +1,10 @@
-#include <cstdint>
 #include <format>
 #include <string_view>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_decls_internal.h"
 #include "elaborator/rtlir.h"
