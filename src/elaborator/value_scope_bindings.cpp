@@ -208,13 +208,14 @@ bool ValueScopes::HaveOneMeaning(const GivenSpecialization& a,
          });
 }
 
-bool ValueScopes::AreSameArguments(const std::vector<ScopedValue>& a,
-                                   const std::vector<ScopedValue>& b) const {
+bool ValueScopes::AreSameArguments(const std::vector<BoundValue>& a,
+                                   const std::vector<BoundValue>& b) const {
   return std::ranges::equal(
-      a, b, [this](const ScopedValue& x, const ScopedValue& y) {
-        if (!SameType(x, y)) return false;
-        const GivenSpecialization kX = ArgumentsTheScopeLacks(x);
-        const GivenSpecialization kY = ArgumentsTheScopeLacks(y);
+      a, b, [this](const BoundValue& x, const BoundValue& y) {
+        if (x.is_default && y.is_default) return true;
+        if (!SameType(x.value, y.value)) return false;
+        const GivenSpecialization kX = ArgumentsTheScopeLacks(x.value);
+        const GivenSpecialization kY = ArgumentsTheScopeLacks(y.value);
         if (kX.given == nullptr || kY.given == nullptr)
           return kX.given == kY.given;
         return HaveOneMeaning(kX, kY);
@@ -286,7 +287,7 @@ void ValueScopes::BindTypes(const std::vector<TypeParameter>& parameters,
                        ? TypeOf(bound.given.emplace_back(kGiven->second), from)
                        : DefaultOf(*kDefault, into, bound);
     into.names.insert_or_assign(kName, symbol);
-    bound.values.push_back(symbol.value);
+    bound.values.push_back({.value = symbol.value, .is_default = !kReplaced});
   }
 }
 
@@ -344,7 +345,9 @@ const NameScope* ValueScopes::SpecializationOf(
   auto fresh = StartSpecialization(named, arguments.where);
   BindTypes(TypeParametersOf(cls), TypesGivenTo(cls, arguments.given),
             arguments.where, fresh->header, *fresh);
-  if (std::ranges::any_of(fresh->values, &ScopedValue::overridable)) {
+  if (std::ranges::any_of(fresh->values, [](const BoundValue& bound) {
+        return bound.value.overridable;
+      })) {
     Discard(std::move(fresh));
     return &FinishSpecialization(StartSpecialization(named, arguments.where));
   }
@@ -398,7 +401,7 @@ void ValueScopes::BindInterfacePorts(const ModuleDecl& decl,
     symbol.value = ConnectionOf(instance, i, port.name, from);
     if (symbol.value.inside == nullptr) continue;
     bound.members.names.insert_or_assign(port.name, symbol);
-    bound.values.push_back(symbol.value);
+    bound.values.push_back({.value = symbol.value, .is_default = false});
   }
 }
 

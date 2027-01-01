@@ -166,14 +166,16 @@ void KnownSpecialization::Declare(std::string_view name,
 ArgumentSurroundings SpecializationComparison::Around(
     const NameScope& place, const GivenSpecialization* within,
     const RtlirModule* instance) const {
+  if (const GivenSpecialization* known = NearestOf(place, within))
+    return Specialize(*known, instance).inside;
   if (place.cls == nullptr)
     return SurroundingsOf(place, instance, scopes_, design_);
-  const GivenSpecialization kUnknown{.given = nullptr,
-                                     .given_in = nullptr,
-                                     .members = &place,
-                                     .within = nullptr};
-  const GivenSpecialization* known = NearestOf(place, within);
-  return Specialize(known == nullptr ? kUnknown : *known, instance).inside;
+  return Specialize({.given = nullptr,
+                     .given_in = nullptr,
+                     .members = &place,
+                     .within = nullptr},
+                    instance)
+      .inside;
 }
 
 void SpecializationComparison::TakeArguments(const GivenSpecialization& written,

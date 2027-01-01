@@ -14,10 +14,12 @@ const GivenSpecialization& ValueScopes::Keep(
   return *written_specializations_.insert(written).first;
 }
 
-const GivenSpecialization* NearestOf(const NameScope& members,
+const GivenSpecialization* NearestOf(const NameScope& place,
                                      const GivenSpecialization* within) {
-  while (within != nullptr && within->members != &members)
+  while (within != nullptr && within->members != &place &&
+         (place.header_of == nullptr || within->members->outer != &place)) {
     within = within->within;
+  }
   return within;
 }
 

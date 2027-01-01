@@ -445,6 +445,60 @@ endmodule
                            {});
 }
 
+TEST(ParameterizedDataTypeElaboration, ADefaultReadsTheValueOfItsClass) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class k_t #(int N = 1);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+
+class o_t #(int N = 1, type U = k_t #(N), type V = logic [N:0]);
+  typedef U u_t;
+  typedef V v_t;
+  c_t #(U) p = new;
+endclass
+class e_t #(int M = 1) extends o_t #(M);
+  typedef c_t #(u_t) w_t;
+endclass
+module t;
+  c_t #(k_t #(1)) k1 = new;
+  c_t #(k_t #(3)) k3 = new;
+  c_t #(logic [1:0]) l1 = new;
+  c_t #(logic [3:0]) l3 = new;
+  c_t #(o_t #(1)::u_t) a = new;
+  c_t #(o_t #(2)::u_t) b = new;
+  c_t #(o_t #(3)::U) e = new;
+  c_t #(o_t #(1)::v_t) m = new;
+  c_t #(o_t #(2)::v_t) n = new;
+  c_t #(o_t #(3)::V) o = new;
+  o_t #(1) x = new;
+  o_t #(2) y = new;
+  c_t #(e_t #(1)::u_t) f = new;
+  e_t #(1)::w_t g = new;
+  initial begin
+    a.s = k1.s;
+    e.s = k3.s;
+    m.s = l1.s;
+    o.s = l3.s;
+    x.p.s = k1.s;
+    f.s = k1.s;
+    g.s = k1.s;
+    g.s = a.s;
+    a.s = b.s;
+    e.s = k1.s;
+    m.s = n.s;
+    o.s = l1.s;
+    x.p.s = y.p.s;
+    f.s = b.s;
+  end
+endmodule
+)",
+                           {42, 43, 44, 45, 46, 47});
+}
+
 TEST(ParameterizedDataTypeElaboration,
      ATypedefReadsTheNamesOfItsClassNotOfTheModule) {
   ExpectUnlikeStructuresAt(R"(typedef byte n_t;
@@ -581,6 +635,28 @@ module t;
 endmodule
 )",
                            {29, 30, 31, 32});
+}
+
+TEST(ParameterizedDataTypeElaboration,
+     DISABLED_AnInheritedDefaultReadsTheBasesValue) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class k_t #(int N = 1);
+endclass
+class o_t #(int N = 1, type U = k_t #(N));
+endclass
+class e_t #(int M = 1) extends o_t #(M);
+  typedef c_t #(U) w_t;
+endclass
+module t;
+  e_t #(1)::w_t x = new;
+  e_t #(2)::w_t y = new;
+  initial x.s = y.s;
+endmodule
+)",
+                           {15});
 }
 
 TEST(ParameterizedDataTypeElaboration, ATypedefGivenANumberKeepsIt) {

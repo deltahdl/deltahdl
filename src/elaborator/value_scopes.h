@@ -173,13 +173,18 @@ struct TypeParameter {
   const DataType* default_type;
 };
 
+struct BoundValue {
+  ScopedValue value;
+  bool is_default;
+};
+
 struct BoundScope {
   const NameScope* generic = nullptr;
   const NameScope* outer = nullptr;
   std::deque<DataType> given = {};
   NameScope header = {};
   NameScope members = {};
-  std::vector<ScopedValue> values = {};
+  std::vector<BoundValue> values = {};
   std::size_t bound_before = 0;
 };
 
@@ -204,7 +209,7 @@ class BaseClassClimb {
   std::size_t steps_until_next_ = 1;
 };
 
-const GivenSpecialization* NearestOf(const NameScope& members,
+const GivenSpecialization* NearestOf(const NameScope& place,
                                      const GivenSpecialization* within);
 
 GivenSpecialization WrittenIn(const NameScope& members,
@@ -435,8 +440,8 @@ class ValueScopes {
   bool HaveOneMeaning(const GivenSpecialization& a,
                       const GivenSpecialization& b) const;
 
-  bool AreSameArguments(const std::vector<ScopedValue>& a,
-                        const std::vector<ScopedValue>& b) const;
+  bool AreSameArguments(const std::vector<BoundValue>& a,
+                        const std::vector<BoundValue>& b) const;
 
   const NameScope& Intern(std::unique_ptr<BoundScope> fresh) const;
 
