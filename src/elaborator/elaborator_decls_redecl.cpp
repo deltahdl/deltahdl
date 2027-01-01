@@ -7,6 +7,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_decls_internal.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_module.h"
@@ -32,16 +33,21 @@ static void CheckPortNameRedeclaration(const ModuleItem* item,
   }
 }
 
-static bool IsVector(const DataType& type) {
-  return type.packed_dim_left != nullptr && type.kind != DataTypeKind::kNamed &&
-         type.kind != DataTypeKind::kStruct &&
-         type.kind != DataTypeKind::kUnion && type.kind != DataTypeKind::kEnum;
+static const DataType* VectorNamedBy(const DataType& type,
+                                     const TypedefMap& typedefs) {
+  const DataType* array = PackedArrayType(type, typedefs);
+  if (array == nullptr) return nullptr;
+  const bool kHoldsScalars =
+      IsIntegerVectorType(array->kind) || IsNetTypeKind(array->kind);
+  return kHoldsScalars ? array : nullptr;
 }
 
 static bool RangesDiffer(const PartialPort& port, const DeclTypeRef& object) {
-  const PackedRanges kRanges = PackedRangesOf(object.dtype, object.scope);
-  if (port.ranges.empty() && kRanges.empty()) return false;
-  if (IsVector(object.dtype)) return kRanges != port.ranges;
+  const DataType* vector = VectorNamedBy(object.dtype, object.typedefs);
+  if (vector != nullptr)
+    return PackedRangesOf(*vector, object.scope) != port.ranges;
+  if (port.ranges.empty() && object.dtype.packed_dim_left == nullptr)
+    return false;
   return EvalTypeWidth(object.dtype, object.typedefs, object.scope) !=
          port.width;
 }

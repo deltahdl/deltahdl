@@ -857,4 +857,55 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+struct RedeclaredWithItsRange {
+  const char* design;
+  const char* printed;
+};
+
+TEST(RedeclaredPortRange, ATypeOfThePortsOwnRangeIsAccepted) {
+  const RedeclaredWithItsRange kDesigns[] = {
+      {R"(module c(a);
+  typedef logic [7:0] octet;
+  input [7:0] a;
+  octet a;
+  initial #1 $display("%0d", a);
+endmodule
+module t;
+  logic [7:0] a = 200;
+  c u(.a);
+endmodule
+)",
+       "200\n"},
+      {R"(module c(a);
+  typedef logic [0:1] turned;
+  input [0:1] a;
+  turned a;
+  initial #1 $display("%b%b", a[0], a[1]);
+endmodule
+module t;
+  c u(2'b01);
+endmodule
+)",
+       "01\n"},
+      {R"(module c(a);
+  input [7:0] a;
+  byte a;
+  initial #1 $write("%0d ", a);
+endmodule
+module t;
+  byte a = -3;
+  c u(.a);
+  initial #2 $display("%0d", a);
+endmodule
+)",
+       "-3 -3\n"},
+  };
+  for (const RedeclaredWithItsRange& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(each.design, f), each.printed);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace

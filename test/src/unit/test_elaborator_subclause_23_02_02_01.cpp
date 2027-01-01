@@ -788,4 +788,79 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+struct RedeclaredByTypedef {
+  const char* design;
+  const char* kind;
+  uint32_t line;
+};
+
+TEST(RedeclaredPortRange, ATypedefOfAVectorWithOtherBoundsIsReported) {
+  const RedeclaredByTypedef kDesigns[] = {
+      {R"(module c(a);
+  typedef logic [0:7] turned;
+  input [7:0] a;
+  turned a;
+endmodule
+)",
+       "variable", 4},
+      {R"(module c(a);
+  typedef logic [0:7] turned;
+  typedef turned again;
+  input [7:0] a;
+  again a;
+endmodule
+)",
+       "variable", 5},
+      {R"(module c #(type T = logic [8:1]) (a);
+  input [7:0] a;
+  T a;
+endmodule
+)",
+       "variable", 3},
+      {R"(module c(a);
+  typedef logic [0:7] turned;
+  input [7:0] a;
+  wire turned a;
+endmodule
+)",
+       "net", 4},
+      {R"(module c(a);
+  typedef logic [3:0] nibble;
+  input [7:0] a;
+  nibble a;
+endmodule
+)",
+       "variable", 4},
+      {R"(module c(a);
+  typedef logic [7:0] octet;
+  input a;
+  octet a;
+endmodule
+)",
+       "variable", 4},
+  };
+  for (const RedeclaredByTypedef& each : kDesigns) {
+    SCOPED_TRACE(each.design);
+    ElabFixture f;
+    ElaborateSrc(each.design, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              std::string("vector range of ") + each.kind +
+                                  " 'a' does not match its port declaration",
+                              each.line, "23.2.2.1"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  }
+}
+
+TEST(RedeclaredPortRange, APackedStructureOfThePortsSizeIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(module c(a);
+  typedef struct packed {logic [3:0] hi, lo;} pair;
+  input [7:0] a;
+  pair a;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
