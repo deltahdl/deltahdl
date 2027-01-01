@@ -469,4 +469,38 @@ TEST(ArrayPatternElaboration,
   }
 }
 
+TEST(ArrayPatternElaboration, AnEnumerationsOwnDimensionSetsTheCount) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef enum logic [7:0] {none, one} [1:0] marks;
+  marks a = '{one, none, one};
+  marks b = '{one};
+  marks c;
+  initial begin
+    c = '{one, none, one};
+    c = '{one};
+    c = '{one, none};
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "assignment pattern has 3 elements, but array dimension requires 2", 3,
+      "10.9.1"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "assignment pattern has 1 elements, but array dimension requires 2", 4,
+      "10.9.1"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "assignment pattern has 3 elements, but array dimension requires 2", 7,
+      "10.9.1"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "assignment pattern has 1 elements, but array dimension requires 2", 8,
+      "10.9.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
 }  // namespace

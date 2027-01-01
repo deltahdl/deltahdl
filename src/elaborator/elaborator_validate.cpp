@@ -98,6 +98,8 @@ static PatternDim RangeDim(const Expr* left, const Expr* right,
 
 static void AppendPackedDims(const DataType& dtype, const ScopeMap& constants,
                              std::vector<PatternDim>& dims) {
+  for (const auto& [kLeft, kRight] : dtype.enum_array_dims)
+    dims.push_back(RangeDim(kLeft, kRight, constants, true));
   if (dtype.packed_dim_left == nullptr) return;
   dims.push_back(
       RangeDim(dtype.packed_dim_left, dtype.packed_dim_right, constants, true));

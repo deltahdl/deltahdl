@@ -157,4 +157,42 @@ endmodule
                "1 2 5\n");
 }
 
+TEST(EnumerationArrayPatternRun,
+     EachItemSetsAnElementOfTheEnumerationsDimension) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(typedef enum logic signed [7:0] {none = 0, one = 1, most = 127, all = -1} [1:0] marks;
+module c(input var marks n);
+  initial #2 $display("%h", n);
+endmodule
+module t;
+  marks m = '{all, none};
+  enum logic signed [7:0] {zip = 0, top = 127, full = -1} [1:0] k = '{top, full};
+  marks p;
+  c u('{one, all});
+  initial begin
+    p = '{none, all};
+    #1 $display("%h %h %h %h %h", m, k, p, m[1], m[0]);
+  end
+endmodule
+)",
+          f),
+      "ff00 7fff 00ff ff 00\n01ff\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(EnumerationArrayPatternRun, TwoDimensionsTakeNestedPatterns) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef enum logic [7:0] {none, one, two, three} [1:0][2:0] marks;
+  marks m = '{'{one, two, three}, '{three, two, one}};
+  initial #1 $display("%h %h %h", m, m[1], m[0][1]);
+endmodule
+)",
+                       f),
+            "010203030201 010203 02\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
