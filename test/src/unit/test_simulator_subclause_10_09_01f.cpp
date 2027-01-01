@@ -450,4 +450,75 @@ endmodule
                "2 7, 2 7\n5 5, 5 5\n");
 }
 
+TEST(KeysOfAllMembersSim, CoverTheStructuresOfAnArrayTogether) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  s_t m [2][2];
+  initial begin
+    m = '{int: 7, f_t: 2};
+    $display("%0d %0d, %0d %0d", m[0][0].a, m[0][0].b, m[0][1].a, m[0][1].b);
+    $display("%0d %0d, %0d %0d", m[1][0].a, m[1][0].b, m[1][1].a, m[1][1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n2 7, 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  s_t m [2];
+  s_t n [2] = '{int: 7, f_t: 2};
+  initial begin
+    m = '{int: 7, f_t: 2};
+    $display("%0d %0d, %0d %0d", m[0].a, m[0].b, m[1].a, m[1].b);
+    $display("%0d %0d, %0d %0d", n[0].a, n[0].b, n[1].a, n[1].b);
+  end
+endmodule
+)",
+               "2 7, 2 7\n2 7, 2 7\n");
+}
+
+TEST(KeysOfAllMembersSim, CoverTheMembersInsideAMember) {
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  typedef struct { int n; s_t in; } o_t;
+  o_t m [2];
+  initial begin
+    m = '{int: 7, f_t: 2};
+    $display("%0d %0d %0d", m[0].n, m[0].in.a, m[0].in.b);
+    $display("%0d %0d %0d", m[1].n, m[1].in.a, m[1].in.b);
+  end
+endmodule
+)",
+               "7 2 7\n7 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  typedef struct { int n; s_t in; } o_t;
+  o_t o;
+  initial begin
+    o = '{int: 7, f_t: 2};
+    $display("%0d %0d %0d", o.n, o.in.a, o.in.b);
+  end
+endmodule
+)",
+               "7 2 7\n");
+  ExpectOutput(R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  typedef struct { logic [7:0] a; int v [2]; } e_t;
+  e_t m [2];
+  e_t o;
+  initial begin
+    m = '{int: 7, f_t: 2};
+    o = '{int: 7, f_t: 2};
+    $display("%0d %0d %0d", m[1].a, m[1].v[0], m[1].v[1]);
+    $display("%0d %0d %0d", o.a, o.v[0], o.v[1]);
+  end
+endmodule
+)",
+               "2 7 7\n2 7 7\n");
+}
+
 }  // namespace

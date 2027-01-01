@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string_view>
 
 #include "elaborator/const_eval.h"
@@ -13,8 +14,12 @@ bool IsTypeKey(std::string_view key, const TypedefMap& typedefs);
 bool TypeKeyMatchesType(std::string_view key, const DataType& type,
                         const TypedefMap& typedefs, const ScopeMap& constants);
 
-bool TypeKeyMatchesMember(std::string_view key, const StructMember& member,
-                          const TypedefMap& typedefs,
-                          const ScopeMap& constants);
+bool TypeKeysCoverType(std::span<const std::string_view> keys,
+                       const DataType& type, const TypedefMap& typedefs,
+                       const ScopeMap& constants);
+
+bool TypeKeysCoverMember(std::span<const std::string_view> keys,
+                         const StructMember& member, const TypedefMap& typedefs,
+                         const ScopeMap& constants);
 
 }  // namespace delta

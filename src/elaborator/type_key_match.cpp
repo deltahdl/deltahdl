@@ -1,16 +1,21 @@
 #include "elaborator/type_key_match.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -83,12 +88,33 @@ bool TypeKeyMatchesType(std::string_view key, const DataType& type,
   return kShape && SameShape(*kKeyShape, *kShape);
 }
 
-bool TypeKeyMatchesMember(std::string_view key, const StructMember& member,
-                          const TypedefMap& typedefs,
-                          const ScopeMap& constants) {
-  return member.unpacked_dims.empty() &&
-         TypeKeyMatchesType(key, MemberWrittenType(member), typedefs,
-                            constants);
+bool TypeKeysCoverType(std::span<const std::string_view> keys,
+                       const DataType& type, const TypedefMap& typedefs,
+                       const ScopeMap& constants) {
+  const auto kMatches = [&](std::string_view key) {
+    return TypeKeyMatchesType(key, type, typedefs, constants);
+  };
+  if (std::ranges::any_of(keys, kMatches)) return true;
+  std::vector<std::string_view> names;
+  const DataType* own = FollowTypedefs(type, typedefs, names);
+  return own != nullptr && own->kind == DataTypeKind::kStruct &&
+         std::ranges::all_of(own->struct_members, [&](const StructMember& m) {
+           return TypeKeysCoverMember(keys, m, typedefs, constants);
+         });
+}
+
+bool TypeKeysCoverMember(std::span<const std::string_view> keys,
+                         const StructMember& member, const TypedefMap& typedefs,
+                         const ScopeMap& constants) {
+  static const std::unordered_map<std::string_view, std::vector<Expr*>> kNoDims;
+  static const std::unordered_set<std::string_view> kNoClasses;
+  const TypeShapeTables kTables{typedefs, kNoDims, kNoClasses};
+  const auto kFixed = [&kTables](const Expr* dim) {
+    return IsFixedSizeUnpackedDim(dim, kTables);
+  };
+  return std::ranges::all_of(member.unpacked_dims, kFixed) &&
+         TypeKeysCoverType(keys, MemberWrittenType(member), typedefs,
+                           constants);
 }
 
 }  // namespace delta

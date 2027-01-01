@@ -258,8 +258,9 @@ TEST(StructPatternElaboration, TypeKeyCoversOnlyMatchingMembers) {
   ElaborateSrc(
       "module m;\n"
       "  struct packed { int a; logic [7:0] b; } s = '{int: 0};\n"
-      "  struct { int a; int c[2]; } t = '{int: 0};\n"
+      "  struct { int a; byte c[2]; } t = '{int: 0};\n"
       "  struct packed { int a; int b; } u = '{int: 0};\n"
+      "  struct { int a; int c[2]; } v = '{int: 0};\n"
       "endmodule\n",
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
@@ -268,8 +269,7 @@ TEST(StructPatternElaboration, TypeKeyCoversOnlyMatchingMembers) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "member 'c' not covered by assignment pattern", 3,
                             "10.9.2"));
-  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "not covered by assignment",
-                             4, "10.9.2"));
+  ExpectNoErrorOn(f.diag.Diagnostics(), {4, 5});
 }
 
 TEST(StructPatternElaboration, TypeKeyCoversMembersOfAMatchingVectorType) {

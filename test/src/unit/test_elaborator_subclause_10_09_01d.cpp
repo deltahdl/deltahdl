@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -180,6 +182,24 @@ TEST(ArrayPatternCounts, AnotherTopLevelModuleRootsAHierarchicalTarget) {
       "module other;\n  int oa [2];\nendmodule\n"
       "module t;\n  initial other.oa = '{ITEMS};\nendmodule\n",
       true);
+}
+
+struct ExpectedReport {
+  std::string_view message;
+  uint32_t line;
+  std::string_view subclause;
+};
+
+void ExpectReported(const std::string& src,
+                    const std::vector<ExpectedReport>& reports) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  Elaborate(src, f);
+  for (const ExpectedReport& report : reports) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report.message, report.line,
+                              report.subclause));
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), reports.size());
 }
 
 }  // namespace
@@ -669,4 +689,51 @@ TEST(ArrayPatternKeyElaboration,
       "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayPatternKeyElaboration, AMemberNoTypeKeyCoversIsReported) {
+  ExpectReported(
+      R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  s_t m [2];
+  initial begin
+    m = '{int: 7};
+    $display("%0d", m[0].b);
+  end
+endmodule
+)",
+      {{"keyed array pattern does not cover all elements", 6, "10.9.1"}});
+  ExpectReported(
+      R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef logic [7:0] f_t;
+  typedef struct { int n; s_t in; } o_t;
+  o_t m [2];
+  o_t o;
+  initial begin
+    m = '{int: 7};
+    o = '{int: 7};
+    $display("%0d %0d", m[0].n, o.n);
+  end
+endmodule
+)",
+      {{"keyed array pattern does not cover all elements", 8, "10.9.1"},
+       {"member 'in' not covered by assignment pattern", 9, "10.9.2"}});
+  ExpectReported(
+      R"(module t;
+  typedef struct { logic [7:0] a; int b; } s_t;
+  typedef union { int p; int q; } u_t;
+  typedef struct { u_t u; int n; } o_t;
+  u_t m [2];
+  o_t o;
+  initial begin
+    m = '{int: 5};
+    o = '{int: 5};
+    $display("%0d %0d", m[0].p, o.n);
+  end
+endmodule
+)",
+      {{"keyed array pattern does not cover all elements", 8, "10.9.1"},
+       {"member 'u' not covered by assignment pattern", 9, "10.9.2"}});
 }

@@ -122,18 +122,6 @@ static void AppendElementPackedDims(const ArrayPatternCheck& check,
   }
 }
 
-static bool TypeKeyCoversElement(std::string_view key, const DataType& elem,
-                                 const TypedefMap& typedefs,
-                                 const ScopeMap& constants) {
-  if (TypeKeyMatchesType(key, elem, typedefs, constants)) return true;
-  std::vector<std::string_view> names;
-  const DataType* agg = FollowTypedefs(elem, typedefs, names);
-  if (agg == nullptr || agg->struct_members.empty()) return false;
-  return std::ranges::all_of(agg->struct_members, [&](const StructMember& m) {
-    return TypeKeyMatchesMember(key, m, typedefs, constants);
-  });
-}
-
 static void ReportUncoveredElements(const ArrayPatternCheck& check,
                                     SourceLoc loc) {
   check.diag.Error(loc, "keyed array pattern does not cover all elements",
@@ -154,36 +142,51 @@ static void CheckKeysCountFromZero(const ArrayPatternCheck& check,
     ReportUncoveredElements(check, loc);
 }
 
+namespace {
+struct CoveringKeys {
+  bool has_default = false;
+  std::vector<std::string> types = {};
+  std::unordered_set<std::string> indexes = {};
+  int64_t unidentified = 0;
+};
+}  // namespace
+
+static CoveringKeys CoveringKeysOf(const ArrayPatternCheck& check,
+                                   const Expr* pattern, const PatternDim& dim) {
+  CoveringKeys keys;
+  for (const auto* key : pattern->pattern_keys) {
+    std::string name = TypeKeyName(key);
+    if (key->text == "default") {
+      keys.has_default = true;
+    } else if (IsTypeKey(name, check.typedefs)) {
+      keys.types.push_back(std::move(name));
+    } else if (auto identity =
+                   ArrayPatternKeyIdentity(key, check.constants.of_value)) {
+      if (KeyNamesElement(key, dim, check.constants.of_value))
+        keys.indexes.insert(*identity);
+    } else {
+      ++keys.unidentified;
+    }
+  }
+  return keys;
+}
+
 static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
                                       const Expr* pattern,
                                       const DataType& elem_type,
                                       const PatternDim& dim, SourceLoc loc) {
-  const TypedefMap& typedefs = check.typedefs;
   if (dim.grows) CheckKeysCountFromZero(check, pattern, loc);
   if (!dim.size) return;
 
-  bool has_default = false;
-  bool has_type_key = false;
-  std::unordered_set<std::string> index_keys;
-  int64_t unidentified_keys = 0;
-  for (const auto* key : pattern->pattern_keys) {
-    const std::string kName = TypeKeyName(key);
-    if (key->text == "default") {
-      has_default = true;
-    } else if (IsTypeKey(kName, typedefs)) {
-      has_type_key = has_type_key || dim.packed ||
-                     TypeKeyCoversElement(kName, elem_type, typedefs,
-                                          check.constants.of_type);
-    } else if (auto identity =
-                   ArrayPatternKeyIdentity(key, check.constants.of_value)) {
-      if (KeyNamesElement(key, dim, check.constants.of_value))
-        index_keys.insert(*identity);
-    } else {
-      ++unidentified_keys;
-    }
-  }
-  if (has_default || has_type_key) return;
-  if (static_cast<int64_t>(index_keys.size()) + unidentified_keys < *dim.size)
+  const CoveringKeys kKeys = CoveringKeysOf(check, pattern, dim);
+  if (kKeys.has_default || (dim.packed && !kKeys.types.empty())) return;
+  const std::vector<std::string_view> kTypes(kKeys.types.begin(),
+                                             kKeys.types.end());
+  if (TypeKeysCoverType(kTypes, elem_type, check.typedefs,
+                        check.constants.of_type))
+    return;
+  if (static_cast<int64_t>(kKeys.indexes.size()) + kKeys.unidentified <
+      *dim.size)
     ReportUncoveredElements(check, loc);
 }
 

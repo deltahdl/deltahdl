@@ -31,11 +31,9 @@ void CheckPatternCoverage(const std::vector<StructMember>& members,
                           const StructPatternTarget& target) {
   for (const auto& m : members) {
     if (seen.count(m.name) != 0) continue;
-    bool typed = std::ranges::any_of(type_keys, [&](std::string_view key) {
-      return TypeKeyMatchesMember(key, m, target.typedefs,
-                                  target.constants.of_type);
-    });
-    if (typed) continue;
+    if (TypeKeysCoverMember(type_keys, m, target.typedefs,
+                            target.constants.of_type))
+      continue;
     target.diag.Error(
         target.loc,
         std::format("member '{}' not covered by assignment pattern", m.name),
