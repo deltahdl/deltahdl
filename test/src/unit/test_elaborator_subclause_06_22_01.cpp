@@ -188,7 +188,7 @@ TEST(MatchingTypesElaboration, TypesEachInstanceDeclaresAreDistinct) {
       "    s1.v5.A = st.v5;\n"
       "    st.v5 = s2.v13;\n"
       "    s1.v13 = 5;\n"
-      "    s1.v5 = s2.v13;\n"
+      "    s1.v8 = s2.v13;\n"
       "  end\n"
       "endmodule\n",
       f);
