@@ -216,11 +216,7 @@ void SpecializationComparison::TakeArguments(const GivenSpecialization& written,
 void SpecializationComparison::TakeInherited(const GivenSpecialization& written,
                                              BaseClassClimb& climb,
                                              KnownSpecialization& known) const {
-  if (written.members->cls->base_class.empty() ||
-      climb.NeverEnds(*written.members)) {
-    return;
-  }
-  ScopedValue base = scopes_.BaseValueOf(*written.members);
+  ScopedValue base = scopes_.BaseAbove(*written.members, climb);
   if (base.cls == nullptr) return;
   base.within = &scopes_.Keep(written);
   const KnownSpecialization kAbove = SpecializeDerived(
@@ -359,9 +355,7 @@ bool SpecializationComparison::AreOtherKnownTypes(
   const ScopedValue& y = b.value;
   if (!IsResolved(x) || !IsResolved(y)) return false;
   if (x.dims != y.dims || x.cls != y.cls) return true;
-  const bool kBothWritten =
-      x.unpacked.size() == x.dims && y.unpacked.size() == y.dims;
-  if (kBothWritten && AreOtherDimensions(a, b)) return true;
+  if (AreOtherDimensions(a, b)) return true;
   if (x.cls != nullptr) {
     return AreKnownToDiffer(
         Specialize(WrittenIn(scopes_.MembersOf(x), x), a.instance).arguments,

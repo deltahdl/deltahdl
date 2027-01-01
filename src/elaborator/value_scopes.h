@@ -310,6 +310,8 @@ class ValueScopes {
 
   ScopedValue BaseValueOf(const NameScope& members) const;
 
+  ScopedValue BaseAbove(const NameScope& members, BaseClassClimb& climb) const;
+
   ScopedValue StdBaseOf(const ScopedValue& object,
                         std::string_view method) const;
 

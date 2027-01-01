@@ -57,16 +57,15 @@ ScopedValue ValueScopes::ObjectDeclaring(const ScopedValue& object,
   ScopedValue at = object;
   BaseClassClimb climb;
   const NameScope* members = &MembersOf(at);
-  while (!climb.NeverEnds(*members)) {
-    if (members->names.contains(name)) return at;
-    ScopedValue base = BaseValueOf(*members);
+  while (!members->names.contains(name)) {
+    ScopedValue base = BaseAbove(*members, climb);
     if (base.cls == nullptr) return object;
     base.instance = at.instance;
     base.within = &Keep(WrittenIn(*members, at));
     at = base;
     members = &MembersOf(at);
   }
-  return object;
+  return at;
 }
 
 void ValueScopes::HandOnGivenOfObject(const ScopedValue& object,

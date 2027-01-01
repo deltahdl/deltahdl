@@ -103,18 +103,17 @@ class SpecializedOverrideWalk : public ScopedWalk {
 
   MethodOfClass OverriddenBy(std::string_view name,
                              const NameScope& members) const {
-    const NameScope* at = &members;
     BaseClassClimb climb;
-    while (!at->cls->base_class.empty() && !climb.NeverEnds(*at)) {
-      const ScopedValue kBase = Scopes().BaseValueOf(*at);
-      if (kBase.cls == nullptr) break;
-      at = &Scopes().MembersOf(kBase);
+    ScopedValue base = Scopes().BaseAbove(members, climb);
+    while (base.cls != nullptr) {
+      const NameScope* at = &Scopes().MembersOf(base);
       for (const ClassMember* member : at->cls->members) {
         if (member->kind == ClassMemberKind::kMethod && member->is_virtual &&
             member->method->name == name) {
           return {member->method, at};
         }
       }
+      base = Scopes().BaseAbove(*at, climb);
     }
     return {};
   }
@@ -182,8 +181,7 @@ class SpecializedOverrideWalk : public ScopedWalk {
       if (!AreOther(reached[i], base)) return true;
       if (reached[i].cls == nullptr) continue;
       const NameScope& members = Scopes().MembersOf(reached[i]);
-      if (climb.NeverEnds(members)) continue;
-      for (ScopedValue& parent : ParentsOf(members)) {
+      for (ScopedValue& parent : ParentsOf(members, climb)) {
         if (!IsAmong(reached, parent)) reached.push_back(std::move(parent));
       }
     }
@@ -194,12 +192,13 @@ class SpecializedOverrideWalk : public ScopedWalk {
     return over.cls != nullptr && declared_.MayDeriveFrom(*over.cls, base);
   }
 
-  std::vector<ScopedValue> ParentsOf(const NameScope& members) const {
-    const ClassDecl& cls = *members.cls;
+  std::vector<ScopedValue> ParentsOf(const NameScope& members,
+                                     BaseClassClimb& climb) const {
     std::vector<ScopedValue> parents;
-    if (!cls.base_class.empty())
-      parents.push_back(Scopes().BaseValueOf(members));
-    for (const InterfaceRef& ref : cls.extends_interfaces) {
+    const ScopedValue kBase = Scopes().BaseAbove(members, climb);
+    if (kBase.cls != nullptr || !kBase.std_class.empty())
+      parents.push_back(kBase);
+    for (const InterfaceRef& ref : members.cls->extends_interfaces) {
       DataType named = TypeNamed(ref.scope, ref.name);
       named.type_params = ref.type_params;
       ScopedValue parent = Scopes().TypeOf(named, *members.outer);

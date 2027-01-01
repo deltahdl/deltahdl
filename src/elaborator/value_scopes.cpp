@@ -569,15 +569,21 @@ ScopedValue ValueScopes::BaseValueOf(const NameScope& members) const {
   return value;
 }
 
+ScopedValue ValueScopes::BaseAbove(const NameScope& members,
+                                   BaseClassClimb& climb) const {
+  const bool kEnds =
+      members.cls->base_class.empty() || climb.NeverEnds(members);
+  return kEnds ? ScopedValue{} : BaseValueOf(members);
+}
+
 ScopedValue ValueScopes::StdBaseOf(const ScopedValue& object,
                                    std::string_view method) const {
   ScopedValue at = object;
   BaseClassClimb climb;
   while (at.cls != nullptr) {
     const NameScope& members = MembersOf(at);
-    if (climb.NeverEnds(members)) break;
     if (members.names.contains(method)) return {};
-    at = BaseValueOf(members);
+    at = BaseAbove(members, climb);
   }
   return at;
 }
@@ -798,8 +804,7 @@ ValueSymbol ValueScopes::FindQualified(const DataType& type,
 
 void ValueScopes::TakeGiven(const ValueSymbol& named, const DataType& type,
                             const NameScope& where, ScopedValue& value) const {
-  const bool kOfStd = named.kind == SymbolKind::kOther && value.cls == nullptr;
-  if (named.kind == SymbolKind::kClass || kOfStd) {
+  if (named.kind == SymbolKind::kClass || named.kind == SymbolKind::kOther) {
     value.given = &type.type_params;
     value.given_in = &where;
   }
