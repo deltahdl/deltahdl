@@ -524,7 +524,7 @@ TEST(UnpackedArrayValidation, ConstantsInUnpackedDimsAreNotReported) {
       "  int fixed [4];\n"
       "  int s [$size(fixed)];\n"
       "  int t [p::N];\n"
-      "  int u [type(n)];\n"
+      "  var int u [type(n)];\n"
       "  int d [P];\n"
       "  int e [0:L];\n"
       "  function int f(int x);\n"
