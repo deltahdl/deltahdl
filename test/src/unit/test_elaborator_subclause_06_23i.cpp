@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_elaborator.h"
+#include "helpers_filled_source.h"
 #include "helpers_reported_error.h"
 #include "helpers_unlike_structures.h"
 
@@ -175,7 +176,7 @@ endmodule
 
 std::string ChainOfTypes(std::string_view lifetime, int steps,
                          std::string_view second_operand) {
-  std::string chain = std::format("  {}P v0;\n", lifetime);
+  std::string chain;
   for (int i = 1; i <= steps; ++i) {
     chain += std::format(
         "  typedef type(v{0} + {2}) t{1}_t;\n  {3}t{1}_t v{1};\n", i - 1, i,
@@ -183,71 +184,78 @@ std::string ChainOfTypes(std::string_view lifetime, int steps,
                                : std::string(second_operand),
         lifetime);
   }
-  return chain + std::format(
-                     "  c_t #(t{0}_t) x = new;\n"
-                     "  c_t #(t{0}_t) y = new;\n"
-                     "  c_t #(logic [7:0]) z = new;\n",
-                     steps);
-}
-
-std::string ModuleOfChainedTypes(std::string_view name, int steps,
-                                 std::string_view second_operand) {
-  return std::format(
-      "module {};\n"
-      "  parameter type P = logic [7:0];\n"
-      "{}"
-      "  initial begin\n"
-      "    x.s = y.s;\n"
-      "    x.s = z.s;\n"
-      "  end\n"
-      "endmodule\n",
-      name, ChainOfTypes("", steps, second_operand));
-}
-
-std::string ClassOfChainedTypes(std::string_view name, int steps,
-                                std::string_view second_operand) {
-  return std::format(
-      "class {} #(type P = logic [7:0]);\n"
-      "{}"
-      "endclass\n",
-      name, ChainOfTypes("static ", steps, second_operand));
+  return chain;
 }
 
 TEST(TypeOperatorOperandElaboration, TypesThatBuildOnEachOtherAreAllFollowed) {
   ExpectUnlikeStructuresAt(
-      "class c_t #(type T = int);\n"
-      "  typedef struct { int a; } s_t;\n"
-      "  s_t s;\n"
-      "endclass\n" +
-          ModuleOfChainedTypes("m", 70, "1'b1") +
-          ModuleOfChainedTypes("n", 40, "") +
-          "module t;\n"
-          "  m #(.P(logic [5:0])) i();\n"
-          "  n #(.P(logic [5:0])) j();\n"
-          "endmodule\n",
+      Filled(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+module m;
+  parameter type P = logic [7:0];
+  P v0;
+@  c_t #(t70_t) x = new;
+  c_t #(t70_t) y = new;
+  c_t #(logic [7:0]) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+module n;
+  parameter type P = logic [7:0];
+  P v0;
+@  c_t #(t40_t) x = new;
+  c_t #(t40_t) y = new;
+  c_t #(logic [7:0]) z = new;
+  initial begin
+    x.s = y.s;
+    x.s = z.s;
+  end
+endmodule
+module t;
+  m #(.P(logic [5:0])) i();
+  n #(.P(logic [5:0])) j();
+endmodule
+)",
+             {ChainOfTypes("", 70, "1'b1"), ChainOfTypes("", 40, "")}),
       {153, 244});
 }
 
 TEST(TypeOperatorOperandElaboration,
      TypesOfAClassThatBuildOnEachOtherAreAllFollowed) {
-  ExpectUnlikeStructuresAt(
-      "class c_t #(type T = int);\n"
-      "  typedef struct { int a; } s_t;\n"
-      "  s_t s;\n"
-      "endclass\n" +
-          ClassOfChainedTypes("m_t", 70, "1'b1") +
-          ClassOfChainedTypes("n_t", 40, "") +
-          "module t;\n"
-          "  m_t #(logic [5:0]) i = new;\n"
-          "  n_t #(logic [5:0]) j = new;\n"
-          "  initial begin\n"
-          "    i.x.s = i.y.s;\n"
-          "    j.x.s = j.y.s;\n"
-          "    i.x.s = i.z.s;\n"
-          "    j.x.s = j.z.s;\n"
-          "  end\n"
-          "endmodule\n",
-      {243, 244});
+  ExpectUnlikeStructuresAt(Filled(R"(class c_t #(type T = int);
+  typedef struct { int a; } s_t;
+  s_t s;
+endclass
+class m_t #(type P = logic [7:0]);
+  static P v0;
+@  c_t #(t70_t) x = new;
+  c_t #(t70_t) y = new;
+  c_t #(logic [7:0]) z = new;
+endclass
+class n_t #(type P = logic [7:0]);
+  static P v0;
+@  c_t #(t40_t) x = new;
+  c_t #(t40_t) y = new;
+  c_t #(logic [7:0]) z = new;
+endclass
+module t;
+  m_t #(logic [5:0]) i = new;
+  n_t #(logic [5:0]) j = new;
+  initial begin
+    i.x.s = i.y.s;
+    j.x.s = j.y.s;
+    i.x.s = i.z.s;
+    j.x.s = j.z.s;
+  end
+endmodule
+)",
+                                  {ChainOfTypes("static ", 70, "1'b1"),
+                                   ChainOfTypes("static ", 40, "")}),
+                           {243, 244});
 }
 
 TEST(TypeOperatorOperandElaboration, ATypeThatLeadsBackToItselfEnds) {
