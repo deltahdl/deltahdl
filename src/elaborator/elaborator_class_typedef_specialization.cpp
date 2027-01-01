@@ -159,14 +159,14 @@ DataType InDeclaringModule(const DataType& type, const TypedefMap& typedefs) {
   return kEnd == kChain.end() ? *kChain.back() : **kEnd;
 }
 
-const DataType& TypeOfParameter(const DataType& declared,
+const DataType* TypeOfParameter(const DataType* declared,
                                 const SpecializationBindings& bound) {
-  if (declared.kind != DataTypeKind::kNamed || !declared.scope_name.empty() ||
-      declared.packed_dim_left != nullptr) {
+  if (declared->kind != DataTypeKind::kNamed || !declared->scope_name.empty() ||
+      declared->packed_dim_left != nullptr) {
     return declared;
   }
-  const auto kGiven = bound.types.find(declared.type_name);
-  return kGiven == bound.types.end() ? declared : kGiven->second;
+  const auto kGiven = bound.types.find(declared->type_name);
+  return kGiven == bound.types.end() ? declared : &kGiven->second;
 }
 
 bool NamesWellFormed(const ClassDecl* cls, const std::vector<DataType>& args) {
@@ -187,7 +187,7 @@ bool BindValue(const ClassDecl& cls, size_t index, const DataType* arg,
   const bool kGiven = GivesArgument(arg);
   NameOfValue name;
   const std::optional<ParameterValue> kHeld =
-      ValueHeldBy(TypeOfParameter(cls.param_types[index], bound), bound.scope,
+      ValueHeldBy(*TypeOfParameter(&cls.param_types[index], bound), bound.scope,
                   {kGiven ? ValueGivenBy(*arg, name) : kDefaultValue,
                    kGiven ? module_scope : bound.scope});
   if (!kHeld) return false;
@@ -202,7 +202,7 @@ void BindBodyConstants(const ClassDecl& cls, SpecializationBindings& bound) {
   for (const ClassMember* member : cls.members) {
     if (!member->is_param) continue;
     const std::optional<std::int64_t> kValue =
-        ValueHeldBy(TypeOfParameter(member->data_type, bound), bound.scope,
+        ValueHeldBy(*TypeOfParameter(&member->data_type, bound), bound.scope,
                     {member->init_expr, bound.scope})
             .and_then(WholeNumberIn);
     bound.scope.erase(member->name);
