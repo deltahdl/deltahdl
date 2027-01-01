@@ -695,6 +695,7 @@ class Parser {
   bool AtUnsizedPackedDim(const DataType& dtype);
   void TakeUnsizedPackedDim(DataType& dtype);
   DataType ParseVirtualInterfaceType();
+  DataType NoteVirtualInterface(DataType type, SourceLoc loc);
   std::vector<EventExpr> ParseEventList();
   bool OpensEventGroup(bool edges_only);
   EventExpr ParseSingleEvent();
@@ -727,6 +728,7 @@ class Parser {
   DiagEngine& diag_;
   std::unordered_set<std::string_view> triggered_names_;
   bool names_virtual_interfaces_ = false;
+  std::vector<VirtualInterfaceUse> virtual_interface_uses_;
   std::vector<TimeLiteralSite> time_literals_;
   ScopePrefixRecord scope_prefixes_;
   std::vector<Expr*> unit_scoped_names_;

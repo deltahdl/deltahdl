@@ -602,4 +602,92 @@ TEST(VirtualInterfaceElaboration, AnInterfaceWithANamelessPortIsAType) {
              "endmodule\n"));
 }
 
+TEST(VirtualInterfaceElaboration,
+     AnUnknownInterfaceIsReportedWhereverItStands) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface a_if;
+  logic v;
+  modport mp(input v);
+endinterface
+class c_t #(type T = int);
+endclass
+class e_t #(type T = virtual a_if);
+endclass
+class f_t #(type T = virtual gone_if);
+endclass
+class g_t extends c_t #(virtual a_if.mp);
+endclass
+class h_t extends c_t #(virtual gone_if);
+endclass
+class p_t;
+  c_t #(virtual a_if) x;
+  c_t #(virtual gone_if) y;
+endclass
+module m #(type T = virtual a_if);
+endmodule
+module n #(type T = virtual gone_if);
+endmodule
+module t;
+  interface b_if;
+  endinterface
+  typedef struct {
+    virtual a_if.mp s;
+    virtual b_if r;
+    virtual gone_if q;
+    virtual a_if.gone_mp o;
+    virtual m n;
+  } s_t;
+  m #(virtual b_if) i ();
+  m #(virtual gone_if) j ();
+  m #(.T(virtual m)) k ();
+  n #(int) l ();
+  c_t #(virtual b_if) c;
+  c_t #(.T(virtual gone_if)) d;
+  c_t #(virtual a_if.gone_mp) e;
+  typedef c_t #(virtual a_if) good_t;
+  typedef c_t #(virtual gone_if) bad_t;
+  parameter type P = virtual a_if;
+  parameter type Q = virtual gone_if;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 13U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "unknown interface 'gone_if' in virtual interface declaration",
+                 {9, 13, 17, 21, 29, 34, 38, 41, 43}, "25.9");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "unknown interface 'm' in virtual interface declaration",
+                 {31, 35}, "25.9");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "modport 'gone_mp' not found in interface 'a_if'", {30, 39},
+                 "25.9");
+}
+
+TEST(VirtualInterfaceElaboration, AStructuresMemberTakesNoBarredInterface) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface in_if;
+  logic v;
+  initial v = 0;
+endinterface
+interface out_if;
+  logic v;
+  initial v = t.x;
+endinterface
+module t;
+  logic x;
+  typedef struct {
+    virtual in_if a;
+    virtual out_if b;
+  } s_t;
+  s_t s;
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "interface 'out_if' contains references to objects outside "
+                 "its body and cannot be used as a virtual interface",
+                 {13}, "25.9");
+}
+
 }  // namespace

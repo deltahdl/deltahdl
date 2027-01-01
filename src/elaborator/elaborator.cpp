@@ -45,6 +45,7 @@
 #include "elaborator/unit_scope_switch.h"
 #include "elaborator/unresolved_scope_prefixes.h"
 #include "elaborator/viewport_resolution.h"
+#include "elaborator/virtual_interface_target.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -364,6 +365,10 @@ void Elaborator::RunPreElaborationValidations() {
   ValidateProgramWideSpaceAccessInPackageAndCuScopes();
 
   ValidateCuTypedefs();
+
+  ValidateVirtualInterfaceUses(
+      *unit_, [this](std::string_view name) { return FindModule(name); },
+      diag_);
 
   ApplyClassMethodAutomaticDefault();
 

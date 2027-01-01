@@ -109,6 +109,12 @@ struct CompilationUnit;
 using DeclaringUnits =
     std::unordered_map<const ClassDecl*, const CompilationUnit*>;
 
+struct VirtualInterfaceUse {
+  DataType type;
+  SourceLoc loc;
+  const ModuleDecl* within = nullptr;
+};
+
 struct CompilationUnit {
   std::vector<ModuleDecl*> modules;
   std::vector<PackageDecl*> packages;
@@ -148,6 +154,7 @@ struct CompilationUnit {
   SourceLoc cu_timeprecision_loc;
   bool has_read_cu_item = false;
   bool names_virtual_interfaces = false;
+  std::vector<VirtualInterfaceUse> virtual_interface_uses;
 
   std::vector<TimeLiteralSite> time_literals;
 

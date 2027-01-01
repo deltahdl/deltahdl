@@ -271,6 +271,7 @@ CompilationUnit* Parser::Parse() {
   DefaultLibraryToWork(unit->packages);
   DefaultLibraryToWork(unit->configs);
   unit->names_virtual_interfaces = names_virtual_interfaces_;
+  unit->virtual_interface_uses = std::move(virtual_interface_uses_);
   unit->triggered_names = std::move(triggered_names_);
   unit->time_literals = std::move(time_literals_);
   unit->scope_prefixes = scope_prefixes_.Take();

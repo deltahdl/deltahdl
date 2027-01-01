@@ -170,6 +170,12 @@ DataType Parser::ParseVirtualInterfaceType() {
   return dtype;
 }
 
+DataType Parser::NoteVirtualInterface(DataType type, SourceLoc loc) {
+  if (type.kind == DataTypeKind::kVirtualInterface)
+    virtual_interface_uses_.push_back({type, loc, current_module_});
+  return type;
+}
+
 static bool TakesPackedPart(DataTypeKind kind) {
   return kind == DataTypeKind::kBit || kind == DataTypeKind::kLogic ||
          kind == DataTypeKind::kReg;
@@ -232,7 +238,9 @@ DataType Parser::ParseOneTypeParam() {
   }
   DataType dt;
   if (!named || !Check(TokenKind::kRParen)) {
-    if (!TryParseInlineAggregateType(dt)) dt = ParseDataType();
+    const SourceLoc kLoc = CurrentLoc();
+    if (!TryParseInlineAggregateType(dt))
+      dt = NoteVirtualInterface(ParseDataType(), kLoc);
     if (dt.kind == DataTypeKind::kImplicit) {
       dt.type_ref_expr = ParseMinTypMaxExpr();
     }
@@ -684,8 +692,9 @@ DataTypeKind Parser::ParseTypeParamRestriction() {
 DataType Parser::ParseTypeAssignmentValue() {
   DataType in_place;
   if (TryParseInlineAggregateType(in_place)) return in_place;
+  const SourceLoc kLoc = CurrentLoc();
   if (!Check(TokenKind::kIdentifier) || !AtScopedTypeName())
-    return ParseDataType();
+    return NoteVirtualInterface(ParseDataType(), kLoc);
   DataType named = ParseNamedType();
   ParsePackedDims(named);
   return named;

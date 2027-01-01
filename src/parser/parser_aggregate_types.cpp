@@ -243,7 +243,8 @@ void Parser::ParseStructMembers(DataType& dtype) {
     bool is_randc = !is_rand && Match(TokenKind::kKwRandc);
 
     SourceLoc type_loc = CurrentLoc();
-    DataType member_type = ParseStructMemberType();
+    DataType member_type =
+        NoteVirtualInterface(ParseStructMemberType(), type_loc);
     if (member_type.kind == DataTypeKind::kImplicit &&
         member_type.type_ref_expr == nullptr) {
       diag_.Error(type_loc,

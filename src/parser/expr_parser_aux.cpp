@@ -248,7 +248,8 @@ Expr* Parser::ParseTypeOr(Expr* (Parser::*read)()) {
   ref->kind = ExprKind::kTypeRef;
   ref->range.start = CurrentLoc();
   DataType dtype;
-  if (!TryParseInlineAggregateType(dtype)) dtype = ParseDataType();
+  if (!TryParseInlineAggregateType(dtype))
+    dtype = NoteVirtualInterface(ParseDataType(), ref->range.start);
   ref->type_value = arena_.Create<DataType>(dtype);
   return ref;
 }
