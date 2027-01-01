@@ -351,4 +351,103 @@ endmodule
                            {41, 42, 43, 44, 45});
 }
 
+TEST(SpecializationArgumentElaboration,
+     AnArgumentIsConvertedToAPackedArrayOfANamedType) {
+  ExpectUnlikeStructuresAt(R"(typedef logic [3:0] nib_t;
+class c_t #(nib_t [1:0] K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class d_t #(type T = int, T K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  c_t #(1) a;
+  c_t #(257) b;
+  c_t #(17) c;
+  c_t#(513)::u_t v;
+  d_t #(logic [3:0], 1) d;
+  d_t #(logic [3:0], 17) e;
+  d_t #(logic [7:0], 1) f;
+  d_t #(logic [7:0], 257) g;
+  d_t #(logic [7:0], 17) h;
+  initial begin
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    e = new;
+    f = new;
+    g = new;
+    h = new;
+    a.u = b.u;
+    v = b.u;
+    d.u = e.u;
+    f.u = g.u;
+    a.u = c.u;
+    v = c.u;
+    d.u = f.u;
+    f.u = h.u;
+  end
+endmodule
+)",
+                           {33, 34, 35, 36});
+  ExpectUnlikeStructuresAt(R"(package p;
+  parameter int W = 8;
+  typedef logic [W-1:0] w_t;
+endpackage
+typedef logic [3:0] nib_t;
+typedef struct packed { logic [1:0] a, b; } pair_t;
+class c_t #(type T = nib_t, int N = 2, T [N-1:0] K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class s_t #(int N = 1, nib_t [N-1:0] K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class r_t #(pair_t [1:0] K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class q_t #(p::w_t K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  localparam int W = 4;
+  r_t #(1) k = new;
+  r_t #(257) l = new;
+  r_t #(17) m = new;
+  q_t #(1) n = new;
+  q_t #(257) o = new;
+  q_t #(17) q = new;
+  c_t #(nib_t, 2, 1) a = new;
+  c_t #(nib_t, 2, 257) b = new;
+  c_t #(nib_t, 2, 17) c = new;
+  c_t #(nib_t, 1, 1) d = new;
+  c_t #(nib_t, 1, 17) e = new;
+  s_t #(2, 1) f = new;
+  s_t #(2, 257) g = new;
+  s_t #(2, 17) h = new;
+  s_t #(1, 1) i = new;
+  s_t #(1, 17) j = new;
+  initial begin
+    a.u = b.u;
+    d.u = e.u;
+    f.u = g.u;
+    i.u = j.u;
+    k.u = l.u;
+    n.u = o.u;
+    k.u = m.u;
+    n.u = q.u;
+    a.u = c.u;
+    f.u = h.u;
+  end
+endmodule
+)",
+                           {48, 49, 50, 51});
+}
+
 }  // namespace

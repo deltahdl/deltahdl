@@ -103,6 +103,18 @@ std::optional<int64_t> WholeNumberIn(const ParameterValue& value) {
              : std::nullopt;
 }
 
+std::optional<ParameterValue> ValueHeldIn(const ParamTypeShape& shape,
+                                          const ValueWritten& written) {
+  const std::optional<ConstVal> kFolded =
+      shape.width == 0
+          ? ConstEvalFull(written.value, written.constants)
+          : FoldInParamShape(written.value, shape, written.constants);
+  return kFolded.transform([](const ConstVal& held) {
+    return ParameterValue{
+        .held = held.value, .width_taken = 0, .high_words = held.high_words};
+  });
+}
+
 std::optional<ParameterValue> ValueHeldBy(const DataType& type,
                                           const ScopeMap& around_type,
                                           const ValueWritten& written) {
@@ -110,15 +122,8 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
   if (TakesItsRangeFromItsValue(type))
     return ValueThatGivesItsType(type, written);
   const ParamTypeShape kShape = ShapeOfParamType(type, around_type);
-  if (kShape.holds_real) return RealHeldBy(type, written);
-  const std::optional<ConstVal> kFolded =
-      kShape.width == 0
-          ? ConstEvalFull(written.value, written.constants)
-          : FoldInParamShape(written.value, kShape, written.constants);
-  return kFolded.transform([](const ConstVal& held) {
-    return ParameterValue{
-        .held = held.value, .width_taken = 0, .high_words = held.high_words};
-  });
+  return kShape.holds_real ? RealHeldBy(type, written)
+                           : ValueHeldIn(kShape, written);
 }
 
 const Expr* ValueGivenBy(const DataType& arg, Expr& name) {

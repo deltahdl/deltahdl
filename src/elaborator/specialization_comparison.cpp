@@ -12,7 +12,7 @@
 
 #include "common/source_loc.h"
 #include "elaborator/argument_place.h"
-#include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/packed_levels.h"
@@ -99,23 +99,13 @@ DataType NamedType(std::string_view name) {
   return named;
 }
 
-struct DeclaredParameter {
-  const DataType& type;
-  const ScopeMap& constants;
-};
-
-std::optional<ParameterValue> ValueAt(const ArgumentSurroundings& place,
-                                      const DeclaredParameter& parameter,
-                                      const Expr* value) {
-  const ArgumentPlace kPlace(place);
-  std::optional<ParameterValue> held = ValueHeldBy(
-      parameter.type, parameter.constants, {value, place.constants});
+void ForgetWidthOfLocals(const ArgumentSurroundings& place, const Expr* value,
+                         std::optional<ParameterValue>& held) {
   const bool kNamesALocal =
       std::ranges::any_of(place.locals, [value](std::string_view name) {
         return ExprContainsIdent(value, name);
       });
   if (held && kNamesALocal) held->width_taken = 0;
-  return held;
 }
 
 std::optional<std::int64_t> WholeNumberHeldBy(
@@ -128,10 +118,39 @@ std::optional<std::int64_t> WholeNumberHeldBy(
 
 }  // namespace
 
-const DataType& SpecializationComparison::TypeDeclaredBy(
-    const DataType& written, const NameScope& members) const {
-  const ScopedValue kDeclared = scopes_.TypeOf(written, members);
-  return kDeclared.written == nullptr ? written : *kDeclared.written;
+std::optional<ParameterValue> SpecializationComparison::ArgumentValue(
+    const WrittenArgument& argument, const KnownSpecialization& known) const {
+  if (argument.value == nullptr) return std::nullopt;
+  const DataType& declared = argument.declared;
+  const NameScope& members = *argument.written.members;
+  ScopedValue type = argument.given_type == nullptr
+                         ? scopes_.TypeOf(declared, members)
+                         : *argument.given_type;
+  if (argument.given_type != nullptr && declared.packed_dim_left != nullptr) {
+    type.packed += 1 + declared.extra_packed_dims.size();
+    type.packed_over =
+        scopes_.AddPackedOver(declared, members, type.packed_over);
+  }
+  const DataType& element = type.written == nullptr ? declared : *type.written;
+  const ValueWritten kWritten{argument.value, argument.place.constants};
+  if (type.packed != 0 || IsPackedVector(element)) {
+    const std::optional<ParamTypeShape> kShape = PackedShapeOf(
+        type, ShapeOfParamType(element, known.inside.constants),
+        [&](const NameScope& place) {
+          return &place == &members ? known.inside
+                                    : Around(place, argument.written.within,
+                                             known.arguments.instance);
+        });
+    const ArgumentPlace kPlace(argument.place);
+    return kShape.and_then([&kWritten](const ParamTypeShape& shape) {
+      return ValueHeldIn(shape, kWritten);
+    });
+  }
+  const ArgumentPlace kPlace(argument.place);
+  std::optional<ParameterValue> held =
+      ValueHeldBy(element, known.inside.constants, kWritten);
+  ForgetWidthOfLocals(argument.place, argument.value, held);
+  return held;
 }
 
 void KnownSpecialization::Declare(std::string_view name,
@@ -158,7 +177,7 @@ ArgumentSurroundings SpecializationComparison::Around(
 void SpecializationComparison::TakeArguments(
     const WrittenSpecialization& written, const ArgumentSurroundings& around,
     KnownSpecialization& known) const {
-  std::unordered_map<std::string_view, const DataType*> types;
+  std::unordered_map<std::string_view, std::size_t> types;
   std::size_t place = 0;
   for (const ParameterWritten& parameter : ParametersOf(*written.members)) {
     const DataType* arg =
@@ -167,22 +186,24 @@ void SpecializationComparison::TakeArguments(
             : ArgumentFor(*written.given, place++, parameter.name);
     const bool kGiven = GivesArgument(arg);
     if (parameter.is_type) {
+      types.emplace(parameter.name, known.arguments.types.size());
       known.arguments.types.push_back(
           kGiven
               ? scopes_.TypeStandingIn(*arg, *written.given_in, written.within)
               : scopes_.TypeOf(NamedType(parameter.name), *written.members));
-      types.emplace(parameter.name, known.arguments.types.back().written);
       continue;
     }
     const auto kTyped = types.find(parameter.type.type_name);
-    const DataType& type =
-        kTyped == types.end() || kTyped->second == nullptr
-            ? TypeDeclaredBy(parameter.type, *written.members)
-            : *kTyped->second;
     Expr name;
-    known.arguments.values.push_back(
-        ValueAt(kGiven ? around : known.inside, {type, known.inside.constants},
-                kGiven ? ValueGivenBy(*arg, name) : parameter.value));
+    known.arguments.values.push_back(ArgumentValue(
+        {.declared = parameter.type,
+         .given_type = kTyped == types.end()
+                           ? nullptr
+                           : &known.arguments.types[kTyped->second],
+         .written = written,
+         .place = kGiven ? around : known.inside,
+         .value = kGiven ? ValueGivenBy(*arg, name) : parameter.value},
+        known));
     known.Declare(parameter.name,
                   WholeNumberHeldBy(known.arguments.values.back()));
   }
@@ -216,19 +237,22 @@ KnownSpecialization SpecializationComparison::SpecializeDerived(
   if (written.given != nullptr) TakeArguments(written, around, known);
   if (written.members->cls != nullptr) {
     TakeInherited(written, derived, known);
-    TakeLocalParameters(*written.members->cls, known);
+    TakeLocalParameters(written, known);
   }
   return known;
 }
 
 void SpecializationComparison::TakeLocalParameters(
-    const ClassDecl& cls, KnownSpecialization& known) const {
-  for (const ClassMember* member : cls.members) {
+    const WrittenSpecialization& written, KnownSpecialization& known) const {
+  for (const ClassMember* member : written.members->cls->members) {
     if (!member->is_param) continue;
-    known.Declare(member->name,
-                  WholeNumberHeldBy(ValueAt(
-                      known.inside, {member->data_type, known.inside.constants},
-                      member->init_expr)));
+    known.Declare(member->name, WholeNumberHeldBy(ArgumentValue(
+                                    {.declared = member->data_type,
+                                     .given_type = nullptr,
+                                     .written = written,
+                                     .place = known.inside,
+                                     .value = member->init_expr},
+                                    known)));
   }
 }
 

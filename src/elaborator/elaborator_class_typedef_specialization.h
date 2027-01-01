@@ -17,6 +17,7 @@ struct ClassDecl;
 struct CompilationUnit;
 struct Expr;
 struct ModuleItem;
+struct ParamTypeShape;
 
 struct SpecializedClassType {
   DataType type;
@@ -72,6 +73,9 @@ std::optional<int64_t> WholeNumberIn(const ParameterValue& value);
 
 std::optional<ParameterValue> ValueHeldBy(const DataType& type,
                                           const ScopeMap& around_type,
+                                          const ValueWritten& written);
+
+std::optional<ParameterValue> ValueHeldIn(const ParamTypeShape& shape,
                                           const ValueWritten& written);
 
 const Expr* ValueGivenBy(const DataType& arg, Expr& name);

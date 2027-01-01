@@ -281,6 +281,9 @@ class ValueScopes {
 
   const WrittenSpecialization& Keep(const WrittenSpecialization& written) const;
 
+  const PackedOver* AddPackedOver(const DataType& type, const NameScope& where,
+                                  const PackedOver* inner) const;
+
   std::optional<ScopedValue> IndexTypeOf(const Expr& dim,
                                          const NameScope& where) const;
 
@@ -348,9 +351,6 @@ class ValueScopes {
 
   const ValueSymbol* FindInClass(std::string_view name,
                                  const NameScope& members) const;
-
-  const PackedOver* AddPackedOver(const DataType& type, const NameScope& where,
-                                  const PackedOver* inner) const;
 
   const DataType& TypeWrittenFor(const StructMember& member) const;
 

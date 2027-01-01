@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
+#include <span>
 
 #include "elaborator/argument_place.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_type.h"
@@ -74,6 +77,23 @@ bool AreOtherLevels(const PackedLevels& a, const PackedLevels& b) {
                              [](const PackedLevel& x, const PackedLevel& y) {
                                return !IsOtherLevel(x, y);
                              });
+}
+
+std::optional<ParamTypeShape> PackedShapeOf(const ScopedValue& type,
+                                            const ParamTypeShape& element,
+                                            const PlaceReader& around) {
+  const PackedLevels kPacked = PackedLevelsOf(type, around);
+  const bool kIsVector = IsPackedVector(*type.written);
+  ParamTypeShape shape = element;
+  if (kIsVector) shape.width = 1;
+  const std::size_t kCounted = kIsVector ? kPacked.levels.size() : type.packed;
+  for (const PackedLevel& level : std::span(kPacked.levels).first(kCounted)) {
+    if (!level.left || !level.right) return std::nullopt;
+    shape.width *=
+        static_cast<std::uint32_t>(std::abs(*level.left - *level.right)) + 1;
+  }
+  if (type.packed != 0) shape.is_signed = false;
+  return shape;
 }
 
 }  // namespace delta

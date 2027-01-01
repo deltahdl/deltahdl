@@ -11,6 +11,7 @@ namespace delta {
 
 struct ArgumentSurroundings;
 struct DataType;
+struct ParamTypeShape;
 
 struct PackedLevel {
   std::optional<std::int64_t> left = std::nullopt;
@@ -31,5 +32,9 @@ using PlaceReader = std::function<ArgumentSurroundings(const NameScope&)>;
 PackedLevels PackedLevelsOf(const ScopedValue& type, const PlaceReader& around);
 
 bool AreOtherLevels(const PackedLevels& a, const PackedLevels& b);
+
+std::optional<ParamTypeShape> PackedShapeOf(const ScopedValue& type,
+                                            const ParamTypeShape& element,
+                                            const PlaceReader& around);
 
 }  // namespace delta

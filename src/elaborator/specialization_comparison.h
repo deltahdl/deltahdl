@@ -13,7 +13,7 @@
 
 namespace delta {
 
-struct ClassDecl;
+struct Expr;
 struct RtlirModule;
 
 struct TypeInInstance {
@@ -34,6 +34,14 @@ struct KnownSpecialization {
       {};
 
   void Declare(std::string_view name, std::optional<std::int64_t> value);
+};
+
+struct WrittenArgument {
+  const DataType& declared;
+  const ScopedValue* given_type;
+  const WrittenSpecialization& written;
+  const ArgumentSurroundings& place;
+  const Expr* value;
 };
 
 class SpecializationComparison {
@@ -63,7 +71,7 @@ class SpecializationComparison {
   void TakeInherited(const WrittenSpecialization& written, int derived,
                      KnownSpecialization& known) const;
 
-  void TakeLocalParameters(const ClassDecl& cls,
+  void TakeLocalParameters(const WrittenSpecialization& written,
                            KnownSpecialization& known) const;
 
   ArgumentSurroundings Around(const NameScope& place,
@@ -75,8 +83,8 @@ class SpecializationComparison {
   bool AreOtherDimensions(const TypeInInstance& a,
                           const TypeInInstance& b) const;
 
-  const DataType& TypeDeclaredBy(const DataType& written,
-                                 const NameScope& members) const;
+  std::optional<ParameterValue> ArgumentValue(
+      const WrittenArgument& argument, const KnownSpecialization& known) const;
 
   bool AreKnownToDiffer(const KnownArguments& a, const KnownArguments& b) const;
 
