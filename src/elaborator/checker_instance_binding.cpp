@@ -65,6 +65,29 @@ ModuleDecl* PackageCheckerNamedBy(const ModuleItem* item,
   return nullptr;
 }
 
+ModuleDecl* DeclarationSeenAtTheEndOf(const RtlirModule& target,
+                                      std::string_view name,
+                                      const CompilationUnit* unit) {
+  for (const ModuleItem* item : target.decl->items) {
+    if (item->kind == ModuleItemKind::kNestedModuleDecl &&
+        item->nested_module_decl->name == name) {
+      return item->nested_module_decl;
+    }
+  }
+  const bool kReferredTo =
+      std::ranges::any_of(target.children, [name](const RtlirModuleInst& own) {
+        return own.module_name == name && !own.is_bound;
+      });
+  for (const RtlirImport& import : target.imports) {
+    if (import.is_wildcard ? !kReferredTo : import.item_name != name) continue;
+    if (ModuleDecl* const kFound =
+            PackageChecker(unit, import.package_name, name)) {
+      return kFound;
+    }
+  }
+  return nullptr;
+}
+
 BoundCheckerFormals BindCheckerActuals(const ModuleItem* item,
                                        const ModuleDecl* decl,
                                        const BoundActualScope& scope) {

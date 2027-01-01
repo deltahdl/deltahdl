@@ -383,4 +383,88 @@ TEST(BindConnectionRun, AnInoutTakesTheDominatingNetType) {
   });
 }
 
+TEST(BoundCheckerRun, ACheckerTheTargetDeclaresIsBound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v) $display("pass"); else $display("fail"); endchecker
+  logic clk = 0, a = 1; initial begin #5 clk = 1; #1 $finish(0); end endmodule
+bind t c u(.clk(clk), .v(a));
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, ACheckerTheTargetImportsIsBound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v) $display("pass"); else $display("fail"); endchecker
+endpackage
+module t; import p::c; logic clk = 0, a = 1; initial begin #5 clk = 1; #1 $finish(0); end endmodule
+bind t c u(.clk(clk), .v(a));
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, AModuleTheTargetDeclaresIsBound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic a = 1;
+  module n #(parameter string S = "bound")(input logic v);
+    initial begin
+      #1;
+      if (S == "bound") #1;
+      $display("%s %b", S, v);
+    end
+  endmodule
+  n #("own") i(a);
+endmodule
+bind t n u(a);
+)",
+                       f),
+            "own 1\nbound 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, AWildcardCandidateTheTargetImportsIsBound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v) $display("pass"); else $display("fail"); endchecker
+endpackage
+module t;
+  import p::*;
+  logic clk = 0, a = 1;
+  c own(.clk(clk), .v(a));
+  initial begin #5 clk = 1; #1 $finish(0); end
+endmodule
+bind t c u(.clk(clk), .v(a));
+)",
+                       f),
+            "pass\npass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, AWildcardCandidateDoesNotHideAModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v) $display("checker"); else $display("checker"); endchecker
+endpackage
+module c(input logic clk, input logic v);
+  always @(posedge clk) $display("module");
+endmodule
+module t;
+  import p::*;
+  logic clk = 0, a = 1;
+  initial begin #5 clk = 1; #1 $finish(0); end
+endmodule
+bind t c u1(.clk(clk), .v(a));
+bind t c u2(.clk(clk), .v(a));
+)",
+                       f),
+            "module\nmodule\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

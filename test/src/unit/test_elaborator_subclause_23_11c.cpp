@@ -634,4 +634,22 @@ TEST(BindLibraryMapping, TheTargetsInstanceClauseIsIgnored) {
   EXPECT_EQ(bound->library, "libA");
 }
 
+TEST(BindDirectiveElaboration, ABindImportsNoWildcardCandidate) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v) $display("pass"); else $display("fail"); endchecker
+endpackage
+module t;
+  import p::*;
+  logic clk = 0, a = 1;
+  initial begin #5 clk = 1; #1 $finish(0); end
+endmodule
+bind t c u(.clk(clk), .v(a));
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bind refers to unknown module 'c'", 9, "23.3.2"));
+}
+
 }  // namespace

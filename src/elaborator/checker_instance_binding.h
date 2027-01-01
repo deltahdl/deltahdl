@@ -18,6 +18,10 @@ ModuleDecl* PackageCheckerNamedBy(const ModuleItem* item,
                                   const RtlirModule* mod,
                                   const CompilationUnit* unit);
 
+ModuleDecl* DeclarationSeenAtTheEndOf(const RtlirModule& target,
+                                      std::string_view name,
+                                      const CompilationUnit* unit);
+
 void CheckCheckerInstForm(const ModuleItem* item, const ModuleDecl* child,
                           DiagEngine& diag);
 

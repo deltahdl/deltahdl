@@ -373,8 +373,10 @@ static InterfaceInstTypes InterfacesOf(const RtlirModule& target) {
 const ModuleDecl* Elaborator::CreateBoundInstance(BindDirective* bd,
                                                   RtlirModule* target) {
   auto* item = bd->instantiation;
-  auto* child_decl = FindModule(item->inst_module);
-  if (!child_decl) {
+  ModuleDecl* child_decl =
+      DeclarationSeenAtTheEndOf(*target, item->inst_module, unit_);
+  if (child_decl == nullptr) child_decl = FindModule(item->inst_module);
+  if (child_decl == nullptr) {
     diag_.Error(
         bd->loc,
         std::format("bind refers to unknown module '{}'", item->inst_module),
