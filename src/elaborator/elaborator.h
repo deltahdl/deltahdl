@@ -287,6 +287,7 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateVarDecl(ModuleItem* item, RtlirModule* mod);
   void ResolveVarDeclTypeRefs(ModuleItem* item, RtlirModule* mod);
   ModuleItem* DeclarationOfInstance(ModuleItem* item, const RtlirModule& mod);
+  ModuleItem* TypedDeclaration(ModuleItem* item, RtlirModule* mod);
   ModuleItem* ResolveArgumentTypeRefs(ModuleItem* item, RtlirModule* mod);
   DataType ArgumentTypedef(const DataType& element, std::vector<Expr*> dims,
                            SourceLoc loc, RtlirModule* mod);

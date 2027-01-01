@@ -514,6 +514,7 @@ class ElaboratorData {
 
   std::unordered_map<const ModuleItem*, const ModuleItem*>
       written_declarations_;
+  std::unordered_map<const ModuleItem*, bool> writes_a_structure_;
 
   std::vector<ModuleItem*> argument_typedefs_;
   StateChangingCalls state_changing_calls_;

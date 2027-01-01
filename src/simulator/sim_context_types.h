@@ -112,6 +112,7 @@ struct StructTypeInfo {
   bool is_union = false;
   bool is_soft = false;
   SourceLoc decl_loc = {};
+  TypeOrigin origin = {};
 };
 
 bool SameStructType(const StructTypeInfo& a, const StructTypeInfo& b);

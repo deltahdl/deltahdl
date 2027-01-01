@@ -471,6 +471,25 @@ ModuleItem* Elaborator::DeclarationOfInstance(ModuleItem* item,
   return item;
 }
 
+ModuleItem* Elaborator::TypedDeclaration(ModuleItem* item, RtlirModule* mod) {
+  const bool kNamesAType = item->kind == ModuleItemKind::kTypedef;
+  const bool kWrites =
+      writes_a_structure_
+          .try_emplace(item, WritesAStructure(kNamesAType ? item->typedef_type
+                                                          : item->data_type))
+          .first->second;
+  ModuleItem* declared =
+      ResolveArgumentTypeRefs(DeclarationOfInstance(item, *mod), mod);
+  DataType& type = kNamesAType ? declared->typedef_type : declared->data_type;
+  TypeOrigin here;
+  if (kWrites) {
+    here = {.instance = *arena_.Create<std::string>(module_paths_.at(mod)),
+            .block = InternedGenPrefix()};
+  }
+  GiveOrigin(type, here, arena_);
+  return declared;
+}
+
 bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
   auto make_implicit_net = [&](std::string_view n, SourceLoc l) {
     MaybeCreateImplicitNet(n, l, mod);
@@ -480,8 +499,7 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       ElaborateNetDecl(item, mod);
       return true;
     case ModuleItemKind::kVarDecl:
-      ElaborateVarDecl(
-          ResolveArgumentTypeRefs(DeclarationOfInstance(item, *mod), mod), mod);
+      ElaborateVarDecl(TypedDeclaration(item, mod), mod);
       return true;
     case ModuleItemKind::kContAssign:
       ElaborateContAssign(item, mod);
@@ -494,8 +512,7 @@ bool Elaborator::ElaborateDeclItem(ModuleItem* item, RtlirModule* mod) {
       return true;
     case ModuleItemKind::kTypedef:
       RecordBlockType(item->name, gen_prefix_scopes_, *mod);
-      ElaborateTypedef(
-          ResolveArgumentTypeRefs(DeclarationOfInstance(item, *mod), mod), mod);
+      ElaborateTypedef(TypedDeclaration(item, mod), mod);
       RecordBlockTypeFacts(item->name, mod);
       return true;
     case ModuleItemKind::kNettypeDecl:

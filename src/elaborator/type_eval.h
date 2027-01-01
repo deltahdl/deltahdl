@@ -16,6 +16,7 @@
 namespace delta {
 
 struct DataType;
+struct TypeOrigin;
 enum class DataTypeKind : uint8_t;
 class Arena;
 struct PackageDecl;
@@ -214,6 +215,10 @@ bool IsMemberlessKind(DataTypeKind kind);
 bool IsNetTypeKind(DataTypeKind kind);
 
 bool IsUnpackedAggregateType(const DataType& type);
+
+bool WritesAStructure(const DataType& type);
+void GiveOrigin(DataType& type, const TypeOrigin& origin, Arena& arena);
+bool OriginsAgree(const TypeOrigin& a, const TypeOrigin& b);
 
 bool TypesMatch(const DataType& a, const DataType& b);
 bool TypesMatch(const DataType& a, const DataType& b, const ScopeMap& scope);

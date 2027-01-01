@@ -13,6 +13,7 @@
 #include "common/packed_range.h"
 #include "common/source_loc.h"
 #include "elaborator/rtlir_typedef_facts.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -359,6 +360,7 @@ bool SameStructType(const StructTypeInfo& a, const StructTypeInfo& b) {
     return std::tie(loc.file_id, loc.line, loc.column);
   };
   return kPlace(a.decl_loc) == kPlace(b.decl_loc) &&
+         OriginsAgree(a.origin, b.origin) &&
          std::ranges::equal(
              a.fields, b.fields,
              [](const StructFieldInfo& x, const StructFieldInfo& y) {

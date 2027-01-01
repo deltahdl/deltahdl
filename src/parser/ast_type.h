@@ -101,6 +101,11 @@ struct StructMember {
   uint32_t written_resolved_width = 0;
 };
 
+struct TypeOrigin {
+  std::string_view instance;
+  std::string_view block;
+};
+
 struct DataType {
   DataTypeKind kind = DataTypeKind::kImplicit;
   bool is_signed = false;
@@ -138,6 +143,7 @@ struct DataType {
   std::string_view param_arg_name;
 
   SourceLoc decl_loc;
+  TypeOrigin origin;
 
   DataTypeKind net_keyword = DataTypeKind::kImplicit;
 

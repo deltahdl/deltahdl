@@ -184,12 +184,37 @@ static void RecordHandleMember(const StructMember& m, StructFieldInfo& fi,
     fi.class_params = &m.type_params;
 }
 
+static TypeOrigin OriginSeenBy(const TypeOrigin& written,
+                               std::string_view holder, Arena& arena) {
+  const std::string_view kTop =
+      written.instance.substr(0, written.instance.find('.'));
+  std::size_t end = 0;
+  for (auto levels = std::ranges::count(written.instance, '.'); levels > 0;
+       --levels) {
+    end = holder.find('.', end);
+    if (end == std::string_view::npos) return {};
+    ++end;
+  }
+  return {.instance = *arena.Create<std::string>(
+              std::format("{}.{}", kTop, holder.substr(0, end))),
+          .block = written.block};
+}
+
+namespace {
+struct LayoutNames {
+  std::string_view type_name;
+  std::string_view holder;
+};
+}  // namespace
+
 static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
                                            uint32_t total_width,
-                                           std::string_view type_name,
+                                           const LayoutNames& names,
                                            SimContext& ctx, Arena& arena) {
   auto* info = arena.Create<StructTypeInfo>();
-  info->type_name = type_name;
+  info->type_name = names.type_name;
+  if (!names.holder.empty() && !dtype->origin.instance.empty())
+    info->origin = OriginSeenBy(dtype->origin, names.holder, arena);
   info->is_packed = dtype->is_packed;
   info->is_union = (dtype->kind == DataTypeKind::kUnion);
   info->is_soft = dtype->is_soft;
@@ -229,8 +254,10 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     ShapeHeldElements(fi, arena);
     RecordDeclRange(m, fi);
     if (m.nested_type && !m.nested_type->struct_members.empty()) {
-      fi.nested = BuildStructTypeInfo(m.nested_type, NestedElementWidth(m, ctx),
-                                      NestedLayoutName(m, arena), ctx, arena);
+      fi.nested = BuildStructTypeInfo(
+          m.nested_type, NestedElementWidth(m, ctx),
+          {.type_name = NestedLayoutName(m, arena), .holder = names.holder},
+          ctx, arena);
     }
     info->fields.push_back(fi);
   }
@@ -253,8 +280,9 @@ static uint32_t AggregateTypeWidth(const DataType* dtype, SimContext& ctx) {
 void RegisterTypeLayout(std::string_view name, const DataType* dtype,
                         SimContext& ctx, Arena& arena) {
   if (dtype == nullptr || dtype->struct_members.empty()) return;
-  auto* info = BuildStructTypeInfo(dtype, AggregateTypeWidth(dtype, ctx), name,
-                                   ctx, arena);
+  auto* info =
+      BuildStructTypeInfo(dtype, AggregateTypeWidth(dtype, ctx),
+                          {.type_name = name, .holder = {}}, ctx, arena);
   ctx.RegisterStructType(name, *info);
 }
 
@@ -333,7 +361,10 @@ void RegisterAggregateLayout(std::string_view name, const DataType* dtype,
                              uint32_t width, SimContext& ctx, Arena& arena) {
   if (!dtype || dtype->struct_members.empty()) return;
   if (dtype->packed_dim_left != nullptr) width = MembersWidth(*dtype, ctx);
-  auto* info = BuildStructTypeInfo(dtype, width, name, ctx, arena);
+  const std::string_view kHolder =
+      name.starts_with('@') ? std::string_view{} : name;
+  auto* info = BuildStructTypeInfo(
+      dtype, width, {.type_name = name, .holder = kHolder}, ctx, arena);
   ctx.RegisterStructType(name, *info);
   ctx.SetVariableStructType(name, name);
 }

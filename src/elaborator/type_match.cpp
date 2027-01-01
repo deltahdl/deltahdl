@@ -109,6 +109,11 @@ static bool SameMember(const StructMember& a, const StructMember& b,
                     });
 }
 
+bool OriginsAgree(const TypeOrigin& a, const TypeOrigin& b) {
+  if (a.instance.empty() || b.instance.empty()) return true;
+  return a.instance == b.instance && a.block == b.block;
+}
+
 static bool SameDeclaration(const DataType& a, const DataType& b,
                             const ScopeMap& scope) {
   bool declared = a.kind == DataTypeKind::kEnum ||
@@ -117,7 +122,8 @@ static bool SameDeclaration(const DataType& a, const DataType& b,
   if (!declared) return true;
   if (a.decl_loc.file_id != b.decl_loc.file_id ||
       a.decl_loc.line != b.decl_loc.line ||
-      a.decl_loc.column != b.decl_loc.column)
+      a.decl_loc.column != b.decl_loc.column ||
+      !OriginsAgree(a.origin, b.origin))
     return false;
   return std::equal(a.struct_members.begin(), a.struct_members.end(),
                     b.struct_members.begin(), b.struct_members.end(),
