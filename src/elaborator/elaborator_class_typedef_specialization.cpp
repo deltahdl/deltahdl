@@ -71,14 +71,17 @@ static std::optional<ParameterValue> ValueThatGivesItsType(
   if (HoldsRealValue(type, written.value)) {
     return ConstEvalReal(written.value, written.constants)
         .transform([](double held) {
-          return ParameterValue{.held = held, .width_taken = 0};
+          return ParameterValue{
+              .held = held, .width_taken = 0, .high_words = {}};
         });
   }
   return ConstEvalFull(written.value, written.constants)
       .transform([&type](const ConstVal& folded) {
         const ConstVal kHeld = NormalizeConstVal(
             folded.value, folded.width, type.is_signed || folded.is_signed);
-        return ParameterValue{.held = kHeld.value, .width_taken = kHeld.width};
+        return ParameterValue{.held = kHeld.value,
+                              .width_taken = kHeld.width,
+                              .high_words = folded.high_words};
       });
 }
 
@@ -98,7 +101,8 @@ std::optional<ParameterValue> ValueHeldBy(const DataType& type,
           ? ConstEvalFull(written.value, written.constants)
           : FoldInParamShape(written.value, kShape, written.constants);
   return kFolded.transform([](const ConstVal& held) {
-    return ParameterValue{.held = held.value, .width_taken = 0};
+    return ParameterValue{
+        .held = held.value, .width_taken = 0, .high_words = held.high_words};
   });
 }
 

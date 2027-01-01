@@ -168,6 +168,7 @@ struct DataType {
 struct ParameterValue {
   std::variant<std::int64_t, double> held;
   std::uint32_t width_taken = 0;
+  std::vector<std::uint64_t> high_words = {};
 
   bool operator==(const ParameterValue&) const = default;
 };

@@ -129,4 +129,49 @@ endmodule
                            {14, 15});
 }
 
+TEST(SpecializationArgumentElaboration, ValuesThatDifferAbove64BitsAreTwo) {
+  ExpectUnlikeStructuresAt(R"(class w_t #(logic [127:0] K = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+class s_t #(string S = "");
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  w_t #(128'h1_0000_0000_0000_0005) a;
+  w_t #(128'h1_0000_0000_0000_0005) b;
+  w_t #(128'h2_0000_0000_0000_0005) c;
+  w_t#(128'h1_0000_0000_0000_0005)::u_t v;
+  w_t#(128'h2_0000_0000_0000_0005)::u_t w;
+  s_t #("one_abcdefgh") d;
+  s_t #("one_abcdefgh") e;
+  s_t #("two_abcdefgh") f;
+  s_t#("one_abcdefgh")::u_t x;
+  s_t#("two_abcdefgh")::u_t y;
+  initial begin
+    a = new;
+    b = new;
+    c = new;
+    d = new;
+    e = new;
+    f = new;
+    a.u = b.u;
+    v = a.u;
+    w = c.u;
+    d.u = e.u;
+    x = d.u;
+    y = f.u;
+    a.u = c.u;
+    v = c.u;
+    v = w;
+    d.u = f.u;
+    x = f.u;
+    x = y;
+  end
+endmodule
+)",
+                           {33, 34, 35, 36, 37, 38});
+}
+
 }  // namespace
