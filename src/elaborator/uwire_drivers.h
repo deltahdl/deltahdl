@@ -2,8 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -52,7 +54,12 @@ class UwireDrivers {
     nets_.clear();
     unresolved_.clear();
     every_net_.Clear();
+    paths_.clear();
   }
+
+  void AddPath(std::string path) { paths_.push_back(std::move(path)); }
+
+  [[nodiscard]] bool DrivesPath(const std::string& path) const;
 
   NetDrivers& EveryNet() { return every_net_; }
 
@@ -66,6 +73,7 @@ class UwireDrivers {
   std::unordered_map<std::string_view, std::vector<UwirePath>> nets_;
   std::unordered_map<std::string_view, UnresolvedNettypeNet> unresolved_;
   NetDrivers every_net_;
+  std::vector<std::string> paths_;
 };
 
 using UnitUwireDrivers = std::unordered_map<const void*, UwireDrivers>;

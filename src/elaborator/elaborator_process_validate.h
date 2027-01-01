@@ -13,4 +13,6 @@ void ValidateProcess(RtlirProcessKind kind, ModuleItem* item,
                      const RtlirProcess& proc, DiagEngine& diag,
                      const std::unordered_set<std::string>& task_names);
 
+bool PrefixesOverlap(const std::string& a, const std::string& b);
+
 }  // namespace delta

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -19,6 +20,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_port_binding_internal.h"
+#include "elaborator/elaborator_process_validate.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_drivers.h"
 #include "elaborator/rtlir.h"
@@ -64,6 +66,32 @@ void UwireDrivers::Record(std::string_view name, std::string_view declared,
   diag.ErrorOnce(loc,
                  std::format("uwire '{}' cannot have multiple drivers", name),
                  Subclause("6.6.2"));
+}
+
+static std::string WrittenPath(std::string_view net, const UwirePath& path) {
+  std::string written(net);
+  for (const UwireStep& step : path) {
+    if (!step.member.empty()) {
+      written += std::format(".{}", step.member);
+    } else if (step.lo == step.hi) {
+      written += std::format("[{}]", step.lo);
+    } else {
+      written += std::format("[{}:{}]", step.lo, step.hi);
+    }
+  }
+  return written;
+}
+
+bool UwireDrivers::DrivesPath(const std::string& path) const {
+  const auto kMeets = [&](const std::string& other) {
+    return PrefixesOverlap(path, other);
+  };
+  if (std::ranges::any_of(paths_, kMeets)) return true;
+  return std::ranges::any_of(nets_, [&](const auto& net) {
+    return std::ranges::any_of(net.second, [&](const UwirePath& other) {
+      return kMeets(WrittenPath(net.first, other));
+    });
+  });
 }
 
 UnitUwireCounts CountUnitUwireDrivers(const UnitUwireDrivers& units) {

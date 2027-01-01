@@ -85,4 +85,40 @@ endmodule
   });
 }
 
+TEST(UwireOfAnotherScope, OneDriverOfEachBitIsAccepted) {
+  ExpectEachPrints({
+      {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+interface bus;
+  uwire [3:0] o;
+  uwire p;
+  assign o[3] = 0;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o[2]));
+  m v(.o(b.p));
+  assign b.o[1:0] = 2'b10;
+  initial #1 $display("%b %b", b.o, b.p);
+endmodule
+)",
+       "0110 1\n"},
+      {R"(module m(inout wire o);
+endmodule
+interface bus;
+  uwire o;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o));
+  m v(.o(b.o));
+  assign b.o = 1;
+  initial #1 $display("%b", b.o);
+endmodule
+)",
+       "1\n"},
+  });
+}
+
 }  // namespace

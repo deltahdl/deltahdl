@@ -337,4 +337,117 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(UwireOfAnotherScope, ASecondDriverIsReported) {
+  ExpectEachReported("6.6.2",
+                     {
+                         {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+interface bus;
+  uwire o;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o));
+  m v(.o(b.o));
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 10},
+                         {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+interface bus;
+  uwire o;
+endinterface
+module t;
+  bus b();
+  m u(.o(b.o));
+  assign b.o = 0;
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 10},
+                         {R"(interface bus;
+  uwire o;
+endinterface
+module t;
+  bus b();
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 7},
+                         {R"(module m;
+  uwire o;
+  assign o = 1;
+endmodule
+module t;
+  m b();
+  assign b.o = 0;
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 7},
+                         {R"(module m(output wire o);
+  assign o = 1;
+endmodule
+module n;
+  uwire o;
+  m u(.o(o));
+endmodule
+module t;
+  n b();
+  assign b.o = 0;
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 10},
+                         {R"(module leaf;
+  uwire o;
+endmodule
+module mid;
+  leaf l();
+  assign l.o = 1;
+endmodule
+module t;
+  mid m();
+  assign m.l.o = 0;
+endmodule
+)",
+                          "uwire 'm.l.o' cannot have multiple drivers", 10},
+                         {R"(interface bus;
+  uwire o;
+endinterface
+module m(bus b);
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+module t;
+  bus b();
+  m u(b);
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 6},
+                         {R"(interface bus;
+  uwire struct packed {logic [1:0] hi; logic [1:0] lo;} s;
+  uwire [3:0] o;
+  assign o[3:1] = 0, s.hi = 0;
+endinterface
+module t;
+  bus b();
+  assign b.o[1] = 1;
+  assign b.s.lo = 1;
+endmodule
+)",
+                          "uwire 'b.o' cannot have multiple drivers", 8},
+                         {R"(interface bus;
+  uwire struct packed {logic [1:0] hi; logic [1:0] lo;} s;
+  assign s.hi = 0;
+endinterface
+module t;
+  bus b();
+  assign b.s.hi[0] = 1;
+endmodule
+)",
+                          "uwire 'b.s' cannot have multiple drivers", 7},
+                     });
+}
+
 }  // namespace

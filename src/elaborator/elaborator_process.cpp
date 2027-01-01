@@ -5,6 +5,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -271,7 +272,7 @@ static std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
   return sel;
 }
 
-static bool PrefixesOverlap(const std::string& a, const std::string& b) {
+bool PrefixesOverlap(const std::string& a, const std::string& b) {
   if (a == b) return true;
   auto sa = SplitTrailingSelect(a);
   auto sb = SplitTrailingSelect(b);
@@ -335,6 +336,11 @@ struct DriverTarget {
   const RtlirPortBinding* binding = nullptr;
 };
 
+bool AssignsVariables(const DriverTarget& target) {
+  return target.inst == nullptr ||
+         target.binding->direction == Direction::kOutput;
+}
+
 class ContinuousDrivers {
  public:
   explicit ContinuousDrivers(const RtlirModule& mod) {
@@ -353,7 +359,8 @@ class ContinuousDrivers {
     if (kInstances == children_.end()) return targets;
     for (const RtlirModuleInst* inst : kInstances->second) {
       for (const RtlirPortBinding& binding : inst->port_bindings) {
-        if (binding.direction == Direction::kOutput &&
+        if ((binding.direction == Direction::kOutput ||
+             binding.direction == Direction::kInout) &&
             binding.connection != nullptr)
           AddParts({binding.connection, inst, &binding}, targets);
       }
@@ -392,8 +399,9 @@ static void CollectProcessLhsInfo(const ModuleDecl* decl,
       drivers.procs.push_back(MakeProcInfo(item, func_map, prefix_of));
     }
     for (const DriverTarget& target : continuous.Of(item)) {
-      if (target.inst != nullptr &&
-          target.expr->kind == ExprKind::kIdentifier) {
+      if (!AssignsVariables(target) ||
+          (target.inst != nullptr &&
+           target.expr->kind == ExprKind::kIdentifier)) {
         continue;
       }
       std::string prefix = prefix_of(target.expr);
@@ -500,13 +508,23 @@ struct ContTarget {
   std::string written;
 };
 
+struct UwireDriver {
+  std::string path;
+  std::string name;
+  SourceLoc loc;
+  std::vector<ScopeOnPath> through;
+};
+
+using DrivesPathIn =
+    std::function<bool(const RtlirModule& mod, const std::string& path)>;
+
 struct DriverTargets {
   std::vector<ContTarget> conts;
   std::unordered_set<std::string> proc_prefixes;
 };
 
 using NetTest =
-    std::function<bool(const Expr* target, std::string_view root, SourceLoc)>;
+    std::function<bool(const DriverTarget&, std::string_view root, SourceLoc)>;
 
 static void CollectAggregateDriverTargets(const ModuleDecl* decl,
                                           const ContinuousDrivers& continuous,
@@ -517,18 +535,19 @@ static void CollectAggregateDriverTargets(const ModuleDecl* decl,
     return names.DriverPrefix(target);
   };
   for (const auto* item : decl->items) {
-    for (const auto& [target, kInst, kBinding] : continuous.Of(item)) {
-      std::string written = names.WrittenPrefix(target);
+    for (const DriverTarget& target : continuous.Of(item)) {
+      std::string written = names.WrittenPrefix(target.expr);
       if (written.empty() || reaches_net(target,
                                          std::string_view(written).substr(
                                              0, written.find_first_of(".[")),
                                          item->loc)) {
         continue;
       }
+      if (!AssignsVariables(target)) continue;
       bool aggregate = written.find('.') != std::string::npos ||
                        written.find('[') != std::string::npos;
       out.conts.push_back(
-          {kPrefixOf(target), aggregate, item->loc, std::move(written)});
+          {kPrefixOf(target.expr), aggregate, item->loc, std::move(written)});
     }
     if (item->kind == ModuleItemKind::kInitialBlock ||
         item->kind == ModuleItemKind::kAlwaysBlock ||
@@ -655,6 +674,36 @@ static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
   return nets;
 }
 
+static UwireDriver DriverOfUwire(const ReachedObject& net, const Expr* target,
+                                 const ClassPropertyDriverNames& names,
+                                 SourceLoc loc) {
+  std::string name = names.WrittenPrefix(net.whole);
+  std::string path = net.path + names.WrittenPrefix(target).substr(name.size());
+  return {std::move(path), std::move(name), loc, net.through};
+}
+
+static void CheckUwiresOfOtherScopes(const std::vector<UwireDriver>& drivers,
+                                     const DrivesPathIn& drives_path_in,
+                                     DiagEngine& diag) {
+  for (size_t i = 0; i < drivers.size(); ++i) {
+    const UwireDriver& driver = drivers[i];
+    const bool kMeetsInside = std::ranges::any_of(
+        driver.through | std::views::drop(1), [&](const ScopeOnPath& scope) {
+          return drives_path_in(*scope.mod,
+                                driver.path.substr(scope.path_from));
+        });
+    const bool kMeetsBeside = std::ranges::any_of(
+        drivers | std::views::take(i), [&](const UwireDriver& earlier) {
+          return PrefixesOverlap(earlier.path, driver.path);
+        });
+    if (!kMeetsInside && !kMeetsBeside) continue;
+    diag.ErrorOnce(
+        driver.loc,
+        std::format("uwire '{}' cannot have multiple drivers", driver.name),
+        Subclause("6.6.2"));
+  }
+}
+
 const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port,
                                                bool is_of_this_module) const {
   std::string_view name = port.interface_type_name;
@@ -686,15 +735,28 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
       {*unit_, scope, [&](const RtlirModule& holder, const RtlirPort& port) {
          return InterfaceOfPort(port, &holder == mod);
        }});
-  const NetTest kReachesNet = [&](const Expr* target, std::string_view root,
-                                  SourceLoc loc) {
+  std::vector<UwireDriver> uwires;
+  const NetTest kReachesNet = [&](const DriverTarget& target,
+                                  std::string_view root, SourceLoc loc) {
     if (kNets.contains(std::string(root)) || RootNamesNet(root, loc))
       return true;
-    const std::optional<ReachedObject> kObject = finder.Find(target);
+    const std::optional<ReachedObject> kObject = finder.Find(target.expr);
+    if (kObject && kObject->net == NetType::kUwire &&
+        (target.inst == nullptr ||
+         DrivesOutward(*target.inst, *target.binding)))
+      uwires.push_back(DriverOfUwire(*kObject, target.expr, names, loc));
     return kObject && kObject->net;
   };
   CollectAggregateDriverTargets(decl, ContinuousDrivers(*mod), names,
                                 kReachesNet, targets);
+  CheckUwiresOfOtherScopes(
+      uwires,
+      [&](const RtlirModule& inside, const std::string& path) {
+        return module_scope_names_[&inside].uwire_drivers.DrivesPath(path);
+      },
+      diag_);
+  for (UwireDriver& driver : uwires)
+    uwire_drivers_.AddPath(std::move(driver.path));
   CheckOverlappingContTargets(targets.conts, diag_);
   CheckContProcElementMix(targets.conts, targets.proc_prefixes, diag_);
   CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names),

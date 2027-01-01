@@ -560,14 +560,34 @@ static NetParts PartsBehindPort(const RtlirPort& port,
   return {{port.name, port.name, {0, width}}};
 }
 
+static const RtlirPort& ConnectedPort(const RtlirModuleInst& inst,
+                                      const RtlirPortBinding& binding) {
+  return *std::ranges::find_if(inst.resolved->ports,
+                               [&](const RtlirPort& port) {
+                                 return port.name == binding.port_name &&
+                                        port.port_expr == binding.port_expr;
+                               });
+}
+
+bool Elaborator::DrivesOutward(const RtlirModuleInst& inst,
+                               const RtlirPortBinding& binding) {
+  const RtlirPort& port = ConnectedPort(inst, binding);
+  const NetDrivers& inside =
+      module_scope_names_[inst.resolved].uwire_drivers.EveryNet();
+  return port.net_type != NetType::kNone &&
+         !inside.DrivenBitsOf(PartsBehindPort(port, inside)).empty();
+}
+
+static void AddPathsOf(const NetParts& nets, UwireDrivers& drivers) {
+  for (const NetPart& part : nets) {
+    if (drivers.Declares(part.net)) drivers.AddPath(std::string(part.net));
+  }
+}
+
 void Elaborator::DriveNetsThroughPort(const RtlirPortBinding& binding,
                                       const InstanceDrivers& from,
                                       RtlirModule& mod) {
-  const RtlirPort& port = *std::ranges::find_if(
-      from.inst.resolved->ports, [&](const RtlirPort& each) {
-        return each.name == binding.port_name &&
-               each.port_expr == binding.port_expr;
-      });
+  const RtlirPort& port = ConnectedPort(from.inst, binding);
   if (port.net_type == NetType::kNone || binding.direction == Direction::kInput)
     return;
   const std::optional<NetParts> kOutside =
@@ -590,6 +610,7 @@ void Elaborator::DriveNetsThroughPort(const RtlirPortBinding& binding,
   }
   for (const NetPart& part : *kOutside)
     JoinUwire(drivers, part, from.inst.item->loc, mod, diag_);
+  if (!all_driven.empty()) AddPathsOf(*kOutside, uwire_drivers_);
 }
 
 void Elaborator::CheckInstanceConnections(

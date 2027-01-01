@@ -479,6 +479,8 @@ class Elaborator : public ElaboratorClassRules {
   };
 
   NetNaming NamingIn(const RtlirModule& mod) const;
+  bool DrivesOutward(const RtlirModuleInst& inst,
+                     const RtlirPortBinding& binding);
   void DriveNetsThroughPort(const RtlirPortBinding& binding,
                             const InstanceDrivers& from, RtlirModule& mod);
 
