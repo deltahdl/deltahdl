@@ -737,4 +737,29 @@ TEST(CheckerDollarActualRun, DISABLED_ADefaultInAnEmptySlotRunsLikeTheLiteral) {
       "  dfl u(a, b, , clk);\n");
 }
 
+TEST(CheckerInstanceScheduling, ASequenceFormalTakesABooleanExpression) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(checker c(logic clk, sequence s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
+module t; logic clk = 0, a = 1; sequence s; a; endsequence initial begin #5 clk = 1; #1 $finish(0); end c u(clk, a); endmodule
+)",
+          f),
+      "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(CheckerInstanceScheduling,
+     DISABLED_ASequenceFormalTakesANamedSequenceByName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(checker c(logic clk, sequence s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
+module t; logic clk = 0, a = 1; sequence s; a; endsequence initial begin #5 clk = 1; #1 $finish(0); end c u(.clk(clk), .s(s)); endmodule
+)",
+          f),
+      "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

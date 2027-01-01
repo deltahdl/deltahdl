@@ -652,4 +652,34 @@ bind t c u(.clk(clk), .v(a));
                             "bind refers to unknown module 'c'", 9, "23.3.2"));
 }
 
+TEST(BindDirectiveElaboration, AFormalConnectedTwiceInABindIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v); endchecker
+  logic clk = 0, a = 1; endmodule
+bind t c u(.clk(clk), .clk(a), .v(a));
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "port 'clk' of module 'c' is connected more than once", 4, "23.3.2.2"));
+}
+
+TEST(BindDirectiveElaboration,
+     DISABLED_AFormalLeftWithoutActualInABindIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v); endchecker
+  logic clk = 0, a = 1; endmodule
+bind t c u(.clk(clk));
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the checker instance gives no actual to the "
+                            "formal 'v', which has no default",
+                            4, "17.3"));
+}
+
 }  // namespace

@@ -467,4 +467,118 @@ bind t c u2(.clk(clk), .v(a));
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(BoundCheckerRun, ALeftOutActualTakesTheFormalsDefault) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  checker c(logic clk, integer v = 7); a1: assert property (@(posedge clk) v == 7) $display("pass"); else $display("fail"); endchecker
+  logic clk = 0; initial begin #5 clk = 1; #1 $finish(0); end endmodule
+bind t c u(.clk(clk));
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, AProgramTakesAWildcardConnection) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(program p(input logic v, input logic d = 1); initial begin #1 $display("v=%b d=%b", v, d); #10; end endprogram
+module t; logic v = 1; initial #5 $finish(0); endmodule
+bind t p u(.*);
+)",
+          f),
+      "v=1 d=1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, AnEventFormalTakesTheTargetsEvent) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module cpu;
+  checker k(event e, logic a); a1: assert property (@(e) a) $display("pass"); else $display("fail"); endchecker
+  logic a = 1;
+  event ev;
+  initial begin #5 -> ev; #1 $finish(0); end
+endmodule
+module t; cpu c(); endmodule
+bind cpu k u(ev, a);
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, DISABLED_AFormalTakesTheTargetsSequenceByName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  checker c(logic clk, sequence s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
+  logic clk = 0, a = 1; sequence s; a; endsequence initial begin #5 clk = 1; #1 $finish(0); end endmodule
+bind t c u(.clk(clk), .s(s));
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, DISABLED_AFormalTakesTheTargetsSequenceInOrder) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module cpu;
+  checker k(logic clk, sequence s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
+  logic clk = 0;
+  sequence s; clk; endsequence
+  initial begin #5 clk = 1; #1 $finish(0); end
+endmodule
+module t; cpu c(); endmodule
+bind cpu k u(clk, s);
+)",
+                       f),
+            "fail\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, DISABLED_AFormalTakesTheTargetsProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module cpu;
+  checker k(logic clk, property s); a1: assert property (@(posedge clk) s) $display("pass"); else $display("fail"); endchecker
+  logic clk = 0;
+  property s; clk; endproperty
+  initial begin #5 clk = 1; #1 $finish(0); end
+endmodule
+module t; cpu c(); endmodule
+bind cpu k u(clk, s);
+)",
+                       f),
+            "fail\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, DISABLED_AnEventFormalTakesTheTargetsClockingBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module cpu;
+  checker k(event e, logic a); a1: assert property (@(e) a) $display("pass"); else $display("fail"); endchecker
+  logic clk = 0, a = 1;
+  clocking cb @(posedge clk); endclocking
+  initial begin #5 clk = 1; #1 $finish(0); end
+endmodule
+module t; cpu c(); endmodule
+bind cpu k u(cb, a);
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(BoundCheckerRun, DISABLED_ACheckerNamedWithItsPackageIsBound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  checker c(logic clk, logic v); a1: assert property (@(posedge clk) v) $display("pass"); else $display("fail"); endchecker
+endpackage
+module t; logic clk = 0, a = 1; initial begin #5 clk = 1; #1 $finish(0); end endmodule
+bind t p::c u(.clk(clk), .v(a));
+)",
+                       f),
+            "pass\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
