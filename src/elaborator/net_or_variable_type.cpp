@@ -56,7 +56,7 @@ std::optional<DeclaredValue> NetOrVariableValue(const RtlirModule& mod,
                         var->is_signed);
   }
   auto port = std::ranges::find_if(mod.ports, [&](const RtlirPort& each) {
-    return each.name == declared || PortSelectsFrom(each, declared);
+    return each.Declares(declared) || PortSelectsFrom(each, declared);
   });
   if (port == mod.ports.end() || port->is_interface_port) return std::nullopt;
   return PortValue(*port, *mod.decl);

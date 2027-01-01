@@ -81,7 +81,8 @@ void AdoptExpressionType(DataType& dt, const std::optional<DataType>& type,
 static std::optional<DataType> ModuleValueType(std::string_view name,
                                                const TypeRefScope& scope) {
   const auto& ports = scope.decl->ports;
-  auto port = std::ranges::find(ports, name, &PortDecl::name);
+  auto port = std::ranges::find_if(
+      ports, [&](const PortDecl& each) { return each.Declares(name); });
   if (port != ports.end()) return port->data_type;
   const ModuleItem* item = ItemNamed(scope.decl->items, name);
   if (item == nullptr || !PrecedesInText(item->loc, scope.reference)) {

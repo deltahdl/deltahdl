@@ -13,6 +13,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "fixture_elaborator.h"
+#include "helpers_designs_reported.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -605,6 +606,17 @@ TEST(EnumerationTypeReferenceElaborator, AnotherEnumerationNeedsACast) {
                             "value of enum type 'other' assigned to enum "
                             "variable of type 't1' without cast",
                             LineHolding(kSource, "initial"), "6.19.3"));
+}
+
+TEST(TypeOfAPortsOutsideName, IsOfNoSignal) {
+  ExpectEachReported("23.9", {
+                                 {R"(module mid(.w(x));
+  input [7:0] x;
+  var type(w) y;
+endmodule
+)",
+                                  "reference to unresolved identifier 'w'", 3},
+                             });
 }
 
 }  // namespace

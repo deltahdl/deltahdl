@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_designs_printing.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -779,6 +780,27 @@ TEST(EnumerationTypeReferenceSim, AHeadersDefaultGivesItsObjectsTheMethods) {
     EXPECT_EQ(RunCapture(kSrc, f), "B 3 2\nQ 4 2\n");
     EXPECT_FALSE(f.diag.HasErrors());
   }
+}
+
+TEST(TypeOfAPortsOutsideName, IsOfTheItemOutsideTheModule) {
+  ExpectEachPrints({
+      {R"(package p;
+  logic [3:0] w = 7;
+endpackage
+logic [7:0] v;
+module mid(.w(x), .v(y));
+  import p::*;
+  input x, y;
+  var type(w) a;
+  var type(v) b;
+  initial #1 $display("%0d %0d %0d %0d", $bits(w), $bits(a), $bits(b), $bits(x));
+endmodule
+module t;
+  mid m(.w(1'b1), .v(1'b0));
+endmodule
+)",
+       "4 4 8 1\n"},
+  });
 }
 
 }  // namespace

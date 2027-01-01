@@ -235,6 +235,7 @@ void ValueScopes::DeclareModule(const ModuleDecl& decl,
   const bool kIsChecker = decl.decl_kind == ModuleDeclKind::kChecker;
   for (const auto* ports : {&decl.ports, &decl.port_expr_objects}) {
     for (const PortDecl& port : *ports) {
+      if (port.is_explicit_named) continue;
       DeclareData(port.name, port.data_type, port.unpacked_dims, scope);
       scope.names[port.name].is_variable = !kIsChecker;
       scope.names[port.name].is_checker_formal = kIsChecker;
