@@ -338,6 +338,31 @@ endmodule
       "25.9"));
 }
 
+TEST(TypeArgumentKindsElaboration, AMemberOfAPortLeftUnconnectedIsNotJudged) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct { int a; } u_t;
+interface a_if;
+  parameter type T = u_t;
+  T v;
+endinterface
+module m(a_if p);
+  u_t z;
+  initial p.v = z;
+endmodule
+module t;
+  a_if x();
+  m i(x);
+  m j();
+endmodule
+)",
+               f, "t");
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'p' of module 'm' cannot be left unconnected", 13,
+      "23.3.3.4"));
+}
+
 TEST(TypeArgumentKindsElaboration,
      UnionsMailboxesAndUntypedValuesAreToldApart) {
   ExpectUnlikeStructuresAt(R"(typedef union { int a; byte b; } u_t;
