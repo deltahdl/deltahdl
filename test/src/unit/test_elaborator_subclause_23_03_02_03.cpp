@@ -592,4 +592,49 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(ImplicitNamedConnectionRules, APortOfTheModuleIsComparedLikeAnySignal) {
+  ElabFixture f;
+  ElaborateSrc(R"(module narrow(input wire [3:0] n);
+endmodule
+module whole(input var int n);
+endmodule
+module plain(input wire logic signed [7:0] n);
+endmodule
+module mid(input wire [7:0] n);
+  plain ok(.n(n));
+  wire [7:0] same = n;
+  narrow u(.*);
+  plain v(.n);
+endmodule
+module low(input var integer n);
+  wire w;
+  integer k;
+  whole u(.*);
+endmodule
+module t;
+  wire [7:0] a = 3;
+  integer b = 3;
+  mid m(.n(a));
+  low l(.n(b));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "implicit .* port connection '.n' requires equivalent data "
+                    "types (port width 4, signal width 8)",
+                    10, "23.3.2.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit named port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      11, "23.3.2.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "implicit .* port connection '.n' requires equivalent data types (the "
+      "port and the signal differ in signing or in their number of states)",
+      16, "23.3.2.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 }  // namespace

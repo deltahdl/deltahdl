@@ -35,6 +35,9 @@ static std::string_view SignalNettypeName(std::string_view name,
       return n.is_user_nettype ? n.nettype_name : std::string_view{};
     }
   }
+  for (const RtlirPort& port : mod->ports) {
+    if (port.name == name) return port.nettype_name;
+  }
   return {};
 }
 

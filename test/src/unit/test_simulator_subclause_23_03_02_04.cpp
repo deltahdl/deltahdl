@@ -456,4 +456,27 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(WildcardConnectionRun, APortOfTheModuleIsPassedOnToOneOfItsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          R"(module leaf(input var int a, input wire logic [7:0] b, input wire integer k);
+  initial #1 $display("%0d %0d %0d", a, b, k);
+endmodule
+module mid(input var int a, input wire [7:0] b, input wire logic signed [31:0] k);
+  leaf u(.*);
+  leaf v(.a, .b, .k);
+endmodule
+module t;
+  int a = -3;
+  logic [7:0] b = 250;
+  integer k = -5;
+  mid m(a, b, k);
+endmodule
+)",
+          f),
+      "-3 250 -5\n-3 250 -5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

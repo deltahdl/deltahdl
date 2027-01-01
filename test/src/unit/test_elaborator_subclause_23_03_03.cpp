@@ -402,4 +402,41 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
+TEST(PortConnectionRulesElaboration, APortOfAnotherNettypeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype int ni;
+nettype int mi;
+module other(input mi n);
+endmodule
+module four(input var integer n);
+endmodule
+module both(inout wire logic signed [31:0] n);
+endmodule
+module mid(input ni n);
+  other a(.n(n));
+  four b(.n(n));
+  both c(.n(n));
+endmodule
+module t;
+  ni s;
+  assign s = 3;
+  mid m(s);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' connects user-defined nettype 'mi' on "
+                            "the instance side to non-matching nettype 'ni'",
+                            10, "23.3.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'ni' to a "
+                            "connection whose data type does not match it",
+                            11, "23.3.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "user-defined nettype signal 'n' cannot connect to inout port 'n'", 12,
+      "23.3.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 }  // namespace

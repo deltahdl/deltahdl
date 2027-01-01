@@ -486,4 +486,29 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NettypePortRun, APortOfANettypeIsPassedOn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype int ni;
+module c(input ni n);
+  initial #1 $display("%0d", n);
+endmodule
+module d(input var int k);
+  initial #2 $display("%0d", k);
+endmodule
+module mid(input ni n, input ni k);
+  c u(.*);
+  d v(.k);
+endmodule
+module t;
+  ni a, b;
+  assign a = 3;
+  assign b = -3;
+  mid m(a, b);
+endmodule
+)",
+                       f),
+            "3\n-3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -312,6 +312,10 @@ static std::optional<ConnectedShape> InterfaceArrayShape(
   return InterfacePortArrayShape(connection->text, parent);
 }
 
+static bool IsASignalOfItsModule(const RtlirPort& port) {
+  return port.has_data_type && !port.is_interface_port && !port.is_interconnect;
+}
+
 static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
                                                       const RtlirModule* mod) {
   for (const auto& var : mod->variables) {
@@ -322,6 +326,11 @@ static std::optional<SignalSigning> FindSignalSigning(std::string_view name,
     if (net.name == name)
       return SignalSigning{net.is_signed, net.is_4state,
                            IsRealType(net.data_kind)};
+  }
+  for (const RtlirPort& port : mod->ports) {
+    if (port.name == name && IsASignalOfItsModule(port))
+      return SignalSigning{port.is_signed, port.is_4state,
+                           IsRealType(port.data_kind)};
   }
   return std::nullopt;
 }
