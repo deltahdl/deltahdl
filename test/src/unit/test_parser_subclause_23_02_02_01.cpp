@@ -431,4 +431,20 @@ TEST(NonAnsiInterconnectPorts, AnUnsignedAnsiInterconnectPortIsAccepted) {
   EXPECT_FALSE(r.has_errors);
 }
 
+TEST(NonAnsiStylePortDeclarations, ANameBehindAnExplicitPortIsDeclaredOnce) {
+  auto r = Parse(R"(module m(.a(a));
+  input a;
+  input a;
+endmodule
+module n(.p(x));
+  input x;
+  output x;
+endmodule
+)");
+  EXPECT_TRUE(ReportedError(r.diags, "duplicate port declaration for 'a'", 3,
+                            "23.2.2.1"));
+  EXPECT_TRUE(ReportedError(r.diags, "duplicate port declaration for 'x'", 7,
+                            "23.2.2.1"));
+}
+
 }  // namespace

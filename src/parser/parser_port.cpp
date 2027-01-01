@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <string_view>
@@ -25,6 +26,12 @@ static void ResolvePortDefaults(PortDecl& port, const PortDecl* prev,
                                 bool is_checker);
 
 struct ParserPortHelpers {
+  static void ReportRepeatedPortDecl(Parser& p, SourceLoc loc,
+                                     std::string_view name) {
+    p.diag_.Error(loc, std::format("duplicate port declaration for '{}'", name),
+                  Subclause("23.2.2.1"));
+  }
+
   static void ApplyNonAnsiPortDecl(Parser& p, ModuleDecl& mod,
                                    const PortDecl& shape) {
     auto loc = p.CurrentLoc();
@@ -35,13 +42,10 @@ struct ParserPortHelpers {
     mod.items_above_ports = mod.items.size();
     bool found = false;
     for (auto& port : mod.ports) {
-      if (port.name != name) continue;
+      if (port.is_explicit_named || port.name != name) continue;
 
-      if (!found && port.direction != Direction::kNone) {
-        p.diag_.Error(loc,
-                      std::format("duplicate port declaration for '{}'", name),
-                      Subclause("23.2.2.1"));
-      }
+      if (!found && port.direction != Direction::kNone)
+        ReportRepeatedPortDecl(p, loc, name);
       found = true;
       port.direction = shape.direction;
       port.data_type = shape.data_type;
@@ -52,6 +56,10 @@ struct ParserPortHelpers {
       port.declared_at = loc;
     }
     if (found) return;
+    if (std::ranges::contains(mod.port_expr_objects, name, &PortDecl::name)) {
+      ReportRepeatedPortDecl(p, loc, name);
+      return;
+    }
     PortDecl np = shape;
     np.name = name;
     np.unpacked_dims = std::move(dims);
