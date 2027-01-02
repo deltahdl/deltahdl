@@ -36,12 +36,24 @@ TEST(InterfaceModport, ModuleWithNamedInterfacePortAndModportElaborates) {
              "  modport master(output data);\n"
              "endinterface\n"
              "module m(bus.master b);\n"
+             "endmodule\n"
+             "module top;\n"
+             "  bus i();\n"
+             "  m u(i);\n"
              "endmodule\n"));
 }
 
 TEST(InterfaceModport, ModuleWithGenericInterfacePortAndModportElaborates) {
   EXPECT_TRUE(
-      ElabOk("module m(interface.master b);\n"
+      ElabOk("interface bus;\n"
+             "  logic data;\n"
+             "  modport master(output data);\n"
+             "endinterface\n"
+             "module m(interface.master b);\n"
+             "endmodule\n"
+             "module top;\n"
+             "  bus i();\n"
+             "  m u(.b(i));\n"
              "endmodule\n"));
 }
 
@@ -146,8 +158,12 @@ TEST(InterfaceModportAccess, ListedMemberIsAccessibleThroughModport) {
       "module child(bus.master b);\n"
       "  logic x;\n"
       "  always @(*) x = b.status;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  bus i();\n"
+      "  child u(i);\n"
       "endmodule\n",
-      f, "child");
+      f, "top");
   EXPECT_FALSE(f.has_errors);
 }
 
@@ -179,8 +195,12 @@ TEST(InterfaceModportAccess, ListedNetMemberIsAccessibleThroughModport) {
       "module child(bus.master b);\n"
       "  logic x;\n"
       "  always @(*) x = b.status;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  bus i();\n"
+      "  child u(i);\n"
       "endmodule\n",
-      f, "child");
+      f, "top");
   EXPECT_FALSE(f.has_errors);
 }
 
@@ -226,8 +246,12 @@ TEST(InterfaceDefaultAccess, ModportlessInterfacePortPermitsNetMemberAccess) {
       "module child(bus b);\n"
       "  logic x;\n"
       "  always @(*) x = b.status;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  bus i();\n"
+      "  child u(i);\n"
       "endmodule\n",
-      f, "child");
+      f, "top");
   EXPECT_FALSE(f.has_errors);
 }
 
@@ -240,8 +264,13 @@ TEST(InterfaceDefaultAccess, ModportlessInterfacePortPermitsMemberAccess) {
       "module memMod(simple_bus a);\n"
       "  logic avail;\n"
       "  always @(posedge a.clk) a.gnt <= a.req & avail;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic clk = 0;\n"
+      "  simple_bus b(clk);\n"
+      "  memMod m(b);\n"
       "endmodule\n",
-      f, "memMod");
+      f, "top");
   EXPECT_FALSE(f.has_errors);
 }
 

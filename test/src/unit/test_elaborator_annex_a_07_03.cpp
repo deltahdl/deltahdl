@@ -154,12 +154,16 @@ TEST(SpecifyTerminalElaboration, InterfacePortFormElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "interface Bus;\n"
-      "  logic a, x;\n"
+      "  wire a, x;\n"
       "endinterface\n"
       "module m(Bus bus);\n"
       "  specify\n"
       "    (bus.a => bus.x) = 5;\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  m u(b);\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -289,8 +293,20 @@ TEST(SpecifyTerminalElaboration, ADestinationThatIsNoOutputIsRejected) {
   ExpectNoInterfaceSignal(
       kBus + PathIn(kHead + " Bus bi();", "(i => bi.b) = 5;"),
       "module path destination 'bi.b'");
-  EXPECT_TRUE(ElaboratesClean(
-      kBus + PathIn("module m(input i, Bus p);", "(i => p.b) = 5;")));
+  EXPECT_TRUE(
+      ElaboratesClean("interface Bus;\n"
+                      "  wire a, b;\n"
+                      "endinterface\n"
+                      "module m(input i, Bus p);\n"
+                      "  specify\n"
+                      "    (i => p.b) = 5;\n"
+                      "  endspecify\n"
+                      "endmodule\n"
+                      "module top;\n"
+                      "  Bus b();\n"
+                      "  wire i;\n"
+                      "  m u(i, b);\n"
+                      "endmodule\n"));
 }
 
 TEST(SpecifyTerminalElaboration, AMemberOfAStructurePortIsNoTerminal) {
@@ -317,14 +333,36 @@ const char* const kEveryKindOfMember =
     "  modport mp(input v, import t);\n"
     "endinterface\n";
 
-TEST(SpecifyTerminalElaboration, EachNetVariableAndPortOfAnInterfaceIsOne) {
+TEST(SpecifyTerminalElaboration, EachNetAndPortOfAnInterfaceIsOne) {
   const std::string kHead =
       std::string(kEveryKindOfMember) + "module m(Bus p, output o);";
-  for (const char* name : {"e", "c", "d", "w", "v", "n", "j"}) {
-    EXPECT_TRUE(ElaboratesClean(
-        PathIn(kHead, "(p." + std::string(name) + " => o) = 5;")))
-        << name;
-  }
+  EXPECT_TRUE(
+      ElaboratesClean("interface Sub(input x);\n"
+                      "endinterface\n"
+                      "interface Bus(e, {c, d}, f);\n"
+                      "  input e, c, d;\n"
+                      "  output f;\n"
+                      "  wire w;\n"
+                      "  logic v;\n"
+                      "  assign n = v;\n"
+                      "  Sub s(j);\n"
+                      "endinterface\n"
+                      "module m(Bus p, output o);\n"
+                      "  specify\n"
+                      "    (p.e => o) = 5;\n"
+                      "    (p.c => o) = 5;\n"
+                      "    (p.d => o) = 5;\n"
+                      "    (p.f => o) = 5;\n"
+                      "    (p.w => o) = 5;\n"
+                      "    (p.n => o) = 5;\n"
+                      "    (p.j => o) = 5;\n"
+                      "  endspecify\n"
+                      "endmodule\n"
+                      "module top;\n"
+                      "  Bus b();\n"
+                      "  wire o;\n"
+                      "  m u(b, o);\n"
+                      "endmodule\n"));
   for (const char* name : {"t", "s", "zz"}) {
     const std::string kTerminal = "p." + std::string(name);
     ExpectNoInterfaceSignal(PathIn(kHead, "(" + kTerminal + " => o) = 5;"),
@@ -335,7 +373,23 @@ TEST(SpecifyTerminalElaboration, EachNetVariableAndPortOfAnInterfaceIsOne) {
 TEST(SpecifyTerminalElaboration, OnlyTheSignalsAModportListsAreTerminals) {
   const std::string kHead =
       std::string(kEveryKindOfMember) + "module m(Bus.mp p, output o);";
-  EXPECT_TRUE(ElaboratesClean(PathIn(kHead, "(p.v => o) = 5;")));
+  EXPECT_TRUE(
+      ElaboratesClean("interface Bus;\n"
+                      "  wire w, x;\n"
+                      "  function void t();\n"
+                      "  endfunction\n"
+                      "  modport mp(input w, import t);\n"
+                      "endinterface\n"
+                      "module m(Bus.mp p, output o);\n"
+                      "  specify\n"
+                      "    (p.w => o) = 5;\n"
+                      "  endspecify\n"
+                      "endmodule\n"
+                      "module top;\n"
+                      "  Bus b();\n"
+                      "  wire o;\n"
+                      "  m u(b, o);\n"
+                      "endmodule\n"));
   for (const char* name : {"w", "t"}) {
     const std::string kTerminal = "p." + std::string(name);
     ExpectNoInterfaceSignal(PathIn(kHead, "(" + kTerminal + " => o) = 5;"),

@@ -27,8 +27,13 @@ TEST(InterfaceNamedBundle, ModuleWithInterfacePortElaborates) {
       "module memMod(simple_bus a);\n"
       "  logic avail;\n"
       "  always @(posedge a.clk) a.gnt <= a.req & avail;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  logic clk = 0;\n"
+      "  simple_bus b(clk);\n"
+      "  memMod m(b);\n"
       "endmodule\n",
-      f, "memMod");
+      f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
 }

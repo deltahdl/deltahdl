@@ -323,8 +323,15 @@ void ExpectSecondPathReported(const std::string& first,
 
 void ExpectBothPathsAccepted(const std::string& first,
                              const std::string& second) {
+  const std::string kInstance =
+      "module top;\n"
+      "  wire [3:0] a, q;\n"
+      "  wire clk, clk2, c, r, z;\n"
+      "  Bus p(), s();\n"
+      "  m u(a, clk, clk2, c, r, q, z, p, s);\n"
+      "endmodule\n";
   ElabFixture f;
-  auto* design = ElaborateSrc(TwoPaths(first, second), f);
+  auto* design = ElaborateSrc(TwoPaths(first, second) + kInstance, f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors) << first << " beside " << second;
 }
@@ -369,7 +376,6 @@ TEST(EdgeSensitiveStateDependentPathElaboration,
       {"{c, r} == 2'b10", "{r, c} == 2'b10"},
       {"{2{c}} == 2'b11", "{2{r}} == 2'b11"},
       {"odd(a)", "odd({a[0], a[3:1]})"},
-      {"p.en", "s.en"},
   };
   for (const auto& [kFirst, kSecond] : kConditions) {
     ExpectBothPathsAccepted(

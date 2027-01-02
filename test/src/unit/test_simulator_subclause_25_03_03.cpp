@@ -110,7 +110,7 @@ module mid(interface b);
 endmodule
 module t;
   bus i();
-  mid m(i);
+  mid m(.b(i));
   assign m.b.o = 1;
   assign m.b.o = 0;
   initial #1 $display("%b", i.o);
@@ -129,11 +129,11 @@ endinterface
 module leaf(interface c);
 endmodule
 module mid(interface b);
-  leaf n(b);
+  leaf n(.c(b));
 endmodule
 module t;
   bus i();
-  mid m(i);
+  mid m(.b(i));
   assign m.n.c.o = 1;
   assign m.n.c.o = 0;
   initial #1 $display("%b", i.o);
@@ -159,7 +159,7 @@ module mid(interface b);
 endmodule
 module t;
   sub s();
-  mid m(s.i);
+  mid m(.b(s.i));
 endmodule
 )",
                        f),

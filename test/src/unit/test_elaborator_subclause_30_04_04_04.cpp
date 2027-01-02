@@ -210,7 +210,7 @@ TEST(IfnoneConditionElaboration,
 
 std::string IfnoneBeside(const std::string& ifnone_path,
                          const std::string& unconditional_path) {
-  return "interface Bus; logic en; endinterface\n"
+  return "interface Bus; wire en; endinterface\n"
          "module m #(parameter P = 1)(input [1:0] a, b, output [1:0] y,\n"
          "    output z, Bus p, Bus s);\n"
          "  specparam S = P;\n"
@@ -222,6 +222,12 @@ std::string IfnoneBeside(const std::string& ifnone_path,
          unconditional_path +
          " = 2;\n"
          "  endspecify\n"
+         "endmodule\n"
+         "module top;\n"
+         "  wire [1:0] a, b, y;\n"
+         "  wire z;\n"
+         "  Bus p(), s();\n"
+         "  m u(a, b, y, z, p, s);\n"
          "endmodule\n";
 }
 

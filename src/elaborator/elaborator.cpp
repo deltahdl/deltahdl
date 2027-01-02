@@ -415,6 +415,19 @@ void Elaborator::RunPreElaborationValidations() {
   ValidateSpecifyBlocks();
 }
 
+static void ReportInterfacePortsOfTop(const RtlirModule& top,
+                                      DiagEngine& diag) {
+  if (top.decl->decl_kind == ModuleDeclKind::kChecker) return;
+  for (const RtlirPort& port : top.ports) {
+    if (!port.is_interface_port) continue;
+    diag.Error(port.loc,
+               std::format("interface port '{}' of module '{}' cannot be left "
+                           "unconnected",
+                           port.name, top.name),
+               Subclause("23.3.3.4"));
+  }
+}
+
 void Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
                                      RtlirDesign* design) {
   for (auto* mod_decl : top_decls) {
@@ -437,6 +450,7 @@ void Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
         mod_decl, &kUnitScope);
     pending_type_param_types_ = std::move(applied_type_params.written);
     auto* top = ElaborateModule(mod_decl, top_params);
+    ReportInterfacePortsOfTop(*top, diag_);
     RestoreChildTypeParams(typedefs_, applied_type_params.saved);
     current_inst_path_ = std::move(saved_path);
     config_inst_path_ = std::move(saved_config_path);

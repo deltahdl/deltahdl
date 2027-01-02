@@ -95,6 +95,10 @@ TEST(ModuleParametersAndPorts,
       ReportedError(f.diag.Diagnostics(), "net port 'b'" + kRule, 2, "A.1.3"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "interface port 'c'" + kRule,
                             2, "A.1.3"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'c' of module 'm' cannot be left unconnected", 2,
+      "23.3.3.4"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "unpacked dimension of port 'b' is not a "
                              "constant expression",

@@ -8,12 +8,19 @@ namespace {
 TEST(GenericInterfaceReference, MultipleGenericPortsElaborate) {
   ElabFixture f;
   auto* design = ElaborateSrc(
+      "interface simple_bus;\n"
+      "endinterface\n"
       "module cpuMod(interface d, interface j);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  simple_bus one(), two();\n"
+      "  cpuMod c(.d(one), .j(two));\n"
       "endmodule\n",
-      f, "cpuMod");
+      f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  ASSERT_EQ(design->top_modules[0]->ports.size(), 2u);
+  const RtlirModule& cpu = *design->top_modules[0]->children[2].resolved;
+  ASSERT_EQ(cpu.ports.size(), 2u);
 }
 
 TEST(GenericInterfaceReference, NamedConnectionBindsGenericInterface) {
@@ -193,7 +200,7 @@ module mid(interface b);
 endmodule
 module t;
   bus i();
-  mid m(i);
+  mid m(.b(i));
   initial m.b.o = 1;
 endmodule
 )",
@@ -214,7 +221,7 @@ module mid(interface b);
 endmodule
 module t;
   bus i();
-  mid m(i);
+  mid m(.b(i));
   assign m.b.o = 1, m.b.o = 0;
 endmodule
 )",
@@ -237,10 +244,9 @@ endinterface
 module low(interface c);
   assign c.o = 1;
   assign c.o = 0;
-  initial #1 $display("%b", c.o);
 endmodule
 module mid(bus b);
-  low l(b.n);
+  low l(.c(b.n));
 endmodule
 module t;
   bus i();

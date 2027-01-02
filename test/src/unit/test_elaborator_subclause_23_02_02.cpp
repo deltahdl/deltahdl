@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
@@ -76,12 +77,17 @@ TEST(PortDeclaration, InterfacePortElaborates) {
       "  logic req, gnt;\n"
       "endinterface\n"
       "module m(ifc bus);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc i();\n"
+      "  m u(i);\n"
       "endmodule\n",
-      f, "m");
+      f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  ASSERT_EQ(design->top_modules[0]->ports.size(), 1u);
-  EXPECT_EQ(design->top_modules[0]->ports[0].name, "bus");
+  const RtlirModule& m = *design->top_modules[0]->children[1].resolved;
+  ASSERT_EQ(m.ports.size(), 1u);
+  EXPECT_EQ(m.ports[0].name, "bus");
 }
 
 TEST(PortDeclaration, ArrayPortElaborates) {

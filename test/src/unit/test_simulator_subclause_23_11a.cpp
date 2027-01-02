@@ -638,7 +638,7 @@ endmodule
 module t;
   bus i();
 endmodule
-bind t mid m(i);
+bind t mid m(.b(i));
 )",
                        f),
             "x\n");
@@ -661,7 +661,7 @@ module t;
   bus i();
   target u(i);
 endmodule
-bind target mid m(p);
+bind target mid m(.b(p));
 )",
                        f),
             "x\n");

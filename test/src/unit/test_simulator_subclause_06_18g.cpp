@@ -478,20 +478,44 @@ TEST(InterfaceTypeOfOwnNamesSim, AGenerateBlockTakesTheTypeAlike) {
 }
 
 TEST(InterfaceTypeOfOwnNamesSim, AnInterfaceMayBeDefinedBelowItsUser) {
-  constexpr std::string_view kSub =
-      "module sub(i p); typedef logic [1:0] u; typedef p.t w; w v;\n"
-      "  initial begin v = '1; $display(\"%0d %0d\", v, $bits(w)); end\n"
-      "endmodule\n";
-  ExpectRuns(std::string("module top; i n(); sub s(n); endmodule\n"
-                         "interface i; typedef logic [6:0] u; typedef u t;"
-                         " endinterface\n")
-                 .append(kSub),
-             "127 7\n");
-  ExpectRuns(std::string("module top; i n(); sub s(n); endmodule\n"
-                         "interface i; logic [6:0] a; typedef type(a) t;"
-                         " endinterface\n")
-                 .append(kSub),
-             "127 7\n");
+  ExpectRuns(
+      "module sub(i p);\n"
+      "  typedef logic [1:0] u;\n"
+      "  typedef p.t w;\n"
+      "  w v;\n"
+      "  initial begin\n"
+      "    v = '1;\n"
+      "    $display(\"%0d %0d\", v, $bits(w));\n"
+      "  end\n"
+      "endmodule\n"
+      "interface i;\n"
+      "  typedef logic [6:0] u;\n"
+      "  typedef u t;\n"
+      "endinterface\n"
+      "module top;\n"
+      "  i n();\n"
+      "  sub s(n);\n"
+      "endmodule\n",
+      "127 7\n");
+  ExpectRuns(
+      "module sub(i p);\n"
+      "  typedef logic [1:0] u;\n"
+      "  typedef p.t w;\n"
+      "  w v;\n"
+      "  initial begin\n"
+      "    v = '1;\n"
+      "    $display(\"%0d %0d\", v, $bits(w));\n"
+      "  end\n"
+      "endmodule\n"
+      "interface i;\n"
+      "  logic [6:0] a;\n"
+      "  typedef type(a) t;\n"
+      "endinterface\n"
+      "module top;\n"
+      "  i n();\n"
+      "  sub s(n);\n"
+      "endmodule\n",
+      "127 7\n");
 }
 
 TEST(InterfaceTypeOfOwnNamesSim, AnInterfacesOwnPortIsFollowed) {

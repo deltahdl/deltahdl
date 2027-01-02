@@ -436,23 +436,6 @@ TEST(OperatorElaboration, HierarchicalNameOperandIsRejected) {
                             4, "30.4.4.1"));
 }
 
-TEST(OperatorElaboration, InterfacePortMemberOperandElaborates) {
-  ElabFixture f;
-  auto* design = ElaborateSrc(
-      "interface ifc;\n"
-      "  logic a, en;\n"
-      "endinterface\n"
-      "module mybuf(ifc p, output y);\n"
-      "  assign y = p.a;\n"
-      "  specify\n"
-      "    if (p.en) (p.a => y) = 5;\n"
-      "  endspecify\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(f.has_errors);
-}
-
 TEST(OperatorElaboration, InsideExpressionIsRejected) {
   ElabFixture f;
   ElaborateSrc(

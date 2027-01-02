@@ -52,6 +52,10 @@ TEST(InterfacePortConnectionRulesElaboration,
              "endmodule\n"
              "module mid(interface port_b);\n"
              "  child u(.port_a(port_b));\n"
+             "endmodule\n"
+             "module top;\n"
+             "  bus_if b();\n"
+             "  mid m(.port_b(b));\n"
              "endmodule\n"));
 }
 
@@ -606,6 +610,113 @@ endmodule
                             "interface instance or interface port",
                             10, "23.3.3.4"));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InterfacePortOfATopLevelModule, ANamedOneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b);
+  assign b.o = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'b' of module 'mid' cannot be left unconnected", 4,
+      "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InterfacePortOfATopLevelModule, AGenericOneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+  assign b.o = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'b' of module 'mid' cannot be left unconnected", 4,
+      "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InterfacePortOfATopLevelModule, OneWithAModportIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+  modport mp(output o);
+endinterface
+module mid(bus.mp b);
+  assign b.o = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'b' of module 'mid' cannot be left unconnected", 5,
+      "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InterfacePortOfATopLevelModule, AnArrayOfThemIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b [2]);
+  assign b[0].o = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'b' of module 'mid' cannot be left unconnected", 4,
+      "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InterfacePortOfATopLevelModule, OneOfAProgramIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+program pr(bus b);
+  initial $display("%b", b.o);
+endprogram
+module t;
+endmodule
+)",
+               f, "pr");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'b' of module 'pr' cannot be left unconnected", 4,
+      "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InterfacePortOfATopLevelModule, AModuleInABlockLeftOutIsNone) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b);
+  assign b.o = 1;
+endmodule
+module t;
+  bus i();
+  if (0) begin : g
+    mid m(i);
+  end
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

@@ -13,13 +13,18 @@ TEST(SpecifyInterfaceTerminal, ModportInputUsableAsPathSource) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "interface Bus;\n"
-      "  logic a, b;\n"
+      "  wire a, b;\n"
       "  modport mp(input a, output b);\n"
       "endinterface\n"
       "module m(Bus.mp p, output o);\n"
       "  specify\n"
       "    (p.a => o) = 5;\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire o;\n"
+      "  m u(b, o);\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -37,6 +42,11 @@ TEST(SpecifyInterfaceTerminal, ModportOutputUsableAsPathDestination) {
       "  specify\n"
       "    (i => p.b) = 5;\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i;\n"
+      "  m u(i, b);\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -89,7 +99,7 @@ TEST(SpecifyInterfaceTerminal, ModportInoutUsableAsEitherDirection) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "interface Bus;\n"
-      "  logic io;\n"
+      "  wire io;\n"
       "  modport mp(inout io);\n"
       "endinterface\n"
       "module m(input i, Bus.mp p, output o);\n"
@@ -97,6 +107,11 @@ TEST(SpecifyInterfaceTerminal, ModportInoutUsableAsEitherDirection) {
       "    (p.io => o) = 5;\n"
       "    (i => p.io) = 5;\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i, o;\n"
+      "  m u(i, b, o);\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -107,12 +122,16 @@ TEST(SpecifyInterfaceTerminal, PlainInterfaceSignalUsableEitherDirection) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "interface Bus;\n"
-      "  logic a, b;\n"
+      "  wire a, b;\n"
       "endinterface\n"
       "module m(Bus p);\n"
       "  specify\n"
       "    (p.a => p.b) = 5;\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  m u(b);\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -130,6 +149,11 @@ TEST(SpecifyInterfaceTerminal, InterfaceSignalUsableAsTimingCheckTerminal) {
       "  specify\n"
       "    $setup(p.a, posedge clk, 10);\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire clk;\n"
+      "  m u(b, clk);\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
@@ -238,13 +262,6 @@ TEST(SpecifyRefTerminalRejected, RefPortRejectedAsTimingCheckTerminal) {
                             3, "25.6"));
 }
 
-constexpr const char* kBusWithVector =
-    "interface Bus;\n"
-    "  logic a, b;\n"
-    "  logic [3:0] v;\n"
-    "  modport mp(input a, v, output b);\n"
-    "endinterface\n";
-
 void ExpectSourceRejected(ElabFixture& f, const char* name, int line) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             std::string("interface signal '") + name +
@@ -264,19 +281,24 @@ void ExpectDestinationRejected(ElabFixture& f, const char* name, int line) {
 TEST(SpecifyInterfaceTerminal,
      DISABLED_AModportPickedAtTheConnectionRestrictsAPathSource) {
   ElabFixture f;
-  ElaborateSrc(std::string(kBusWithVector) +
-                   "module m(Bus p, output o);\n"
-                   "  specify\n"
-                   "    (p.a => o) = 5;\n"
-                   "    (p.b => o) = 5;\n"
-                   "  endspecify\n"
-                   "endmodule\n"
-                   "module top;\n"
-                   "  Bus b();\n"
-                   "  wire o;\n"
-                   "  m u(.p(b.mp), .o(o));\n"
-                   "endmodule\n",
-               f, "top");
+  ElaborateSrc(
+      "interface Bus;\n"
+      "  wire a, b;\n"
+      "  wire [3:0] v;\n"
+      "  modport mp(input a, v, output b);\n"
+      "endinterface\n"
+      "module m(Bus p, output o);\n"
+      "  specify\n"
+      "    (p.a => o) = 5;\n"
+      "    (p.b => o) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire o;\n"
+      "  m u(.p(b.mp), .o(o));\n"
+      "endmodule\n",
+      f, "top");
   ExpectSourceRejected(f, "p.b", 9);
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "interface signal 'p.a'", 8, "25.6"));
@@ -285,21 +307,26 @@ TEST(SpecifyInterfaceTerminal,
 TEST(SpecifyInterfaceTerminal,
      DISABLED_AGenericModportHeaderGivesTheModportDirections) {
   ElabFixture f;
-  ElaborateSrc(std::string(kBusWithVector) +
-                   "module m(interface.mp p, input i, output o);\n"
-                   "  specify\n"
-                   "    (p.a => o) = 5;\n"
-                   "    (i => p.b) = 5;\n"
-                   "    (p.b => o) = 5;\n"
-                   "    (i => p.a) = 5;\n"
-                   "  endspecify\n"
-                   "endmodule\n"
-                   "module top;\n"
-                   "  Bus b();\n"
-                   "  wire i, o;\n"
-                   "  m u(b.mp, i, o);\n"
-                   "endmodule\n",
-               f, "top");
+  ElaborateSrc(
+      "interface Bus;\n"
+      "  wire a, b;\n"
+      "  wire [3:0] v;\n"
+      "  modport mp(input a, v, output b);\n"
+      "endinterface\n"
+      "module m(interface.mp p, input i, output o);\n"
+      "  specify\n"
+      "    (p.a => o) = 5;\n"
+      "    (i => p.b) = 5;\n"
+      "    (p.b => o) = 5;\n"
+      "    (i => p.a) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i, o;\n"
+      "  m u(.p(b.mp), .i(i), .o(o));\n"
+      "endmodule\n",
+      f, "top");
   ExpectSourceRejected(f, "p.b", 10);
   ExpectDestinationRejected(f, "p.a", 11);
   EXPECT_FALSE(
@@ -310,14 +337,24 @@ TEST(SpecifyInterfaceTerminal,
 
 TEST(SpecifyInterfaceTerminal, AModportOutputAmongFullPathSourcesIsRejected) {
   ElabFixture f;
-  ElaborateSrc(std::string(kBusWithVector) +
-                   "module m(Bus.mp p, input i, output o);\n"
-                   "  specify\n"
-                   "    (i, p.a *> o) = 5;\n"
-                   "    (i, p.b *> o) = 5;\n"
-                   "  endspecify\n"
-                   "endmodule\n",
-               f);
+  ElaborateSrc(
+      "interface Bus;\n"
+      "  wire a, b;\n"
+      "  wire [3:0] v;\n"
+      "  modport mp(input a, v, output b);\n"
+      "endinterface\n"
+      "module m(Bus.mp p, input i, output o);\n"
+      "  specify\n"
+      "    (i, p.a *> o) = 5;\n"
+      "    (i, p.b *> o) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i, o;\n"
+      "  m u(b, i, o);\n"
+      "endmodule\n",
+      f);
   ExpectSourceRejected(f, "p.b", 9);
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "interface signal", 8, "25.6"));
@@ -325,27 +362,46 @@ TEST(SpecifyInterfaceTerminal, AModportOutputAmongFullPathSourcesIsRejected) {
 
 TEST(SpecifyInterfaceTerminal, ABitSelectTakesItsSignalsModportDirection) {
   ElabFixture f;
-  ElaborateSrc(std::string(kBusWithVector) +
-                   "module m(Bus.mp p, input i, output o);\n"
-                   "  specify\n"
-                   "    (p.v[1] => o) = 5;\n"
-                   "    (i => p.v[1]) = 5;\n"
-                   "  endspecify\n"
-                   "endmodule\n",
-               f);
+  ElaborateSrc(
+      "interface Bus;\n"
+      "  wire a, b;\n"
+      "  wire [3:0] v;\n"
+      "  modport mp(input a, v, output b);\n"
+      "endinterface\n"
+      "module m(Bus.mp p, input i, output o);\n"
+      "  specify\n"
+      "    (p.v[1] => o) = 5;\n"
+      "    (i => p.v[1]) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i, o;\n"
+      "  m u(b, i, o);\n"
+      "endmodule\n",
+      f);
   ExpectDestinationRejected(f, "p.v", 9);
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "interface signal", 8, "25.6"));
 }
 
 TEST(SpecifyInterfaceTerminal, AModportOutputIsATimingCheckTerminal) {
-  EXPECT_TRUE(ElabOk(std::string(kBusWithVector) +
-                     "module m(Bus.mp p, input clk);\n"
-                     "  specify\n"
-                     "    $setup(p.b, posedge clk, 10);\n"
-                     "    $hold(posedge clk, p.b, 10);\n"
-                     "  endspecify\n"
-                     "endmodule\n"));
+  EXPECT_TRUE(
+      ElabOk("interface Bus;\n"
+             "  logic a, b;\n"
+             "  modport mp(input a, output b);\n"
+             "endinterface\n"
+             "module m(Bus.mp p, input clk);\n"
+             "  specify\n"
+             "    $setup(p.b, posedge clk, 10);\n"
+             "    $hold(posedge clk, p.b, 10);\n"
+             "  endspecify\n"
+             "endmodule\n"
+             "module top;\n"
+             "  Bus b();\n"
+             "  wire clk;\n"
+             "  m u(b, clk);\n"
+             "endmodule\n"));
 }
 
 TEST(SpecifyRefTerminalRejected, RefPortAmongFullPathSourcesIsRejected) {
@@ -407,19 +463,24 @@ TEST(SpecifyInterfaceTerminal, RefModportMemberRejectedAsPathDestination) {
 
 TEST(SpecifyInterfaceTerminal, AGenericInterfaceSignalIsATerminal) {
   ElabFixture f;
-  auto* design = ElaborateSrc(std::string(kBusWithVector) +
-                                  "module m(interface p, input i, output o);\n"
-                                  "  specify\n"
-                                  "    (p.a => o) = 5;\n"
-                                  "    (i => p.b) = 5;\n"
-                                  "  endspecify\n"
-                                  "endmodule\n"
-                                  "module top;\n"
-                                  "  Bus b();\n"
-                                  "  wire i, o;\n"
-                                  "  m u(b, i, o);\n"
-                                  "endmodule\n",
-                              f, "top");
+  auto* design = ElaborateSrc(
+      "interface Bus;\n"
+      "  wire a, b;\n"
+      "  wire [3:0] v;\n"
+      "  modport mp(input a, v, output b);\n"
+      "endinterface\n"
+      "module m(interface p, input i, output o);\n"
+      "  specify\n"
+      "    (p.a => o) = 5;\n"
+      "    (i => p.b) = 5;\n"
+      "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i, o;\n"
+      "  m u(.p(b), .i(i), .o(o));\n"
+      "endmodule\n",
+      f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
 }
@@ -428,7 +489,7 @@ TEST(SpecifyInterfaceTerminal, DirectionsComeFromTheModportThePortNames) {
   ElabFixture f;
   ElaborateSrc(
       "interface Bus;\n"
-      "  logic a, b;\n"
+      "  wire a, b;\n"
       "  modport rev(input b, output a);\n"
       "  modport mp(input a, output b);\n"
       "endinterface\n"
@@ -439,6 +500,11 @@ TEST(SpecifyInterfaceTerminal, DirectionsComeFromTheModportThePortNames) {
       "    (p.b => o) = 5;\n"
       "    (i => p.a) = 5;\n"
       "  endspecify\n"
+      "endmodule\n"
+      "module top;\n"
+      "  Bus b();\n"
+      "  wire i, o;\n"
+      "  m u(b, i, o);\n"
       "endmodule\n",
       f);
   ExpectSourceRejected(f, "p.b", 10);
