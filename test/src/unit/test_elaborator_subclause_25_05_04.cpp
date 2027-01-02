@@ -477,4 +477,105 @@ TEST(ModportExpressionElaboration, ALiteralOfAnyKindIsNoOutputPort) {
   }
 }
 
+TEST(ModportInout, AVariableIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface Bus;
+  logic io;
+  logic [1:0] v;
+  struct packed { logic a, b; } s;
+  wire w;
+  modport mp1(inout io);
+  modport mp2(inout .P(io));
+  modport mp3(inout .P(v[0]));
+  modport mp4(inout .P(s.a));
+  modport mp5(inout .P({w, io}));
+endinterface
+module top;
+  Bus b();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "modport 'mp1' lists variable 'io' as inout, which only a net can be", 6,
+      "25.5.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "modport 'mp2' lists variable 'io' as inout, which only a net can be", 7,
+      "25.5.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "modport 'mp3' lists variable 'v' as inout, which only a net can be", 8,
+      "25.5.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "modport 'mp4' lists variable 's' as inout, which only a net can be", 9,
+      "25.5.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "modport 'mp5' lists variable 'io' as inout, which only a net can be", 10,
+      "25.5.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
+TEST(ModportInout, AVariableOfANestedInterfaceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  interface Bus;
+    logic v;
+    modport mp(inout v);
+  endinterface
+  Bus b();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "modport 'mp' lists variable 'v' as inout, which only a net can be", 4,
+      "25.5.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ModportInout, ANetIsAcceptedAndAVariableInAnotherDirection) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface Bus;
+  wire io;
+  wire [1:0] v;
+  wire struct packed { logic a, b; } s;
+  wire w;
+  logic x;
+  modport mp1(inout io);
+  modport mp2(inout .P(io));
+  modport mp3(inout .P(v[0]));
+  modport mp4(inout .P(s.a));
+  modport mp5(inout .P({w, io}));
+  modport mp6(input x);
+  modport mp7(output x);
+  modport mp8(ref x);
+  modport mp9(output .P(x));
+endinterface
+module top;
+  Bus b();
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ModportInout, ANetOfAUserDefinedNettypeIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  nettype logic nt;
+  interface Bus(output nt o);
+    nt n;
+    modport mp(inout o, n);
+  endinterface
+  nt x;
+  Bus b(x);
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

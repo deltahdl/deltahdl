@@ -103,7 +103,8 @@ class InterfaceTypespecsInEveryPlace : public VpiDesignRun {
 constexpr const char* kEveryPlace =
     "interface SBus #(parameter WIDTH = 8, parameter type T = logic);\n"
     "  logic req, grant;\n"
-    "  logic [WIDTH-1:0] addr, data;\n"
+    "  logic [WIDTH-1:0] addr;\n"
+    "  wire [WIDTH-1:0] data;\n"
     "  modport phy(input addr, inout data);\n"
     "endinterface\n"
     "interface P;\n"

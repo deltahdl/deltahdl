@@ -25,8 +25,10 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/interface_variables.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_site_lookup.h"
 #include "parser/ast_assertion_text.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -630,6 +632,7 @@ struct ModportNameScope {
   std::unordered_set<std::string_view> declared_names;
   std::unordered_set<std::string_view> clocking_names;
   std::unordered_set<std::string_view> constant_names;
+  std::unordered_set<std::string_view> variable_names;
 };
 
 void AddModportItemName(const ModuleItem* item, ModportNameScope& scope) {
@@ -695,6 +698,23 @@ void CheckModportConstExprDirection(
   }
 }
 
+void CheckInoutOfVariables(const ModportDecl* mp, const ModportPort& port,
+                           const ModportNameScope& scope, DiagEngine& diag) {
+  if (port.direction != Direction::kInout) return;
+  for (std::string_view object : ObjectsListedBy(port)) {
+    if (!scope.variable_names.contains(object) ||
+        scope.constant_names.contains(object)) {
+      continue;
+    }
+    diag.Error(mp->loc,
+               std::format("modport '{}' lists variable '{}' as inout, which "
+                           "only a net can be",
+                           mp->name, object),
+               Subclause("25.5.4"));
+    return;
+  }
+}
+
 void CheckModportClockingDeclared(
     const ModuleDecl* iface, const ModportDecl* mp, const ModportPort& port,
     const std::unordered_set<std::string_view>& clocking_names,
@@ -713,6 +733,7 @@ void ValidateOneModportPort(const ModuleDecl* iface, const ModportDecl* mp,
                             const ModportNameScope& scope, DiagEngine& diag) {
   CheckSimpleModportItemDeclared(iface, mp, port, scope.declared_names, diag);
   CheckModportConstExprDirection(mp, port, scope.constant_names, diag);
+  CheckInoutOfVariables(mp, port, scope, diag);
   CheckModportClockingDeclared(iface, mp, port, scope.clocking_names, diag);
   CheckModportImport(iface, mp, port, diag);
 }
@@ -731,15 +752,18 @@ void ValidateOneModport(const ModuleDecl* iface, const ModportDecl* mp,
   }
 }
 
-void ValidateModportsOf(const ModuleDecl* decl, DiagEngine& diag) {
+void ValidateModportsOf(const CompilationUnit& unit, const ModuleDecl* decl,
+                        const TypeSite* outer, DiagEngine& diag) {
+  const TypeSite kSite = SiteOf(*decl, outer);
   if (decl->decl_kind == ModuleDeclKind::kInterface) {
     ModportNameScope scope;
+    scope.variable_names = VariablesOf(unit, *decl, kSite);
     CollectModportDeclaredNames(decl, scope);
     for (auto* mp : decl->modports) ValidateOneModport(decl, mp, scope, diag);
   }
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kNestedModuleDecl)
-      ValidateModportsOf(item->nested_module_decl, diag);
+      ValidateModportsOf(unit, item->nested_module_decl, &kSite, diag);
   }
 }
 
@@ -748,7 +772,8 @@ void ValidateModportsOf(const ModuleDecl* decl, DiagEngine& diag) {
 void Elaborator::ValidatePortAndModportDeclarations() {
   for (const auto* decls :
        {&unit_->modules, &unit_->interfaces, &unit_->programs}) {
-    for (const auto* decl : *decls) ValidateModportsOf(decl, diag_);
+    for (const auto* decl : *decls)
+      ValidateModportsOf(*unit_, decl, nullptr, diag_);
   }
   for (const auto* decls : {&unit_->modules, &unit_->interfaces,
                             &unit_->programs, &unit_->checkers}) {

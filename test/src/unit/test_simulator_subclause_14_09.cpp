@@ -18,7 +18,7 @@ TEST(InterfaceClockingSim, TheClauseProgramReachesItsDutThroughModports) {
                 "  modport dut (output data, input write, input clk);\n"
                 "endinterface\n"
                 "interface bus_B (input clk);\n"
-                "  logic [8:1] cmd;\n"
+                "  wire [8:1] cmd;\n"
                 "  logic enable;\n"
                 "  modport test (input enable, input clk, inout cmd);\n"
                 "  modport dut (output enable, input clk, input cmd);\n"
