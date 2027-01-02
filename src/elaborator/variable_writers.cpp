@@ -107,7 +107,10 @@ class WriterCollector {
   }
 
  private:
-  using Subroutines = std::unordered_map<std::string_view, const ModuleItem*>;
+  struct Scope {
+    std::unordered_map<std::string_view, const ModuleItem*> callees = {};
+    std::vector<ModuleItem*> imports = {};
+  };
 
   static HierPath SeenFrom(const Expr& name, HierPath block) {
     const int kDepth = RootOf(&name)->enclosing_scope_depth;
@@ -239,10 +242,10 @@ class WriterCollector {
       return nullptr;
     }
     if (kDepth && IsBareName(*call.lhs)) {
-      if (const ModuleItem* own = NearestSubroutine(call.callee, *kDepth))
-        return own;
+      const FoundName kNearest = NearestName(*call.lhs, *kDepth);
+      if (kNearest.is_declared) return kNearest.item;
     }
-    return sources_.called_outside(call, kDepth ? nullptr : caller);
+    return sources_.called_outside(*call.lhs, kDepth ? nullptr : caller);
   }
 
   std::optional<std::size_t> DepthOf(const ModuleItem* subroutine) {
@@ -258,12 +261,19 @@ class WriterCollector {
     return block;
   }
 
-  const ModuleItem* NearestSubroutine(std::string_view name,
-                                      std::size_t depth) {
+  FoundName NearestName(const Expr& name, std::size_t depth) {
     OpenScopes();
-    while (depth > 0 && !scopes_[depth].contains(name)) --depth;
-    const auto kFound = scopes_[depth].find(name);
-    return kFound == scopes_[depth].end() ? nullptr : kFound->second;
+    FoundName found = NameIn(scopes_[depth], name);
+    while (depth > 0 && !found.is_declared)
+      found = NameIn(scopes_[--depth], name);
+    return found;
+  }
+
+  FoundName NameIn(const Scope& scope, const Expr& name) const {
+    const auto kOwn = scope.callees.find(name.text);
+    if (kOwn != scope.callees.end())
+      return {.is_declared = true, .item = kOwn->second};
+    return sources_.imported_by(scope.imports, name);
   }
 
   void OpenScopes() {
@@ -274,10 +284,12 @@ class WriterCollector {
   }
 
   void OpenScope(const std::vector<ModuleItem*>& items) {
-    Subroutines& own = scopes_.emplace_back();
-    for (const ModuleItem* item : items) {
-      if (!IsSubroutine(*item)) continue;
-      own.insert_or_assign(item->name, item);
+    Scope& scope = scopes_.emplace_back();
+    for (ModuleItem* item : items) {
+      if (item->kind == ModuleItemKind::kImportDecl)
+        scope.imports.push_back(item);
+      if (!IsCallee(*item)) continue;
+      scope.callees.insert_or_assign(item->name, item);
       depths_.insert_or_assign(item, scopes_.size() - 1);
     }
   }
@@ -285,7 +297,7 @@ class WriterCollector {
   const WriterSources& sources_;
   std::unordered_map<const ModuleItem*, std::vector<const RtlirModuleInst*>>
       children_;
-  std::vector<Subroutines> scopes_;
+  std::vector<Scope> scopes_;
   std::unordered_map<const ModuleItem*, std::size_t> depths_;
   std::vector<Writer> writers_;
 };
@@ -296,6 +308,10 @@ bool IsSubroutine(const ModuleItem& item) {
   return (item.kind == ModuleItemKind::kFunctionDecl ||
           item.kind == ModuleItemKind::kTaskDecl) &&
          item.method_class.empty();
+}
+
+bool IsCallee(const ModuleItem& item) {
+  return IsSubroutine(item) || item.kind == ModuleItemKind::kDpiImport;
 }
 
 WriterKind KindWhenCalled(WriterKind caller, const ModuleItem& called) {

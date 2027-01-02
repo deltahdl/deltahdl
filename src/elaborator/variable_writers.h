@@ -57,6 +57,8 @@ struct Writer {
 
 bool IsSubroutine(const ModuleItem& item);
 
+bool IsCallee(const ModuleItem& item);
+
 WriterKind KindWhenCalled(WriterKind caller, const ModuleItem& called);
 
 bool WritesAPart(const Writer& writer);
@@ -72,6 +74,11 @@ struct ScopeWriters {
 using WritersOfModules =
     std::unordered_map<const RtlirModule*, std::vector<ScopeWriters>>;
 
+struct FoundName {
+  bool is_declared = false;
+  const ModuleItem* item = nullptr;
+};
+
 struct WriterSources {
   const RtlirModule& mod;
   const HierPath& block;
@@ -81,7 +88,10 @@ struct WriterSources {
   std::function<bool(std::string_view root, SourceLoc loc)> names_net;
   std::function<bool(const RtlirModuleInst&, const RtlirPortBinding&)>
       drives_outward;
-  std::function<const ModuleItem*(const Expr& call, const ModuleItem* caller)>
+  std::function<FoundName(const std::vector<ModuleItem*>& imports,
+                          const Expr& name)>
+      imported_by = {};
+  std::function<const ModuleItem*(const Expr& name, const ModuleItem* caller)>
       called_outside = {};
   std::function<const std::vector<Writer>&(const ModuleItem& subroutine)>
       writers_of_outer = {};

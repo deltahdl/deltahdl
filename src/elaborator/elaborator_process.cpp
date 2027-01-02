@@ -217,37 +217,37 @@ std::vector<Writer> Elaborator::WritersOfOuterSubroutines() {
 const std::vector<Writer>& Elaborator::RecordWriters(
     const std::vector<const ModuleItem*>& items, const RtlirModule& mod,
     const ScopeMap& scope, ClassPropertyDriverNames& names) {
+  const OuterNames kNames{*unit_, pkg_provided_names_};
   std::vector<ScopeWriters>& recorded = writers_[&mod];
   recorded.push_back(
       {.block = gen_block_path_,
        .writers = WritersAmong(
-           items, {.mod = mod,
-                   .block = gen_block_path_,
-                   .bodies = GenerateBodies(),
-                   .constants = scope,
-                   .names = names,
-                   .names_net =
-                       [this](std::string_view root, SourceLoc loc) {
-                         return RootNamesNet(root, loc);
-                       },
-                   .drives_outward =
-                       [this](const RtlirModuleInst& inst,
-                              const RtlirPortBinding& binding) {
-                         return DrivesOutward(inst, binding);
-                       },
-                   .called_outside =
-                       [&](const Expr& call, const ModuleItem* caller) {
-                         const OuterNames kNames{*unit_, pkg_provided_names_};
-                         return caller == nullptr
-                                    ? OuterSubroutineCalledIn(
-                                          mod, gen_prefix_scopes_, call, kNames)
-                                    : OuterSubroutineCalledBy(*caller, call,
-                                                              kNames);
-                       },
-                   .writers_of_outer = [this](const ModuleItem& subroutine)
-                       -> const std::vector<Writer>& {
-                     return WritersOfOuter(subroutine);
-                   }})});
+           items,
+           {.mod = mod,
+            .block = gen_block_path_,
+            .bodies = GenerateBodies(),
+            .constants = scope,
+            .names = names,
+            .names_net = [this](
+                             std::string_view root,
+                             SourceLoc loc) { return RootNamesNet(root, loc); },
+            .drives_outward =
+                [this](const RtlirModuleInst& inst,
+                       const RtlirPortBinding& binding) {
+                  return DrivesOutward(inst, binding);
+                },
+            .imported_by =
+                [&](const std::vector<ModuleItem*>& imports, const Expr& name) {
+                  return NameImportedBy(imports, name, kNames);
+                },
+            .called_outside =
+                [&](const Expr& name, const ModuleItem* caller) {
+                  return CalleeOutside(name, caller, kNames);
+                },
+            .writers_of_outer = [this](const ModuleItem& subroutine)
+                -> const std::vector<Writer>& {
+              return WritersOfOuter(subroutine);
+            }})});
   return recorded.back().writers;
 }
 

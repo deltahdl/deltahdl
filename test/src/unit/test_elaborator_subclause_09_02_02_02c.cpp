@@ -173,4 +173,113 @@ endmodule
 )");
 }
 
+TEST(FunctionCalledByAlwaysComb, OneItsBlockImportsWritesForIt) {
+  ExpectReported(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+endpackage
+module t;
+  logic w, x;
+  function logic f(); w = 1; return 0; endfunction
+  if (1) begin : g
+    import p::f;
+    always_comb x = f();
+  end
+  always_comb p::v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 12, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, TheModulesStandsBehindOneItsBlockImports) {
+  ExpectAccepted(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+endpackage
+module t;
+  logic w, x;
+  function logic f(); w = 1; return 0; endfunction
+  if (1) begin : g
+    import p::f;
+    always_comb x = f();
+  end
+  always_comb w = 0;
+endmodule
+)");
+}
+
+TEST(FunctionCalledByAlwaysComb, OneOfAWildcardImportOfItsBlockWritesForIt) {
+  ExpectReported(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+endpackage
+module t;
+  logic w, x;
+  function logic f(); w = 1; return 0; endfunction
+  if (1) begin : g
+    import p::*;
+    always_comb x = f();
+  end
+  always_comb p::v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 12, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb,
+     AWildcardImportAfterTheCallLeavesItTheModules) {
+  ExpectReported(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+endpackage
+module t;
+  logic w, x;
+  function logic f(); w = 1; return 0; endfunction
+  if (1) begin : g
+    always_comb x = f();
+    import p::*;
+  end
+  always_comb w = 0;
+endmodule
+)",
+                 "variable 'w' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 12, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, AWildcardImportAfterTheCallLeavesItTheUnits) {
+  ExpectReported(R"(package p;
+  function logic f(); return 1; endfunction
+endpackage
+logic w;
+function logic f(); w = 1; return 0; endfunction
+module t;
+  logic x;
+  always_comb x = f();
+  import p::*;
+  always_comb w = 0;
+endmodule
+)",
+                 "variable 'w' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 10, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, AForeignOneOfItsBlockWritesNothing) {
+  ExpectAccepted(R"(module t;
+  logic w, x;
+  function logic f(); w = 1; return 0; endfunction
+  if (1) begin : g
+    import "DPI-C" function logic f();
+    always_comb x = f();
+  end
+  always_comb w = 0;
+endmodule
+)");
+}
+
 }  // namespace
