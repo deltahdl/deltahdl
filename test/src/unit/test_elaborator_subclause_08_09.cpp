@@ -275,4 +275,30 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(StaticPropertyBehindAnInputPort,
+     ABaseFurtherBehindUnknownArgumentsIsNotFollowed) {
+  ElabFixture f;
+  ElaborateSrc(R"(module low;
+  int v;
+  class B;
+    static logic s;
+  endclass
+  class M extends B; endclass
+  class D #(int N = 1) extends M; endclass
+  class E extends D #(v); endclass
+  E h;
+endmodule
+module t;
+  low m();
+  assign m.h.s = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "class 'D' parameter override is not a constant expression",
+                    8, "23.10.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

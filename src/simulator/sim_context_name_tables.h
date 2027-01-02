@@ -242,11 +242,9 @@ class DeclaredNameTables {
       if (it == table.end() && IsInstanceOf(prefix, kHead))
         it = table.find(prefix + std::string(kRest));
       if (it != table.end()) return it->second;
-      if (prefix.empty()) break;
+      if (prefix.empty()) return nullptr;
       prefix = PrefixAround(prefix);
     }
-    const auto kAtTop = IsTopModule(kHead) ? table.find(kRest) : table.end();
-    return kAtTop == table.end() ? nullptr : kAtTop->second;
   }
 
   void RegisterInstancePath(std::string_view prefix, std::string path);

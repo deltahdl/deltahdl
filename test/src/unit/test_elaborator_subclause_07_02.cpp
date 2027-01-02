@@ -842,4 +842,21 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(MissingMemberOfOuterData, OneOfANetIsReportedInAFunctionOfTheUnit) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; logic b; } two;
+wire two y;
+function logic f();
+  return y.mid;
+endfunction
+module t;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 4,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
