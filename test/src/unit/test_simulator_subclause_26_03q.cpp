@@ -287,6 +287,90 @@ endmodule
                "7\n");
 }
 
+TEST(NameBoundToASequence, GivesWayToTheVariablesOfAProcedure) {
+  ExpectOutput(R"(module t;
+  logic clk = 0, a = 1;
+  sequence s;
+    @(posedge clk) a;
+  endsequence
+  task wait_for(logic s);
+    fork
+      #8 s = 1;
+    join_none
+    @(s) $display("argument %0d", $time);
+  endtask
+  initial begin
+    static logic s = 0;
+    fork
+      #6 s = 1;
+    join_none
+    @(s) $display("block %0d", $time);
+  end
+  initial begin
+    static logic s = 0;
+    fork
+      #7 s = 1;
+    join_none
+    begin
+      @(s) $display("outer block %0d", $time);
+    end
+  end
+  initial wait_for(0);
+  initial begin
+    for (int s = 0; s < 1;) begin
+      fork
+        #9 s = 1;
+      join_none
+      @(s) $display("header %0d", $time);
+    end
+  end
+  initial begin
+    begin
+      static logic s = 0;
+    end
+    @(s) $display("sequence %0d", $time);
+  end
+  initial #5 clk = 1;
+endmodule
+)",
+               "sequence 5\n"
+               "block 6\n"
+               "outer block 7\n"
+               "argument 8\n"
+               "header 9\n");
+}
+
+TEST(NameBoundToASequence, GivesWayToAVariableOfTheUnitOrOfAnImport) {
+  ExpectOutput(R"(package p;
+  logic s = 0;
+endpackage
+logic s = 0;
+module t;
+  logic clk = 0, a = 1;
+  int always_at, block_at;
+  sequence s;
+    @(posedge clk) a;
+  endsequence
+  always @($unit::s) always_at = $time;
+  if (1) begin : g
+    always @($unit::s) block_at = $time;
+  end
+  initial @($unit::s) $display("unit %0d", $time);
+  initial begin
+    import p::s;
+    @(s) $display("import %0d", $time);
+  end
+  initial begin
+    #6 $unit::s = 1;
+    #1 p::s = 1;
+    #1 $display("always %0d %0d", always_at, block_at);
+  end
+  initial #5 clk = 1;
+endmodule
+)",
+               "unit 6\nimport 7\nalways 6 6\n");
+}
+
 TEST(NameBoundToASequence, DISABLED_ResumesAnInitialProcedureOfAGenerateBlock) {
   ExpectOutput(R"(module t;
   logic clk = 0, a = 1;

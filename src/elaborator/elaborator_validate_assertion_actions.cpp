@@ -16,6 +16,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/procedural_names.h"
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -51,21 +52,20 @@ struct SequenceEventCtx {
   DiagEngine& diag;
 };
 
+static std::string_view NameAlone(const Expr& signal) {
+  if (signal.kind == ExprKind::kCall) return signal.callee;
+  const bool kIsBare =
+      signal.kind == ExprKind::kIdentifier && signal.scope_prefix.empty();
+  return kIsBare ? signal.text : std::string_view{};
+}
+
 static void MarkSequenceEvent(Stmt* s, EventExpr& ev,
                               const SequenceEventCtx& ctx) {
-  std::string_view name;
-  bool has_args = false;
-  if (ev.signal->kind == ExprKind::kIdentifier) {
-    name = ev.signal->text;
-  } else if (ev.signal->kind == ExprKind::kCall) {
-    name = ev.signal->callee;
-    has_args = !ev.signal->args.empty();
-  }
-  const auto kDecl = ctx.seq_decls.find(name);
+  const auto kDecl = ctx.seq_decls.find(NameAlone(*ev.signal));
   if (kDecl == ctx.seq_decls.end()) return;
   ev.is_sequence_event = true;
 
-  if (has_args && std::ranges::any_of(ev.signal->args, [&](const Expr* a) {
+  if (std::ranges::any_of(ev.signal->args, [&](const Expr* a) {
         return ExprMentionsAny(a, ctx.automatic_names);
       })) {
     ctx.diag.Error(s->range.start,
@@ -78,13 +78,14 @@ static void MarkSequenceEvent(Stmt* s, EventExpr& ev,
   }
 }
 
-static void WalkStmtsForSequenceEvents(Stmt* s, const SequenceEventCtx& ctx) {
-  if (!s) return;
-  if (s->kind == StmtKind::kEventControl) {
-    for (auto& ev : s->events) MarkSequenceEvent(s, ev, ctx);
+static void MarkSequenceEventsOf(const Stmt& s, const ProceduralNames& names,
+                                 const SequenceEventCtx& ctx) {
+  if (s.kind != StmtKind::kEventControl) return;
+  auto& control = const_cast<Stmt&>(s);
+  for (EventExpr& ev : control.events) {
+    if (names.locals.contains(NameAlone(*ev.signal))) continue;
+    MarkSequenceEvent(&control, ev, ctx);
   }
-  ForEachChildStmt(
-      s, [&](Stmt* const& sub) { WalkStmtsForSequenceEvents(sub, ctx); });
 }
 
 static void CollectAutomaticVarNames(
@@ -125,11 +126,17 @@ static void WalkItemForSequenceEvents(const ModuleItem* item,
   }
   const std::unordered_set<std::string_view> kAutomaticNames =
       CollectItemAutomaticVarNames(item);
-  std::vector<Stmt*> bodies(item->func_body_stmts.begin(),
-                            item->func_body_stmts.end());
-  bodies.push_back(const_cast<Stmt*>(item->body));
   const SequenceEventCtx kCtx{seq_decls, kAutomaticNames, diag};
-  for (Stmt* s : bodies) WalkStmtsForSequenceEvents(s, kCtx);
+  ProceduralNames arguments;
+  for (const FunctionArg& arg : item->func_args) {
+    arguments.DeclareVariable(arg.name);
+  }
+  const NamedStmtVisitor kMark = [&kCtx](const Stmt& s,
+                                         const ProceduralNames& names) {
+    MarkSequenceEventsOf(s, names, kCtx);
+  };
+  ForEachStmtWithNames(item->func_body_stmts, arguments, kMark);
+  ForEachStmtWithNames(item->body, arguments, kMark);
 }
 
 static void MarkSequenceClockEvents(
@@ -137,7 +144,7 @@ static void MarkSequenceClockEvents(
     const std::unordered_set<std::string_view>& seq_names) {
   for (EventExpr& ev : clock) {
     if (ev.signal->kind == ExprKind::kIdentifier &&
-        seq_names.count(ev.signal->text) != 0) {
+        seq_names.contains(NameAlone(*ev.signal))) {
       ev.is_sequence_event = true;
     }
   }
@@ -161,6 +168,7 @@ void MarkSequenceEventsOfProcedures(RtlirModule& mod, size_t first,
     for (EventExpr& ev : mod.processes[i].sensitivity) {
       ev.is_sequence_event =
           ev.signal->kind == ExprKind::kIdentifier &&
+          ev.signal->scope_prefix.empty() &&
           IsSequenceOutsideGenerateBlocks(mod, registry.FindVisible(ev.signal));
     }
   }
