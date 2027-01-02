@@ -118,13 +118,10 @@ is in it. .claude/hooks/push_runs.py refuses one that would start deltahdl.yml w
 is going; any other cancels the unfinished run of each workflow it starts. A commit that fixes a \
 failed job names that job, and one that does a task names the task's issue.
 - Read the whole change before it goes, and trace each new test through the code it reaches to the \
-outcome the standard requires. Before a change to deltahdl is committed, build and run the test \
-targets it touches: python3 .claude/scripts/local_build.py sync, with a --file <path>=<path> for \
-each file changed, lays it over HEAD, then local_build.py test <target> ... builds and runs the \
-targets it names, as many as the change needs, in the background. The commit says which were run. \
-Any other local build is refused, and so are clang-tidy, the assert-cpp-* programs and \
-assert_tests_are_in_their_tier: CI builds, tests and checks the rest, and its run of the push \
-decides.
+outcome the standard requires. deltahdl is not built on this machine: every local build is \
+refused, and so are clang-tidy, the assert-cpp-* programs and assert_tests_are_in_their_tier. CI's \
+run of the push is the first build of the change and its verdict, also when it shows deltahdl \
+broken. The commit says that nothing was built or run here, and never that a test passes.
 - After the push, start gh run watch in the background for each run it started: its end wakes you \
 and says which jobs failed.
 - While a run of deltahdl.yml goes on nothing is done at all, and .claude/hooks/ci_wait.py refuses \

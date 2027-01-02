@@ -57,8 +57,8 @@ session and the files are recalled by relevance.
 
 ## Verification
 
-- [Verifying a change: its own tests here, the verdict from CI](verifying-through-ci.md) — build and run the test targets a change touches before its commit, as many as it needs, and say which were run; the rest of the suite, clang-tidy and the assert-cpp-* and assert-*-tests-are-*-tests checks are CI's, and so are the hooks' and scripts' own pytest, mypy and pylint, which no hook refuses.
-- [Tools run in Docker](tools-run-in-docker.md) — Docker on this machine is for what `deltahdl.yml` covers alone: deltahdl's builds, tests and formatting; the hooks' and scripts' tests and linters and every other check are CI's; no tool is installed on the Mac again without the user's word.
+- [Verifying through CI, with nothing built here](verifying-through-ci.md) — deltahdl is never built on this machine, not even to try one design: trace the change, push it, and let CI's run be its first build and its verdict, also when it breaks deltahdl; clang-tidy, the assert-* checks and the hooks' and scripts' own pytest, mypy and pylint are CI's too.
+- [Tools run in Docker](tools-run-in-docker.md) — Docker on this machine is for clang-format and the tools of `lrm.py` alone; builds, tests, linters and every other check are CI's; no tool is installed on the Mac again without the user's word.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, and meanwhile only work of the task in progress goes on, or the turn ends; only a quick one whose output the next call needs stays in the foreground.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 

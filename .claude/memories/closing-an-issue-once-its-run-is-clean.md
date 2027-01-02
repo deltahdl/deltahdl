@@ -21,4 +21,4 @@ An issue is closed by hand as soon as CI has shown the problem it holds solved, 
 - When a second push had to mend the run, the closing comment names the commits of both.
 - A closed issue whose test a later run shows failing is reopened, with a comment naming the run.
 
-**Why:** Only the targets a change touches are run on this machine ([[verifying-through-ci]]), so whether a fix breaks nothing else stays a prediction until CI has run it, and an issue closed earlier says a problem is solved while `main` still gets it wrong. An issue kept open for another problem's work misleads the other way ([[one-indivisible-problem-per-issue]]).
+**Why:** Nothing is built on this machine ([[verifying-through-ci]]), so whether a fix works and breaks nothing else stays a prediction until CI has run it, and an issue closed earlier says a problem is solved while `main` still gets it wrong. An issue kept open for another problem's work misleads the other way ([[one-indivisible-problem-per-issue]]).

@@ -12,7 +12,9 @@ Look in whatever way suits the question: pipes, loops, variables, `sed`, `awk`, 
 
 - the repository's files, and what git holds of it: the index, branches, tags, stashes and settings. To look at another commit's files, `git clone` the repository into the scratchpad folder and check it out there;
 - pushes, and everything that writes to GitHub;
-- building and testing deltahdl, clang-tidy, pytest, mypy and pylint, and the scripts that keep the session's own records (`autopilot.py`, `local_build.py`).
+- the scripts that keep the session's own records (`autopilot.py`, `local_build.py`).
+
+Building and testing deltahdl, clang-tidy, pytest, mypy and pylint are left to CI, and nobody runs them here.
 
 You are here to look, so no change is yours: other agents may edit, and you may not. A hook refuses a command that plainly makes one, but it does not read the scripts you run, so keep to this in them as well.
 

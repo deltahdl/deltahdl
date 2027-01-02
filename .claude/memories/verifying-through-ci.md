@@ -1,24 +1,23 @@
 ---
 name: verifying-through-ci
-description: "A change's own test targets are built and run on this machine before its commit, through local_build.py, as many as the change needs; the rest of the suite, clang-tidy, the assert-cpp-* and assert-*-tests-are-*-tests checks and the verdict are CI's, and so are the tests and linters of the hooks and scripts, which no hook refuses."
+description: "deltahdl is never built on this machine: a change is traced, and CI's run of the push is its first build and its verdict, also when that run shows deltahdl broken; clang-tidy, the assert-* checks and the hooks' and scripts' own tests and linters are CI's too."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 84445ccd-f1b9-420f-afbd-5b1a412da9aa
-  modified: 2026-12-27T13:12:54.503Z
+  modified: 2027-01-02T09:30:00.000Z
 ---
 
-# Verifying a change: its own tests here, the verdict from CI
+# Verifying through CI, with nothing built here
 
-Before a change to deltahdl is committed, the test targets it touches are built and run on this machine. `.claude/scripts/local_build.py` takes any number of single targets and refuses a name for the whole suite, and the hooks refuse every other build and every run of clang-tidy, of an assert-cpp-* program and of `assert_tests_are_in_their_tier`, which CI's assert-*-tests-are-*-tests jobs run. What they don't check:
+Since 2027-01-02 deltahdl is not built on this machine at all, not even the program alone to try a design. `.claude/hooks/local_builds.py` refuses `local_build.py build`, `test` and `run`, every `cmake`, `ctest`, `ninja`, `make` and compiler, and a script that calls one. `local_build.py sync` builds nothing and stays. What the hook doesn't check:
 
-- `local_build.py sync --file <path>=<path> …` puts a clean checkout at HEAD and lays the named files over it. Lay the new test alone first, with its tier's `CMakeLists.txt` when the file is new, and see it fail. Then lay the fix as well and see it pass. The working tree itself is never built, so sync again after every edit.
-- `local_build.py test <target> …` runs the targets it names, in the background. With more than one, each target's output is in `build-local/logs`.
-- Trace each change through the code it reaches all the same, and write every expected value from the standard's sentence, never from what deltahdl printed.
-- Say in the commit message which tests were run here. One that was not is said not to have been run, never to pass.
-- CI builds and tests everything and gives the verdict. What a change touches is run here, nearest targets first, and the others are left to CI.
-- The hooks' and scripts' own tests and linters are left to CI too: no `pytest`, mypy, pylint or other check of them here, in Docker no more than outside it ([[tools-run-in-docker]]). Read the change, commit it, push it, and mend what the verdict lists.
+- Trace each change and each new test through the code it reaches, and write every expected value from the standard's sentence, never from what deltahdl printed. What an older build in `build-local` does is no evidence for the code of today.
+- Read the change against `etc/clang_tidy/src.yml` and `test_src.yml` and the include rules, since no compiler or linter sees it before CI does.
+- Say in the commit message that nothing was built or run here. Never write that a test fails before the fix or passes after it.
+- A push that breaks deltahdl is accepted. Don't hold one back for want of a build, and mend what its run lists before anything else.
+- The hooks' and scripts' own tests and linters are left to CI as well: no `pytest`, mypy, pylint or other check of them here, in Docker no more than outside it ([[tools-run-in-docker]]).
 
-**Why:** The user ruled out local builds on 2026-12-18 and allowed them again on 2026-12-25, once the cost of doing without was measured: new failures of the build or of a test had gone from 0.9 to 2.6 for every 10,000 lines added (#14251). A limit of 60 targets a call and one call a command came with that permission; on 2026-12-27 they removed both, so a change is tested here as widely as it calls for. The same day they ruled out linting through `local_build.py`, whose step for it is gone, and those two families of checks, because each keeps this machine busy for very long. On 2026-12-23 they asked why the hooks' tests ran on this machine while a finished push waited for them, when CI runs the same ones on every push that touches them.
+**Why:** The user chose it, and accepts that a push may break deltahdl. They had ruled local builds out once before, on 2026-12-18, and allowed them again on 2026-12-25 when the cost was measured: new failures of the build or of a test had gone from 0.9 to 2.6 for every 10,000 lines added (#14251). That cost is known, so it is no reason to bring local builds back or to propose it. On 2027-01-02 they stopped a local test run and asked to finish through CI, and deltahdl was still built here twice after that, to try designs; then they ruled out every build.
 
-**How to apply:** Put no number on the targets, in a call or in a command, and bring neither limit back. Give `local_build.py` no step that lints or checks. Only the user lifts the rest.
+**How to apply:** Only the user lifts this. When a change can't be judged by reading, push it and read its run.
