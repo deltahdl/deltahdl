@@ -413,12 +413,12 @@ VpiObject* WalkProcessBody(const RtlirProcess& proc, const BlockParent& parent,
   if (!kAlways || (proc.sensitivity.empty() && !proc.is_star_sensitivity)) {
     return WalkStmt(proc.body, parent, walk);
   }
-  Stmt control{};
-  control.kind = StmtKind::kEventControl;
-  control.events = proc.sensitivity;
-  control.is_star_event = proc.is_star_sensitivity;
-  control.body = proc.body;
-  return MakeBuiltStmt(control, parent, walk);
+  Stmt* control = walk.build.arena.Create<Stmt>();
+  control->kind = StmtKind::kEventControl;
+  control->events = proc.sensitivity;
+  control->is_star_event = proc.is_star_sensitivity;
+  control->body = proc.body;
+  return MakeBuiltStmt(*control, parent, walk);
 }
 
 int AlwaysTypeOf(RtlirProcessKind kind) {

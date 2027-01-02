@@ -698,5 +698,28 @@ TEST_F(ItemCoverageRun, AVpiKillCountsTheAttemptItKills) {
   ExpectOnlyKTookTheKill();
 }
 
+TEST_F(ItemCoverageRun, EachOfTwoLikeEventControlsHoldsItsStatements) {
+  Run("module top;\n"
+      "  bit clk;\n"
+      "  int x, y;\n"
+      "  always @(posedge clk) x = 1;\n"
+      "  always @(posedge clk) y = 1;\n"
+      "  initial #1 clk = 1;\n"
+      "endmodule\n");
+  std::vector<int> held;
+  std::vector<int> covered;
+  for (vpiHandle process : ObjectsOf(vpiProcess, By("top"))) {
+    vpiHandle control = vpi_handle(vpiStmt, process);
+    if (vpi_get(vpiType, control) != vpiEventControl) continue;
+    held.push_back(vpi_get(vpiCoveredMax, control));
+    covered.push_back(vpi_get(vpiCovered, control));
+  }
+  ASSERT_EQ(held.size(), 2U);
+  EXPECT_GT(held[0], 0);
+  EXPECT_EQ(held[0], held[1]);
+  EXPECT_GT(covered[0], 0);
+  EXPECT_EQ(covered[0], covered[1]);
+}
+
 }  // namespace
 }  // namespace delta
