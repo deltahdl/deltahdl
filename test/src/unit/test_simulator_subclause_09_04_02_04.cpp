@@ -137,4 +137,28 @@ TEST(SequenceEventSim, TwoSequencesResumeTheProcessOnce) {
             "done 105\n$finish at time 105\n");
 }
 
+TEST(SequenceEventSim, AGenerateBlockWaitsForTheSequenceItNames) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic clk = 0, a = 1;
+  sequence r;
+    @(posedge clk) a;
+  endsequence
+  sequence s;
+    @(negedge clk) a;
+  endsequence
+  if (1) begin : g
+    always @(s) $display("%0d", $time);
+  end
+  initial begin
+    #5 clk = 1;
+    #4 clk = 0;
+  end
+endmodule
+)",
+                       f),
+            "9\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
