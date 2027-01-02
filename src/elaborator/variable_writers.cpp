@@ -204,15 +204,26 @@ class WriterCollector {
     const WriterKind kOwn =
         kIsSubroutine ? WriterKind::kSubroutine : KindOfProcedure(item.kind);
     AddTargets({.kind = kOwn, .item = &item}, item, sources_.block);
+    AddCalls(CalledNamesIn(item, nullptr), {.kind = kOwn, .item = &item});
+    for (const FunctionArg& formal : item.func_args) {
+      if (formal.default_value == nullptr) continue;
+      AddCalls(
+          CalledNamesOf(*formal.default_value, nullptr),
+          {.kind = kOwn, .item = &item, .of_default = formal.default_value});
+    }
+  }
+
+  void AddCalls(std::vector<CalledName> names, const Writer& caller) {
     const CalledFinder kFind = [&](const CalledName& called) {
-      const ModuleItem* found =
-          FindCalled(called, {.kind = kOwn, .item = &item});
+      const ModuleItem* found = FindCalled(called, caller);
       const bool kIsRead = called.is_operand && found != nullptr &&
                            found->kind != ModuleItemKind::kLetDecl;
       return kIsRead ? nullptr : found;
     };
-    ForEachCalledFrom(item, kFind, [&](const ModuleItem& called) {
-      AddCalled(called, {.kind = KindWhenCalled(kOwn, called), .item = &item});
+    ForEachCalledFrom(std::move(names), kFind, [&](const ModuleItem& called) {
+      Writer writer = caller;
+      writer.kind = KindWhenCalled(caller.kind, called);
+      AddCalled(called, writer);
     });
   }
 
@@ -224,6 +235,7 @@ class WriterCollector {
     for (Writer writer : sources_.writers_of_outer(called)) {
       writer.kind = caller.kind;
       writer.item = caller.item;
+      writer.of_default = caller.of_default;
       writers_.push_back(std::move(writer));
     }
   }
@@ -239,6 +251,7 @@ class WriterCollector {
         kIsSearched ? NearestName(name, by_path.seen_from.size()) : FoundName{};
     if (kFound.is_declared || called.is_operand) return kFound.item;
     by_path.is_call_by_path = true;
+    by_path.call = called.call;
     by_path.path = PathOfTarget(name, sources_.constants);
     if (!by_path.path.empty()) writers_.push_back(std::move(by_path));
     return nullptr;

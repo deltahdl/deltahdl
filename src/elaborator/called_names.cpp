@@ -38,6 +38,16 @@ bool NamesNoOperand(const Expr& whole, const Expr* part) {
          std::ranges::contains(whole.pattern_keys, part);
 }
 
+const Expr* ActualGiven(const Expr& call, std::size_t at,
+                        std::string_view formal) {
+  const std::size_t kPositional = call.args.size() - call.arg_names.size();
+  if (at < kPositional) return call.args[at];
+  for (std::size_t i = 0; i < call.arg_names.size(); ++i) {
+    if (call.arg_names[i] == formal) return call.args[kPositional + i];
+  }
+  return nullptr;
+}
+
 std::unordered_set<std::string_view> BoundIn(const Expr* part,
                                              const Expr& whole) {
   if (whole.kind == ExprKind::kTernary && part == whole.true_expr)
@@ -56,6 +66,11 @@ class CalledNameCollector {
     WalkExpr(item.init_expr);
     WalkStmt(item.body);
     for (const Stmt* stmt : item.func_body_stmts) WalkStmt(stmt);
+    return std::move(found_);
+  }
+
+  std::vector<CalledName> TakeFrom(const Expr& expr) {
+    WalkExpr(&expr);
     return std::move(found_);
   }
 
@@ -86,7 +101,7 @@ class CalledNameCollector {
     for (const std::string_view kName : ForHeaderDeclaredNames(stmt))
       Declare(kName);
     for (const std::string_view kName : stmt->foreach_vars) Declare(kName);
-    if (const Expr* name = NameEnabledBy(*stmt)) TakeName(*name, false);
+    if (const Expr* name = NameEnabledBy(*stmt)) TakeName({.name = name});
     ForEachChildExpr(stmt, [&](const Expr* e) { WalkExpr(e); });
     ForEachChildStmtWithBindings(
         stmt, [&](const Stmt* sub,
@@ -113,11 +128,13 @@ class CalledNameCollector {
     }
     if (expr->kind == ExprKind::kIdentifier ||
         expr->kind == ExprKind::kMemberAccess) {
-      if (!expr->is_pattern_binding) TakeName(*expr, true);
+      if (!expr->is_pattern_binding)
+        TakeName({.name = expr, .is_operand = true});
       return;
     }
     const std::size_t kOuter = locals_.size();
-    if (const Expr* callee = CalleeOf(*expr)) TakeName(*callee, false);
+    if (const Expr* callee = CalleeOf(*expr))
+      TakeName({.name = callee, .call = expr});
     if (expr->with_expr != nullptr) Declare(NameGiven(*expr, 0, "item"));
     ForEachExprChild(expr, [&](const Expr* part) {
       if (part != nullptr && !NamesNoOperand(*expr, part))
@@ -134,22 +151,23 @@ class CalledNameCollector {
     locals_.resize(kOuter);
   }
 
-  void TakeName(const Expr& name, bool is_operand) {
-    std::size_t at = IsBareName(name) ? locals_.size() : 0;
-    while (at > 0 && locals_[at - 1].name != name.text) --at;
+  void TakeName(CalledName called) {
+    std::size_t at = IsBareName(*called.name) ? locals_.size() : 0;
+    while (at > 0 && locals_[at - 1].name != called.name->text) --at;
     if (at == 0) {
-      found_.push_back(
-          {.name = &name, .from = from_, .is_operand = is_operand});
+      called.from = from_;
+      found_.push_back(called);
     } else if (locals_[at - 1].let != nullptr) {
-      WalkLet(at - 1);
+      WalkLet(at - 1, called.call);
     }
   }
 
-  void WalkLet(std::size_t at) {
+  void WalkLet(std::size_t at, const Expr* call) {
     const ModuleItem& let = *locals_[at].let;
     std::vector<Local> seen = locals_;
     seen.resize(at);
     locals_.swap(seen);
+    for (const Expr* value : OmittedDefaults(call, let)) WalkExpr(value);
     DeclareFormals(let);
     WalkExpr(let.init_expr);
     locals_.swap(seen);
@@ -173,6 +191,24 @@ bool IsBareName(const Expr& name) {
 std::vector<CalledName> CalledNamesIn(const ModuleItem& item,
                                       const ModuleItem* from) {
   return CalledNameCollector(from).Take(item);
+}
+
+std::vector<CalledName> CalledNamesOf(const Expr& expr,
+                                      const ModuleItem* from) {
+  return CalledNameCollector(from).TakeFrom(expr);
+}
+
+std::vector<const Expr*> OmittedDefaults(const Expr* call,
+                                         const ModuleItem& callee) {
+  std::vector<const Expr*> omitted;
+  for (std::size_t i = 0; i < callee.func_args.size(); ++i) {
+    const FunctionArg& formal = callee.func_args[i];
+    const bool kIsGiven =
+        call != nullptr && ActualGiven(*call, i, formal.name) != nullptr;
+    if (formal.default_value != nullptr && !kIsGiven)
+      omitted.push_back(formal.default_value);
+  }
+  return omitted;
 }
 
 }  // namespace delta

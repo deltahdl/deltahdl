@@ -14,6 +14,7 @@
 
 #include "common/diagnostic.h"
 #include "common/types.h"
+#include "elaborator/called_names.h"
 #include "elaborator/design_paths.h"
 #include "elaborator/design_scopes.h"
 #include "elaborator/elaborator_class_lookup.h"
@@ -25,6 +26,7 @@
 #include "elaborator/type_site_lookup.h"
 #include "elaborator/variable_writers.h"
 #include "parser/ast_class.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 
 namespace delta {
@@ -195,11 +197,15 @@ class WriterJudge {
                                          .instance = kCalled->instance,
                                          .scope = place.scope,
                                          .is_behind_path = true});
+    std::vector<const Expr*> run = OmittedDefaults(call.call, *kCalled->item);
+    run.push_back(nullptr);
     for (const ScopeWriters& scope : writers_.at(kCalled->holder)) {
       if (GenerateBlockPath(kCalled->instance, scope.block) != kCalled->scope)
         continue;
       for (const Writer& writer : scope.writers) {
-        if (writer.item != kCalled->item) continue;
+        if (writer.item != kCalled->item ||
+            !std::ranges::contains(run, writer.of_default))
+          continue;
         Writer& taken = taken_over_.emplace_back(writer);
         taken.kind = KindWhenCalled(call.kind, *kCalled->item);
         taken.item = call.item;

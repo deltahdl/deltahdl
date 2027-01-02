@@ -27,7 +27,7 @@ void ForEachTargetIn(const Stmt* body, const TargetWalk& walk);
 using CalledFinder = std::function<const ModuleItem*(const CalledName& called)>;
 using CalledSink = std::function<void(const ModuleItem& called)>;
 
-void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,
+void ForEachCalledFrom(std::vector<CalledName> names, const CalledFinder& find,
                        const CalledSink& take);
 
 void ForEachTargetOfSubroutine(const ModuleItem& subroutine,

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -107,18 +106,24 @@ void ForEachTargetOfSubroutine(const ModuleItem& subroutine,
     WalkTargets(stmt, walk, locals);
 }
 
-void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,
+void ForEachCalledFrom(std::vector<CalledName> names, const CalledFinder& find,
                        const CalledSink& take) {
-  std::vector<CalledName> pending = CalledNamesIn(item, nullptr);
+  const auto kAdd = [&](const std::vector<CalledName>& more) {
+    names.insert(names.end(), more.begin(), more.end());
+  };
   std::unordered_set<const ModuleItem*> visited;
-  while (!pending.empty()) {
-    const CalledName kFound = pending.back();
-    pending.pop_back();
+  std::unordered_set<const Expr*> defaults;
+  while (!names.empty()) {
+    const CalledName kFound = names.back();
+    names.pop_back();
     const ModuleItem* called = find(kFound);
-    if (called == nullptr || !visited.insert(called).second) continue;
+    if (called == nullptr) continue;
+    for (const Expr* value : OmittedDefaults(kFound.call, *called)) {
+      if (defaults.insert(value).second) kAdd(CalledNamesOf(*value, called));
+    }
+    if (!visited.insert(called).second) continue;
     take(*called);
-    std::ranges::copy(CalledNamesIn(*called, called),
-                      std::back_inserter(pending));
+    kAdd(CalledNamesIn(*called, called));
   }
 }
 

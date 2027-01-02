@@ -53,6 +53,8 @@ struct Writer {
   bool names_net = false;
   OuterPart outer = {};
   bool is_call_by_path = false;
+  const Expr* call = nullptr;
+  const Expr* of_default = nullptr;
 };
 
 bool IsSubroutine(const ModuleItem& item);
