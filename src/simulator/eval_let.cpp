@@ -143,7 +143,8 @@ namespace {
 class ScopeOfLet {
  public:
   ScopeOfLet(const ModuleItem* decl, SimContext& ctx)
-      : ctx_(ctx),
+      : decl_(decl),
+        ctx_(ctx),
         proc_(ctx.CurrentProcess()),
         of_block_(block_lets.contains(decl)),
         blocks_(ctx.ActiveGenBlocks()),
@@ -152,12 +153,12 @@ class ScopeOfLet {
     if (home != nullptr)
       blocks_.resize(std::min(blocks_.size(), home->gen_depth));
     if (proc_ != nullptr) blocks_.swap(proc_->gen_prefixes);
-    if (!of_block_) LeaveUse();
+    LeaveUse();
     ctx.PushScope(home != nullptr ? home->package : std::string_view());
   }
   ~ScopeOfLet() {
     ctx_.PopScope();
-    if (!of_block_) ReturnToUse();
+    ReturnToUse();
     if (proc_ != nullptr) blocks_.swap(proc_->gen_prefixes);
     ctx_.ExchangeLoweringGenPrefixes(lowering_);
   }
@@ -166,16 +167,22 @@ class ScopeOfLet {
 
  private:
   void LeaveUse() {
+    if (of_block_) {
+      frames_ = ctx_.TakeFramesInsideThatOf(decl_);
+      return;
+    }
     frames_ = ctx_.SwapScopeStack({});
     ctx_.PushThis(nullptr);
     ctx_.PushMethodClass(nullptr);
   }
   void ReturnToUse() {
+    ctx_.PutFramesBack(std::move(frames_));
+    if (of_block_) return;
     ctx_.PopMethodClass();
     ctx_.PopThis();
-    ctx_.SwapScopeStack(std::move(frames_));
   }
 
+  const ModuleItem* decl_;
   SimContext& ctx_;
   Process* proc_;
   bool of_block_;

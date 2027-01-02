@@ -27,6 +27,8 @@ class ScopeStack {
   Scope DetachScope();
   void RestoreScope(Scope&& frame);
   std::vector<Scope> SwapScopeStack(std::vector<Scope> new_stack);
+  std::vector<Scope> TakeFramesInsideThatOf(const ModuleItem* let);
+  void PutFramesBack(std::vector<Scope> frames);
   bool HasLocalScope() const { return !scope_stack_.empty(); }
   size_t ScopeDepth() const { return scope_stack_.size(); }
   std::vector<Scope>::const_reverse_iterator VisibleFramesEnd() const;

@@ -481,4 +481,20 @@ endmodule
                "3 4 7\n");
 }
 
+TEST(BodyOfALet, ReadsTheVariableOfTheBlockThatDeclaresIt) {
+  ExpectOutput(R"(module t;
+  initial begin
+    automatic int a = 1;
+    let l = a;
+    let f(v) = a * 10 + v;
+    begin
+      automatic int a = 2;
+      $display("%0d %0d", l, f(a));
+    end
+  end
+endmodule
+)",
+               "1 12\n");
+}
+
 }  // namespace

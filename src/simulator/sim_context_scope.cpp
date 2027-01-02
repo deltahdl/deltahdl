@@ -187,6 +187,25 @@ std::vector<Scope> ScopeStack::SwapScopeStack(std::vector<Scope> new_stack) {
   return old;
 }
 
+std::vector<Scope> ScopeStack::TakeFramesInsideThatOf(const ModuleItem* let) {
+  const auto kInside = std::find_if(scope_stack_.rbegin(), scope_stack_.rend(),
+                                    [let](const Scope& frame) {
+                                      return std::ranges::any_of(
+                                          frame.lets, [let](const auto& held) {
+                                            return held.second == let;
+                                          });
+                                    })
+                           .base();
+  std::vector<Scope> frames(std::make_move_iterator(kInside),
+                            std::make_move_iterator(scope_stack_.end()));
+  scope_stack_.erase(kInside, scope_stack_.end());
+  return frames;
+}
+
+void ScopeStack::PutFramesBack(std::vector<Scope> frames) {
+  std::ranges::move(frames, std::back_inserter(scope_stack_));
+}
+
 std::string_view SimContext::StaticFrameKey(std::string_view name) {
   const std::vector<FrameOwnerEntry>& owners =
       current_process_ != nullptr ? current_process_->frame_owners
