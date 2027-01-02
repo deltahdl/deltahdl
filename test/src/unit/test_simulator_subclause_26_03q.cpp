@@ -348,4 +348,30 @@ endmodule
                "5 6\n");
 }
 
+TEST(NameBoundToALet, MeansTheLetOfAPackageOrOfTheUnitAboveALocalVariable) {
+  ExpectOutput(R"(package p;
+  let l = 5;
+endpackage
+package q;
+  let k = 6;
+endpackage
+let u = 4;
+module t;
+  import p::*;
+  import q::k;
+  int x, y, z;
+  if (1) begin : g
+    initial begin
+      x = l;
+      y = k;
+      z = u;
+    end
+    int l, k, u;
+  end
+  initial #1 $display("%0d %0d %0d", x, y, z);
+endmodule
+)",
+               "5 6 4\n");
+}
+
 }  // namespace

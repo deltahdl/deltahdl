@@ -71,6 +71,27 @@ bool PackageDeclaresType(const CompilationUnit& unit, std::string_view package,
   });
 }
 
+const ModuleItem* LetAmong(const std::vector<ModuleItem*>& items,
+                           std::string_view name) {
+  const auto kLet = std::ranges::find_if(items, [&](const ModuleItem* item) {
+    return item->kind == ModuleItemKind::kLetDecl && item->name == name;
+  });
+  return kLet == items.end() ? nullptr : *kLet;
+}
+
+const ModuleItem* LetOfPackage(const CompilationUnit& unit,
+                               std::string_view package,
+                               std::string_view name) {
+  const auto kPackage =
+      std::ranges::find(unit.packages, package, &PackageDecl::name);
+  return kPackage == unit.packages.end() ? nullptr
+                                         : LetAmong((*kPackage)->items, name);
+}
+
+void BindToLet(Expr* e, const ModuleItem* let) {
+  if (e->scope_prefix.empty()) e->bound_let = let;
+}
+
 struct OuterBoundRef {
   Expr* ref;
   std::string_view origin;
@@ -87,6 +108,7 @@ struct LateImportCheck {
   const std::vector<std::string_view>& wildcards;
   std::function<bool(std::string_view)> module_declares;
   std::function<std::string_view(std::string_view)> unit_offer;
+  std::function<const ModuleItem*(std::string_view)> unit_let;
   std::function<bool(std::string_view)> declared;
 };
 
@@ -234,6 +256,7 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   const std::string_view kName = DeclaredNameOf(e->text);
   std::string_view origin = ImportedOrigin(binder, kName);
   const bool kType = PackageDeclaresType(*binder.unit, origin, kName);
+  BindToLet(e, LetOfPackage(*binder.unit, origin, kName));
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[kName].push_back(
         {.ref = e, .origin = origin, .names_a_type = kType});
@@ -241,11 +264,11 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
 }
 
 void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
-  if (!e->scope_prefix.empty()) return;
   const std::string_view kName = DeclaredNameOf(e->text);
   const auto kLet = binder.lets.find(kName);
-  if (kLet != binder.lets.end()) e->bound_let = kLet->second;
-  if (binder.is_frame && e->bound_let == nullptr) return;
+  if (kLet != binder.lets.end()) BindToLet(e, kLet->second);
+  if ((binder.is_frame && e->bound_let == nullptr) || !e->scope_prefix.empty())
+    return;
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[kName].push_back(
         {.ref = e,
@@ -271,6 +294,7 @@ void SettleReferenceBeforeImport(ImportRuleCtx& from, ImportRuleCtx& module,
   std::string_view later =
       WildcardOriginAmong(module, late.wildcards, DeclaredNameOf(name));
   const std::string_view kOffered = late.unit_offer(name);
+  BindToLet(e, late.unit_let(name));
   if (later.empty() || late.module_declares(name)) {
     if (e->scope_prefix.empty() && !kOffered.empty()) {
       NoteUnitBinding(from, e, kOffered);
@@ -753,17 +777,30 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
   }
   const std::vector<ModuleItem*> kUnitBefore =
       UnitItemsBefore(unit_, decl->range.start);
+  const auto kOwnLet = [this, &kUnitBefore](std::string_view n) {
+    return IsNameInEnclosingScope(n) ? nullptr : LetAmong(kUnitBefore, n);
+  };
+  const auto kImported = [this, &kUnitBefore](std::string_view n) {
+    return ImportedNameOrigin(unit_, pkg_provided_names_, kUnitBefore, n);
+  };
   const LateImportCheck kLate{
-      body_wildcards,
-      [this](std::string_view n) { return IsNameInModuleScope(n); },
-      [this, decl, &kUnitBefore](std::string_view n) -> std::string_view {
+      .wildcards = body_wildcards,
+      .module_declares =
+          [this](std::string_view n) { return IsNameInModuleScope(n); },
+      .unit_offer = [&](std::string_view n) -> std::string_view {
         if (UnitDeclaresData(unit_, n, decl->range.start) ||
-            UnitDeclaresConstant(unit_, n, decl->range.start)) {
+            UnitDeclaresConstant(unit_, n, decl->range.start) ||
+            kOwnLet(n) != nullptr) {
           return "$unit";
         }
-        return ImportedNameOrigin(unit_, pkg_provided_names_, kUnitBefore, n);
+        return kImported(n);
       },
-      [this](std::string_view n) { return IsDeclaredNameForRhs(n); }};
+      .unit_let = [&](std::string_view n) -> const ModuleItem* {
+        const ModuleItem* own = kOwnLet(n);
+        return own != nullptr ? own : LetOfPackage(*unit_, kImported(n), n);
+      },
+      .declared =
+          [this](std::string_view n) { return IsDeclaredNameForRhs(n); }};
 
   ImportRuleCtx ctx{diag,
                     unit_,
