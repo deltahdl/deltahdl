@@ -56,7 +56,7 @@ static int FindLetNamedActualIndex(const FunctionArg& formal, const Expr* call,
 
 static Logic4Vec EvalLetActualForFormal(const FunctionArg& formal, size_t i,
                                         const ActualBindingCtx& b) {
-  if (i < b.positional_count) {
+  if (i < b.positional_count && b.call->args[i] != nullptr) {
     return EvalExpr(b.call->args[i], b.ctx, b.arena);
   }
   int found = FindLetNamedActualIndex(formal, b.call, b.positional_count);

@@ -497,4 +497,13 @@ endmodule
                "1 12\n");
 }
 
+TEST(DefaultOfALetsFormal, StandsForAnActualLeftOutBetweenTheCommas) {
+  ExpectOutput(R"(module t;
+  let pick(x = 2, y = 4) = x * 10 + y;
+  initial $display("%0d %0d %0d", pick(, 5), pick(3,), pick(,));
+endmodule
+)",
+               "25 34 24\n");
+}
+
 }  // namespace
