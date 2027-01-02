@@ -809,4 +809,42 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(VariableOutsideModules, ItsBareNameAndUnitStandForOne) {
+  ElabFixture f;
+  ElaborateSrc(R"(logic x;
+module t;
+  assign x = 0;
+  assign $unit::x = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "multiple continuous assignments to 'x'", 4,
+                            "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(VariableOutsideModules, AnInstanceOfItsNameIsAnother) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; logic b; } two;
+two s;
+module low;
+  logic b;
+endmodule
+module mid;
+  assign s.b = 1;
+  assign s.a = 0;
+  initial #1 $write("%b ", s.b);
+endmodule
+module t;
+  low s();
+  mid m();
+  assign s.b = 0;
+  initial #2 $display("%b %b%b", s.b, $unit::s.b, $unit::s.a);
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

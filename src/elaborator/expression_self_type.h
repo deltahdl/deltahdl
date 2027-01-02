@@ -16,10 +16,12 @@
 namespace delta {
 
 struct Expr;
+struct ModuleItem;
 
 struct DeclaredValue {
   DataType type;
   std::vector<Expr*> dims = {};
+  const ModuleItem* outer_item = nullptr;
 };
 
 struct TypedIterator {

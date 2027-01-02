@@ -59,6 +59,7 @@ struct WriterPlace {
   const RtlirModule* mod;
   std::string instance;
   std::string scope;
+  bool is_behind_path = false;
 };
 
 struct PlacedWriter {
@@ -83,17 +84,23 @@ bool ExcludesOthers(const Writer& writer) {
   return writer.kind == WriterKind::kContinuous || IsAlone(writer);
 }
 
+std::string_view RootWritten(const Writer& writer) {
+  std::string_view written = writer.written;
+  written.remove_prefix(written.starts_with("$unit::") ? 7 : 0);
+  return written.substr(0, written.find_first_of(".["));
+}
+
 bool OfOneProcess(const PlacedWriter& a, const PlacedWriter& b) {
   return a.writer->item == b.writer->item && a.place->scope == b.place->scope;
 }
 
 class WriterJudge {
  public:
-  WriterJudge(const RtlirDesign& design, const WritersOfModules& writers,
+  WriterJudge(const RtlirDesign& design, const RecordedWriters& writers,
               const DeclaredFacts& facts, DiagEngine& diag)
       : paths_(design),
         handles_(facts.unit),
-        writers_(writers),
+        writers_(writers.of_modules),
         facts_(facts),
         diag_(diag) {}
 
@@ -102,9 +109,7 @@ class WriterJudge {
       if (child.resolved != nullptr)
         PlaceInstance(*child.resolved, ChildInstancePath(path, child));
     }
-    const auto kWriters = writers_.find(&mod);
-    if (kWriters == writers_.end()) return;
-    for (const ScopeWriters& scope : kWriters->second) {
+    for (const ScopeWriters& scope : writers_.at(&mod)) {
       const std::string kScope = GenerateBlockPath(path, scope.block);
       const WriterPlace& place = places_.emplace_back(
           WriterPlace{.mod = &mod, .instance = path, .scope = kScope});
@@ -112,12 +117,20 @@ class WriterJudge {
     }
   }
 
+  void PlaceOutside(const std::vector<Writer>& writers) {
+    static const RtlirModule kNoModule{};
+    const WriterPlace& place = places_.emplace_back(
+        WriterPlace{.mod = &kNoModule, .instance = {}, .scope = {}});
+    for (const Writer& writer : writers) Place(writer, place);
+  }
+
   void JudgeVariables() {
     for (const std::string& key : order_) {
       WrittenVariable& variable = variables_.at(key);
       std::ranges::stable_partition(
-          variable.writers,
-          [](const PlacedWriter& writer) { return !writer.is_far; });
+          variable.writers, [](const PlacedWriter& writer) {
+            return !writer.is_far || writer.place->is_behind_path;
+          });
       JudgeInitializer(variable);
       std::vector<WrittenElement> elements;
       elements.reserve(variable.writers.size());
@@ -131,6 +144,10 @@ class WriterJudge {
 
  private:
   void Place(const Writer& writer, const WriterPlace& place) {
+    if (writer.is_call_by_path) {
+      PlaceCalled(writer, place);
+      return;
+    }
     if (writer.driver != writer.part) {
       AddStatic(writer, place,
                 {.mod = *place.mod,
@@ -143,6 +160,11 @@ class WriterJudge {
             ? std::nullopt
             : paths_.Find(writer.path,
                           GenerateBlockPath(place.instance, writer.seen_from));
+    if (writer.outer.variable != nullptr &&
+        !(kObject && StandsBelow(*kObject, place))) {
+      AddOuter(writer, place);
+      return;
+    }
     if (!kObject) {
       if (!writer.names_net) AddUnresolved(writer, place);
       return;
@@ -153,6 +175,47 @@ class WriterJudge {
     } else if (kObject->steps > 1 || kObject->instance != place.instance) {
       JudgeFarNet(writer, *kObject);
     }
+  }
+
+  static bool StandsBelow(const ReachedObject& object,
+                          const WriterPlace& place) {
+    return object.steps > 1 &&
+           (object.instance + ".").starts_with(place.instance + ".");
+  }
+
+  void PlaceCalled(const Writer& call, const WriterPlace& place) {
+    const std::optional<ReachedSubroutine> kCalled = paths_.FindSubroutine(
+        call.path, GenerateBlockPath(place.instance, call.seen_from));
+    if (!kCalled) return;
+    const std::string kName =
+        std::format("{}.{}", kCalled->scope, kCalled->item->name);
+    if (!called_.insert(kName).second) return;
+    const WriterPlace& inside =
+        places_.emplace_back(WriterPlace{.mod = kCalled->holder,
+                                         .instance = kCalled->instance,
+                                         .scope = place.scope,
+                                         .is_behind_path = true});
+    for (const ScopeWriters& scope : writers_.at(kCalled->holder)) {
+      if (GenerateBlockPath(kCalled->instance, scope.block) != kCalled->scope)
+        continue;
+      for (const Writer& writer : scope.writers) {
+        if (writer.item != kCalled->item) continue;
+        Writer& taken = taken_over_.emplace_back(writer);
+        taken.kind = KindWhenCalled(call.kind, *kCalled->item);
+        taken.item = call.item;
+        Place(taken, inside);
+      }
+    }
+    called_.erase(kName);
+  }
+
+  void AddOuter(const Writer& writer, const WriterPlace& place) {
+    const ModuleItem& declared = *writer.outer.variable;
+    WrittenVariable& variable = VariableAt(
+        std::format("outer {}", static_cast<const void*>(&declared)));
+    variable.is_initialized = declared.init_expr != nullptr;
+    variable.writers.push_back(
+        {&writer, &place, writer.outer.element, place.is_behind_path});
   }
 
   WrittenVariable& VariableAt(const std::string& key) {
@@ -236,8 +299,9 @@ class WriterJudge {
         VariableAt(std::format("{}\n{}", object.instance, object.name));
     variable.is_initialized =
         facts_.is_initialized(*object.holder, object.name);
-    variable.writers.push_back({&writer, &place, PartWritten(writer, object),
-                                object.instance != place.instance});
+    variable.writers.push_back(
+        {&writer, &place, PartWritten(writer, object),
+         place.is_behind_path || object.instance != place.instance});
   }
 
   static std::string_view StepsBelow(const ReachedObject& object,
@@ -284,7 +348,11 @@ class WriterJudge {
   static bool DrivesDeclared(const PlacedWriter& placed) {
     const Writer& writer = *placed.writer;
     return writer.kind == WriterKind::kContinuous &&
-           (placed.is_far || WritesAPart(writer));
+           (NamesAnother(placed) || WritesAPart(writer));
+  }
+
+  static bool NamesAnother(const PlacedWriter& placed) {
+    return placed.is_far || placed.writer->outer.variable != nullptr;
   }
 
   void JudgeInitializer(const WrittenVariable& variable) {
@@ -296,7 +364,7 @@ class WriterJudge {
           placed.writer->loc,
           std::format("variable '{}' has both an initializer and a "
                       "continuous assignment",
-                      placed.is_far
+                      NamesAnother(placed)
                           ? written
                           : written.substr(0, written.find_first_of(".["))),
           Subclause("10.3.2"));
@@ -320,7 +388,9 @@ class WriterJudge {
   static bool NamesJudgedElsewhere(const PlacedWriter& continuous,
                                    const PlacedWriter& other) {
     return !WritesAPart(*continuous.writer) && !continuous.is_far &&
-           continuous.place->instance == other.place->instance;
+           !other.is_far &&
+           continuous.place->instance == other.place->instance &&
+           RootWritten(*continuous.writer) == RootWritten(*other.writer);
   }
 
   void JudgeTwoContinuous(const PlacedWriter& first,
@@ -405,17 +475,20 @@ class WriterJudge {
   std::unordered_map<std::string, WrittenVariable> variables_;
   std::vector<std::string> order_;
   std::deque<WriterPlace> places_;
+  std::deque<Writer> taken_over_;
+  std::unordered_set<std::string> called_;
   std::vector<const Writer*> beside_subroutines_;
   std::unordered_set<const Writer*> beside_alone_;
 };
 
 }  // namespace
 
-void JudgeWriters(const RtlirDesign& design, const WritersOfModules& writers,
+void JudgeWriters(const RtlirDesign& design, const RecordedWriters& writers,
                   const DeclaredFacts& facts, DiagEngine& diag) {
   WriterJudge judge(design, writers, facts, diag);
   for (const RtlirModule* top : design.top_modules)
     judge.PlaceInstance(*top, std::string(top->name));
+  judge.PlaceOutside(writers.of_outer_subroutines);
   judge.JudgeVariables();
 }
 

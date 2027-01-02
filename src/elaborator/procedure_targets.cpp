@@ -5,7 +5,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 #include "elaborator/elaborator_validate_internal.h"
@@ -75,21 +74,33 @@ void WalkTargets(const Stmt* stmt, const TargetWalk& walk,
   locals.resize(locals.size() - pushed);
 }
 
-void CollectCallNamesExpr(const Expr* expr,
-                          std::unordered_set<std::string_view>& out) {
+struct FoundCall {
+  const Expr* call;
+  const ModuleItem* from;
+};
+
+void CollectCallsInExpr(const Expr* expr, const ModuleItem* from,
+                        std::vector<FoundCall>& out) {
   if (!expr) return;
-  if (expr->kind == ExprKind::kCall && !expr->callee.empty())
-    out.insert(expr->callee);
+  if (expr->kind == ExprKind::kCall) out.push_back({expr, from});
   ForEachExprChild(
-      expr, [&](const Expr* child) { CollectCallNamesExpr(child, out); });
+      expr, [&](const Expr* child) { CollectCallsInExpr(child, from, out); });
 }
 
-void CollectCallNamesStmt(const Stmt* stmt,
-                          std::unordered_set<std::string_view>& out) {
+void CollectCallsInStmt(const Stmt* stmt, const ModuleItem* from,
+                        std::vector<FoundCall>& out) {
   if (!stmt) return;
-  ForEachChildExpr(stmt, [&](Expr* const& e) { CollectCallNamesExpr(e, out); });
-  ForEachChildStmt(stmt,
-                   [&](Stmt* const& sub) { CollectCallNamesStmt(sub, out); });
+  ForEachChildExpr(stmt,
+                   [&](Expr* const& e) { CollectCallsInExpr(e, from, out); });
+  ForEachChildStmt(
+      stmt, [&](Stmt* const& sub) { CollectCallsInStmt(sub, from, out); });
+}
+
+void CollectCallsIn(const ModuleItem& item, const ModuleItem* from,
+                    std::vector<FoundCall>& out) {
+  CollectCallsInStmt(item.body, from, out);
+  for (const Stmt* stmt : item.func_body_stmts)
+    CollectCallsInStmt(stmt, from, out);
 }
 
 std::vector<std::string_view> FunctionOwnNames(const ModuleItem& func) {
@@ -123,22 +134,18 @@ void ForEachTargetOfSubroutine(const ModuleItem& subroutine,
     WalkTargets(stmt, walk, locals);
 }
 
-void ForEachCalledFrom(const Stmt* body, const CalledFinder& find,
+void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,
                        const CalledSink& take) {
-  std::unordered_set<std::string_view> pending;
-  CollectCallNamesStmt(body, pending);
-  std::unordered_set<std::string_view> visited;
+  std::vector<FoundCall> pending;
+  CollectCallsIn(item, nullptr, pending);
+  std::unordered_set<const ModuleItem*> visited;
   while (!pending.empty()) {
-    std::unordered_set<std::string_view> next;
-    for (const std::string_view kName : pending) {
-      if (!visited.insert(kName).second) continue;
-      const ModuleItem* called = find(kName);
-      if (called == nullptr) continue;
-      take(*called);
-      for (const Stmt* stmt : called->func_body_stmts)
-        CollectCallNamesStmt(stmt, next);
-    }
-    pending = std::move(next);
+    const FoundCall kFound = pending.back();
+    pending.pop_back();
+    const ModuleItem* called = find(*kFound.call, kFound.from);
+    if (called == nullptr || !visited.insert(called).second) continue;
+    take(*called);
+    CollectCallsIn(*called, called, pending);
   }
 }
 

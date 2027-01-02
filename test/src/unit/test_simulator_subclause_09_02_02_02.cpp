@@ -525,4 +525,63 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(FunctionCalledByAlwaysComb, APackagesStandsBesideTheModulesOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  logic v;
+  function void f();
+    v = 1;
+  endfunction
+endpackage
+module t;
+  logic a;
+  function void f();
+    a = 1;
+  endfunction
+  always_comb p::f();
+  always_comb a = 0;
+  initial #1 $display("%b %b", p::v, a);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FunctionCalledByAlwaysComb, OnesNamedByPathsWriteTheirInstancesVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class C;
+  int z;
+  function int put();
+    z = 3;
+    return z;
+  endfunction
+endclass
+module low;
+  int v;
+  function int put();
+    v = 1;
+    return 1;
+  endfunction
+endmodule
+module t;
+  int a, b, e;
+  C h = new;
+  low m[1:0]();
+  function int put();
+    a = 1;
+    return 1;
+  endfunction
+  always_comb b = m[1].put();
+  always_comb m[0].v = 2;
+  always_comb e = h.put();
+  always_comb a = 4;
+  initial #1 $display("%0d %0d %0d %0d %0d", b, m[1].v, m[0].v, e, a);
+endmodule
+)",
+                       f),
+            "1 1 2 3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

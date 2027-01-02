@@ -14,10 +14,12 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/operand_bits.h"
+#include "elaborator/outer_part.h"
 #include "elaborator/storage_shape.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 
 namespace delta {
 
@@ -101,6 +103,31 @@ std::string ClassPropertyDriverNames::DriverPrefix(const Expr* target) {
   return kOwner ? *kOwner +
                       part.substr(WrittenPrefix(kProperty->access->lhs).size())
                 : part;
+}
+
+static std::optional<DeclaredValue> ValueOfObject(const Expr& object,
+                                                  const ExprTypeScope& types) {
+  if (object.kind == ExprKind::kIdentifier) {
+    return object.scope_prefix.empty()
+               ? types.value_named(object.text)
+               : types.scoped_value(object.scope_prefix, object.text);
+  }
+  return object.is_scope_resolution
+             ? types.scoped_value(object.lhs->text, object.rhs->text)
+             : std::nullopt;
+}
+
+OuterPart ClassPropertyDriverNames::PartOfOuterVariable(
+    const Expr* target) const {
+  const Expr* object = ObjectIn(target);
+  const std::optional<DeclaredValue> kValue =
+      ValueOfObject(*object, tables_.types);
+  if (!kValue || kValue->outer_item == nullptr ||
+      kValue->outer_item->kind != ModuleItemKind::kVarDecl)
+    return {};
+  return {.variable = kValue->outer_item,
+          .element = std::string(kValue->outer_item->name) +
+                     PartPrefix(target).substr(WrittenPrefix(object).size())};
 }
 
 std::optional<std::string> ClassPropertyDriverNames::StaticPart(

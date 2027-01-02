@@ -740,6 +740,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/class_property_cont_assign.cpp
     elaborator/class_property_driver_names.cpp
     elaborator/input_ports.cpp
+    elaborator/outer_subroutines.cpp
     elaborator/handle_paths.cpp
     elaborator/specialization_names.cpp
     elaborator/string_numeric_assign.cpp

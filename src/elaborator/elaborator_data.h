@@ -519,6 +519,7 @@ class ElaboratorData {
   std::unordered_map<const ModuleItem*, bool> writes_a_structure_;
 
   WritersOfModules writers_;
+  std::unordered_map<const ModuleItem*, std::vector<Writer>> outer_writers_;
   SpecializationNames specialization_names_;
 
   std::vector<ModuleItem*> argument_typedefs_;

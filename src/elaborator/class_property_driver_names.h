@@ -9,6 +9,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/expression_self_type.h"
+#include "elaborator/outer_part.h"
 #include "elaborator/specialization_names.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_array_type.h"
@@ -43,6 +44,7 @@ class ClassPropertyDriverNames {
   std::string WrittenPrefix(const Expr* target) const;
   std::string PartPrefix(const Expr* target) const;
   std::string DriverPrefix(const Expr* target);
+  OuterPart PartOfOuterVariable(const Expr* target) const;
   std::optional<std::string> StaticPart(const ClassSpecialization& handle,
                                         std::string_view element);
 

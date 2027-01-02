@@ -18,6 +18,7 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/expression_self_type.h"
 #include "elaborator/net_or_variable_type.h"
 #include "elaborator/outer_scope_order.h"
@@ -391,8 +392,9 @@ std::optional<DeclaredValue> ScopeValue(const DeclaringScope& scope,
   }
   if (!DeclaresValue(*item)) return std::nullopt;
   return DeclaredValue{
-      ValueTypeBehindScope(*item, scope, outer.arena),
-      DimsBehindScope(item->unpacked_dims, scope, outer.arena)};
+      .type = ValueTypeBehindScope(*item, scope, outer.arena),
+      .dims = DimsBehindScope(item->unpacked_dims, scope, outer.arena),
+      .outer_item = item};
 }
 
 static std::vector<ModuleItem*> UnitItemsSearched(const OuterScope& outer) {
@@ -423,7 +425,14 @@ std::optional<DeclaredValue> ScopedValue(std::string_view prefix,
   if (prefix == "$unit") return UnitValue(name, outer);
   const PackageDecl* pkg = PackageNamed(*outer.unit, prefix);
   if (pkg == nullptr) return std::nullopt;
-  return PackageValue(*pkg, name, outer);
+  if (std::optional<DeclaredValue> own = PackageValue(*pkg, name, outer))
+    return own;
+  ProvidedNames provided;
+  PopulatePackageProvidedNames(outer.unit, prefix, provided);
+  const auto kExported = provided.find(name);
+  if (kExported == provided.end() || kExported->second == prefix)
+    return std::nullopt;
+  return ScopedValue(kExported->second, name, outer);
 }
 
 static std::optional<DeclaredValue> ValueImportedAs(

@@ -2,7 +2,6 @@
 
 #include <functional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "parser/ast_expr.h"
@@ -24,10 +23,11 @@ const std::vector<Expr*>* PartsOfTarget(const Expr& target);
 
 void ForEachTargetIn(const Stmt* body, const TargetWalk& walk);
 
-using CalledFinder = std::function<const ModuleItem*(std::string_view name)>;
+using CalledFinder =
+    std::function<const ModuleItem*(const Expr& call, const ModuleItem* from)>;
 using CalledSink = std::function<void(const ModuleItem& called)>;
 
-void ForEachCalledFrom(const Stmt* body, const CalledFinder& find,
+void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,
                        const CalledSink& take);
 
 void ForEachTargetOfSubroutine(const ModuleItem& subroutine,

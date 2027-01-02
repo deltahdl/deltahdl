@@ -593,4 +593,220 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(FunctionCalledByAlwaysComb, OneOfAPackageOrTheUnitWritesForIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  logic v;
+  logic x;
+  function void f();
+    v = 1;
+  endfunction
+  function void h();
+    x = 1;
+  endfunction
+endpackage
+logic w;
+function void g();
+  w = 1;
+endfunction
+module t;
+  import p::h;
+  always_comb p::f();
+  always_comb p::v = 0;
+  always_comb g();
+  always_comb w = 0;
+  always_comb h();
+  always_comb p::x = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            18, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'w' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            20, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'x' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            22, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(FunctionCalledByAlwaysComb, OneCalledByAnotherWritesForIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  logic v;
+  logic w;
+  function void inner();
+    v = 1;
+  endfunction
+  function void f();
+    inner();
+  endfunction
+  function void g();
+    w = 1;
+  endfunction
+endpackage
+module t;
+  function void k();
+    p::g();
+  endfunction
+  always_comb p::f();
+  always_comb p::v = 0;
+  always_comb k();
+  always_comb p::w = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            19, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'w' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            21, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(FunctionCalledByAlwaysComb, OneThatTwoModulesCallWritesForBoth) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  logic v;
+  function void f(logic i);
+    v = i;
+  endfunction
+endpackage
+module low;
+  always_comb p::f(1);
+endmodule
+module t;
+  always_comb p::f(0);
+  low m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            11, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(FunctionCalledByAlwaysComb, OneNamedByAPathWritesForIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(module low;
+  int v;
+  function int put();
+    v = 1;
+    return 1;
+  endfunction
+endmodule
+module t;
+  int a, b, c, d, e;
+  low m();
+  low k[1:0]();
+  function int put();
+    a = 1;
+    return 1;
+  endfunction
+  if (1) begin : g
+    int w;
+    function int put();
+      w = 1;
+      return 1;
+    endfunction
+  end
+  always_comb b = t.put();
+  always_comb a = 2;
+  always_comb c = m.put();
+  always_comb m.v = 2;
+  always_comb d = g.put();
+  always_comb g.w = 2;
+  always_comb e = $root.t.k[1].put();
+  always_comb k[1].v = 2;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'a' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            24, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            26, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'w' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            28, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            30, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(FunctionCalledByAlwaysComb, OneThatCallsItselfByItsPathWritesForItOnce) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  int a, b;
+  function int put(int n);
+    a = n;
+    return n == 0 ? 0 : t.put(n - 1);
+  endfunction
+  always_comb b = t.put(2);
+  always_comb a = 3;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'a' driven by multiple always_comb/always"
+                            "_latch/always_ff processes",
+                            8, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(FunctionCalledByAlwaysComb, OneThatABlockDoesNotDeclareWritesNothing) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic b;
+  if (1) begin : g
+    logic w;
+  end
+  always_comb b = g.nosuch();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'nosuch' is not declared in generate block 'g'", 6,
+                            "23.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(FunctionCalledByAlwaysComb, OneOfAnOpenInterfacePortWritesNothing) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  logic v;
+  function logic f();
+    v = 1;
+    return v;
+  endfunction
+endinterface
+module t(bus b);
+  logic x;
+  always_comb x = b.f();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'b' of module 't' cannot be left un"
+                            "connected",
+                            8, "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

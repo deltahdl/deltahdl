@@ -24,12 +24,22 @@ struct ReachedObject {
   std::size_t steps = 0;
 };
 
+struct ReachedSubroutine {
+  const RtlirModule* holder = nullptr;
+  std::string instance = {};
+  std::string scope = {};
+  const ModuleItem* item = nullptr;
+};
+
 class DesignPaths {
  public:
   explicit DesignPaths(const RtlirDesign& design);
 
   std::optional<ReachedObject> Find(const std::vector<PathStep>& path,
                                     const std::string& from);
+
+  std::optional<ReachedSubroutine> FindSubroutine(
+      const std::vector<PathStep>& path, const std::string& from) const;
 
  private:
   struct Place {
@@ -63,6 +73,9 @@ class DesignPaths {
   std::optional<ReachedObject> Below(const Place& from,
                                      const std::vector<PathStep>& path,
                                      std::size_t first, bool may_be_object);
+  std::optional<ReachedSubroutine> SubroutineBelow(
+      const Place& from, const std::vector<PathStep>& path,
+      std::size_t first) const;
 
   std::deque<Place> places_;
   std::unordered_map<std::string, const Place*> by_path_;

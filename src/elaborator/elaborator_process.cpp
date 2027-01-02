@@ -22,8 +22,10 @@
 #include "elaborator/global_clock_assertion_event.h"
 #include "elaborator/handle_paths.h"
 #include "elaborator/input_ports.h"
+#include "elaborator/outer_subroutines.h"
 #include "elaborator/part_reads.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/sensitivity.h"
 #include "elaborator/storage_shape.h"
 #include "elaborator/variable_writers.h"
@@ -148,18 +150,21 @@ TrailingSelect SelectEnding(std::string_view p) {
   return sel;
 }
 
+ClassPropertyDriverNames Elaborator::NamesWith(const ScopeMap& scope,
+                                               const ExprTypeScope& types) {
+  return {[this](const DataType& type) { return ClassTypeOf(type); },
+          [this, &scope](const ClassSpecialization& handle,
+                         std::string_view property) {
+            return MemberTypeOf(handle, property, scope);
+          },
+          {unit_, scope, typedefs_, arena_, specialization_names_, types}};
 }
 
 void Elaborator::WithNamesOfWritten(
     const RtlirModule& mod, const ScopeMap& scope,
     const std::function<void(ClassPropertyDriverNames&)>& use) {
   InExprTypeScope(mod, [&](const ExprTypeScope& types) {
-    ClassPropertyDriverNames names(
-        [this](const DataType& type) { return ClassTypeOf(type); },
-        [&](const ClassSpecialization& handle, std::string_view property) {
-          return MemberTypeOf(handle, property, scope);
-        },
-        {unit_, scope, typedefs_, arena_, specialization_names_, types});
+    ClassPropertyDriverNames names = NamesWith(scope, types);
     use(names);
   });
 }
@@ -168,6 +173,45 @@ TargetTest Elaborator::BehindHandleIn(const RtlirModule& mod) const {
   return [this, &mod](const Expr& target) {
     return ReachesBehindHandle(*unit_, mod, gen_prefix_scopes_, target);
   };
+}
+
+const std::vector<Writer>& Elaborator::WritersOfOuter(
+    const ModuleItem& subroutine) {
+  const auto [kAt, kFresh] = outer_writers_.try_emplace(&subroutine);
+  if (!kFresh) return kAt->second;
+  static const RtlirModule kNoModule{};
+  static const HierPath kNoBlock{};
+  const PackageDecl* const kAround =
+      std::exchange(type_ref_package_, PackageHolding(*unit_, subroutine));
+  const ScopeMap kScope = UnitProcedureConstants();
+  InUnitExprTypeScope([&](const ExprTypeScope& types) {
+    ClassPropertyDriverNames names = NamesWith(kScope, types);
+    kAt->second = WritersInOuter(
+        subroutine,
+        {.mod = kNoModule,
+         .block = kNoBlock,
+         .constants = kScope,
+         .names = names,
+         .names_net = [](std::string_view, SourceLoc) { return false; },
+         .drives_outward = [](const RtlirModuleInst&,
+                              const RtlirPortBinding&) { return false; }});
+  });
+  type_ref_package_ = kAround;
+  return kAt->second;
+}
+
+std::vector<Writer> Elaborator::WritersOfOuterSubroutines() {
+  std::vector<Writer> writers;
+  const auto kAdd = [&](const std::vector<ModuleItem*>& items) {
+    for (const ModuleItem* item : items) {
+      if (!IsSubroutine(*item)) continue;
+      const std::vector<Writer>& own = WritersOfOuter(*item);
+      writers.insert(writers.end(), own.begin(), own.end());
+    }
+  };
+  for (const PackageDecl* package : unit_->packages) kAdd(package->items);
+  kAdd(unit_->cu_items);
+  return writers;
 }
 
 const std::vector<Writer>& Elaborator::RecordWriters(
@@ -189,7 +233,20 @@ const std::vector<Writer>& Elaborator::RecordWriters(
                        [this](const RtlirModuleInst& inst,
                               const RtlirPortBinding& binding) {
                          return DrivesOutward(inst, binding);
-                       }})});
+                       },
+                   .called_outside =
+                       [&](const Expr& call, const ModuleItem* caller) {
+                         const OuterNames kNames{*unit_, pkg_provided_names_};
+                         return caller == nullptr
+                                    ? OuterSubroutineCalledIn(
+                                          mod, gen_prefix_scopes_, call, kNames)
+                                    : OuterSubroutineCalledBy(*caller, call,
+                                                              kNames);
+                       },
+                   .writers_of_outer = [this](const ModuleItem& subroutine)
+                       -> const std::vector<Writer>& {
+                     return WritersOfOuter(subroutine);
+                   }})});
   return recorded.back().writers;
 }
 
@@ -217,8 +274,9 @@ void Elaborator::RecordWritersOfModule(const ModuleDecl* decl,
 }
 
 void Elaborator::JudgeWritersOf(const RtlirDesign& design) {
+  const std::vector<Writer> kOfOuter = WritersOfOuterSubroutines();
   JudgeWriters(
-      design, writers_,
+      design, {.of_modules = writers_, .of_outer_subroutines = kOfOuter},
       {.unit = *unit_,
        .specializations = specialization_names_,
        .static_part =

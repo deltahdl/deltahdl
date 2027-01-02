@@ -897,4 +897,29 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UpwardSearchStopsAtAnObject,
+     DISABLED_AUnitsStructureIsReadNotAParentsInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+two s;
+module low;
+  logic b;
+endmodule
+module mid;
+  assign s.b = 1;
+  assign s.a = 0;
+  initial #1 $write("%b ", s.b);
+endmodule
+module t;
+  low s();
+  mid m();
+  assign s.b = 0;
+  initial #2 $display("%b %b%b", s.b, $unit::s.b, $unit::s.a);
+endmodule
+)",
+                       f),
+            "1 0 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

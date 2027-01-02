@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
@@ -30,7 +31,12 @@ struct DeclaredFacts {
       is_initialized;
 };
 
-void JudgeWriters(const RtlirDesign& design, const WritersOfModules& writers,
+struct RecordedWriters {
+  const WritersOfModules& of_modules;
+  const std::vector<Writer>& of_outer_subroutines;
+};
+
+void JudgeWriters(const RtlirDesign& design, const RecordedWriters& writers,
                   const DeclaredFacts& facts, DiagEngine& diag);
 
 }  // namespace delta

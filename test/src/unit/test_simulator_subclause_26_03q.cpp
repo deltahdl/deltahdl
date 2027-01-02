@@ -172,4 +172,35 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(VariableOutsideModules, TheirElementsAreWrittenApart) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  logic [1:0] v;
+  logic w;
+endpackage
+package q;
+  logic w;
+endpackage
+logic [1:0] x;
+module low;
+  logic w;
+  assign p::v[1] = 1;
+  assign x[0] = 1;
+  assign w = 0;
+  initial #1 $write("%b ", w);
+endmodule
+module t;
+  low m();
+  assign p::v[0] = 0;
+  assign x[1] = 0;
+  assign p::w = 1;
+  assign q::w = 0;
+  initial #2 $display("%b %b %b %b", p::v, x, p::w, q::w);
+endmodule
+)",
+                       f),
+            "0 10 01 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

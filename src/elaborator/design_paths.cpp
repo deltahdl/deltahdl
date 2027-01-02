@@ -53,6 +53,27 @@ std::vector<std::string> ElementSelects(
   return selects;
 }
 
+const ModuleItem* SubroutineOfModule(const ModuleDecl& decl,
+                                     std::string_view name) {
+  const auto kFound =
+      std::ranges::find_if(decl.items, [&](const ModuleItem* item) {
+        return item->name == name && IsSubroutine(*item);
+      });
+  return kFound == decl.items.end() ? nullptr : *kFound;
+}
+
+const ModuleItem* SubroutineOfBlock(const RtlirModule& mod,
+                                    const std::string& instance,
+                                    const std::string& block,
+                                    std::string_view name) {
+  const auto kFound = std::ranges::find_if(
+      mod.gen_block_subroutines, [&](const RtlirGenBlockSubroutine& sub) {
+        return sub.decl->name == name &&
+               GenerateBlockPath(instance, sub.gen_block_path) == block;
+      });
+  return kFound == mod.gen_block_subroutines.end() ? nullptr : kFound->decl;
+}
+
 }  // namespace
 
 DesignPaths::DesignPaths(const RtlirDesign& design) {
@@ -225,6 +246,40 @@ std::optional<ReachedObject> DesignPaths::Find(
   const std::size_t kTop = path.front().name == kRootOfDesign ? 1 : 0;
   const Place* top = At(std::string(path[kTop].name));
   return top == nullptr ? std::nullopt : Below(*top, path, kTop + 1, true);
+}
+
+std::optional<ReachedSubroutine> DesignPaths::SubroutineBelow(
+    const Place& from, const std::vector<PathStep>& path,
+    std::size_t first) const {
+  const Place* at = &from;
+  for (std::size_t i = first; i + 1 < path.size(); ++i) {
+    if (!path[i].is_fixed) return std::nullopt;
+    at = At(PathBelow(at->path, path[i].name) + path[i].selects);
+    if (at == nullptr || at->mod == nullptr) return std::nullopt;
+  }
+  const std::string_view kName = path.back().name;
+  const ModuleItem* item =
+      at->prefix.empty()
+          ? SubroutineOfModule(*at->mod->decl, kName)
+          : SubroutineOfBlock(*at->mod, at->instance, at->path, kName);
+  if (item == nullptr) return std::nullopt;
+  return ReachedSubroutine{.holder = at->mod,
+                           .instance = at->instance,
+                           .scope = at->path,
+                           .item = item};
+}
+
+std::optional<ReachedSubroutine> DesignPaths::FindSubroutine(
+    const std::vector<PathStep>& path, const std::string& from) const {
+  for (const Place* at = At(from); at != nullptr; at = At(at->above)) {
+    if (auto found = SubroutineBelow(*at, path, 0)) return found;
+    if (at->prefix.empty() && path.front().name == at->mod->decl->name) {
+      if (auto found = SubroutineBelow(*at, path, 1)) return found;
+    }
+  }
+  const std::size_t kTop = path.front().name == kRootOfDesign ? 1 : 0;
+  const Place* top = At(std::string(path[kTop].name));
+  return top == nullptr ? std::nullopt : SubroutineBelow(*top, path, kTop + 1);
 }
 
 }  // namespace delta
