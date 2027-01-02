@@ -845,4 +845,38 @@ endmodule
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(LetNamedAboveALocalVariable, IsNoUseOfTheVariableInABlock) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  initial begin
+    let l = 5;
+    begin
+      automatic int y = l;
+      int l;
+      l = y;
+    end
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(LetNamedAboveALocalVariable, IsReportedWhenTheLetStandsBelowToo) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  int x;
+  if (1) begin : g
+    initial x = l;
+    int l;
+  end
+  let l = 5;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'l' is used before its declaration", 4, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -938,4 +938,28 @@ TEST(LetExamplesSim, DISABLED_ANameANestedScopeDeclaresHidesALetDeclaredLater) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(LetNamedAboveALocalVariable, HasTheValueOfTheLetAroundIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  int x, y;
+  let l = 5;
+  if (1) begin : g
+    initial x = l;
+    int l;
+  end
+  if (1) begin : h
+    let k = 6;
+    if (1) begin : n
+      initial y = k;
+      int k;
+    end
+  end
+  initial #1 $display("%0d %0d", x, y);
+endmodule
+)",
+                       f),
+            "5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

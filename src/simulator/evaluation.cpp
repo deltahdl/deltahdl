@@ -160,7 +160,7 @@ static Logic4Vec EvalIdentifier(const Expr* expr, SimContext& ctx,
                   ? ctx.FindVariable(lookup_name)
                   : nullptr;
   if (!var) {
-    if (auto* let_decl = FindVisibleLet(ctx, expr->text);
+    if (auto* let_decl = FindVisibleLet(ctx, WithoutScopeMark(expr->text));
         let_decl && let_decl->func_args.empty()) {
       return EvalLetExpansion(let_decl, expr, ctx, arena);
     }

@@ -53,12 +53,17 @@ void AddEnumConstants(const DataType& type, SourceLoc loc, Declarations& out) {
   });
 }
 
-Declarations EnumConstantsOf(const std::vector<ModuleItem*>& items) {
+void AddConstantsAndLets(const ModuleItem& item, SourceLoc loc,
+                         Declarations& out) {
+  AddEnumConstants(item.data_type, loc, out);
+  AddEnumConstants(item.typedef_type, loc, out);
+  if (item.kind == ModuleItemKind::kLetDecl) out.emplace(item.name, loc);
+}
+
+Declarations ConstantsAndLetsOf(const std::vector<ModuleItem*>& items) {
   Declarations found;
-  for (const ModuleItem* item : items) {
-    AddEnumConstants(item->data_type, item->loc, found);
-    AddEnumConstants(item->typedef_type, item->loc, found);
-  }
+  for (const ModuleItem* item : items)
+    AddConstantsAndLets(*item, item->loc, found);
   return found;
 }
 
@@ -82,12 +87,12 @@ Declarations TypesOf(const std::vector<Stmt*>& stmts) {
   return found;
 }
 
-Declarations EnumConstantsOf(const std::vector<Stmt*>& stmts) {
+Declarations ConstantsAndLetsOf(const std::vector<Stmt*>& stmts) {
   Declarations found;
   for (const Stmt* s : stmts) {
     AddEnumConstants(s->var_decl_type, s->range.start, found);
     if (s->decl_item != nullptr)
-      AddEnumConstants(s->decl_item->typedef_type, s->range.start, found);
+      AddConstantsAndLets(*s->decl_item, s->range.start, found);
   }
   return found;
 }
@@ -304,13 +309,13 @@ class UseBeforeDeclaration {
 
   void Scope(const std::vector<ModuleItem*>& items) {
     scopes_.push_back(DataDeclarationsOf(items));
-    constants_.push_back(EnumConstantsOf(items));
+    constants_and_lets_.push_back(ConstantsAndLetsOf(items));
     types_.push_back(TypesOf(items));
     bodies_.push_back(&items);
     for (const ModuleItem* item : items) Item(*item);
     bodies_.pop_back();
     types_.pop_back();
-    constants_.pop_back();
+    constants_and_lets_.pop_back();
     scopes_.pop_back();
   }
 
@@ -410,7 +415,7 @@ class UseBeforeDeclaration {
 
   void Locals(const std::vector<Stmt*>& stmts, Declarations around) {
     scopes_.push_back(LocalDeclarationsOf(stmts, std::move(around)));
-    constants_.push_back(EnumConstantsOf(stmts));
+    constants_and_lets_.push_back(ConstantsAndLetsOf(stmts));
     types_.push_back(TypesOf(stmts));
     for (const Stmt* s : stmts) {
       std::vector<const Expr*> reads;
@@ -419,7 +424,7 @@ class UseBeforeDeclaration {
       Procedure(s, {});
     }
     types_.pop_back();
-    constants_.pop_back();
+    constants_and_lets_.pop_back();
     scopes_.pop_back();
   }
 
@@ -448,7 +453,7 @@ class UseBeforeDeclaration {
       if (!PrecedesInText(use.loc, it->second)) return;
       declared = true;
     }
-    if (!declared || NamesAConstantOrTypeAbove(use) || ImportedAbove(use) ||
+    if (!declared || NamesAConstantLetOrTypeAbove(use) || ImportedAbove(use) ||
         outer_(use))
       return;
     diag_.ErrorOnce(
@@ -464,8 +469,8 @@ class UseBeforeDeclaration {
     });
   }
 
-  bool NamesAConstantOrTypeAbove(const AssertionRead& use) const {
-    return AnyDeclaresAbove(constants_, use) ||
+  bool NamesAConstantLetOrTypeAbove(const AssertionRead& use) const {
+    return AnyDeclaresAbove(constants_and_lets_, use) ||
            (use.may_name_type && AnyDeclaresAbove(types_, use));
   }
 
@@ -480,7 +485,7 @@ class UseBeforeDeclaration {
   const OuterScopes& outer_;
   DiagEngine& diag_;
   std::vector<Declarations> scopes_;
-  std::vector<Declarations> constants_;
+  std::vector<Declarations> constants_and_lets_;
   std::vector<Declarations> types_;
   std::vector<const std::vector<ModuleItem*>*> bodies_;
   const ClassDecl* class_ = nullptr;
