@@ -1,6 +1,7 @@
 #include "elaborator/variable_writers.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -80,18 +81,12 @@ bool SameStep(const HierStep& a, const HierStep& b) {
          a.index == b.index;
 }
 
-bool StandsIn(const HierPath& block, const HierPath& outer) {
-  return outer.size() <= block.size() &&
-         std::equal(outer.begin(), outer.end(), block.begin(), SameStep);
-}
-
 class WriterCollector {
  public:
   explicit WriterCollector(const WriterSources& sources) : sources_(sources) {
     for (const RtlirModuleInst& child : sources.mod.children) {
       if (child.resolved != nullptr && !child.resolved->is_checker &&
-          child.gen_block_path.size() == sources.block.size() &&
-          StandsIn(child.gen_block_path, sources.block))
+          std::ranges::equal(child.gen_block_path, sources.block, SameStep))
         children_[child.item].push_back(&child);
     }
   }
@@ -112,6 +107,8 @@ class WriterCollector {
   }
 
  private:
+  using Subroutines = std::unordered_map<std::string_view, const ModuleItem*>;
+
   static HierPath SeenFrom(const Expr& name, HierPath block) {
     const int kDepth = RootOf(&name)->enclosing_scope_depth;
     if (kDepth >= 0) block.resize(kDepth);
@@ -219,8 +216,8 @@ class WriterCollector {
   }
 
   void AddCalled(const ModuleItem& called, const Writer& caller) {
-    if (IsOfModule(called)) {
-      AddTargets(caller, called, CalledAs(called.name).block);
+    if (const std::optional<std::size_t> kDepth = DepthOf(&called)) {
+      AddTargets(caller, called, BlockAt(*kDepth));
       return;
     }
     for (Writer writer : sources_.writers_of_outer(called)) {
@@ -233,52 +230,64 @@ class WriterCollector {
   const ModuleItem* FindCalled(const Expr& call, const ModuleItem* caller,
                                Writer by_path) {
     if (call.lhs == nullptr) return nullptr;
-    const bool kInModule = caller == nullptr || IsOfModule(*caller);
+    const std::optional<std::size_t> kDepth = DepthOf(caller);
     if (SelectsMember(*call.lhs)) {
-      const HierPath kBlock =
-          caller == nullptr ? sources_.block : CalledAs(caller->name).block;
       by_path.is_call_by_path = true;
       by_path.path = PathOfTarget(*call.lhs, sources_.constants);
-      by_path.seen_from = SeenFrom(*call.lhs, kBlock);
+      by_path.seen_from = SeenFrom(*call.lhs, BlockAt(kDepth.value_or(0)));
       if (!by_path.path.empty()) writers_.push_back(std::move(by_path));
       return nullptr;
     }
-    if (kInModule && IsBareName(*call.lhs)) {
-      if (const ModuleItem* own = CalledAs(call.callee).item) return own;
+    if (kDepth && IsBareName(*call.lhs)) {
+      if (const ModuleItem* own = OwnSubroutine(call.callee)) return own;
     }
-    return sources_.called_outside(call, kInModule ? nullptr : caller);
+    return sources_.called_outside(call, kDepth ? nullptr : caller);
   }
 
-  bool IsOfModule(const ModuleItem& subroutine) {
-    return CalledAs(subroutine.name).item == &subroutine;
+  std::optional<std::size_t> DepthOf(const ModuleItem* subroutine) {
+    if (subroutine == nullptr) return sources_.bodies.size();
+    OpenScopes();
+    const auto kAt = depths_.find(subroutine);
+    return kAt == depths_.end() ? std::nullopt : std::optional(kAt->second);
   }
 
-  struct Called {
-    const ModuleItem* item = nullptr;
-    HierPath block = {};
-  };
+  HierPath BlockAt(std::size_t depth) const {
+    HierPath block = sources_.block;
+    block.resize(depth);
+    return block;
+  }
 
-  const Called& CalledAs(std::string_view name) {
-    if (!called_) {
-      called_.emplace();
-      for (const ModuleItem* item : sources_.mod.decl->items) {
-        if (IsSubroutine(*item)) (*called_)[item->name] = {.item = item};
-      }
-      for (const RtlirGenBlockSubroutine& sub :
-           sources_.mod.gen_block_subroutines) {
-        Called& held = (*called_)[sub.decl->name];
-        if (StandsIn(sources_.block, sub.gen_block_path) &&
-            held.block.size() < sub.gen_block_path.size())
-          held = {.item = sub.decl, .block = sub.gen_block_path};
-      }
+  const ModuleItem* OwnSubroutine(std::string_view name) {
+    OpenScopes();
+    for (std::size_t depth = scopes_.size(); depth > 0; --depth) {
+      const Subroutines& own = scopes_[depth - 1];
+      const auto kFound = own.find(name);
+      if (kFound != own.end()) return kFound->second;
     }
-    return (*called_)[name];
+    return nullptr;
+  }
+
+  void OpenScopes() {
+    if (!scopes_.empty()) return;
+    OpenScope(sources_.mod.decl->items);
+    for (const std::vector<ModuleItem*>* body : sources_.bodies)
+      OpenScope(*body);
+  }
+
+  void OpenScope(const std::vector<ModuleItem*>& items) {
+    Subroutines& own = scopes_.emplace_back();
+    for (const ModuleItem* item : items) {
+      if (!IsSubroutine(*item)) continue;
+      own.insert_or_assign(item->name, item);
+      depths_.insert_or_assign(item, scopes_.size() - 1);
+    }
   }
 
   const WriterSources& sources_;
   std::unordered_map<const ModuleItem*, std::vector<const RtlirModuleInst*>>
       children_;
-  std::optional<std::unordered_map<std::string_view, Called>> called_;
+  std::vector<Subroutines> scopes_;
+  std::unordered_map<const ModuleItem*, std::size_t> depths_;
   std::vector<Writer> writers_;
 };
 

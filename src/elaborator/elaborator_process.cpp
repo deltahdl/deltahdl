@@ -223,6 +223,7 @@ const std::vector<Writer>& Elaborator::RecordWriters(
        .writers = WritersAmong(
            items, {.mod = mod,
                    .block = gen_block_path_,
+                   .bodies = GenerateBodies(),
                    .constants = scope,
                    .names = names,
                    .names_net =

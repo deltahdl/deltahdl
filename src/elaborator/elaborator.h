@@ -255,6 +255,7 @@ class Elaborator : public ElaboratorClassRules {
                          const RtlirModule& mod);
   bool IsConstantFunction(const ModuleItem* func, const ScopeMap& constants);
   void AddInferenceCallees(const Stmt* body, RtlirModule* mod);
+  std::vector<const std::vector<ModuleItem*>*> GenerateBodies() const;
   std::string_view ImportOriginAmong(const std::vector<ModuleItem*>& items,
                                      std::string_view name);
   bool BlockSuppliesName(std::size_t depth, std::string_view name);

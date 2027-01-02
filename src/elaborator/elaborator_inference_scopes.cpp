@@ -67,6 +67,15 @@ std::optional<std::string> Elaborator::PrefixDeclaring(std::size_t depth,
   return kOrigin.empty() ? BlockScopeMark(depth) : std::string(kOrigin) + "::";
 }
 
+std::vector<const std::vector<ModuleItem*>*> Elaborator::GenerateBodies()
+    const {
+  std::vector<const std::vector<ModuleItem*>*> bodies;
+  bodies.reserve(gen_body_owners_.size());
+  for (const void* owner : gen_body_owners_)
+    bodies.push_back(&ItemsOfBlock(owner));
+  return bodies;
+}
+
 void Elaborator::AddInferenceCallees(const Stmt* body, RtlirModule* mod) {
   InferenceFuncs& calls = inference_funcs_;
   calls.entered.clear();
@@ -79,10 +88,7 @@ void Elaborator::AddInferenceCallees(const Stmt* body, RtlirModule* mod) {
   calls.constants_at = [this, mod](std::size_t depth) {
     return BuildConstantScope(mod, BlocksDownTo(depth, gen_prefix_scopes_));
   };
-  std::vector<const std::vector<ModuleItem*>*> blocks;
-  blocks.reserve(gen_body_owners_.size());
-  for (const void* owner : gen_body_owners_)
-    blocks.push_back(&ItemsOfBlock(owner));
+  const std::vector<const std::vector<ModuleItem*>*> kBlocks = GenerateBodies();
   const std::function<const ModuleDecl*(std::string_view)> kFind =
       [this](std::string_view name) -> const ModuleDecl* {
     return FindModuleInScope(name);
@@ -93,8 +99,9 @@ void Elaborator::AddInferenceCallees(const Stmt* body, RtlirModule* mod) {
           [this](const std::vector<ModuleItem*>& items, std::string_view name) {
             return ImportOriginAmong(items, name);
           };
-  AddScopedCallFunctions(
-      body, {module_decl_path_, *unit_, kFind, blocks, kOrigin}, arena_, calls);
+  AddScopedCallFunctions(body,
+                         {module_decl_path_, *unit_, kFind, kBlocks, kOrigin},
+                         arena_, calls);
 }
 
 }  // namespace delta

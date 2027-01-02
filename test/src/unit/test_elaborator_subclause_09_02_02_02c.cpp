@@ -1,0 +1,145 @@
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <string>
+
+#include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
+
+namespace {
+
+void ExpectAccepted(const std::string& src) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+void ExpectReported(const std::string& src, const char* report, uint32_t line,
+                    const char* subclause) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report, line, subclause));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(FunctionCalledByAlwaysComb,
+     OneDeclaredFurtherDownInTheOuterBlockWritesForIt) {
+  ExpectReported(R"(module t;
+  if (1) begin : g
+    logic v;
+    if (1) begin : k
+      always_comb f();
+    end
+    function void f(); v = 1; endfunction
+    always_comb v = 0;
+  end
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 8, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysLatch,
+     OneDeclaredFurtherDownInTheOuterBlockWritesForIt) {
+  ExpectReported(R"(module t(input logic c);
+  if (1) begin : g
+    logic v;
+    if (1) begin : k
+      always_latch if (c) f();
+    end
+    function void f(); v = 1; endfunction
+    initial v = 0;
+  end
+endmodule
+)",
+                 "variable 'v' driven by always_latch and another process", 5,
+                 "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysFF,
+     OneDeclaredFurtherDownInTheOuterBlockWritesForIt) {
+  ExpectReported(R"(module t(input logic c);
+  if (1) begin : g
+    logic v;
+    if (1) begin : k
+      always_ff @(posedge c) f();
+    end
+    function void f(); v = 1; endfunction
+    initial v = 0;
+  end
+endmodule
+)",
+                 "variable 'v' driven by always_ff and another process", 5,
+                 "9.2.2.4");
+}
+
+TEST(FunctionCalledByAlwaysComb, OneOfTheOutermostOfThreeBlocksWritesForIt) {
+  ExpectReported(R"(module t;
+  if (1) begin : g
+    if (1) begin : h
+      if (1) begin : k
+        always_comb f();
+      end
+    end
+    logic v;
+    function void f(); v = 1; endfunction
+    always_comb v = 0;
+  end
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 10, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, TheOuterBlocksStandsBeforeTheModules) {
+  ExpectAccepted(R"(module t;
+  logic w;
+  function void f(); w = 1; endfunction
+  if (1) begin : g
+    logic v;
+    if (1) begin : k
+      always_comb f();
+    end
+    function void f(); v = 1; endfunction
+  end
+  always_comb w = 0;
+endmodule
+)");
+}
+
+TEST(FunctionCalledByAlwaysComb, OneOfTheOuterBlockWritesAnotherElement) {
+  ExpectAccepted(R"(module t;
+  if (1) begin : g
+    logic v [2];
+    if (1) begin : k
+      always_comb f();
+    end
+    function void f(); v[0] = 1; endfunction
+    always_comb v[1] = 0;
+  end
+endmodule
+)");
+}
+
+TEST(OutputPortOfAnInstance, OneOfEachSiblingBlockDrivesItsOwnVariable) {
+  ExpectAccepted(R"(module low(output logic o);
+  assign o = 1;
+endmodule
+module t;
+  if (1) begin : g
+    logic v;
+    low u(v);
+  end
+  if (1) begin : h
+    logic v;
+    low u(v);
+  end
+endmodule
+)");
+}
+
+}  // namespace

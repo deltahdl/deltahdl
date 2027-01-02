@@ -75,6 +75,7 @@ using WritersOfModules =
 struct WriterSources {
   const RtlirModule& mod;
   const HierPath& block;
+  std::vector<const std::vector<ModuleItem*>*> bodies = {};
   const ScopeMap& constants;
   ClassPropertyDriverNames& names;
   std::function<bool(std::string_view root, SourceLoc loc)> names_net;
