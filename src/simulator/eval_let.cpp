@@ -140,29 +140,48 @@ static void BindLetArgs(const ModuleItem* decl,
 
 namespace {
 
-class GenBlocksAroundLet {
+class ScopeOfLet {
  public:
-  GenBlocksAroundLet(const LetHome* home, SimContext& ctx)
+  ScopeOfLet(const ModuleItem* decl, SimContext& ctx)
       : ctx_(ctx),
         proc_(ctx.CurrentProcess()),
+        of_block_(block_lets.contains(decl)),
         blocks_(ctx.ActiveGenBlocks()),
         lowering_(ctx.ExchangeLoweringGenPrefixes(&blocks_)) {
+    const LetHome* home = ctx.FindLetHome(decl);
     if (home != nullptr)
       blocks_.resize(std::min(blocks_.size(), home->gen_depth));
     if (proc_ != nullptr) blocks_.swap(proc_->gen_prefixes);
+    if (!of_block_) LeaveUse();
+    ctx.PushScope(home != nullptr ? home->package : std::string_view());
   }
-  ~GenBlocksAroundLet() {
-    ctx_.ExchangeLoweringGenPrefixes(lowering_);
+  ~ScopeOfLet() {
+    ctx_.PopScope();
+    if (!of_block_) ReturnToUse();
     if (proc_ != nullptr) blocks_.swap(proc_->gen_prefixes);
+    ctx_.ExchangeLoweringGenPrefixes(lowering_);
   }
-  GenBlocksAroundLet(const GenBlocksAroundLet&) = delete;
-  GenBlocksAroundLet& operator=(const GenBlocksAroundLet&) = delete;
+  ScopeOfLet(const ScopeOfLet&) = delete;
+  ScopeOfLet& operator=(const ScopeOfLet&) = delete;
 
  private:
+  void LeaveUse() {
+    frames_ = ctx_.SwapScopeStack({});
+    ctx_.PushThis(nullptr);
+    ctx_.PushMethodClass(nullptr);
+  }
+  void ReturnToUse() {
+    ctx_.PopMethodClass();
+    ctx_.PopThis();
+    ctx_.SwapScopeStack(std::move(frames_));
+  }
+
   SimContext& ctx_;
   Process* proc_;
+  bool of_block_;
   std::vector<std::string> blocks_;
   const std::vector<std::string>* lowering_;
+  std::vector<Scope> frames_;
 };
 
 }  // namespace
@@ -180,17 +199,11 @@ Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
   auto vals = EvalLetActuals(decl, call, ctx, arena);
   expanding_lets.insert(decl);
 
-  const bool kBlockLet = block_lets.contains(decl);
-  std::vector<Scope> saved_scopes;
-  if (!kBlockLet) saved_scopes = ctx.SwapScopeStack({});
-  const GenBlocksAroundLet kAround(ctx.FindLetHome(decl), ctx);
-  ctx.PushScope();
+  const ScopeOfLet kInside(decl, ctx);
   BindLetArgs(decl, vals, ctx);
   let_instances.push_back(call);
   auto result = EvalExpr(decl->init_expr, ctx, arena, context_width);
   let_instances.pop_back();
-  ctx.PopScope();
-  if (!kBlockLet) ctx.SwapScopeStack(std::move(saved_scopes));
   expanding_lets.erase(decl);
   return result;
 }

@@ -562,6 +562,7 @@ static void RegisterPackageScopedItem(const PackageDecl* pkg, ModuleItem* item,
   if (item->kind == ModuleItemKind::kLetDecl ||
       item->kind == ModuleItemKind::kCovergroupDecl) {
     ctx.RegisterLetDecl(*key, item);
+    ctx.RegisterLetHome(item, {.package = pkg->name, .gen_depth = 0});
     if (item->covergroup != nullptr)
       ctx.Covergroups().RecordPackage(item->covergroup, pkg->name);
     return;

@@ -51,6 +51,7 @@ struct GenBlockSubroutineScope {
 };
 
 struct LetHome {
+  std::string_view package;
   size_t gen_depth = 0;
 };
 

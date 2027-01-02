@@ -83,11 +83,11 @@ void RegisterUnitLets(const RtlirDesign* design, SimContext& ctx,
   for (auto* let_decl : design->cu_let_decls) {
     ctx.RegisterLetDecl(let_decl->name, let_decl);
   }
-  if (design->compilation_units.empty()) return;
   ForEachUnitScope(
       design, arena, [&](const CompilationUnit& unit, std::string_view scope) {
         for (auto* item : unit.cu_items) {
           if (item->kind != ModuleItemKind::kLetDecl) continue;
+          ctx.RegisterLetHome(item, {.package = scope, .gen_depth = 0});
           ctx.RegisterLetDecl(
               *arena.Create<std::string>(std::string(scope) +
                                          "::" + std::string(item->name)),

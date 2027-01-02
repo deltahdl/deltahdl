@@ -454,4 +454,31 @@ endmodule
                "1 12 2\n");
 }
 
+TEST(BodyOfALet, ReadsItsPackageItsUnitOrItsModule) {
+  ExpectOutput(R"(package p;
+  int w = 3;
+  let l = w;
+endpackage
+int u = 4;
+let m = u;
+module t;
+  import p::l;
+  int w = 5, u = 6, n = 7;
+  let k = n;
+  class C;
+    int n = 8;
+    function int get();
+      return k;
+    endfunction
+  endclass
+  C c;
+  initial begin
+    c = new;
+    $display("%0d %0d %0d", l, m, c.get());
+  end
+endmodule
+)",
+               "3 4 7\n");
+}
+
 }  // namespace
