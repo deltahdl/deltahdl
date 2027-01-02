@@ -139,6 +139,7 @@ struct NameScope {
   const NameScope* outer = nullptr;
   const ClassDecl* cls = nullptr;
   std::unordered_map<std::string_view, ValueSymbol> names = {};
+  std::unordered_map<std::string_view, SourceLoc> typedefs_named_at = {};
   std::vector<WildcardImport> wildcards = {};
   std::vector<ImportItem> exports = {};
   const std::unordered_set<std::string_view>* referred_to = nullptr;
@@ -367,6 +368,9 @@ class ValueScopes {
   void DeclareImport(const ImportItem& import, NameScope& scope) const;
 
   ValueSymbol Find(std::string_view name, const NameScope& scope) const;
+
+  ValueSymbol FindType(std::string_view name, SourceLoc used_at,
+                       const NameScope& scope) const;
 
   const ValueSymbol* FindInClass(std::string_view name,
                                  const NameScope& members) const;

@@ -297,6 +297,7 @@ void Parser::ParseNetStrength(DataType& dtype) {
 DataType Parser::ParseNamedType() {
   DataType dtype;
   dtype.kind = DataTypeKind::kNamed;
+  dtype.name_loc = CurrentLoc();
   dtype.type_name = Consume().text;
 
   bool assignment_written = false;

@@ -681,4 +681,130 @@ endmodule
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(MissingMemberBehindAPath, EachOneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic [1:0] a; logic b; } two;
+typedef struct { two s; two v[2]; } outer;
+module low;
+  uwire two w;
+  two x;
+  outer y;
+  if (1) begin : g
+    two z;
+  end
+endmodule
+module mid;
+  low l();
+endmodule
+module t;
+  low m();
+  mid n();
+  logic c;
+  assign m.w.nosuch = 1;
+  initial begin
+    m.x.nosuch = 1;
+    n.l.x.nosuch = 1;
+    t.n.l.x.nosuch = 1;
+    m.g.z.nosuch = 1;
+    m.y.s.nosuch = 1;
+    m.y.v[1].nosuch = 1;
+    c = m.x.nosuch;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 18,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 20,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 21,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 22,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 23,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 24,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 25,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 26,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 8u);
+}
+
+TEST(MissingMemberBehindAPath, AnotherTypeOfTheNameDoesNotGiveIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic [3:0] a, b; } S;
+module low;
+  S s = 8'hab;
+  typedef struct packed { logic [3:0] c, d; } S;
+  S own = 8'hcd;
+endmodule
+module t;
+  low m();
+  initial begin
+    m.s.c = 1;
+    m.own.a = 1;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'S' has no member named 'c'", 10,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'S' has no member named 'a'", 11,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(MemberOfATypeParameter, TheBodysComesBeforeATypedefOutside) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; } T;
+typedef struct packed { logic b; } U;
+module low;
+  parameter type T = U;
+  struct packed { T f; } s;
+  initial s.f.b = 1;
+endmodule
+module t;
+  low m();
+  initial #1 m.s.f.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(MissingMemberBehindAPath, AnUnnamedStructureIsCalledByItsVariable) {
+  ElabFixture f;
+  ElaborateSrc(R"(module low;
+  struct packed { logic a; } v[2];
+endmodule
+module t;
+  low m();
+  struct packed { logic a; } w[2];
+  initial begin
+    m.v[1].nosuch = 1;
+    w[1].nosuch = 1;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the structure of 'v' has no member named 'nosuch'",
+                            8, "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the structure of 'w' has no member named 'nosuch'",
+                            9, "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
 }  // namespace

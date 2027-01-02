@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <string_view>
 
 #include "elaborator/type_site_lookup.h"
 
@@ -21,6 +22,9 @@ struct SitedType {
 SitedType ThroughTypedefsAt(const CompilationUnit& unit, SitedType named);
 
 using RootTypeOf = std::function<SitedType(const Expr& root)>;
+
+void ReportNoMember(const Expr& access, const DataType& aggregate,
+                    std::string_view type_name, DiagEngine& diag);
 
 void ReportUndeclaredAggregateMember(const Expr& access,
                                      const CompilationUnit& unit,

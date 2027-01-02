@@ -80,6 +80,15 @@ bool NamesTypedefAbove(const TypeSite& site, std::string_view name) {
       });
 }
 
+bool ParameterHides(const TypeSite& site, ModuleItemKind kind,
+                    std::string_view name) {
+  if (kind != ModuleItemKind::kTypedef && kind != ModuleItemKind::kNettypeDecl)
+    return false;
+  if (site.type_parameters != nullptr && site.type_parameters->contains(name))
+    return true;
+  return ItemBefore(site, ModuleItemKind::kParamDecl, name).item != nullptr;
+}
+
 TypeSite SearchedFor(TypeSite site, ModuleItemKind kind,
                      std::string_view name) {
   const bool kToTheEnd =
@@ -96,7 +105,8 @@ FoundItem SiteItem(const CompilationUnit& unit, const TypeSite& site,
   if (found.item == nullptr) {
     found = ImportedItem(unit, *site.items, site.end, kind, name);
   }
-  if (found.item == nullptr && ClassHidesTypedef(unit, site, kind, name)) {
+  if (found.item == nullptr && (ClassHidesTypedef(unit, site, kind, name) ||
+                                ParameterHides(site, kind, name))) {
     return found;
   }
   if (found.item == nullptr && site.outer != nullptr) {
@@ -148,7 +158,12 @@ TypeSite SiteClaiming(const ClassDecl& cls, const CompilationUnit& unit,
        {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
     for (const ModuleDecl* decl : *group) {
       if (among(decl->items))
-        return {&decl->items, decl->items.size(), SiteKind::kModule};
+        return {.items = &decl->items,
+                .end = decl->items.size(),
+                .kind = SiteKind::kModule,
+                .outer = nullptr,
+                .actuals = nullptr,
+                .type_parameters = &decl->type_param_names};
     }
   }
   for (const PackageDecl* pkg : unit.packages) {

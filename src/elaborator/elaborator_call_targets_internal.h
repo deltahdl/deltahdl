@@ -69,11 +69,16 @@ struct DataScope {
   bool in_generate = false;
   bool in_module_process = false;
   const TypeShapeTables* tables = nullptr;
-  std::unordered_set<std::string_view> module_types = {};
+  const std::unordered_set<std::string_view>* type_parameters = nullptr;
   std::size_t walked = std::numeric_limits<std::size_t>::max();
 
   TypeSite Site() const {
-    return {&items, std::min(walked, items.size()), site};
+    return {.items = &items,
+            .end = std::min(walked, items.size()),
+            .kind = site,
+            .outer = nullptr,
+            .actuals = nullptr,
+            .type_parameters = type_parameters};
   }
 
   TypeSite SiteOf(const DeclaredVar& var) const {

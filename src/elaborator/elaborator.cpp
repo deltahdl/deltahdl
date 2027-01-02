@@ -31,6 +31,7 @@
 #include "elaborator/package_assertion_scope.h"
 #include "elaborator/packed_bound_rules.h"
 #include "elaborator/param_value_assignability.h"
+#include "elaborator/path_members.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sdf_annotate_calls.h"
@@ -500,6 +501,7 @@ static void JudgeCallsAndAssignments(const CompilationUnit& unit,
                                      DiagEngine& diag) {
   CheckElaboratedStdPrototypeCalls(unit, tops, diag);
   ReportNbaAutomaticTargets(unit, tops, diag);
+  ReportMissingMembersBehindPaths(unit, tops, diag);
   ReportUnlikeStructureAssignments(unit, tops, constants, diag);
   ReportSpecializedOverrides(unit, tops, constants, diag);
 }

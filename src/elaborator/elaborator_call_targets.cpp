@@ -414,7 +414,7 @@ DataScope ClassScope(const ClassDecl& cls, const DataScope& site) {
   scope.site = site.site;
   scope.module_vars = site.module_vars;
   scope.local_types = site.local_types;
-  scope.module_types = site.module_types;
+  scope.type_parameters = site.type_parameters;
   scope.tables = site.tables;
   scope.unit_vars = site.unit_vars;
   scope.classes = site.classes;
@@ -633,7 +633,7 @@ void ReportCallsOfDataNames(
     const TypeShapeTables& tables, DiagEngine& diag) {
   DataScope scope{visible, unit, decl.items};
   scope.local_types = decl.type_param_names;
-  scope.module_types = decl.type_param_names;
+  scope.type_parameters = &decl.type_param_names;
   scope.tables = &tables;
   scope.unit_vars = VarsOfUnit(unit);
   scope.classes = std::make_shared<const SoleClassIndex>(unit);
@@ -670,7 +670,7 @@ void ReportClassMethodCalls(const CompilationUnit& unit, DiagEngine& diag) {
     for (const ModuleDecl* decl : *decls) {
       DataScope at_module{kSeesAll, unit, decl->items};
       at_module.local_types = decl->type_param_names;
-      at_module.module_types = decl->type_param_names;
+      at_module.type_parameters = &decl->type_param_names;
       at_module.classes = kClasses;
       at_module.unit_vars = kUnitVars;
       DeclareModuleVars(*decl, at_module);

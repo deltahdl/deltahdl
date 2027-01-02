@@ -7,11 +7,13 @@
 #include <string_view>
 #include <vector>
 
+#include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/expression_spelling.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_spelled_by.h"
+#include "elaborator/unit_scope_order.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -77,6 +79,7 @@ void DeclareType(const ModuleItem& def, NameScope& scope) {
 }
 
 void DeclareTypedef(const ModuleItem& def, NameScope& scope) {
+  scope.typedefs_named_at.try_emplace(def.name, def.loc);
   if (def.forward_type_kind != DataTypeKind::kImplicit) return;
   const bool kForward = def.typedef_type.kind == DataTypeKind::kImplicit &&
                         def.typedef_type.type_ref_expr == nullptr;
@@ -669,6 +672,18 @@ ValueSymbol ValueScopes::Find(std::string_view name,
   return {};
 }
 
+ValueSymbol ValueScopes::FindType(std::string_view name, SourceLoc used_at,
+                                  const NameScope& scope) const {
+  for (const NameScope* at = &scope; at != nullptr; at = at->outer) {
+    const auto kTypedef = at->typedefs_named_at.find(name);
+    if (used_at.IsValid() && kTypedef != at->typedefs_named_at.end() &&
+        PrecedesInText(used_at, kTypedef->second))
+      continue;
+    if (const ValueSymbol* found = FindHere(name, *at)) return *found;
+  }
+  return {};
+}
+
 ValueSymbol ValueScopes::FindScoped(std::string_view prefix,
                                     std::string_view name,
                                     const AppliedArguments& arguments) const {
@@ -793,7 +808,7 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type,
 ValueSymbol ValueScopes::FindQualified(const DataType& type,
                                        const NameScope& where) const {
   const std::vector<std::string_view> kNames = NamesOnPath(type);
-  if (kNames.size() == 1) return Find(kNames[0], where);
+  if (kNames.size() == 1) return FindType(kNames[0], type.name_loc, where);
   ValueSymbol found =
       FindScoped(kNames[0], kNames[1], ArgumentsOfScope(type, 0, where));
   for (std::size_t i = 2; i < kNames.size(); ++i) {
@@ -829,6 +844,8 @@ const DataType& ValueScopes::TypeWrittenFor(const StructMember& member) const {
   const auto [kAt, kFresh] = member_types_.try_emplace(&member);
   if (kFresh) {
     kAt->second = MemberWrittenType(member);
+    if (member.nested_type == nullptr)
+      kAt->second.name_loc = member.type_name_loc;
     kAt->second.type_params = member.type_params;
   }
   return kAt->second;

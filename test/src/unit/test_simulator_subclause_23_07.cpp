@@ -462,4 +462,59 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(MemberBehindAPath, EachDeclaredOneIsReached) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic [1:0] a; logic b; } two;
+typedef struct { two s; two v[2]; } outer;
+module low;
+  uwire two w;
+  two x;
+  outer y;
+  if (1) begin : g
+    two z;
+  end
+endmodule
+module mid;
+  low l();
+endmodule
+module t;
+  low m();
+  mid n();
+  logic c;
+  assign m.w.b = 1;
+  initial begin
+    m.x.b = 1;
+    n.l.x.b = 1;
+    t.n.l.x.b = 1;
+    m.g.z.b = 1;
+    m.y.s.b = 1;
+    c = m.x.b;
+    #1 $display("%b %b %b %b %b %b", m.w.b, m.x.b, n.l.x.b, m.g.z.b, m.y.s.b, c);
+  end
+endmodule
+)",
+                       f),
+            "1 1 1 1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberBehindAPath, ALaterTypeOfTheNameIsNotItsStructures) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic [3:0] a, b; } S;
+typedef struct packed { S s; } outer;
+module low;
+  S s = 8'hab;
+  outer o = 8'h12;
+  typedef struct packed { logic [3:0] c, d; } S;
+  S own = 8'hcd;
+endmodule
+module t;
+  low m();
+  initial #1 $display("%h %h %h %h", m.s.a, m.s.b, m.o.s.a, m.o.s.b);
+endmodule
+)",
+                       f),
+            "a b 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
 }  // namespace

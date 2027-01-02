@@ -38,7 +38,6 @@ namespace {
 struct ReachedType {
   SitedType sited;
   std::string_view type_name;
-  std::string_view declared;
 };
 
 bool IsAggregate(const ReachedType& reached) {
@@ -69,19 +68,19 @@ SitedType MemberType(const CompilationUnit& unit, const TypeSite& site,
                                   kDims + kDef.item->unpacked_dims.size()});
 }
 
-ReachedType NamedReached(const SitedType& written, const CompilationUnit& unit,
-                         std::string_view declared) {
+ReachedType NamedReached(const SitedType& written,
+                         const CompilationUnit& unit) {
   if (written.type == nullptr) return {};
   const std::string_view kTypeName = written.type->kind == DataTypeKind::kNamed
                                          ? written.type->type_name
                                          : std::string_view();
-  return {ThroughTypedefsAt(unit, written), kTypeName, declared};
+  return {ThroughTypedefsAt(unit, written), kTypeName};
 }
 
 ReachedType Reached(const Expr& e, const CompilationUnit& unit,
                     const RootTypeOf& root_type) {
   if (e.kind == ExprKind::kIdentifier) {
-    return NamedReached(root_type(e), unit, e.text);
+    return NamedReached(root_type(e), unit);
   }
   if (e.kind == ExprKind::kSelect) {
     ReachedType element = Reached(*e.base, unit, root_type);
@@ -90,16 +89,34 @@ ReachedType Reached(const Expr& e, const CompilationUnit& unit,
     return element;
   }
   if (e.kind != ExprKind::kMemberAccess) return {};
-  if (e.is_scope_resolution)
-    return NamedReached(root_type(e), unit, e.rhs->text);
+  if (e.is_scope_resolution) return NamedReached(root_type(e), unit);
   const ReachedType kHolder = Reached(*e.lhs, unit, root_type);
   const StructMember* member = MemberOf(kHolder, e.rhs->text);
-  if (member == nullptr) return NamedReached(root_type(e), unit, e.rhs->text);
-  return {MemberType(unit, kHolder.sited.site, *member), member->type_name,
-          member->name};
+  if (member == nullptr) return NamedReached(root_type(e), unit);
+  return {MemberType(unit, kHolder.sited.site, *member), member->type_name};
 }
 
 }  // namespace
+
+static std::string_view LastNameOf(const Expr& holder) {
+  const Expr* at = &holder;
+  while (at->kind == ExprKind::kSelect) at = at->base;
+  return at->kind == ExprKind::kMemberAccess ? at->rhs->text : at->text;
+}
+
+void ReportNoMember(const Expr& access, const DataType& aggregate,
+                    std::string_view type_name, DiagEngine& diag) {
+  const char* noun =
+      aggregate.kind == DataTypeKind::kUnion ? "union" : "structure";
+  const std::string kAggregate =
+      type_name.empty()
+          ? std::format("the {} of '{}'", noun, LastNameOf(*access.lhs))
+          : std::format("{} '{}'", noun, FirstNameOf(type_name));
+  diag.ErrorOnce(
+      access.rhs->range.start,
+      std::format("{} has no member named '{}'", kAggregate, access.rhs->text),
+      Subclause("23.7"));
+}
 
 void ReportUndeclaredAggregateMember(const Expr& access,
                                      const CompilationUnit& unit,
@@ -110,16 +127,7 @@ void ReportUndeclaredAggregateMember(const Expr& access,
   if (!IsAggregate(kHolder) || MemberOf(kHolder, access.rhs->text) != nullptr) {
     return;
   }
-  const char* noun =
-      kHolder.sited.type->kind == DataTypeKind::kUnion ? "union" : "structure";
-  const std::string kAggregate =
-      kHolder.type_name.empty()
-          ? std::format("the {} of '{}'", noun, kHolder.declared)
-          : std::format("{} '{}'", noun, FirstNameOf(kHolder.type_name));
-  diag.ErrorOnce(
-      access.rhs->range.start,
-      std::format("{} has no member named '{}'", kAggregate, access.rhs->text),
-      Subclause("23.7"));
+  ReportNoMember(access, *kHolder.sited.type, kHolder.type_name, diag);
 }
 
 }  // namespace delta

@@ -11,6 +11,7 @@ void ApplyMemberType(StructMember& member, const DataType& type) {
   member.packed_dim_right = type.packed_dim_right;
   member.extra_packed_dims = type.extra_packed_dims;
   member.type_name = type.type_name;
+  member.type_name_loc = type.name_loc;
   member.scope_name = type.scope_name;
   member.outer_scope_names = type.outer_scope_names;
   member.type_params = type.type_params;

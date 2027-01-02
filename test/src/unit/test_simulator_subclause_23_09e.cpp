@@ -649,4 +649,27 @@ endmodule
                "127 7 7 7\n");
 }
 
+TEST(LikeNamedTypesSim, AModulesTypeParameterComesBeforeATypedefOutside) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; } T;
+typedef struct packed { logic a; } P;
+typedef struct packed { logic b; } U;
+module low #(parameter type T = U, parameter type P = U);
+  struct packed { T f; } s;
+  struct packed { P f; } r;
+  initial begin
+    s.f.b = 1;
+    r.f.b = 0;
+  end
+endmodule
+module t;
+  low m();
+  initial #1 $display("%b %b %b %b", m.s.f.b, m.r.f.b, m.s.f, m.r.f);
+endmodule
+)",
+                       f),
+            "1 0 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

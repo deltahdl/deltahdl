@@ -96,6 +96,7 @@ struct StructMember {
   bool param_assignment_written = false;
   bool sized_as_handle = false;
   bool indexed_by_class = false;
+  SourceLoc type_name_loc = {};
   std::string_view written_type_name;
   std::string_view written_scope_name;
   std::vector<std::string_view> written_outer_scope_names;
@@ -147,6 +148,7 @@ struct DataType {
   std::string_view param_arg_name;
 
   SourceLoc decl_loc;
+  SourceLoc name_loc = {};
   TypeOrigin origin;
 
   DataTypeKind net_keyword = DataTypeKind::kImplicit;

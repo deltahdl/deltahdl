@@ -130,7 +130,8 @@ ScopedShape Followed(ScopedShape shape, const DataScope& scope) {
   StepClassTypedefs(scope, shape);
   const bool kParameter =
       !shape.open && IsPlainName(*shape.element.type) &&
-      scope.module_types.contains(shape.element.type->type_name);
+      scope.type_parameters != nullptr &&
+      scope.type_parameters->contains(shape.element.type->type_name);
   if (kParameter) shape.open = !StepTypeParameter(scope, shape);
   while (!shape.open && StepTypedef(scope, shape)) {
   }
