@@ -781,6 +781,17 @@ bool DeclaredNameTables::IsTopModule(std::string_view name) const {
   return top_module_names_.count(std::string(name)) != 0;
 }
 
+std::string DeclaredNameTables::PrefixAround(const std::string& prefix) {
+  const std::size_t kInstance = prefix.find_last_of('.', prefix.size() - 2);
+  return kInstance == std::string::npos ? std::string()
+                                        : prefix.substr(0, kInstance + 1);
+}
+
+bool DeclaredNameTables::IsInstanceOf(std::string_view prefix,
+                                      std::string_view module) const {
+  return FindInstanceType(prefix.substr(0, prefix.find_last_of('.'))) == module;
+}
+
 void DeclaredNameTables::RegisterParallelTop(std::string_view name) {
   parallel_top_names_.insert(std::string(name));
 }

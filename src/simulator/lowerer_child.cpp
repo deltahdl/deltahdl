@@ -164,15 +164,19 @@ static Expr* NetOperandByKey(const Expr* e, const AliasScope& scope,
     return keyed;
   }
   const bool kIsPath = e->kind == ExprKind::kMemberAccess;
-  const std::string kKey = GenBlockObjectKey(
-      scope.inst_prefix, scope.gen_blocks,
-      kIsPath ? EvaluatedHierarchicalPath(e, ctx, arena) : e->text, ctx);
-  if (kIsPath && ctx.FindNet(kKey) == nullptr) {
-    keyed->lhs = NetOperandByKey(e->lhs, scope, ctx, arena);
-    return keyed;
+  const std::string kName =
+      kIsPath ? EvaluatedHierarchicalPath(e, ctx, arena) : std::string(e->text);
+  std::string key =
+      GenBlockObjectKey(scope.inst_prefix, scope.gen_blocks, kName, ctx);
+  if (kIsPath && ctx.FindNet(key) == nullptr) {
+    if (ctx.FindNet(kName) == nullptr) {
+      keyed->lhs = NetOperandByKey(e->lhs, scope, ctx, arena);
+      return keyed;
+    }
+    key = kName;
   }
   keyed->kind = ExprKind::kIdentifier;
-  keyed->text = *arena.Create<std::string>(kKey);
+  keyed->text = *arena.Create<std::string>(std::move(key));
   return keyed;
 }
 

@@ -9,7 +9,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -78,65 +77,6 @@ DpiRuntime& SimContext::AcquireDpiRuntime() {
 }
 
 namespace {
-
-struct SymbolTables {
-  const std::unordered_map<std::string, std::string>& instance_types;
-  const std::unordered_map<std::string_view, Variable*>& variables;
-  const std::unordered_set<std::string>& top_modules;
-};
-
-struct NameLookup {
-  std::string_view name;
-  std::string_view head;
-  std::string_view rest;
-  const std::string& prefix;
-};
-
-void ShrinkInstancePrefix(std::string& p) {
-  size_t last =
-      (p.size() >= 2) ? p.find_last_of('.', p.size() - 2) : std::string::npos;
-  if (last == std::string::npos) {
-    p.clear();
-  } else {
-    p = p.substr(0, last + 1);
-  }
-}
-
-Variable* LookupRestUnderMatchingInstance(const std::string& p,
-                                          std::string_view head,
-                                          std::string_view rest,
-                                          const SymbolTables& tables) {
-  std::string prefix_no_dot = p;
-  if (!prefix_no_dot.empty() && prefix_no_dot.back() == '.')
-    prefix_no_dot.pop_back();
-  auto type_it = tables.instance_types.find(prefix_no_dot);
-  if (type_it == tables.instance_types.end() || type_it->second != head)
-    return nullptr;
-  std::string cand = p + std::string(rest);
-  auto cit = tables.variables.find(cand);
-  return (cit != tables.variables.end()) ? cit->second : nullptr;
-}
-
-Variable* FindVariableByPrefixWalk(const NameLookup& lookup,
-                                   const SymbolTables& tables) {
-  std::string p = lookup.prefix;
-  while (!p.empty()) {
-    ShrinkInstancePrefix(p);
-    Variable* under_inst =
-        LookupRestUnderMatchingInstance(p, lookup.head, lookup.rest, tables);
-    if (under_inst) return under_inst;
-    std::string cand = p + std::string(lookup.name);
-    auto cit = tables.variables.find(cand);
-    if (cit != tables.variables.end()) return cit->second;
-  }
-  if (Variable* under_top = LookupRestUnderMatchingInstance(
-          "", lookup.head, lookup.rest, tables)) {
-    return under_top;
-  }
-  if (tables.top_modules.count(std::string(lookup.head)) == 0) return nullptr;
-  auto top_it = tables.variables.find(lookup.rest);
-  return (top_it != tables.variables.end()) ? top_it->second : nullptr;
-}
 
 Variable* FindUnderNamedScopes(
     const std::unordered_map<std::string_view, Variable*>& variables,
@@ -340,12 +280,7 @@ Variable* SimContext::FindVariable(std::string_view name) {
     if (it != variables_.end()) return it->second;
   }
 
-  if (dot == std::string_view::npos) return nullptr;
-  std::string_view head = name.substr(0, dot);
-  std::string_view rest = name.substr(dot + 1);
-  NameLookup lookup{name, head, rest, prefix};
-  SymbolTables tables{instance_types_, variables_, top_module_names_};
-  return FindVariableByPrefixWalk(lookup, tables);
+  return FindUpward(variables_, std::move(prefix), name);
 }
 
 Variable* SimContext::CreateVariable(std::string_view name, uint32_t width) {

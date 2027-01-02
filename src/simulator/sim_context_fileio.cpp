@@ -227,7 +227,8 @@ Net* SimContext::FindNet(std::string_view name) {
     return nullptr;
   }
   auto it = nets_.find(name);
-  return (it != nets_.end()) ? it->second : nullptr;
+  return it != nets_.end() ? it->second
+                           : FindUpward(nets_, std::move(prefix), name);
 }
 
 static ClassObject* PropertyTagOwner(std::string_view key,

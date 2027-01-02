@@ -875,4 +875,30 @@ TEST(ScopeRulesSim, AnOperatorWritesThePropertyThatHidesAModuleVariable) {
   EXPECT_EQ(out, "13 42 102\n");
 }
 
+TEST(InstanceNamePrecedence, AnInstanceIsFoundBeforeTheModuleOfItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf;
+  wire w;
+  logic v;
+endmodule
+module low;
+  assign l.w = 1;
+  initial l.v = 1;
+endmodule
+module l;
+  wire w;
+  logic v;
+  leaf l();
+  low k();
+  initial #1 $display("%b %b %b %b", w, v, l.w, l.v);
+endmodule
+module t;
+  l m();
+endmodule
+)",
+                       f),
+            "z x 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

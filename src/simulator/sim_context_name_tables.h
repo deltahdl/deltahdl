@@ -230,6 +230,25 @@ class DeclaredNameTables {
     return nullptr;
   }
 
+  template <typename T>
+  T* FindUpward(const std::unordered_map<std::string_view, T*>& table,
+                std::string prefix, std::string_view name) const {
+    const std::size_t kDot = name.find('.');
+    if (kDot == std::string_view::npos) return nullptr;
+    const std::string_view kHead = name.substr(0, kDot);
+    const std::string_view kRest = name.substr(kDot + 1);
+    for (;;) {
+      auto it = table.find(prefix + std::string(name));
+      if (it == table.end() && IsInstanceOf(prefix, kHead))
+        it = table.find(prefix + std::string(kRest));
+      if (it != table.end()) return it->second;
+      if (prefix.empty()) break;
+      prefix = PrefixAround(prefix);
+    }
+    const auto kAtTop = IsTopModule(kHead) ? table.find(kRest) : table.end();
+    return kAtTop == table.end() ? nullptr : kAtTop->second;
+  }
+
   void RegisterInstancePath(std::string_view prefix, std::string path);
   std::string_view FindInstancePath(std::string_view prefix) const;
   std::string_view FindInstanceKeyOfPath(std::string_view path) const;
@@ -241,6 +260,8 @@ class DeclaredNameTables {
   void RegisterTopModule(std::string_view name);
   bool IsTopModule(std::string_view name) const;
   std::string_view FirstTopModule() const { return first_top_module_; }
+  static std::string PrefixAround(const std::string& prefix);
+  bool IsInstanceOf(std::string_view prefix, std::string_view module) const;
   void RegisterParallelTop(std::string_view name);
   bool IsParallelTop(std::string_view name) const;
   std::string RootedStorageKey(std::string_view rest) const;

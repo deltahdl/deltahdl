@@ -722,4 +722,179 @@ TEST(FirstComponentSearchRun, TheSearchGoesOnWhenTheParentLacksTheItem) {
       "9\n");
 }
 
+TEST(NetsNamedFromBelow, ADriverMeetsTheNetsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf;
+  wire w;
+endmodule
+module low;
+  assign mid.w = 1;
+  assign t.l.w = 1;
+  assign t.v[2:1] = 2'b11;
+endmodule
+module mid;
+  wire w, x;
+  logic q;
+  low k();
+  assign w = 0;
+  assign x = 0;
+  assign mid.x = 1;
+  initial mid.q = 1;
+  initial #1 $display("%b %b %b", w, x, q);
+endmodule
+module t;
+  wire [3:0] v;
+  leaf l();
+  mid m();
+  assign l.w = 0;
+  assign v = 4'b0000;
+  initial #2 $display("%b %b", l.w, v);
+endmodule
+)",
+                       f),
+            "x x 1\nx 0xx0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetsNamedFromBelow, AnInstanceOfTheModuleAroundIsFound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf;
+  wire w;
+endmodule
+module low;
+  assign l.w = 1;
+endmodule
+module mid;
+  leaf l();
+  low k();
+  assign l.w = 0;
+  initial #1 $display("%b", l.w);
+endmodule
+module t;
+  mid m();
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetsNamedFromBelow, AGateAndASwitchReachThem) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid;
+  wire x;
+  buf (t.w, 1'b1);
+  tran (t.v, x);
+  assign x = 1;
+endmodule
+module t;
+  wire w, v;
+  mid m();
+  assign w = 0;
+  initial #1 $display("%b %b", w, v);
+endmodule
+)",
+                       f),
+            "x 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetsNamedFromBelow, AnInoutPortIsJoinedToThem) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low(inout p);
+  assign p = 1;
+endmodule
+module mid;
+  low l(t.w);
+endmodule
+module t;
+  wire w;
+  mid m();
+  assign w = 0;
+  initial #1 $display("%b", w);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetsNamedFromBelow, TheirStrengthIsShown) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid;
+  initial #1 $display("%v", t.w);
+endmodule
+module t;
+  wire w;
+  assign (pull1, pull0) w = 1;
+  mid m();
+endmodule
+)",
+                       f),
+            "Pu1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversNamedFromBelow, TwoOfANetOfAModuleOrInstanceAboveAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf;
+  wire w;
+endmodule
+module mid;
+  assign t.w = 1;
+  assign t.w = 0;
+  assign l.w = 1;
+  assign l.w = 0;
+endmodule
+module t;
+  wire w;
+  leaf l();
+  mid m();
+  initial #1 $display("%b %b", w, l.w);
+endmodule
+)",
+                       f),
+            "x x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversNamedFromBelow, TwoOfANetTwoLevelsAboveAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low;
+  assign t.w = 1;
+  assign t.w = 0;
+endmodule
+module mid;
+  low l();
+endmodule
+module t;
+  wire w;
+  mid m();
+  initial #1 $display("%b", w);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversNamedFromBelow, TwoOfANetOfTheBlockAroundTheInstanceAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid;
+  assign g.w = 1;
+  assign g.w = 0;
+endmodule
+module t;
+  if (1) begin : g
+    wire w;
+    mid m();
+    initial #1 $display("%b", w);
+  end
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
