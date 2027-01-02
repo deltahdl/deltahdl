@@ -451,8 +451,11 @@ void RegisterModuleLets(const RtlirModule* mod, std::string_view prefix,
       ctx.RegisterLetDecl(item->name, item);
     } else {
       RegisterInstanceLet(ctx, prefix, item);
+      ctx.RegisterLetHome(item, {.gen_depth = 0});
     }
   }
+  for (const RtlirGenBlockLet& let : mod->gen_block_lets)
+    ctx.RegisterLetHome(let.item, {.gen_depth = let.gen_block_prefixes.size()});
 }
 
 static void RegisterChildSubroutines(const RtlirModule* mod,

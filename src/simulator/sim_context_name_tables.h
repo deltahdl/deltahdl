@@ -83,6 +83,8 @@ class DeclaredNameTables {
 
   void RegisterLetDecl(std::string_view name, ModuleItem* item);
   ModuleItem* FindLetDecl(std::string_view name);
+  void RegisterLetHome(const ModuleItem* let, const LetHome& home);
+  const LetHome* FindLetHome(const ModuleItem* let) const;
 
   void RegisterSequenceDecl(std::string_view name, ModuleItem* item);
   ModuleItem* FindSequenceDecl(std::string_view name);
@@ -322,6 +324,7 @@ class DeclaredNameTables {
   std::map<std::pair<const Stmt*, const ModportExpressionPort*>, const Stmt*>
       modport_expression_nbas_;
   std::unordered_map<std::string_view, ModuleItem*> let_decls_;
+  std::unordered_map<const ModuleItem*, LetHome> let_homes_;
   std::unordered_map<std::string_view, ModuleItem*> sequence_decls_;
   std::unordered_map<std::string_view, ModuleItem*> property_decls_;
   std::unordered_map<const Expr*, std::string_view> sequence_instance_eps_;

@@ -100,6 +100,16 @@ ModuleItem* DeclaredNameTables::FindLetDecl(std::string_view name) {
   return (it != let_decls_.end()) ? it->second : nullptr;
 }
 
+void DeclaredNameTables::RegisterLetHome(const ModuleItem* let,
+                                         const LetHome& home) {
+  let_homes_[let] = home;
+}
+
+const LetHome* DeclaredNameTables::FindLetHome(const ModuleItem* let) const {
+  const auto kHome = let_homes_.find(let);
+  return kHome == let_homes_.end() ? nullptr : &kHome->second;
+}
+
 void DeclaredNameTables::RegisterSequenceDecl(std::string_view name,
                                               ModuleItem* item) {
   sequence_decls_[name] = item;

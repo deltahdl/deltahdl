@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -16,8 +17,10 @@
 #include "parser/ast_type.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
 
@@ -135,6 +138,35 @@ static void BindLetArgs(const ModuleItem* decl,
   }
 }
 
+namespace {
+
+class GenBlocksAroundLet {
+ public:
+  GenBlocksAroundLet(const LetHome* home, SimContext& ctx)
+      : ctx_(ctx),
+        proc_(ctx.CurrentProcess()),
+        blocks_(ctx.ActiveGenBlocks()),
+        lowering_(ctx.ExchangeLoweringGenPrefixes(&blocks_)) {
+    if (home != nullptr)
+      blocks_.resize(std::min(blocks_.size(), home->gen_depth));
+    if (proc_ != nullptr) blocks_.swap(proc_->gen_prefixes);
+  }
+  ~GenBlocksAroundLet() {
+    ctx_.ExchangeLoweringGenPrefixes(lowering_);
+    if (proc_ != nullptr) blocks_.swap(proc_->gen_prefixes);
+  }
+  GenBlocksAroundLet(const GenBlocksAroundLet&) = delete;
+  GenBlocksAroundLet& operator=(const GenBlocksAroundLet&) = delete;
+
+ private:
+  SimContext& ctx_;
+  Process* proc_;
+  std::vector<std::string> blocks_;
+  const std::vector<std::string>* lowering_;
+};
+
+}  // namespace
+
 Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
                            SimContext& ctx, Arena& arena,
                            uint32_t context_width) {
@@ -151,6 +183,7 @@ Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
   const bool kBlockLet = block_lets.contains(decl);
   std::vector<Scope> saved_scopes;
   if (!kBlockLet) saved_scopes = ctx.SwapScopeStack({});
+  const GenBlocksAroundLet kAround(ctx.FindLetHome(decl), ctx);
   ctx.PushScope();
   BindLetArgs(decl, vals, ctx);
   let_instances.push_back(call);

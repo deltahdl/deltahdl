@@ -50,6 +50,10 @@ struct GenBlockSubroutineScope {
   std::string path_below_instance;
 };
 
+struct LetHome {
+  size_t gen_depth = 0;
+};
+
 struct GenBlockSubroutine {
   ModuleItem* func = nullptr;
   GenBlockSubroutineScope scope;

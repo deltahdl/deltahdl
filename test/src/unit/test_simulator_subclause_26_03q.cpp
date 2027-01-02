@@ -431,4 +431,27 @@ endmodule
                "5 6\n");
 }
 
+TEST(BodyOfALet, ReadsTheVariablesItsDeclarationSees) {
+  ExpectOutput(R"(module t;
+  int a = 1, x, y, z;
+  let l = a;
+  let f(v) = a * 10 + v;
+  if (1) begin : g
+    int a = 2;
+    let k = a;
+    initial #1 begin
+      x = l;
+      y = f(a);
+    end
+    if (1) begin : n
+      int a = 3;
+      initial #1 z = k;
+    end
+  end
+  initial #2 $display("%0d %0d %0d", x, y, z);
+endmodule
+)",
+               "1 12 2\n");
+}
+
 }  // namespace
