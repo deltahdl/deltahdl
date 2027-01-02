@@ -1,14 +1,17 @@
 #include "simulator/class_typedef_layout.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/arena.h"
+#include "common/packed_range.h"
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "parser/ast_class.h"
@@ -18,10 +21,12 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_params.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/staged_packed_dims.h"
 #include "simulator/statement_assign.h"
 
 namespace delta {
@@ -192,12 +197,16 @@ const ClassTypeInfo* ClassTypedefDeclarer(std::string_view name,
   return nullptr;
 }
 
-std::string_view ClassTypedefLayoutKey(const ClassTypeInfo& cls,
-                                       std::string_view name, SimContext& ctx) {
+static std::string SpelledSpecialization(const ClassTypeInfo& cls) {
   std::string spelled = std::string(cls.name);
   if (cls.param_actuals == nullptr) spelled += "#()";
-  return RegisterSpecializationTypedefLayout(spelled, cls, name,
-                                             ParamValuesOf(cls), ctx);
+  return spelled;
+}
+
+std::string_view ClassTypedefLayoutKey(const ClassTypeInfo& cls,
+                                       std::string_view name, SimContext& ctx) {
+  return RegisterSpecializationTypedefLayout(SpelledSpecialization(cls), cls,
+                                             name, ParamValuesOf(cls), ctx);
 }
 
 std::string_view InPlaceAggregateLayoutKey(std::string_view scope,
@@ -228,6 +237,112 @@ const StructTypeInfo* MethodClassTypedefLayout(std::string_view name,
     return ctx.FindStructType(registered);
   }
   return nullptr;
+}
+
+namespace {
+
+struct TypeStep {
+  const DataType* type = nullptr;
+  TypeScope scope;
+};
+
+std::string_view ClassAggregateKey(const DataType& type,
+                                   const PropertyKeyScope& place,
+                                   SimContext& ctx) {
+  const ClassDecl* decl = nullptr;
+  const ClassTypeInfo* owner =
+      ClassTypedefDeclarer(type.type_name, place.info, place.cls, decl);
+  const DataType* aggregate =
+      owner != nullptr ? ClassAggregateTypedef(*decl, type.type_name) : nullptr;
+  if (aggregate == nullptr) return {};
+  if (ClassHasValueParams(*decl)) {
+    if (owner != &place.info)
+      return ClassTypedefLayoutKey(*owner, type.type_name, ctx);
+    return RegisterSpecializationTypedefLayout(
+        SpelledSpecialization(place.info), place.info, type.type_name,
+        place.params, ctx);
+  }
+  Arena& arena = ctx.GetArena();
+  const auto* key = arena.Create<std::string>(
+      std::string(owner->name) + "::" + std::string(type.type_name));
+  if (ctx.FindStructType(*key) == nullptr)
+    RegisterTypeLayout(*key, aggregate, ctx, arena);
+  return *key;
+}
+
+ScopeMap ParamsSeenIn(const TypeScope& scope, const PropertyKeyScope& place) {
+  const bool kElsewhere = scope.cls != nullptr && scope.cls != &place.info;
+  return kElsewhere ? ParamValuesOf(*scope.cls) : place.params;
+}
+
+std::string_view LayoutKeyAt(const TypeStep& at, const PropertyKeyScope& place,
+                             SimContext& ctx) {
+  const DataType& type = *at.type;
+  const ClassTypeInfo* cls = at.scope.cls;
+  if (type.scope_name.empty() && cls != nullptr) {
+    const ScopeMap kParams = ParamsSeenIn(at.scope, place);
+    const ClassDecl& decl = cls == &place.info ? place.cls : *cls->decl;
+    const std::string_view kOwn = ClassAggregateKey(
+        type, {.info = *cls, .cls = decl, .params = kParams}, ctx);
+    if (!kOwn.empty()) return kOwn;
+  }
+  if (type.scope_name.empty() && !at.scope.package.empty()) {
+    DataType scoped = type;
+    scoped.scope_name = at.scope.package;
+    const std::string_view kInPackage = NamedLayoutKey(scoped, ctx);
+    if (!kInPackage.empty()) return kInPackage;
+  }
+  return NamedLayoutKey(type, ctx);
+}
+
+int64_t BoundOf(const Expr* bound, const ScopeMap& params, SimContext& ctx) {
+  const std::optional<int64_t> kFolded = ConstEvalInt(bound, params);
+  return kFolded ? *kFolded
+                 : SelectBoundValue(EvalExpr(bound, ctx, ctx.GetArena()));
+}
+
+}  // namespace
+
+uint32_t ElementsWrittenOn(const DataType& type, const ScopeMap& params,
+                           SimContext& ctx) {
+  std::vector<PackedRange> dims;
+  for (const auto& [kLeft, kRight] : PackedDimsWrittenOn(type)) {
+    dims.push_back({.left = BoundOf(kLeft, params, ctx),
+                    .right = BoundOf(kRight, params, ctx)});
+  }
+  return static_cast<uint32_t>(PackedDimsSpan(dims));
+}
+
+static PropertyLayout LayoutFrom(TypeStep at, const PropertyKeyScope& place,
+                                 SimContext& ctx) {
+  const DataType& type = *at.type;
+  uint32_t count = ElementsWrittenOn(type, place.params, ctx);
+  for (size_t hops = 0; at.type->kind == DataTypeKind::kNamed &&
+                        hops <= ctx.TypeDeclarationCount();
+       ++hops) {
+    const std::string_view kKey = LayoutKeyAt(at, place, ctx);
+    const ScopedTypedef kNext = TypedefSeenFrom(*at.type, at.scope, ctx);
+    if (kNext.item != nullptr)
+      count *= ElementsWrittenOn(kNext.item->typedef_type,
+                                 ParamsSeenIn(kNext.scope, place), ctx);
+    if (!kKey.empty()) return {.key = kKey, .count = count};
+    if (kNext.item == nullptr) break;
+    at = {.type = &kNext.item->typedef_type, .scope = kNext.scope};
+  }
+  return {.key = type.type_name, .count = 1};
+}
+
+PropertyLayout LayoutOfProperty(const DataType& type,
+                                const PropertyKeyScope& place,
+                                SimContext& ctx) {
+  return LayoutFrom({.type = &type, .scope = TypeScopeOf(&place.info)}, place,
+                    ctx);
+}
+
+PropertyLayout LayoutOfTypeArgument(const DataType& type,
+                                    const PropertyKeyScope& place,
+                                    SimContext& ctx) {
+  return LayoutFrom({.type = &type, .scope = {}}, place, ctx);
 }
 
 }  // namespace delta

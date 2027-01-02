@@ -526,15 +526,18 @@ const DataType* IntegralElementOf(const DataType* actual, SimContext& ctx) {
 
 std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
                                  std::string_view param, const DataType& actual,
-                                 SimContext& ctx) {
-  if (actual.packed_dim_left != nullptr) return {};
-  const bool kInPlace = !actual.struct_members.empty();
-  auto* key = ctx.GetArena().Create<std::string>(
-      kInPlace ? std::string(spec.name) + "::" + std::string(param)
-               : TypeChainKey(actual));
-  if (kInPlace) RegisterTypeLayout(*key, &actual, ctx, ctx.GetArena());
-  return ctx.FindStructType(*key) != nullptr ? std::string_view(*key)
-                                             : std::string_view{};
+                                 const ScopeMap& scope, SimContext& ctx) {
+  std::string_view key;
+  if (actual.struct_members.empty()) {
+    key = LayoutOfTypeArgument(
+              actual, {.info = spec, .cls = *spec.decl, .params = scope}, ctx)
+              .key;
+  } else {
+    key = *ctx.GetArena().Create<std::string>(std::string(spec.name) +
+                                              "::" + std::string(param));
+    RegisterTypeLayout(key, &actual, ctx, ctx.GetArena());
+  }
+  return ctx.FindStructType(key) != nullptr ? key : std::string_view{};
 }
 
 const ClassMember* DeclaredProperty(const ClassDecl* decl,
@@ -606,7 +609,8 @@ void SizeDefaultTypeParamProperties(ClassTypeInfo* info,
     const DataType* fallback = TypeParamActual(nullptr, decl, pname);
     if (fallback->kind == DataTypeKind::kImplicit) continue;
     if (!SizeFromTypeParamType(prop, *fallback, scope, ctx)) continue;
-    std::string_view layout = ActualLayoutKey(*info, pname, *fallback, ctx);
+    std::string_view layout =
+        ActualLayoutKey(*info, pname, *fallback, scope, ctx);
     if (!layout.empty()) prop.type_name = layout;
   }
 }
@@ -624,22 +628,23 @@ void SizeTypeParamProperties(ClassTypeInfo* spec,
     if (written == nullptr ||
         !TypeParamPropertyAs(prop, decl, *written, {}, ctx))
       continue;
-    std::string_view layout = ActualLayoutKey(*spec, pname, *written, ctx);
+    std::string_view layout = ActualLayoutKey(*spec, pname, *written, {}, ctx);
     if (!layout.empty()) prop.type_name = layout;
   }
 }
 
-bool SizeClassTypedefProperty(ClassTypeInfo::PropertyInfo& prop,
-                              const DataType& type, const ClassTypeInfo* spec,
-                              const ScopeMap& scope, SimContext& ctx) {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
+bool SizeTypedefProperty(ClassTypeInfo::PropertyInfo& prop,
+                         const DataType& type, const ClassTypeInfo* spec,
+                         const ScopeMap& scope, SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed ||
+      !TypeParamNamedBy(spec->decl, type.type_name).empty())
     return false;
-  if (ClassAggregateTypedef(*spec->decl, type.type_name) == nullptr)
-    return false;
-  std::string_view key = RegisterSpecializationTypedefLayout(
-      spec->name, *spec, type.type_name, scope, ctx);
-  prop.type_name = key;
-  prop.width = ctx.FindStructType(key)->total_width;
+  const PropertyLayout kHeld = LayoutOfProperty(
+      type, {.info = *spec, .cls = *spec->decl, .params = scope}, ctx);
+  const StructTypeInfo* element = ctx.FindStructType(kHeld.key);
+  if (element == nullptr) return false;
+  prop.type_name = kHeld.key;
+  prop.width = element->total_width * kHeld.count;
   prop.width_is_declared = true;
   return true;
 }
@@ -648,14 +653,12 @@ bool SizeInPlaceProperty(ClassTypeInfo::PropertyInfo& prop,
                          const ClassMember& member, const ClassTypeInfo* spec,
                          const ScopeMap& scope, SimContext& ctx) {
   const DataType& type = member.data_type;
-  if ((type.kind != DataTypeKind::kStruct &&
-       type.kind != DataTypeKind::kUnion) ||
-      type.packed_dim_left != nullptr)
-    return false;
+  if (!WritesAStructure(type)) return false;
   std::string_view key = RegisterSpecializationInPlaceLayout(
       spec->name, *spec, member, scope, ctx);
   prop.type_name = key;
-  prop.width = ctx.FindStructType(key)->total_width;
+  prop.width = ctx.FindStructType(key)->total_width *
+               ElementsWrittenOn(type, scope, ctx);
   prop.width_is_declared = true;
   return true;
 }
@@ -707,7 +710,7 @@ void SizePropertiesUnder(ClassTypeInfo* spec, const ScopeMap& scope,
       continue;
     const DataType& type = *TypeOfThisNamed(&member->data_type, spec, ctx);
     if (SizeInPlaceProperty(prop, *member, spec, scope, ctx) ||
-        SizeClassTypedefProperty(prop, type, spec, scope, ctx))
+        SizeTypedefProperty(prop, type, spec, scope, ctx))
       continue;
     uint32_t width = ClassScopedTypeWidth(type, kNamedTypes, scope);
     if (width == 0)
@@ -717,6 +720,13 @@ void SizePropertiesUnder(ClassTypeInfo* spec, const ScopeMap& scope,
     prop.width = width;
     prop.width_is_declared = true;
     if (TypeParamNamedBy(spec->decl, type.type_name).empty()) continue;
+    const auto kActual = type_params.find(type.type_name);
+    const std::string_view kLayout =
+        kActual == type_params.end()
+            ? std::string_view{}
+            : ActualLayoutKey(*spec, type.type_name, kActual->second, scope,
+                              ctx);
+    if (!kLayout.empty()) prop.type_name = kLayout;
     prop.is_4state = ClassPropertyIs4State(type, kNamedTypes, ctx);
     prop.is_signed = ClassPropertyIsSigned(type, kNamedTypes, ctx);
   }

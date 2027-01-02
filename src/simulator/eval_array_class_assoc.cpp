@@ -361,6 +361,15 @@ static const ClassTypeInfo* ScopeClassOf(const DataType& type,
   return ctx.FindClassType(TypeChainKey(scope));
 }
 
+static ScopedTypedef ImportedTypedef(std::string_view seen,
+                                     const SimContext& ctx) {
+  const std::string_view kDeclared = ctx.FindImportedTypeName(seen);
+  if (kDeclared.empty()) return {};
+  return {.item = ctx.FindTypedefItem(kDeclared),
+          .scope = {.cls = nullptr,
+                    .package = kDeclared.substr(0, kDeclared.rfind("::"))}};
+}
+
 ScopedTypedef PackageTypedefSeenFrom(const DataType& type,
                                      std::string_view package,
                                      const SimContext& ctx) {
@@ -369,12 +378,16 @@ ScopedTypedef PackageTypedefSeenFrom(const DataType& type,
             .scope = {.cls = nullptr, .package = type.scope_name}};
   }
   if (!package.empty()) {
-    if (const ModuleItem* item = ctx.FindTypedefItem(
-            std::string(package) + "::" + std::string(type.type_name))) {
+    const std::string kSeen =
+        std::string(package) + "::" + std::string(type.type_name);
+    if (const ModuleItem* item = ctx.FindTypedefItem(kSeen))
       return {.item = item, .scope = {.cls = nullptr, .package = package}};
-    }
+    const ScopedTypedef kImported = ImportedTypedef(kSeen, ctx);
+    if (kImported.item != nullptr) return kImported;
   }
-  return {.item = ctx.FindTypedefItem(type.type_name), .scope = {}};
+  if (const ModuleItem* item = ctx.FindTypedefItem(type.type_name))
+    return {.item = item, .scope = {}};
+  return ImportedTypedef(type.type_name, ctx);
 }
 
 ScopedTypedef TypedefSeenFrom(const DataType& type, const TypeScope& from,

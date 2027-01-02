@@ -283,33 +283,6 @@ static const StructTypeInfo* StructPropertyLayout(const DataType& type,
   return ctx.FindStructType(key);
 }
 
-static std::string_view PropertyTypeKey(const DataType& type,
-                                        const ClassTypeInfo& info,
-                                        const ClassDecl& cls,
-                                        const ScopeMap& params,
-                                        SimContext& ctx) {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
-    return type.type_name;
-  const ClassDecl* decl = nullptr;
-  const ClassTypeInfo* owner =
-      ClassTypedefDeclarer(type.type_name, info, cls, decl);
-  const DataType* aggregate =
-      owner != nullptr ? ClassAggregateTypedef(*decl, type.type_name) : nullptr;
-  if (aggregate == nullptr) return type.type_name;
-  if (ClassHasValueParams(*decl)) {
-    if (owner != &info)
-      return ClassTypedefLayoutKey(*owner, type.type_name, ctx);
-    return RegisterSpecializationTypedefLayout(
-        std::string(info.name) + "#()", info, type.type_name, params, ctx);
-  }
-  Arena& arena = ctx.GetArena();
-  const auto* key = arena.Create<std::string>(
-      std::string(owner->name) + "::" + std::string(type.type_name));
-  if (ctx.FindStructType(*key) == nullptr)
-    RegisterTypeLayout(*key, aggregate, ctx, arena);
-  return *key;
-}
-
 static const StructTypeInfo* InPlacePackedLayout(const DataType& type,
                                                  std::string_view key,
                                                  SimContext& ctx) {
@@ -321,8 +294,9 @@ static const StructTypeInfo* InPlacePackedLayout(const DataType& type,
 
 static bool LayoutHas4StateMember(const StructTypeInfo& layout) {
   for (const auto& field : layout.fields) {
-    if (field.nested != nullptr ? LayoutHas4StateMember(*field.nested)
-                                : Is4stateType(field.type_kind))
+    const StructTypeInfo* held = HeldLayout(field);
+    if (held != nullptr ? LayoutHas4StateMember(*held)
+                        : Is4stateType(field.type_kind))
       return true;
   }
   return false;
@@ -344,16 +318,19 @@ static const DataType* TypeRangedByItsValue(const ClassMember& member) {
 static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
                                                   const DataType& type,
                                                   const PropertyScope& scope,
-                                                  std::string_view type_key,
+                                                  const PropertyLayout& held,
                                                   SimContext& ctx) {
   uint32_t w = OuterParamPartsWidth(type, scope.cls, ctx);
   const StructTypeInfo* in_place =
-      w == 0 ? InPlacePackedLayout(type, type_key, ctx) : nullptr;
+      w == 0 ? InPlacePackedLayout(type, held.key, ctx) : nullptr;
   if (in_place != nullptr) w = in_place->total_width;
   if (w == 0) w = ClassScopedTypeWidth(type, scope.types, scope.params);
   const StructTypeInfo* layout =
-      w == 0 ? StructPropertyLayout(type, type_key, ctx) : nullptr;
-  if (w == 0) w = layout ? layout->total_width : DeclaredTypeWidth(type, ctx);
+      w == 0 ? StructPropertyLayout(type, held.key, ctx) : nullptr;
+  if (w == 0) {
+    w = layout != nullptr ? layout->total_width * held.count
+                          : DeclaredTypeWidth(type, ctx);
+  }
   bool sized = w != 0;
   bool four_state = layout != nullptr ? LayoutHas4StateMember(*layout)
                     : sized ? ClassPropertyIs4State(type, scope.types, ctx)
@@ -369,7 +346,7 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
                        DeclaredTypeIsString(type, ctx),
           .is_signed = sized ? ClassPropertyIsSigned(type, scope.types, ctx)
                              : IsSignedType(type, {}),
-          .type_name = type_key,
+          .type_name = held.key,
           .is_virtual_interface = type.kind == DataTypeKind::kVirtualInterface,
           .ranged_by_its_value = TypeRangedByItsValue(*member),
           .is_param = member->is_param};
@@ -392,20 +369,11 @@ static ClassTypeInfo::PropertyInfo NestedClassHandle(
           .is_param = false};
 }
 
-struct PropertyKeyScope {
-  const ClassTypeInfo& info;
-  const ClassDecl& cls;
-  const ScopeMap& params;
-};
-
 static std::string_view InPlacePropertyKey(const ClassMember& member,
                                            const DataType& type,
                                            const PropertyKeyScope& scope,
                                            SimContext& ctx) {
-  if ((type.kind != DataTypeKind::kStruct &&
-       type.kind != DataTypeKind::kUnion) ||
-      type.packed_dim_left != nullptr)
-    return {};
+  if (!WritesAStructure(type)) return {};
   if (ClassHasValueParams(scope.cls) && !member.is_param) {
     return RegisterSpecializationInPlaceLayout(
         std::string(scope.info.name) + "#()", scope.info, member, scope.params,
@@ -416,16 +384,6 @@ static std::string_view InPlacePropertyKey(const ClassMember& member,
       InPlaceAggregateLayoutKey(scope.cls.name, member.name, type, ctx);
   if (!key.empty()) return key;
   return InlineAggregateLayout(type, ctx)->type_name;
-}
-
-static std::string_view NamedPropertyLayoutKey(const DataType& type,
-                                               std::string_view key,
-                                               SimContext& ctx) {
-  if (type.kind != DataTypeKind::kNamed || type.packed_dim_left != nullptr)
-    return key;
-  if (type.scope_name.empty() && ctx.FindStructType(key) != nullptr) return key;
-  const StructTypeInfo* layout = NamedLayout(type, ctx);
-  return layout != nullptr ? layout->type_name : key;
 }
 
 static void AddEnclosingTypes(const ClassTypeInfo* info, TypedefMap& own,
@@ -452,15 +410,14 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
           ArrayTypedefElement(member->data_type, info, ctx);
       const DataType& type = *TypeOfThisNamed(
           element != nullptr ? element : &member->data_type, info, ctx);
-      std::string_view key =
-          InPlacePropertyKey(*member, type, {*info, *cls, params}, ctx);
-      if (key.empty()) {
-        key = NamedPropertyLayoutKey(
-            type, PropertyTypeKey(type, *info, *cls, params, ctx), ctx);
-      }
+      const PropertyKeyScope kPlace = {
+          .info = *info, .cls = *cls, .params = params};
+      PropertyLayout held = {
+          .key = InPlacePropertyKey(*member, type, kPlace, ctx), .count = 1};
+      if (held.key.empty()) held = LayoutOfProperty(type, kPlace, ctx);
       info->properties.push_back(PropertyRecord(
           member, ClassPropertyType(type, cls, type_params),
-          {.cls = *cls, .params = params, .types = named_types}, key, ctx));
+          {.cls = *cls, .params = params, .types = named_types}, held, ctx));
     } else if (member->kind == ClassMemberKind::kMethod) {
       std::string name(member->method->name);
       info->methods[name] = member->method;
@@ -734,7 +691,9 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
     info->properties.push_back(PropertyRecord(
         port, port->data_type,
         {.cls = *cls, .params = scope, .types = kNamedTypes},
-        PropertyTypeKey(port->data_type, *info, *cls, scope, ctx), ctx));
+        LayoutOfProperty(port->data_type,
+                         {.info = *info, .cls = *cls, .params = scope}, ctx),
+        ctx));
     ShapeArrayProperty(&info->properties.back(), dims->second, scope, ctx,
                        arena);
   }

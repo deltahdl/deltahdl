@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
 #include "elaborator/const_eval.h"
@@ -45,5 +46,26 @@ std::string_view InPlaceAggregateLayoutKey(std::string_view scope,
 const StructTypeInfo* MethodClassTypedefLayout(std::string_view name,
                                                SimContext& ctx,
                                                std::string_view* key);
+
+struct PropertyKeyScope {
+  const ClassTypeInfo& info;
+  const ClassDecl& cls;
+  const ScopeMap& params;
+};
+
+struct PropertyLayout {
+  std::string_view key;
+  uint32_t count = 1;
+};
+
+uint32_t ElementsWrittenOn(const DataType& type, const ScopeMap& params,
+                           SimContext& ctx);
+
+PropertyLayout LayoutOfProperty(const DataType& type,
+                                const PropertyKeyScope& place, SimContext& ctx);
+
+PropertyLayout LayoutOfTypeArgument(const DataType& type,
+                                    const PropertyKeyScope& place,
+                                    SimContext& ctx);
 
 }  // namespace delta
