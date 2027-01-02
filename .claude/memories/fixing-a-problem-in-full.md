@@ -25,5 +25,5 @@ An issue is finished when every case it listed at the start of its work has a pa
 - A case's test may already be in the tree with `DISABLED_` in front of its name, per [lrm-tests-issues-are-tests-only](lrm-tests-issues-are-tests-only.md). Trace through the code why it fails, then remove the prefix in the commit that makes it pass.
 - Choose inputs that tell correct code from incorrect ([discriminating-test-inputs](discriminating-test-inputs.md)).
 - Write each test before the fix, and trace that it fails on the old code because of the rule in hand and passes on the new; nothing is built here to show it ([verifying-through-ci](verifying-through-ci.md)). A test that fails for another reason has found another problem, which is filed. Never bend the tests around it.
-- Before the push, run the forms that worked before on the old and the new program, so that what the fix breaks shows here and not in a later round.
+- Before the push, trace the forms that worked before through the changed code, and find the tests that hold them, so that what the fix breaks is found by reading, before CI runs it.
 - An issue about deltahdl itself, such as a coverage gap, has no rule behind it; fix the problem it names.

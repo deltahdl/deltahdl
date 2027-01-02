@@ -150,9 +150,9 @@ it runs, and add yours only once you can name what it catches that the existing 
 - Put the test in the lowest tier that can show it: a unit test unless it needs a real file, \
 program, shared library or network connection (integration), and an end-to-end test only for a run \
 of the deltahdl program from its command line.
-- Write each case's test before its fix and see it fail with the test alone laid over HEAD: for \
-the reason its issue names, or it has found another defect, which is filed as an issue when no \
-open one lists it and solved in the same push.
+- Write each case's test before its fix and trace through the code of HEAD that it fails there for \
+the reason its issue names. When it fails for another, it has found another defect, which is filed \
+as an issue when no open one lists it and solved in the same push.
 - A design tried by hand in the scratchpad becomes a test in the same task, a DISABLED_ one where \
 deltahdl gets it wrong, once its outcome was read out of the standard twice, by you before you \
 look at deltahdl's output and by an lrm-reader agent that sees neither, with the same result. \
