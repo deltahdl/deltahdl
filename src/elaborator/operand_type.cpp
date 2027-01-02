@@ -195,7 +195,7 @@ std::optional<DataType> OperandTyping::AggregateOf(
       RangesOf(PackedLevelsOf(value, places_.around).levels);
   if (!kRanges) return std::nullopt;
   TakeRanges(*kRanges, own);
-  own.is_signed = own.is_signed && value.packed == 0;
+  own.is_signed = IsSignedAsWritten(value);
   return own;
 }
 

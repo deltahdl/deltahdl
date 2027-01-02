@@ -17,10 +17,10 @@ namespace delta {
 
 namespace {
 
-bool IsAggregate(const ScopedValue& value) {
+bool HoldsStructures(const ScopedValue& value) {
   const bool kStructure =
       value.kind == DataTypeKind::kStruct || value.kind == DataTypeKind::kUnion;
-  return kStructure && value.dims == 0 && value.packed == 0;
+  return kStructure && value.dims == 0;
 }
 
 class PathMemberWalk : public ScopedWalk {
@@ -44,9 +44,11 @@ class PathMemberWalk : public ScopedWalk {
     }
     if (StartsInLaterData(e, scope)) return;
     const ScopedValue kHolder = Scopes().ValueOf(*e.lhs, scope);
-    if (IsAggregate(kHolder) &&
-        !std::ranges::contains(*kHolder.members, e.rhs->text,
-                               &StructMember::name)) {
+    if (!HoldsStructures(kHolder)) return;
+    if (kHolder.packed != 0) {
+      ReportMemberOfPackedArray(e, diag_);
+    } else if (!std::ranges::contains(*kHolder.members, e.rhs->text,
+                                      &StructMember::name)) {
       ReportNoMember(e, *kHolder.written, kHolder.type_name, diag_);
     }
   }

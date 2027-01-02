@@ -799,6 +799,7 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type,
     value.members = &type.struct_members;
     value.written = &type;
     value.inside = InterfaceNamed(type, where);
+    if (WritesAStructure(type)) AddPackedDimensions(type, where, value);
   } else {
     value = ResolveName(type, where);
   }
@@ -840,6 +841,14 @@ const PackedOver* ValueScopes::AddPackedOver(const DataType& type,
               .first->second;
 }
 
+void ValueScopes::AddPackedDimensions(const DataType& type,
+                                      const NameScope& where,
+                                      ScopedValue& value) const {
+  if (type.packed_dim_left == nullptr) return;
+  value.packed += 1 + type.extra_packed_dims.size();
+  value.packed_over = AddPackedOver(type, where, value.packed_over);
+}
+
 const DataType& ValueScopes::TypeWrittenFor(const StructMember& member) const {
   const auto [kAt, kFresh] = member_types_.try_emplace(&member);
   if (kFresh) {
@@ -855,10 +864,7 @@ ScopedValue ValueScopes::ResolveName(const DataType& type,
                                      const NameScope& where) const {
   const ValueSymbol kNamed = FindQualified(type, where);
   ScopedValue value = TypeOfSymbol(kNamed, type.type_name);
-  if (type.packed_dim_left != nullptr) {
-    value.packed += 1 + type.extra_packed_dims.size();
-    value.packed_over = AddPackedOver(type, where, value.packed_over);
-  }
+  AddPackedDimensions(type, where, value);
   const bool kOfTheScope =
       type.scope_param_assignment_written && !type.param_assignment_written;
   TakeArguments(kNamed, {kOfTheScope ? kNoArguments : type.type_params, where},

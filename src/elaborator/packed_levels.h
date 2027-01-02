@@ -29,6 +29,8 @@ bool IsPackedVector(const DataType& type);
 
 using PlaceReader = std::function<ArgumentSurroundings(const NameScope&)>;
 
+bool IsSignedAsWritten(const ScopedValue& type);
+
 PackedLevels PackedLevelsOf(const ScopedValue& type, const PlaceReader& around);
 
 bool AreOtherLevels(const PackedLevels& a, const PackedLevels& b);

@@ -302,6 +302,9 @@ class ValueScopes {
   const PackedOver* AddPackedOver(const DataType& type, const NameScope& where,
                                   const PackedOver* inner) const;
 
+  void AddPackedDimensions(const DataType& type, const NameScope& where,
+                           ScopedValue& value) const;
+
   std::optional<ScopedValue> IndexTypeOf(const Expr& dim,
                                          const NameScope& where) const;
 

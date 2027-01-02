@@ -342,3 +342,68 @@ TEST(FixedArrayOfVariableSizeArraysSim, ARowOfQueuesAtANegativeIndexIsCopied) {
             "2 3 4 / 1 5 / 0 0\n");
   EXPECT_FALSE(f.has_errors);
 }
+
+TEST(MemberOfAPackedArray, IsReachedThroughAnElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+module low;
+  two [1:0] v;
+endmodule
+module t;
+  class C;
+    two [1:0] c;
+    function void f(); c[1].a = 1; endfunction
+  endclass
+  typedef struct { pair m; } holder;
+  struct packed { logic a; } [1:0] n;
+  pair p;
+  pair q[2];
+  holder h;
+  C o;
+  logic l;
+  low i();
+  if (1) begin : g
+    pair z;
+    initial z[0].b = 1;
+  end
+  initial begin
+    o = new;
+    o.f();
+    n[1].a = 1;
+    p[0].b = 1;
+    q[1][1].a = 1;
+    h.m[0].a = 1;
+    i.v[1].b = 1;
+    l = p[0].b;
+    #1 $write("%b %b %b %b ", n[1].a, p[0].b, q[1][1].a, h.m[0].a);
+    $display("%b %b %b %b", o.c[1].a, i.v[1].b, g.z[0].b, l);
+  end
+endmodule
+)",
+                       f),
+            "1 1 1 1 1 1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAPackedArray, IsReachedThroughAnElementWrittenInPlace) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  struct packed { logic a; } [1:0] n;
+  typedef struct packed { logic a; } [1:0] arr;
+  union packed { logic a; logic b; } [1:0] w;
+  arr k;
+  arr q[2];
+  initial begin
+    n[1].a = 1;
+    k[1].a = 1;
+    q[1][0].a = 1;
+    w[0].b = 1;
+    $display("%b %b %b %b", n[1].a, k[1].a, q[1][0].a, w[0].a);
+  end
+endmodule
+)",
+                       f),
+            "1 1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}

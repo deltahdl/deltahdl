@@ -118,6 +118,15 @@ void ReportNoMember(const Expr& access, const DataType& aggregate,
       Subclause("23.7"));
 }
 
+void ReportMemberOfPackedArray(const Expr& access, DiagEngine& diag) {
+  diag.ErrorOnce(
+      access.rhs->range.start,
+      std::format("the packed array '{}' has no member named '{}'; select one "
+                  "of its elements first",
+                  LastNameOf(*access.lhs), access.rhs->text),
+      Subclause("23.7"));
+}
+
 void ReportUndeclaredAggregateMember(const Expr& access,
                                      const CompilationUnit& unit,
                                      const RootTypeOf& root_type,

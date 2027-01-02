@@ -41,10 +41,21 @@ void AddDimensionsOf(const DataType& type, const ArgumentSurroundings& around,
     kAdd(kLeft, kRight);
 }
 
+std::size_t OwnPackedDimensions(const DataType& type) {
+  const bool kHasThem =
+      WritesAStructure(type) && type.packed_dim_left != nullptr;
+  return kHasThem ? 1 + type.extra_packed_dims.size() : 0;
+}
+
 }  // namespace
 
 bool IsPackedVector(const DataType& type) {
   return IsIntegerVectorType(type.kind) || HasPredefinedWidth(type.kind);
+}
+
+bool IsSignedAsWritten(const ScopedValue& type) {
+  return type.written->is_signed &&
+         type.packed == OwnPackedDimensions(*type.written);
 }
 
 PackedLevels PackedLevelsOf(const ScopedValue& type,
@@ -58,6 +69,7 @@ PackedLevels PackedLevelsOf(const ScopedValue& type,
       static_cast<std::ptrdiff_t>(shape.levels.size() - type.packed);
   shape.levels.erase(shape.levels.begin(), shape.levels.begin() + kSelected);
   const std::size_t kOwn = shape.levels.size();
+  if (WritesAStructure(element)) return shape;
   if (HasPredefinedWidth(element.kind)) {
     shape.levels.push_back({.left = EvalTypeWidth(element) - 1, .right = 0});
   } else {
@@ -87,14 +99,16 @@ std::optional<ParamTypeShape> PackedShapeOf(const ScopedValue& type,
   const bool kIsVector = IsPackedVector(*type.written);
   ParamTypeShape shape = element;
   if (kIsVector) shape.width = 1;
-  const std::size_t kCounted = kIsVector ? kPacked.levels.size() : type.packed;
+  const std::size_t kOwn = OwnPackedDimensions(*type.written);
+  const std::size_t kCounted =
+      kIsVector ? kPacked.levels.size() : type.packed - kOwn;
   for (const PackedLevelBounds& level :
        std::span(kPacked.levels).first(kCounted)) {
     if (!level.left || !level.right) return std::nullopt;
     shape.width *=
         static_cast<std::uint32_t>(std::abs(*level.left - *level.right)) + 1;
   }
-  if (type.packed != 0) shape.is_signed = false;
+  if (type.packed != kOwn) shape.is_signed = false;
   return shape;
 }
 

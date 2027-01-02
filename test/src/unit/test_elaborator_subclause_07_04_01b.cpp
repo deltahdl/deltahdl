@@ -695,4 +695,114 @@ TEST(PackedBoundFolding, AVariableBoundReachedThroughASpecialization) {
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(MemberOfAPackedArray, IsReportedWhereNoElementIsNamed) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+module low;
+  two [1:0] v;
+endmodule
+module t;
+  class C;
+    two [1:0] c;
+    function void f(); c.a = 1; endfunction
+  endclass
+  typedef struct { pair m; } holder;
+  two [1:0] w;
+  struct packed { logic a; } [1:0] n;
+  pair p;
+  pair q[2];
+  holder h;
+  C o;
+  logic l;
+  logic k;
+  low i();
+  if (1) begin : g
+    pair z;
+    initial begin
+      z.a = 1;
+    end
+    assign k = p.b;
+  end
+  initial begin
+    n.a = 1;
+    w.a = 1;
+    p.b = 1;
+    q[1].a = 1;
+    h.m.a = 1;
+    o.c.a = 1;
+    i.v.a = 1;
+    l = w.b;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'c' has no member named 'a'", 9,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'z' has no member named 'a'", 24,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'p' has no member named 'b'", 26,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'n' has no member named 'a'", 29,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'w' has no member named 'a'", 30,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'p' has no member named 'b'", 31,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'q' has no member named 'a'", 32,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'm' has no member named 'a'", 33,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'c' has no member named 'a'", 34,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'v' has no member named 'a'", 35,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the packed array 'w' has no member named 'b'", 36,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 11u);
+}
+
+TEST(MemberOfAPackedArray, IsReportedWhereTheElementLacksIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic a; } [1:0] n;
+  typedef struct packed { logic a; } [1:0] arr;
+  union packed { logic a; logic b; } [1:0] w;
+  arr k;
+  arr q[2];
+  initial begin
+    n[1].nosuch = 1;
+    k[1].nosuch = 1;
+    q[1][0].nosuch = 1;
+    w[0].nosuch = 1;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the structure of 'n' has no member named 'nosuch'",
+                            8, "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'arr' has no member named 'nosuch'", 9,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'arr' has no member named 'nosuch'", 10,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the union of 'w' has no member named 'nosuch'", 11,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
 }  // namespace

@@ -26,6 +26,8 @@ using RootTypeOf = std::function<SitedType(const Expr& root)>;
 void ReportNoMember(const Expr& access, const DataType& aggregate,
                     std::string_view type_name, DiagEngine& diag);
 
+void ReportMemberOfPackedArray(const Expr& access, DiagEngine& diag);
+
 void ReportUndeclaredAggregateMember(const Expr& access,
                                      const CompilationUnit& unit,
                                      const RootTypeOf& root_type,
