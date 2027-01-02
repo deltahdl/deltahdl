@@ -76,16 +76,29 @@ static uint32_t StorageWidth(const StructMember& m, SimContext& ctx) {
   return ElementWidth(m, ctx) * UnpackedMemberCount(m);
 }
 
+static std::vector<std::pair<Expr*, Expr*>> WrittenPackedDims(
+    const StructMember& m) {
+  const DataType* nested = m.nested_type;
+  const bool kOfItsType = nested != nullptr && WritesAStructure(*nested);
+  Expr* left = kOfItsType ? nested->packed_dim_left : m.packed_dim_left;
+  if (left == nullptr) return {};
+  const auto& extra =
+      kOfItsType ? nested->extra_packed_dims : m.extra_packed_dims;
+  std::vector<std::pair<Expr*, Expr*>> written{
+      {left, kOfItsType ? nested->packed_dim_right : m.packed_dim_right}};
+  written.insert(written.end(), extra.begin(), extra.end());
+  return written;
+}
+
 static void RecordOuterPackedDim(const StructMember& m, StructFieldInfo& fi,
                                  SimContext& ctx) {
-  bool has_element = !m.extra_packed_dims.empty() ||
-                     m.type_kind == DataTypeKind::kNamed ||
-                     m.nested_type != nullptr;
-  if (!has_element || m.packed_dim_left == nullptr ||
-      m.packed_dim_right == nullptr)
-    return;
-  auto left = ConstEvalInt(m.packed_dim_left);
-  auto right = ConstEvalInt(m.packed_dim_right);
+  const std::vector<std::pair<Expr*, Expr*>> kWritten = WrittenPackedDims(m);
+  const bool kHasElement = kWritten.size() > 1 ||
+                           m.type_kind == DataTypeKind::kNamed ||
+                           m.nested_type != nullptr;
+  if (!kHasElement || kWritten.empty()) return;
+  auto left = ConstEvalInt(kWritten.front().first);
+  auto right = ConstEvalInt(kWritten.front().second);
   if (!left || !right) return;
   auto size = static_cast<uint32_t>(std::abs(*left - *right) + 1);
   uint32_t width = ElementWidth(m, ctx);
@@ -97,12 +110,7 @@ static void RecordOuterPackedDim(const StructMember& m, StructFieldInfo& fi,
 
 static bool OwnPackedDims(const StructMember& m,
                           std::vector<PackedRange>& dims) {
-  if (m.packed_dim_left == nullptr) return true;
-  std::vector<std::pair<Expr*, Expr*>> written{
-      {m.packed_dim_left, m.packed_dim_right}};
-  written.insert(written.end(), m.extra_packed_dims.begin(),
-                 m.extra_packed_dims.end());
-  for (const auto& [kLeft, kRight] : written) {
+  for (const auto& [kLeft, kRight] : WrittenPackedDims(m)) {
     auto left = ConstEvalInt(kLeft);
     auto right = ConstEvalInt(kRight);
     if (!left || !right) return false;
@@ -130,12 +138,17 @@ static void RecordPackedDims(const StructMember& m, StructFieldInfo& fi,
     element = NamedTypePackedDims(
         {.scope = m.scope_name, .name = m.type_name, .outer_scope = {}}, ctx,
         arena);
-  if (PackedDimsSpan(element) != kElement) {
-    element.clear();
-    if (!dims.empty())
-      element.push_back(PackedRange::Implicit(static_cast<uint32_t>(kElement)));
-  }
+  if (kElement % PackedDimsSpan(element) != 0) element.clear();
+  const uint64_t kPart = kElement / PackedDimsSpan(element);
   dims.insert(dims.end(), element.begin(), element.end());
+  if (kPart != 1 && !dims.empty())
+    dims.push_back(PackedRange::Implicit(static_cast<uint32_t>(kPart)));
+  if (fi.packed_elem_width == 0 && dims.size() > 1) {
+    fi.packed_left = dims.front().left;
+    fi.packed_right = dims.front().right;
+    fi.packed_elem_width =
+        static_cast<uint32_t>(kWidth / PackedDimsSpan({dims.front()}));
+  }
   fi.packed_dims = std::move(dims);
 }
 
@@ -258,7 +271,10 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     ShapeHeldElements(fi, arena);
     RecordDeclRange(m, fi);
     if (m.nested_type && !m.nested_type->struct_members.empty()) {
-      fi.nested = BuildStructTypeInfo(
+      const StructTypeInfo*& held = m.nested_type->packed_dim_left != nullptr
+                                        ? fi.packed_element
+                                        : fi.nested;
+      held = BuildStructTypeInfo(
           m.nested_type, NestedElementWidth(m, ctx),
           {.type_name = NestedLayoutName(m, arena), .holder = names.holder},
           ctx, arena);

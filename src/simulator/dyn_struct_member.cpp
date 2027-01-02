@@ -23,8 +23,8 @@ namespace {
 
 bool ElementIs4State(const StructFieldInfo& field, DataTypeKind kind,
                      SimContext& ctx) {
-  const bool kPackedMembers =
-      field.nested != nullptr && IsPackedLayout(*field.nested);
+  const StructTypeInfo* held = HeldLayout(field);
+  const bool kPackedMembers = held != nullptr && IsPackedLayout(*held);
   if (kPackedMembers || kind == DataTypeKind::kEnum)
     return !NonexistentMemberIsZero(field, ctx);
   return Is4stateType(kind);
@@ -37,7 +37,7 @@ QueueObject EmptyOf(const StructFieldInfo& field, SimContext& ctx) {
   queue.is_signed = field.is_signed;
   queue.max_size = field.dyn_max_size;
   queue.dynamic_levels = field.dynamic_levels;
-  queue.element_kind = StoredKindOf(kKind, field.nested);
+  queue.element_kind = StoredKindOf(kKind, HeldLayout(field));
   queue.is_4state = queue.element_kind == ElementKind::kIntegral &&
                     ElementIs4State(field, kKind, ctx);
   queue.element_shape = field.element_shape;
@@ -59,7 +59,7 @@ AssocArrayObject EmptyAssocOf(const StructFieldInfo& field, SimContext& ctx) {
   aa.is_index_signed = kSpec.is_index_signed;
   aa.index_class = kSpec.index_class;
   aa.index_type_name = kSpec.index_type_name;
-  RecordAssocElementType(&aa, kKind, field.nested);
+  RecordAssocElementType(&aa, kKind, HeldLayout(field));
   aa.element_shape = field.element_shape;
   return aa;
 }

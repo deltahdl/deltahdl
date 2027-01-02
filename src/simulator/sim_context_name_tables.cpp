@@ -390,6 +390,10 @@ const StructFieldInfo* ResolveStructField(const StructTypeInfo* info,
   return nullptr;
 }
 
+const StructTypeInfo* HeldLayout(const StructFieldInfo& field) {
+  return field.nested != nullptr ? field.nested : field.packed_element;
+}
+
 bool HoldsElements(const StructFieldInfo& field) {
   return field.is_dynamic || field.is_assoc || field.elem_count > 0;
 }

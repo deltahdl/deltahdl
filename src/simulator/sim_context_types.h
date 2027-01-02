@@ -102,7 +102,10 @@ struct StructFieldInfo {
   std::vector<PackedRange> packed_dims = {};
   std::optional<size_t> signed_part = std::nullopt;
   const Variable* element_shape = nullptr;
+  const StructTypeInfo* packed_element = nullptr;
 };
+
+const StructTypeInfo* HeldLayout(const StructFieldInfo& field);
 
 struct StructTypeInfo {
   std::string_view type_name;

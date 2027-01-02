@@ -541,7 +541,7 @@ const StructTypeInfo* LayoutOf(const OperandSource& source, const Expr* root,
                                SimContext& ctx) {
   if (source.layout != nullptr) return source.layout;
   if (source.type != nullptr) return DeclaredTypeLayout(*source.type, ctx);
-  if (source.field != nullptr) return source.field->nested;
+  if (source.field != nullptr) return HeldLayout(*source.field);
   return StructLayoutOfName(ArrayRootKey(root, ctx.GetArena()), ctx);
 }
 

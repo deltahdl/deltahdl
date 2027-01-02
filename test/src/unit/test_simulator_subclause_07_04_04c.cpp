@@ -407,3 +407,89 @@ endmodule
             "1 1 1 1\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
+
+TEST(TypedefOfAPackedArrayOfStructures, GivesAMemberItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+typedef struct packed { logic a; logic b; } [1:0] arr;
+module t;
+  struct { pair m; int k; } h;
+  struct { arr m; int k; } j;
+  struct packed { pair m; logic k; } p;
+  struct { pair m[2]; int k; } u;
+  initial begin
+    h.m = 4'b1001;
+    j.m = 4'b1001;
+    p.m = 4'b1001;
+    u.m[1] = 4'b1001;
+    $write("%b%b %b%b ", h.m[1].a, h.m[0].b, j.m[1].a, j.m[0].b);
+    $display("%b%b %b%b", p.m[1].a, p.m[0].b, u.m[1][1].a, u.m[1][0].b);
+    h.m[1].b = 1;
+    j.m[1].b = 1;
+    p.m[1].b = 1;
+    u.m[1][1].b = 1;
+    $display("%b %b %b %b", h.m, j.m, p.m, u.m[1]);
+    h.m[0] = 2'b10;
+    j.m[0] = 2'b10;
+    p.m[0] = 2'b10;
+    u.m[1][0] = 2'b10;
+    $display("%b %b %b %b", h.m, j.m, p.m, u.m[1]);
+  end
+endmodule
+)",
+                       f),
+            "11 11 11 11\n1101 1101 1101 1101\n1110 1110 1110 1110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TypedefOfAPackedArrayOfStructures, TakesADimensionOfTheMemberOverItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+module t;
+  struct { pair [1:0] m; int k; } h;
+  initial begin
+    h.m = 8'b10010011;
+    h.m[0] = 4'b0001;
+    $display("%b %b %b %b", h.m[1], h.m[1][0], h.m[1][1].a, h.m[1][1].b);
+    h.m[0][1].a = 1;
+    h.m[0][0].a = 1;
+    $display("%b", h.m);
+    h.m[0][1] = 2'b00;
+    h.m[0][0].b = 0;
+    $display("%b", h.m);
+  end
+endmodule
+)",
+                       f),
+            "1001 01 1 0\n10011011\n10010010\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TypedefOfAPackedArrayOfStructures,
+     GivesAMemberOfAHeldStructureItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+module t;
+  typedef struct { pair m; int k; } holder;
+  class D;
+    holder h;
+  endclass
+  D d;
+  initial begin
+    d = new;
+    d.h.m = 4'b1001;
+    $display("%b %b", d.h.m[1], d.h.m[0].b);
+    d.h.m[1].b = 1;
+    $display("%b", d.h.m);
+    d.h.m[0] = 2'b10;
+    $display("%b", d.h.m);
+  end
+endmodule
+)",
+                       f),
+            "10 1\n1101\n1110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}

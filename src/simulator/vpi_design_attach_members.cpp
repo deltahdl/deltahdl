@@ -191,8 +191,8 @@ VpiObject* MakeMember(VpiObject* holder, const StructFieldInfo& field,
   storage->value.is_signed = field.is_signed;
   storage->value.is_real =
       member->type == vpiRealVar || member->type == vpiShortRealVar;
-  if (field.nested != nullptr) {
-    storage->is_4state = HasFourStateMember(*field.nested);
+  if (const StructTypeInfo* held = HeldLayout(field)) {
+    storage->is_4state = HasFourStateMember(*held);
   }
   member->var = storage;
   member->size = static_cast<int>(field.width);
@@ -205,7 +205,8 @@ VpiObject* MakeMember(VpiObject* holder, const StructFieldInfo& field,
 std::optional<PackedDims> MemberBitDims(const VpiObject& member,
                                         const StructFieldInfo& field) {
   const bool kVector = member.type == kVpiReg || member.type == vpiBitVar;
-  const bool kPacked = field.nested != nullptr && field.nested->is_packed;
+  const StructTypeInfo* held = HeldLayout(field);
+  const bool kPacked = held != nullptr && held->is_packed;
   if (!VpiIsVariablesType(member.type) || field.width <= 1 ||
       field.unpacked_dims != nullptr || field.is_dynamic ||
       (!kVector && !kPacked)) {

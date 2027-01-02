@@ -233,6 +233,9 @@ struct PartialPort {
 bool IsUnpackedAggregateType(const DataType& type);
 
 bool WritesAStructure(const DataType& type);
+
+void StackPackedDims(const DataType& use, const TypedefMap& typedefs,
+                     DataType& aggregate);
 void GiveOrigin(DataType& type, const TypeOrigin& origin, Arena& arena);
 bool OriginsAgree(const TypeOrigin& a, const TypeOrigin& b);
 

@@ -15,8 +15,8 @@
 
 namespace delta {
 
-static void StackPackedDims(const DataType& use, const TypedefMap& typedefs,
-                            DataType& aggregate) {
+void StackPackedDims(const DataType& use, const TypedefMap& typedefs,
+                     DataType& aggregate) {
   std::vector<std::pair<Expr*, Expr*>> dims;
   for (const DataType* at = &use; at != nullptr;
        at = at->kind == DataTypeKind::kNamed ? FindNamedType(*at, typedefs)

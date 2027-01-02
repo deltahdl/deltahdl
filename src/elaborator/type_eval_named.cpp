@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
@@ -327,13 +328,26 @@ const DataType* MemberNamedType(const StructMember& m,
   return FindNamedType(named, typedefs);
 }
 
+static const DataType* StagedArrayOfStructures(const StructMember& m,
+                                               const DataType& named,
+                                               const TypedefMap& typedefs,
+                                               Arena& arena) {
+  const DataType* end = TypeAtChainEnd(named, typedefs);
+  if (end == nullptr || !WritesAStructure(*end)) return nullptr;
+  auto* array = arena.Create<DataType>(*end);
+  StackPackedDims(MemberWrittenType(m), typedefs, *array);
+  return array->packed_dim_left != nullptr ? array : nullptr;
+}
+
 static const DataType* NestedAggregateSource(const StructMember& m,
-                                             const TypedefMap& typedefs) {
+                                             const TypedefMap& typedefs,
+                                             Arena& arena) {
   if (m.nested_type) return m.nested_type;
   const DataType* named = MemberNamedType(m, typedefs);
-  bool aggregate = named != nullptr && (named->kind == DataTypeKind::kStruct ||
-                                        named->kind == DataTypeKind::kUnion);
-  return aggregate ? named : nullptr;
+  if (named == nullptr) return nullptr;
+  return WritesAStructure(*named) && m.packed_dim_left == nullptr
+             ? named
+             : StagedArrayOfStructures(m, *named, typedefs, arena);
 }
 
 static std::string_view ScopeOfKey(std::string_view key) {
@@ -465,8 +479,8 @@ void SizeTypedefClassHandleMembers(TypedefMap& typedefs,
 void ResolveNestedAggregateTypes(DataType& dt, const TypedefMap& typedefs,
                                  Arena& arena, const ScopeMap* scope) {
   for (auto& m : dt.struct_members) {
-    const DataType* src = NestedAggregateSource(m, typedefs);
-    if (!src || (m.nested_type == nullptr && m.packed_dim_left != nullptr)) {
+    const DataType* src = NestedAggregateSource(m, typedefs, arena);
+    if (src == nullptr) {
       if (const DataType* named = MemberNamedType(m, typedefs)) {
         m.resolved_width = scope != nullptr
                                ? NamedMemberWidthIn(m, *named, typedefs, *scope)
@@ -475,6 +489,7 @@ void ResolveNestedAggregateTypes(DataType& dt, const TypedefMap& typedefs,
       continue;
     }
     auto* copy = arena.Create<DataType>(*src);
+    if (scope != nullptr) FoldTypeDims(*copy, *scope, arena);
     ResolveNestedAggregateTypes(*copy, typedefs, arena, scope);
     m.nested_type = copy;
   }

@@ -371,8 +371,8 @@ static const StructTypeInfo* StaticPropertyLayout(const Expr* base,
 
 const StructTypeInfo* FieldStructLayout(const StructFieldInfo& member,
                                         SimContext& ctx) {
-  return member.nested != nullptr ? member.nested
-                                  : ctx.FindStructType(member.type_name);
+  const StructTypeInfo* held = HeldLayout(member);
+  return held != nullptr ? held : ctx.FindStructType(member.type_name);
 }
 
 static const StructTypeInfo* MemberElementLayout(const Expr* access,
@@ -875,7 +875,8 @@ DataTypeKind MemberTypeKind(const StructFieldInfo& f, const SimContext& ctx) {
 }
 
 bool MemberIsTwoState(const StructFieldInfo& f, SimContext& ctx) {
-  if (f.nested != nullptr) return LayoutIsTwoState(*f.nested, ctx);
+  if (const StructTypeInfo* held = HeldLayout(f))
+    return LayoutIsTwoState(*held, ctx);
   return std::ranges::find(kTwoStateMemberKinds, MemberTypeKind(f, ctx)) !=
          kTwoStateMemberKinds.end();
 }
