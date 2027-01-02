@@ -725,7 +725,7 @@ endmodule
 }
 
 TEST(StructureElementsOfAMember,
-     DISABLED_GiveAndTakeTheirMembersInAQueueAndADynamicArray) {
+     GiveAndTakeTheirMembersInAQueueAndADynamicArray) {
   EXPECT_EQ(RunClean(R"(module t;
   typedef struct { int p; int q; } e_t;
   typedef struct { e_t q [$]; int n; } d_t;
@@ -872,4 +872,50 @@ endmodule
             "3 4, 7 07\n");
 }
 
+TEST(StructureElementsOfAMember, AreReadAndWrittenInEveryKindOfArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { int a; byte b; } e_t;
+  typedef struct { e_t d[]; e_t q[$]; } st;
+  class C;
+    st s;
+  endclass
+  st s, sa[2];
+  C o;
+  e_t e;
+  initial begin
+    s.d = new[2];
+    s.d[1].a = 5;
+    s.d[1].b = 6;
+    s.d[0].a = 7;
+    $display("%0d %0d %0d", s.d[1].a, s.d[1].b, s.d[0].a);
+    s.d[1] = '{7, 8};
+    e = s.d[1];
+    $display("%0d %0d %0d %0d", s.d[1].a, s.d[1].b, e.a, e.b);
+    s.q.push_back('{1, 2});
+    s.q[0].a = 3;
+    $display("%0d %0d", s.q[0].a, s.q[0].b);
+    o = new;
+    o.s.d = new[2];
+    o.s.d[1].a = 5;
+    o.s.d[1].b = 6;
+    o.s.q.push_back('{8, 8});
+    o.s.q[0].a = 9;
+    $display("%0d %0d %0d", o.s.d[1].a, o.s.d[1].b, o.s.q[0].a);
+    sa[0].d = new[2];
+    sa[0].d[1].a = 10;
+    $display("%0d %0d", sa[0].d[1].a, sa[1].d.size());
+    $display("%0d", s.d[5].a);
+  end
+endmodule
+)",
+                       f),
+            "5 6 7\n"
+            "7 8 7 8\n"
+            "3 2\n"
+            "5 6 9\n"
+            "10 0\n"
+            "0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
 }  // namespace

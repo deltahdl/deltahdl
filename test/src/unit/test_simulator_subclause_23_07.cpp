@@ -498,6 +498,40 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(MemberBehindAPath, OneOfAnElementIsReadAndWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic [1:0] a; logic b; } two;
+typedef struct { two s; two v[2]; } outer;
+module low;
+  outer y;
+  if (1) begin : g
+    outer z;
+  end
+endmodule
+module mid;
+  low l();
+endmodule
+module t;
+  low m();
+  mid n();
+  initial begin
+    m.y.v[1].b = 1;
+    m.y.v[0].b = 0;
+    n.l.y.v[0].b = 1;
+    n.l.y.v[1].b = 0;
+    m.g.z.v[1].b = 1;
+    m.g.z.v[0].b = 0;
+    $write("%b %b ", m.y.v[1].b, m.y.v[0].b);
+    $write("%b %b ", n.l.y.v[0].b, n.l.y.v[1].b);
+    $display("%b %b", m.g.z.v[1].b, m.g.z.v[0].b);
+  end
+endmodule
+)",
+                       f),
+            "1 0 1 0 1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(MemberBehindAPath, ALaterTypeOfTheNameIsNotItsStructures) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(typedef struct packed { logic [3:0] a, b; } S;
