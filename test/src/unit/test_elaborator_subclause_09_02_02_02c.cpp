@@ -399,4 +399,60 @@ endmodule
 )");
 }
 
+TEST(FunctionCalledByAlwaysComb, OneCalledWithoutParenthesesWritesForIt) {
+  ExpectReported(R"(module t;
+  logic v;
+  function void f(); v = 1; endfunction
+  always_comb f;
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 5, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb,
+     OneOfAnInstanceCalledWithoutParenthesesWritesForIt) {
+  ExpectReported(R"(module low;
+  logic v;
+  function void f(); v = 1; endfunction
+endmodule
+module t;
+  low u();
+  always_comb u.f;
+  always_comb u.v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 8, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb,
+     OneCalledWithoutParenthesesByAnotherWritesForIt) {
+  ExpectReported(R"(module t;
+  logic v;
+  function void s(); v = 1; endfunction
+  function void f(); s; endfunction
+  always_comb f();
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 6, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb,
+     OneCalledWithoutParenthesesWritesAnotherElement) {
+  ExpectAccepted(R"(module t;
+  logic v [2];
+  function void f(); v[0] = 1; endfunction
+  always_comb f;
+  always_comb v[1] = 0;
+endmodule
+)");
+}
+
 }  // namespace

@@ -75,14 +75,23 @@ void WalkTargets(const Stmt* stmt, const TargetWalk& walk,
 }
 
 struct FoundCall {
-  const Expr* call;
+  const Expr* name;
   const ModuleItem* from;
 };
+
+const Expr* NameEnabledBy(const Stmt& stmt) {
+  if (stmt.kind != StmtKind::kExprStmt) return nullptr;
+  const ExprKind kKind = stmt.expr->kind;
+  return kKind == ExprKind::kIdentifier || kKind == ExprKind::kMemberAccess
+             ? stmt.expr
+             : nullptr;
+}
 
 void CollectCallsInExpr(const Expr* expr, const ModuleItem* from,
                         std::vector<FoundCall>& out) {
   if (!expr) return;
-  if (expr->kind == ExprKind::kCall) out.push_back({expr, from});
+  if (expr->kind == ExprKind::kCall && expr->lhs != nullptr)
+    out.push_back({expr->lhs, from});
   ForEachExprChild(
       expr, [&](const Expr* child) { CollectCallsInExpr(child, from, out); });
 }
@@ -90,6 +99,7 @@ void CollectCallsInExpr(const Expr* expr, const ModuleItem* from,
 void CollectCallsInStmt(const Stmt* stmt, const ModuleItem* from,
                         std::vector<FoundCall>& out) {
   if (!stmt) return;
+  if (const Expr* name = NameEnabledBy(*stmt)) out.push_back({name, from});
   ForEachChildExpr(stmt,
                    [&](Expr* const& e) { CollectCallsInExpr(e, from, out); });
   ForEachChildStmt(
@@ -142,7 +152,7 @@ void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,
   while (!pending.empty()) {
     const FoundCall kFound = pending.back();
     pending.pop_back();
-    const ModuleItem* called = find(*kFound.call, kFound.from);
+    const ModuleItem* called = find(*kFound.name, kFound.from);
     if (called == nullptr || !visited.insert(called).second) continue;
     take(*called);
     CollectCallsIn(*called, called, pending);

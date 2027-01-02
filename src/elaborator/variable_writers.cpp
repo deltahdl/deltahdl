@@ -210,8 +210,8 @@ class WriterCollector {
     const WriterKind kOwn =
         kIsSubroutine ? WriterKind::kSubroutine : KindOfProcedure(item.kind);
     AddTargets({.kind = kOwn, .item = &item}, item, sources_.block);
-    const CalledFinder kFind = [&](const Expr& call, const ModuleItem* caller) {
-      return FindCalled(call, caller, {.kind = kOwn, .item = &item});
+    const CalledFinder kFind = [&](const Expr& name, const ModuleItem* caller) {
+      return FindCalled(name, caller, {.kind = kOwn, .item = &item});
     };
     ForEachCalledFrom(item, kFind, [&](const ModuleItem& called) {
       AddCalled(called, {.kind = KindWhenCalled(kOwn, called), .item = &item});
@@ -230,10 +230,8 @@ class WriterCollector {
     }
   }
 
-  const ModuleItem* FindCalled(const Expr& call, const ModuleItem* caller,
+  const ModuleItem* FindCalled(const Expr& name, const ModuleItem* caller,
                                Writer by_path) {
-    if (call.lhs == nullptr) return nullptr;
-    const Expr& name = *call.lhs;
     const std::optional<std::size_t> kDepth = DepthOf(caller);
     const std::size_t kFrom = kDepth.value_or(0);
     const bool kIsSearched = kDepth && IsBareName(name);

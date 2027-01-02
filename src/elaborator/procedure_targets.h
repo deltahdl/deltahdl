@@ -24,7 +24,7 @@ const std::vector<Expr*>* PartsOfTarget(const Expr& target);
 void ForEachTargetIn(const Stmt* body, const TargetWalk& walk);
 
 using CalledFinder =
-    std::function<const ModuleItem*(const Expr& call, const ModuleItem* from)>;
+    std::function<const ModuleItem*(const Expr& name, const ModuleItem* from)>;
 using CalledSink = std::function<void(const ModuleItem& called)>;
 
 void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,
