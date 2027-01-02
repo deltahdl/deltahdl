@@ -100,7 +100,7 @@ struct PercentVArg {
 
 static PercentVArg ClassifyPercentVArg(const Expr* arg, SimContext& ctx,
                                        Arena& arena) {
-  const NetPart kPart = NetPartNamedBy(*arg, ctx);
+  const NamedNetPart kPart = NetPartNamedBy(*arg, ctx);
   if (kPart.net == nullptr) return {};
   const Variable& held = *kPart.net->resolved;
   if (!kPart.is_part) {

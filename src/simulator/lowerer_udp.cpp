@@ -107,7 +107,7 @@ static UdpOutputDriver MakeUdpOutputDriver(const RtlirUdpInst& inst,
 
 static void FindUdpOutputBelow(const Expr& output, UdpOutputDriver* drv,
                                SimContext& ctx, Arena& arena) {
-  const NetPart kPart = NetPartNamedBy(output, ctx);
+  const NamedNetPart kPart = NetPartNamedBy(output, ctx);
   drv->net = kPart.net;
   drv->partial = kPart.is_part;
   if (drv->partial)

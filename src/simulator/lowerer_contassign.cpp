@@ -133,7 +133,7 @@ static DriverStrength ThreeStateGateStrength(const ContAssignParams& params,
 }
 
 static NetStrength DataInputStrength(const Expr* data, SimContext& ctx) {
-  const NetPart kPart = NetPartNamedBy(*data, ctx);
+  const NamedNetPart kPart = NetPartNamedBy(*data, ctx);
   if (kPart.net != nullptr) {
     if (!kPart.is_part) return kPart.net->resolved_strength;
     const PartSelectBits kBits =
@@ -348,7 +348,7 @@ static void CommitContAssignValue(const ContAssignParams& params,
 }
 
 static ContAssignDriver MakeContAssignDriver(const Expr* lhs, SimContext& ctx) {
-  const NetPart kPart = NetPartNamedBy(*lhs, ctx);
+  const NamedNetPart kPart = NetPartNamedBy(*lhs, ctx);
   ContAssignDriver drv;
   drv.net = kPart.net;
   drv.partial = kPart.is_part;

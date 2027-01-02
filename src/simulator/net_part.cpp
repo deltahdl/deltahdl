@@ -17,7 +17,7 @@ static Net* NetNamedBy(const Expr& name, SimContext& ctx) {
                                               : nullptr;
 }
 
-NetPart NetPartNamedBy(const Expr& target, SimContext& ctx) {
+NamedNetPart NetPartNamedBy(const Expr& target, SimContext& ctx) {
   const Expr* part = &target;
   for (; part->kind == ExprKind::kSelect; part = part->base) {
     std::string name;

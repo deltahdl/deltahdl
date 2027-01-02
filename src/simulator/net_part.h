@@ -7,11 +7,11 @@ namespace delta {
 
 class SimContext;
 
-struct NetPart {
+struct NamedNetPart {
   Net* net = nullptr;
   bool is_part = false;
 };
 
-NetPart NetPartNamedBy(const Expr& target, SimContext& ctx);
+NamedNetPart NetPartNamedBy(const Expr& target, SimContext& ctx);
 
 }  // namespace delta
