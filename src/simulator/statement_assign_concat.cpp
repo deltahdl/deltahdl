@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -171,8 +172,7 @@ static std::optional<Logic4Vec> ScalarMemberValue(const Expr* expr,
                                                   Arena& arena) {
   if (layout.is_packed) return std::nullopt;
   const StructFieldInfo* field = FindStructField(&layout, expr->rhs->text);
-  if (field == nullptr || field->nested != nullptr || field->elem_count != 0)
-    return std::nullopt;
+  if (field == nullptr) return std::nullopt;
   if (IsRealMemberKind(field->type_kind) ||
       field->type_kind == DataTypeKind::kString) {
     return MemberStoreBits(EvalExpr(expr->lhs, ctx, arena), field->type_kind,
@@ -199,6 +199,12 @@ std::optional<Logic4Vec> EvalTaggedForLayout(const Expr* expr,
   }
   if (expr->kind != ExprKind::kTagged || expr->lhs == nullptr)
     return std::nullopt;
+  const auto kArray =
+      std::ranges::find_if(layout.fields, [expr](const StructFieldInfo& field) {
+        return field.name == expr->rhs->text && HoldsElements(field);
+      });
+  if (kArray != layout.fields.end())
+    return EvalStructMemberValue(expr->lhs, *kArray, ctx, arena);
   const StructTypeInfo* member = TaggedMemberLayout(layout, expr->rhs->text);
   if (member == nullptr) return ScalarMemberValue(expr, layout, ctx, arena);
   if (expr->lhs->kind == ExprKind::kAssignmentPattern)
