@@ -521,4 +521,17 @@ endmodule
                "4 6\n");
 }
 
+TEST(NameBoundToALet, TakesTheDefaultsWithoutParentheses) {
+  ExpectOutput(R"(module t;
+  int x;
+  let l(a = 5) = a;
+  initial begin
+    x = l;
+    $display("%0d %0d", x, l + 1);
+  end
+endmodule
+)",
+               "5 6\n");
+}
+
 }  // namespace

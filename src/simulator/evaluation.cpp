@@ -149,6 +149,13 @@ static Logic4Vec EvalMemberAccessOrCall(const Expr* expr, SimContext& ctx,
   return EvalMemberAccess(expr, ctx, arena);
 }
 
+static bool IsInstantiatedByItsName(const ModuleItem* let) {
+  return let != nullptr &&
+         std::ranges::all_of(let->func_args, [](const FunctionArg& formal) {
+           return formal.default_value != nullptr;
+         });
+}
+
 static Logic4Vec EvalIdentifier(const Expr* expr, SimContext& ctx,
                                 Arena& arena) {
   if (expr->text == "this") {
@@ -164,7 +171,7 @@ static Logic4Vec EvalIdentifier(const Expr* expr, SimContext& ctx,
     const ModuleItem* let_decl = expr->bound_let != nullptr
                                      ? expr->bound_let
                                      : FindVisibleLet(ctx, expr->text);
-    if (let_decl != nullptr && let_decl->func_args.empty()) {
+    if (IsInstantiatedByItsName(let_decl)) {
       return EvalLetExpansion(let_decl, expr, ctx, arena);
     }
     Logic4Vec instance;
