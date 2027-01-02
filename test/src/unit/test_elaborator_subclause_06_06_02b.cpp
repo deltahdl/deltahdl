@@ -566,4 +566,31 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(MembersOfAnUnpackedUwireStructure, AreDrivenApart) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t(input logic a, b);
+  uwire struct { logic x; logic y; } s;
+  assign s.x = a;
+  assign s.y = b;
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(MembersOfAnUnpackedUwireStructure, TakeOneDriverEach) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t(input logic a, b);
+  uwire struct { logic x; logic y; } s;
+  assign s.x = a;
+  assign s.x = b;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 's' cannot have multiple drivers", 4,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

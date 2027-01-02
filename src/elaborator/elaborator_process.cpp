@@ -192,9 +192,7 @@ const std::vector<Writer>& Elaborator::WritersOfOuter(
          .block = kNoBlock,
          .constants = kScope,
          .names = names,
-         .names_net = [](std::string_view, SourceLoc) { return false; },
-         .drives_outward = [](const RtlirModuleInst&,
-                              const RtlirPortBinding&) { return false; }});
+         .names_net = [](std::string_view, SourceLoc) { return false; }});
   });
   type_ref_package_ = kAround;
   return kAt->second;

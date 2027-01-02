@@ -874,4 +874,25 @@ TEST(ClassSim, BitsOfATypeParameterWhoseDefaultNamesAnotherParameter) {
   }
 }
 
+TEST(ClassParamsSim,
+     APackedArrayOfATypedefOfATypeParameterFollowsTheSpecialization) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class C #(type T = logic);
+  typedef T U;
+  U [1:0] v;
+endclass
+module t;
+  C #(logic [3:0]) o;
+  initial begin
+    o = new;
+    o.v = 8'h9c;
+    $display("%0d %h %h", $bits(o.v), o.v[1], o.v[0]);
+  end
+endmodule
+)",
+                       f),
+            "8 9 c\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

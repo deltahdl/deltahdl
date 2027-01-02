@@ -698,4 +698,22 @@ TEST(AssignmentPatternFormat, AnUntaggedUnionInAStructurePrintsItsFirstMember) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssignmentPatternFormat, AMemberOfAnElementOfAMemberPrintsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { logic a; logic b; } two;
+  typedef struct { two v [2]; } whole;
+  whole s;
+  initial begin
+    s.v[0].b = 0;
+    s.v[1].b = 1;
+    $display("%p %p", s.v[0].b, s.v[1].b);
+  end
+endmodule
+)",
+                       f),
+            "0 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

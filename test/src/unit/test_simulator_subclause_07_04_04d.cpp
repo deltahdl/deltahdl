@@ -613,4 +613,26 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PackedArrayOfAStructureInPlace, GivesItsSignToItsTypeAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  struct packed signed { logic [1:0] a; } [1:0] n;
+  var type(n) whole;
+  var type(n[1]) element;
+  logic signed [7:0] x;
+  initial begin
+    whole = 4'b1001;
+    x = whole;
+    $display("%b", x);
+    element = 2'b10;
+    x = element;
+    $display("%b %0d", x, $bits(element));
+  end
+endmodule
+)",
+                       f),
+            "11111001\n00000010 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

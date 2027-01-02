@@ -690,4 +690,23 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ArrayOfATaggedUnion, IsNotCopiedByANonblockingAssignmentUnderAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  union tagged { int v[2]; int n; } p;
+  int a[2];
+  initial begin
+    p = tagged n 5;
+    a <= p.v;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'v' of tagged "
+                            "union 'p' which currently has tag 'n'",
+                            6, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

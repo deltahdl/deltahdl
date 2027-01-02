@@ -89,7 +89,7 @@ struct WriterSources {
   ClassPropertyDriverNames& names;
   std::function<bool(std::string_view root, SourceLoc loc)> names_net;
   std::function<bool(const RtlirModuleInst&, const RtlirPortBinding&)>
-      drives_outward;
+      drives_outward = {};
   std::function<FoundName(const std::vector<ModuleItem*>& imports,
                           const Expr& name)>
       imported_by = {};

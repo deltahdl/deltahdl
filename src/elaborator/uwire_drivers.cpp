@@ -37,7 +37,6 @@ static bool PathsMeet(const StoragePath& a, const StoragePath& b,
                       size_t steps) {
   const size_t kSteps = std::min({a.size(), b.size(), steps});
   for (size_t i = 0; i < kSteps; ++i) {
-    if (a[i].member != b[i].member) return false;
     if (a[i].hi < b[i].lo || b[i].hi < a[i].lo) return false;
   }
   return true;
