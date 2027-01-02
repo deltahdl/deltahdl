@@ -947,4 +947,30 @@ endmodule
   });
 }
 
+TEST(PrimitiveOutputOnAPath, AUserDefinedPrimitiveMeetsTheOtherDrivers) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(primitive one(output o, input i);
+  table
+    0 : 1;
+    1 : 1;
+  endtable
+endprimitive
+module leaf;
+  wire w;
+  wire [1:0] v;
+endmodule
+module t;
+  leaf l();
+  one (l.w, 1'b0);
+  one (l.v[1], 1'b0);
+  assign l.w = 0;
+  assign l.v[1] = 0;
+  initial #1 $display("%b %b", l.w, l.v[1]);
+endmodule
+)",
+                       f),
+            "x x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

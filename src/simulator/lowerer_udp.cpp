@@ -104,11 +104,16 @@ static UdpOutputDriver MakeUdpOutputDriver(const RtlirUdpInst& inst,
   return drv;
 }
 
-static void FindUdpSelectOutput(const Expr* output, UdpOutputDriver* drv,
-                                SimContext& ctx) {
-  if (output->kind != ExprKind::kSelect) return;
-  drv->net = ctx.FindNet(output->base->text);
-  drv->partial = drv->net != nullptr;
+static void FindUdpOutputBelow(const Expr* output, UdpOutputDriver* drv,
+                               SimContext& ctx) {
+  const bool kSelect = output->kind == ExprKind::kSelect;
+  const Expr* name = kSelect ? output->base : output;
+  if (name->kind == ExprKind::kMemberAccess) {
+    drv->net = FindHierarchicalNet(name, ctx);
+  } else if (kSelect) {
+    drv->net = ctx.FindNet(name->text);
+  }
+  drv->partial = kSelect && drv->net != nullptr;
   if (!drv->partial) return;
   int64_t index =
       SelectBoundValue(EvalExpr(output->index, ctx, ctx.GetArena()));
@@ -238,7 +243,7 @@ static SimCoroutine MakeUdpInstCoroutine(const RtlirUdpInst* inst,
   const std::vector<std::string_view> kReadVars = WatchedNames(read_strs, ctx);
 
   UdpEvalState& state = *drv->state;
-  FindUdpSelectOutput(inst->output, drv, ctx);
+  FindUdpOutputBelow(inst->output, drv, ctx);
 
   if (inst->decl->is_sequential && drv->first) {
     CommitUdpOutput(inst->output, drv, state.GetOutput(), ctx, arena);
