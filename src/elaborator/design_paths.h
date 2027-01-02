@@ -10,6 +10,7 @@
 
 #include "common/types.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/variable_writers.h"
 #include "parser/ast_expr.h"
 

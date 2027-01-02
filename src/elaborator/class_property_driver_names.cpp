@@ -11,7 +11,6 @@
 #include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/type_spelled_by.h"
-#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 
 namespace delta {

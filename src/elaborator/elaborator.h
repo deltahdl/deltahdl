@@ -30,6 +30,7 @@
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unpacked_array_type.h"
+#include "elaborator/variable_writers.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"

@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <format>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -12,7 +11,6 @@
 #include <utility>
 #include <vector>
 
-#include "common/types.h"
 #include "elaborator/class_property_driver_names.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_validate_internal.h"

@@ -105,6 +105,16 @@ static void CheckOneSidedNettypePort(const PortBindCtx& ctx,
                  Subclause("23.3.3"));
 }
 
+static std::string_view NettypeInside(
+    const ModuleDecl* child_decl, const RtlirModule& child,
+    const RtlirPortBinding& binding,
+    const std::unordered_map<std::string_view, std::string_view>&
+        nettype_canonical) {
+  const RtlirPort& port = child.ports[binding.port_index];
+  if (port.is_explicit_named) return NettypeBehind(port, child);
+  return InternalPortNettype(child_decl, binding.port_name, nettype_canonical);
+}
+
 static void CheckMatchingNettypePorts(
     const PortBindCtx& ctx, const ModuleDecl* child_decl,
     const RtlirModuleInst& inst,
@@ -114,13 +124,11 @@ static void CheckMatchingNettypePorts(
     const Expr* conn = binding.connection;
     if (!conn || conn->kind != ExprKind::kIdentifier) continue;
 
-    const RtlirPort& port = inst.resolved->ports[binding.port_index];
-    if (ConnectsToNothingInside(port)) continue;
+    if (ConnectsToNothingInside(inst.resolved->ports[binding.port_index])) {
+      continue;
+    }
     std::string_view internal_nettype =
-        port.is_explicit_named
-            ? NettypeBehind(port, *inst.resolved)
-            : InternalPortNettype(child_decl, binding.port_name,
-                                  nettype_canonical);
+        NettypeInside(child_decl, *inst.resolved, binding, nettype_canonical);
     std::string_view external_nettype =
         SignalNettypeName(conn->text, ctx.parent_mod);
     if (internal_nettype.empty() != external_nettype.empty()) {
