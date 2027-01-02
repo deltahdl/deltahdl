@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -12,10 +14,10 @@
 #include "common/types.h"
 #include "elaborator/let_construct.h"
 #include "elaborator/type_eval.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
-#include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/process.h"
 #include "simulator/scope.h"
@@ -44,32 +46,32 @@ uint64_t CurrentLetInstance() {
              : reinterpret_cast<uint64_t>(let_instances.back());
 }
 
-static int FindLetNamedActualIndex(const FunctionArg& formal, const Expr* call,
-                                   size_t positional_count) {
-  for (size_t j = 0; j < call->arg_names.size(); ++j) {
-    if (call->arg_names[j] == formal.name) {
-      return static_cast<int>(positional_count + j);
-    }
-  }
-  return -1;
+static const Expr* GivenLetActual(const FunctionArg& formal, size_t i,
+                                  const Expr* call) {
+  const size_t kPositional = call->args.size() - call->arg_names.size();
+  if (i < kPositional) return call->args[i];
+  const auto kNamed = std::ranges::find(call->arg_names, formal.name);
+  return kNamed == call->arg_names.end()
+             ? nullptr
+             : call->args[kPositional + static_cast<size_t>(std::distance(
+                                            call->arg_names.begin(), kNamed))];
 }
 
-static Logic4Vec EvalLetActualForFormal(const FunctionArg& formal, size_t i,
-                                        const ActualBindingCtx& b) {
-  if (i < b.positional_count && b.call->args[i] != nullptr) {
-    return EvalExpr(b.call->args[i], b.ctx, b.arena);
+static std::vector<std::optional<Logic4Vec>> EvalGivenLetActuals(
+    const ModuleItem* decl, const Expr* call, SimContext& ctx, Arena& arena) {
+  std::vector<std::optional<Logic4Vec>> given(decl->func_args.size());
+  for (size_t i = 0; i < given.size(); ++i) {
+    const Expr* actual = GivenLetActual(decl->func_args[i], i, call);
+    if (actual != nullptr) given[i] = EvalExpr(actual, ctx, arena);
   }
-  int found = FindLetNamedActualIndex(formal, b.call, b.positional_count);
-  if (found >= 0 && b.call->args[static_cast<size_t>(found)]) {
-    return EvalExpr(b.call->args[static_cast<size_t>(found)], b.ctx, b.arena);
-  }
-  if (formal.default_value) {
-    auto caller_scopes = b.ctx.SwapScopeStack({});
-    Logic4Vec value = EvalExpr(formal.default_value, b.ctx, b.arena);
-    b.ctx.SwapScopeStack(std::move(caller_scopes));
-    return value;
-  }
-  return MakeLogic4Vec(b.arena, 32);
+  return given;
+}
+
+static Logic4Vec EvalLetDefault(const FunctionArg& formal, SimContext& ctx,
+                                Arena& arena) {
+  return formal.default_value != nullptr
+             ? EvalExpr(formal.default_value, ctx, arena)
+             : MakeLogic4Vec(arena, 32);
 }
 
 static bool IsLetFormalTwoState(DataTypeKind kind) {
@@ -107,17 +109,17 @@ static Logic4Vec ResizeLetActualToFormal(Logic4Vec val,
   return val;
 }
 
-static std::vector<Logic4Vec> EvalLetActuals(const ModuleItem* decl,
-                                             const Expr* call, SimContext& ctx,
-                                             Arena& arena) {
+static std::vector<Logic4Vec> ValuesOfLetFormals(
+    const ModuleItem* decl, const std::vector<std::optional<Logic4Vec>>& given,
+    SimContext& ctx, Arena& arena) {
   auto& formals = decl->func_args;
-  size_t positional_count = call->args.size() - call->arg_names.size();
-  ActualBindingCtx binding{call, positional_count, ctx, arena};
   std::vector<Logic4Vec> vals;
   vals.reserve(formals.size());
   std::vector<const DataType*> types = LetFormalTypes(formals);
   for (size_t i = 0; i < formals.size(); ++i) {
-    Logic4Vec val = EvalLetActualForFormal(formals[i], i, binding);
+    const std::optional<Logic4Vec>& actual = given[i];
+    Logic4Vec val =
+        actual.has_value() ? *actual : EvalLetDefault(formals[i], ctx, arena);
     if (types[i] != nullptr) {
       val = ResizeLetActualToFormal(val, *types[i], ctx, arena);
     }
@@ -203,11 +205,11 @@ Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
                         Subclause("11.12"));
     return MakeAllX(arena, 32);
   }
-  auto vals = EvalLetActuals(decl, call, ctx, arena);
+  const auto kGiven = EvalGivenLetActuals(decl, call, ctx, arena);
   expanding_lets.insert(decl);
 
   const ScopeOfLet kInside(decl, ctx);
-  BindLetArgs(decl, vals, ctx);
+  BindLetArgs(decl, ValuesOfLetFormals(decl, kGiven, ctx, arena), ctx);
   let_instances.push_back(call);
   auto result = EvalExpr(decl->init_expr, ctx, arena, context_width);
   let_instances.pop_back();

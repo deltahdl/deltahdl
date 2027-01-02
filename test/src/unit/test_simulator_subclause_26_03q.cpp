@@ -506,4 +506,19 @@ endmodule
                "25 34 24\n");
 }
 
+TEST(DefaultOfALetsFormal, ReadsTheVariableOfTheBlockThatDeclaresTheLet) {
+  ExpectOutput(R"(module t;
+  initial begin
+    automatic int a = 4;
+    let l(v = a) = v;
+    begin
+      automatic int a = 6;
+      $display("%0d %0d", l(), l(a));
+    end
+  end
+endmodule
+)",
+               "4 6\n");
+}
+
 }  // namespace
