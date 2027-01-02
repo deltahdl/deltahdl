@@ -443,4 +443,177 @@ TEST(TypeNamedLikeALaterVariable, IsNotReachedWhereItIsDeclaredBelowTheUse) {
   EXPECT_TRUE(UsedBeforeDeclared(f, "T", 3));
 }
 
+TEST(WritersOfTheDesign, OnesInsideAnInstanceAndAboveItAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid;
+  logic a, b, c, d = 0;
+  assign a = 0;
+  assign b = 0;
+  initial c = 0;
+endmodule
+module t;
+  mid m();
+  assign m.a = 1;
+  initial m.b = 1;
+  assign m.c = 1;
+  assign m.d = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'm.a'", 9,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'b' has both a continuous assignment and "
+                            "a procedural assignment",
+                            4, "10.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'm.c' has both a continuous assignment "
+                            "and a procedural assignment",
+                            11, "10.3.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'm.d' has both an initializer and a continuous assignment", 12,
+      "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(WritersOfTheDesign, OnesThroughInterfacePortsAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  logic v, w;
+endinterface
+module mid(bus b);
+  assign b.v = 0;
+endmodule
+module low(bus b);
+  assign b.w = 0;
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  mid n(i);
+  low l(i);
+  assign i.w = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'b.v'", 5,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'i.w'", 15,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersOfTheDesign, OnesFromBelowAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid;
+  assign t.v = 1;
+  initial t.u = 1;
+endmodule
+module t;
+  logic v, u;
+  assign v = 0;
+  assign u = 0;
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 't.v'", 2,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'u' has both a continuous assignment and "
+                            "a procedural assignment",
+                            8, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersOfTheDesign, OutputPortsAreAmongThem) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drv(output logic o);
+  assign o = 1;
+endmodule
+module mid;
+  logic v;
+endmodule
+module t;
+  struct packed { logic a, b; } s;
+  drv d(s.a);
+  if (1) begin : g
+    assign s.a = 0;
+    drv e(s.b);
+  end
+  mid m();
+  if (1) begin : h
+    drv f(m.v);
+  end
+  assign m.v = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 11,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'm.v'", 16,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersOfTheDesign, TwoOutputsOfOneInstanceAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drv(output logic o, p);
+  assign {o, p} = 2'b10;
+endmodule
+module t;
+  struct packed { logic a, b, c; } s;
+  drv d(s.a, s.a);
+  buf (s.b, s.b, 1'b1);
+  drv e(s.c, );
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 6,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.b'", 7,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersOfTheDesign, PartsOfConcatenationsAreAmongThem) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic a, b; } s, u;
+  logic x, y;
+  assign {s.a, x} = 2'b11;
+  assign s.a = 0;
+  assign {u.a, y} = 2'b11;
+  initial u.a = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 5,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'u.a' has both a continuous assignment "
+                            "and a procedural assignment",
+                            6, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

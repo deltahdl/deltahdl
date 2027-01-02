@@ -9,10 +9,14 @@
 
 namespace delta {
 
-using DrivesUwire =
-    std::function<bool(const RtlirModule& holder, const std::string& path)>;
+struct DeclaredFacts {
+  std::function<bool(const RtlirModule& holder, const std::string& path)>
+      drives_uwire;
+  std::function<bool(const RtlirModule& holder, const std::string& name)>
+      is_initialized;
+};
 
 void JudgeWriters(const RtlirDesign& design, const WritersOfModules& writers,
-                  const DrivesUwire& drives_uwire, DiagEngine& diag);
+                  const DeclaredFacts& facts, DiagEngine& diag);
 
 }  // namespace delta

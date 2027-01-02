@@ -382,7 +382,7 @@ endmodule
 module t;
   if (1) begin : g
     bus i();
-    mid m(i);
+    mid m(.b(i));
     initial #1 $display("%b", i.o);
   end
   assign g.m.b.o = 1;
@@ -391,6 +391,36 @@ endmodule
 )",
                        f),
             "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WritersOfTheDesign, ThoseOfSeparateObjectsAreKeptApart) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  uwire o;
+  logic v;
+endinterface
+module mid(bus b);
+  struct packed { logic hi, lo; } s;
+  logic p;
+  assign b.o = 1;
+  assign b.v = 1;
+  assign s.hi = 1;
+  initial p = 0;
+endmodule
+module t;
+  bus i();
+  bus j();
+  mid m(i);
+  mid n(j);
+  assign m.s.lo = 0;
+  assign n.s.lo = 1;
+  initial #1 m.p = 1;
+  initial #2 $display("%b%b %b%b %b %b %b", i.o, i.v, j.o, j.v, m.s, n.s, m.p);
+endmodule
+)",
+                       f),
+            "11 11 10 11 1\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

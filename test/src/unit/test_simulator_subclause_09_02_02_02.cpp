@@ -302,4 +302,31 @@ TEST(AlwaysCombSim, AlwaysCombRetriggersOnAnIncrementOperatorWrite) {
   EXPECT_EQ(y->value.ToUint64(), 9u);
 }
 
+TEST(WritersOfOneProcess, AnAlwaysCombMayWriteAnElementTwice) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  struct packed { logic a, b; } s;
+  logic v, w;
+  always_comb begin
+    s = 2'b00;
+    s.a = 1;
+    set();
+  end
+  function void set();
+    v = 1;
+  endfunction
+  if (1) begin : g
+    always_comb begin
+      w = 0;
+      w = 1;
+    end
+  end
+  initial #1 $display("%b %b %b", s, v, w);
+endmodule
+)",
+                       f),
+            "10 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

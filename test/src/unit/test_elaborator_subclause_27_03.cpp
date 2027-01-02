@@ -302,4 +302,117 @@ TEST(GenerateBlockEnumConstants, AHierarchicalNameIsNotAConstant) {
       "6.20.2"));
 }
 
+TEST(WritersInGenerateBlocks, OnesOfAMemberAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed { logic a, b; } s_t;
+  s_t s, u, v, w;
+  logic q;
+  assign s.a = 0;
+  if (1) begin : g
+    s_t x;
+    assign s.a = 1;
+    assign x.a = 1;
+    assign x.a = 0;
+    assign u.a = 1;
+    always_comb v.a = q;
+    initial w.a = 1;
+  end
+  if (1) begin : h
+    assign u.a = 0;
+    assign v.a = 0;
+    assign w.a = 0;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 8,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'x.a'", 10,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'u.a'", 16,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'v.a' driven by always_comb and continuous assignment", 12,
+      "10.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'w.a' has both a continuous assignment "
+                            "and a procedural assignment",
+                            18, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
+TEST(WritersInGenerateBlocks, OnesOfAnotherInstanceAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module leaf;
+  logic v;
+  wire w;
+  wire x;
+endmodule
+module t;
+  leaf l();
+  if (1) begin : g
+    assign l.v = 1;
+    assign l.v = 0;
+    initial l.w = 1;
+    assign l.x = 1;
+    assign l.x = 0;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'l.v'", 10,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 'l.w' cannot be the target of a procedural assignment", 11, "10.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersInGenerateBlocks, OnesOfAWholeVariableAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic u, v, w, q;
+  assign u = 0;
+  if (1) begin : g
+    logic x;
+    assign u = 1;
+    assign v = 0;
+    always_comb w = q;
+    if (1) begin : h
+      initial v = 1;
+      assign w = 1;
+      assign x = 0;
+    end
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "multiple continuous assignments to 'u'", 6,
+                            "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'v' has both continuous and procedural assignments", 10,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'w' has both continuous and procedural assignments", 11,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'w' driven by always_comb and continuous assignment", 8,
+      "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
 }  // namespace

@@ -369,9 +369,12 @@ void Elaborator::ConnectBoundInstances(
   if (bound.empty()) return;
   const UnitScopeTables::Switch kInItsUnit(*this, target->decl);
   const FinishedModuleScope kInTarget(*this, *target, InterfacesOf(*target));
+  std::vector<const ModuleItem*> items;
   for (std::size_t i = 0; i < bound.size(); ++i) {
     ConnectBoundInstance(target->children[first + i], bound[i], target);
+    items.push_back(target->children[first + i].item);
   }
+  RecordWritersAmong(items, target);
 }
 
 namespace {

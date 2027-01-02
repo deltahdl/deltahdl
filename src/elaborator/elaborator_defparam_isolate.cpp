@@ -11,6 +11,7 @@
 #include "elaborator/module_scope_names.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/variable_writers.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 
@@ -38,6 +39,8 @@ RtlirModule* ElaboratorData::CopyModuleTree(
     std::vector<ElabMessage> copied = messages->second;
     elab_messages_[copy] = std::move(copied);
   }
+  std::vector<ScopeWriters> writers = writers_[mod];
+  writers_[copy] = std::move(writers);
   ModuleScopeNames names = module_scope_names_[mod];
   module_scope_names_[copy] = std::move(names);
   const std::size_t kQueued = pending_generates_.size();

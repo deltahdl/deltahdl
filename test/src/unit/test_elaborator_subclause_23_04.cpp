@@ -633,4 +633,113 @@ TEST(NestedModuleElaboration, ImplicitNetsOfANestedModulesBlock) {
   EXPECT_FALSE(q->refers_outward);
 }
 
+TEST(WritersInANestedModule, OnesOfAnOuterVariableAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic v;
+  assign v = 0;
+  module mid;
+    assign v = 1;
+  endmodule
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'v'", 5,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(WritersInANestedModule, OnesOfItsPartsAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic a, b, c; } s;
+  logic q, v;
+  assign s.a = 0;
+  assign v = 0;
+  always_comb s.b = q;
+  module mid;
+    assign s.a = 1;
+    initial v = 1;
+    always_comb s.b = !q;
+    assign s.c = 1;
+  endmodule
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 8,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'v' has both a continuous assignment and "
+                            "a procedural assignment",
+                            5, "10.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 's.b' driven by multiple "
+                            "always_comb/always_latch/always_ff processes",
+                            10, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(WritersInANestedModule, TwoOfItsOwnAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic v, w, x, y, q;
+  module mid;
+    assign v = 1;
+    assign v = 0;
+    assign w = 1;
+    initial w = 0;
+    assign x = 1;
+    always_comb x = q;
+    assign y = 1;
+  endmodule
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'v'", 5,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'w' has both a continuous assignment and "
+                            "a procedural assignment",
+                            6, "10.3.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'x' driven by always_comb and continuous assignment", 9,
+      "10.3.2"));
+}
+
+TEST(WritersInANestedModule, OnesOfAnOuterNetAreJudgedAsItsOwn) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  wire w;
+  uwire u;
+  wire x;
+  assign u = 0;
+  module mid;
+    initial w = 1;
+    assign u = 1;
+    assign x = 1;
+    assign x = 0;
+  endmodule
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 'w' cannot be the target of a procedural assignment", 7, "10.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'u' cannot have multiple drivers", 8,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

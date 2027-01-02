@@ -145,23 +145,7 @@ static void CollectStmtLhsPrefixes(const Stmt* stmt, PrefixSet& out,
   ForEachTargetIn(stmt, {prefix_of, kTake});
 }
 
-static void CollectProcedureLhsPrefixes(const Stmt* body,
-                                        const FuncMap* func_map, PrefixSet& out,
-                                        const DriverPrefixer& prefix_of) {
-  CollectStmtLhsPrefixes(body, out, prefix_of);
-  const TargetSink kTake = [&out](const std::string& prefix, const Expr*) {
-    out.insert(prefix);
-  };
-  ForEachTargetOfCalls(body, *func_map, {prefix_of, kTake});
-}
-
-struct TrailingSelect {
-  std::string_view base;
-  int64_t low;
-  int64_t high;
-};
-
-static std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
+std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
   const size_t kOpen = p.rfind('[');
   if (kOpen == std::string_view::npos || p.back() != ']') return std::nullopt;
   const char* begin = p.data() + kOpen + 1;
@@ -190,227 +174,6 @@ bool PrefixesOverlap(const std::string& a, const std::string& b) {
     return a.compare(0, b.size(), b) == 0 &&
            (a[b.size()] == '.' || a[b.size()] == '[');
   return false;
-}
-
-struct ProcInfo {
-  SourceLoc loc;
-  std::unordered_set<std::string> lhs;
-  ModuleItemKind kind;
-};
-
-struct ProcessDriverSets {
-  std::vector<ProcInfo>& procs;
-  std::unordered_set<std::string>& cont_assign_lhs;
-  std::unordered_set<std::string>& general_proc_lhs;
-};
-
-static const char* ProcessKindLabel(ModuleItemKind k) {
-  switch (k) {
-    case ModuleItemKind::kAlwaysFFBlock:
-      return "always_ff";
-    case ModuleItemKind::kAlwaysLatchBlock:
-      return "always_latch";
-    default:
-      return "always_comb";
-  }
-}
-
-static ProcInfo MakeProcInfo(const ModuleItem* item, const FuncMap* func_map,
-                             const DriverPrefixer& prefix_of) {
-  ProcInfo info;
-  info.loc = item->loc;
-  info.kind = item->kind;
-  CollectProcedureLhsPrefixes(item->body, func_map, info.lhs, prefix_of);
-  return info;
-}
-
-static std::vector<const Expr*> ContinuousTargets(const ModuleItem* item) {
-  if (item->kind == ModuleItemKind::kContAssign) return {item->assign_lhs};
-  if (item->kind != ModuleItemKind::kGateInst &&
-      item->kind != ModuleItemKind::kUdpInst)
-    return {};
-  std::span<Expr* const> outputs = PrimitiveOutputTerminals(item);
-  return {outputs.begin(), outputs.end()};
-}
-
-namespace {
-
-struct DriverTarget {
-  const Expr* expr = nullptr;
-  const RtlirModuleInst* inst = nullptr;
-  const RtlirPortBinding* binding = nullptr;
-};
-
-bool AssignsVariables(const DriverTarget& target) {
-  return target.inst == nullptr ||
-         target.binding->direction == Direction::kOutput;
-}
-
-class ContinuousDrivers {
- public:
-  explicit ContinuousDrivers(const RtlirModule& mod) {
-    for (const RtlirModuleInst& child : mod.children) {
-      if (child.gen_block_path.empty() && child.resolved != nullptr &&
-          !child.resolved->is_checker)
-        children_[child.item].push_back(&child);
-    }
-  }
-
-  std::vector<DriverTarget> Of(const ModuleItem* item) const {
-    std::vector<DriverTarget> targets;
-    for (const Expr* target : ContinuousTargets(item))
-      targets.push_back({target});
-    const auto kInstances = children_.find(item);
-    if (kInstances == children_.end()) return targets;
-    for (const RtlirModuleInst* inst : kInstances->second) {
-      for (const RtlirPortBinding& binding : inst->port_bindings) {
-        if ((binding.direction == Direction::kOutput ||
-             binding.direction == Direction::kInout) &&
-            binding.connection != nullptr)
-          AddParts({binding.connection, inst, &binding}, targets);
-      }
-    }
-    return targets;
-  }
-
- private:
-  static void AddParts(const DriverTarget& connected,
-                       std::vector<DriverTarget>& targets) {
-    const ExprKind kKind = connected.expr->kind;
-    if (kKind != ExprKind::kConcatenation &&
-        kKind != ExprKind::kAssignmentPattern) {
-      targets.push_back(connected);
-      return;
-    }
-    for (const Expr* part : connected.expr->elements)
-      AddParts({part, connected.inst, connected.binding}, targets);
-  }
-
-  std::unordered_map<const ModuleItem*, std::vector<const RtlirModuleInst*>>
-      children_;
-};
-
-}  // namespace
-
-static void CollectContinuousPrefixes(
-    const std::vector<DriverTarget>& targets, const DriverPrefixer& prefix_of,
-    std::unordered_set<std::string>& prefixes) {
-  for (const DriverTarget& target : targets) {
-    if (!AssignsVariables(target) ||
-        (target.inst != nullptr &&
-         target.expr->kind == ExprKind::kIdentifier)) {
-      continue;
-    }
-    std::string prefix = prefix_of(target.expr);
-    if (!prefix.empty()) prefixes.insert(std::move(prefix));
-  }
-}
-
-static void CollectProcessLhsInfo(const ModuleDecl* decl,
-                                  const ContinuousDrivers& continuous,
-                                  const ProcessDriverSets& drivers,
-                                  const FuncMap* func_map,
-                                  const DriverPrefixer& prefix_of) {
-  for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kAlwaysCombBlock ||
-        item->kind == ModuleItemKind::kAlwaysLatchBlock ||
-        item->kind == ModuleItemKind::kAlwaysFFBlock) {
-      drivers.procs.push_back(MakeProcInfo(item, func_map, prefix_of));
-    }
-    CollectContinuousPrefixes(continuous.Of(item), prefix_of,
-                              drivers.cont_assign_lhs);
-    if (item->kind == ModuleItemKind::kAlwaysBlock ||
-        item->kind == ModuleItemKind::kInitialBlock ||
-        item->kind == ModuleItemKind::kFinalBlock) {
-      CollectProcedureLhsPrefixes(item->body, func_map,
-                                  drivers.general_proc_lhs, prefix_of);
-    }
-  }
-}
-
-static void CheckMultiProcDriver(const std::string& prefix, size_t i,
-                                 const std::vector<ProcInfo>& procs,
-                                 DiagEngine& diag) {
-  for (size_t j = i + 1; j < procs.size(); ++j) {
-    for (const auto& other : procs[j].lhs) {
-      if (PrefixesOverlap(prefix, other)) {
-        diag.Error(procs[j].loc,
-                   std::format("variable '{}' driven by multiple "
-                               "always_comb/always_latch/always_ff "
-                               "processes",
-                               prefix),
-                   Subclause("9.2.2.2"));
-        break;
-      }
-    }
-  }
-}
-
-static void CheckContAssignConflict(
-    const std::string& var, const ProcInfo& proc,
-    const std::unordered_set<std::string>& cont_assign_lhs, DiagEngine& diag) {
-  for (const auto& ca : cont_assign_lhs) {
-    if (PrefixesOverlap(var, ca)) {
-      diag.Error(proc.loc,
-                 std::format("variable '{}' driven by {} and "
-                             "continuous assignment",
-                             var, ProcessKindLabel(proc.kind)),
-                 Subclause("10.3.2"));
-      break;
-    }
-  }
-}
-
-static void CheckGeneralProcOverlap(
-    const std::string& var, const ProcInfo& proc,
-    const std::unordered_set<std::string>& general_proc_lhs, DiagEngine& diag) {
-  for (const auto& other : general_proc_lhs) {
-    if (PrefixesOverlap(var, other)) {
-      diag.Error(
-          proc.loc,
-          std::format("variable '{}' driven by {} and "
-                      "another process",
-                      var, ProcessKindLabel(proc.kind)),
-          Subclause(proc.kind == ModuleItemKind::kAlwaysFFBlock ? "9.2.2.4"
-                                                                : "9.2.2.2"));
-      return;
-    }
-  }
-}
-
-static void CheckGeneralProcConflict(
-    const std::vector<ProcInfo>& procs,
-    const std::unordered_set<std::string>& general_proc_lhs, DiagEngine& diag) {
-  for (const auto& proc : procs) {
-    for (const auto& var : proc.lhs)
-      CheckGeneralProcOverlap(var, proc, general_proc_lhs, diag);
-  }
-}
-
-static void CheckDriverConflicts(
-    const std::vector<ProcInfo>& procs,
-    const std::unordered_set<std::string>& cont_assign_lhs,
-    const std::unordered_set<std::string>& general_proc_lhs, DiagEngine& diag) {
-  for (size_t i = 0; i < procs.size(); ++i) {
-    for (const auto& var : procs[i].lhs) {
-      CheckContAssignConflict(var, procs[i], cont_assign_lhs, diag);
-      CheckMultiProcDriver(var, i, procs, diag);
-    }
-  }
-  CheckGeneralProcConflict(procs, general_proc_lhs, diag);
-}
-
-void Elaborator::CheckAlwaysCombMultiDriver(const ModuleDecl* decl,
-                                            RtlirModule* mod) {
-  std::vector<ProcInfo> procs;
-  std::unordered_set<std::string> cont_assign_lhs;
-  std::unordered_set<std::string> general_proc_lhs;
-  ScopeMap scope = BuildConstantScope(mod);
-  CollectProcessLhsInfo(
-      decl, ContinuousDrivers(*mod), {procs, cont_assign_lhs, general_proc_lhs},
-      &func_decls_,
-      [&](const Expr* target) { return LongestStaticPrefix(target, scope); });
-  CheckDriverConflicts(procs, cont_assign_lhs, general_proc_lhs, diag_);
 }
 
 struct InputTarget {
@@ -497,37 +260,63 @@ static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
   return nets;
 }
 
-void Elaborator::RecordWriters(const ModuleDecl* decl, RtlirModule* mod) {
+ClassPropertyDriverNames Elaborator::NamesOfWritten(const ScopeMap& scope) {
+  return {[this](const DataType& type) { return ClassTypeOf(type); },
+          {unit_, scope, typedefs_, arena_}};
+}
+
+const std::vector<Writer>& Elaborator::RecordWriters(
+    const std::vector<const ModuleItem*>& items, const RtlirModule& mod,
+    const ScopeMap& scope, ClassPropertyDriverNames& names) {
+  std::vector<ScopeWriters>& recorded = writers_[&mod];
+  recorded.push_back(
+      {.block = gen_block_path_,
+       .writers = WritersAmong(
+           items, {.mod = mod,
+                   .block = gen_block_path_,
+                   .constants = scope,
+                   .names = names,
+                   .names_net =
+                       [this](std::string_view root, SourceLoc loc) {
+                         return RootNamesNet(root, loc);
+                       },
+                   .drives_outward =
+                       [this](const RtlirModuleInst& inst,
+                              const RtlirPortBinding& binding) {
+                         return DrivesOutward(inst, binding);
+                       }})});
+  return recorded.back().writers;
+}
+
+void Elaborator::RecordWritersAmong(const std::vector<const ModuleItem*>& items,
+                                    RtlirModule* mod) {
   const ScopeMap kScope = BuildConstantScope(mod);
-  const std::unordered_set<std::string> kNets = NetsDeclaredIn(*mod);
-  ClassPropertyDriverNames names(
-      [this](const DataType& type) { return ClassTypeOf(type); },
-      {unit_, kScope, typedefs_, arena_});
-  std::vector<Writer> writers = WritersAmong(
-      decl->items, {.mod = *mod,
-                    .constants = kScope,
-                    .names = names,
-                    .names_net =
-                        [&](std::string_view root, SourceLoc loc) {
-                          return kNets.contains(std::string(root)) ||
-                                 RootNamesNet(root, loc);
-                        },
-                    .drives_outward =
-                        [this](const RtlirModuleInst& inst,
-                               const RtlirPortBinding& binding) {
-                          return DrivesOutward(inst, binding);
-                        }});
-  CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names), writers,
-                     names, diag_);
-  writers_[mod].push_back({.writers = std::move(writers)});
+  ClassPropertyDriverNames names = NamesOfWritten(kScope);
+  RecordWriters(items, *mod, kScope, names);
+}
+
+void Elaborator::RecordWritersOfModule(const ModuleDecl* decl,
+                                       RtlirModule* mod) {
+  const ScopeMap kScope = BuildConstantScope(mod);
+  ClassPropertyDriverNames names = NamesOfWritten(kScope);
+  const std::vector<Writer>& writers = RecordWriters(
+      {decl->items.begin(), decl->items.end()}, *mod, kScope, names);
+  CheckPartsOfInputs(decl,
+                     InputTargets(decl, *mod, NetsDeclaredIn(*mod), names),
+                     writers, names, diag_);
 }
 
 void Elaborator::JudgeWritersOf(const RtlirDesign& design) {
   JudgeWriters(
       design, writers_,
-      [this](const RtlirModule& holder, const std::string& path) {
-        return module_scope_names_[&holder].uwire_drivers.DrivesPath(path);
-      },
+      {.drives_uwire =
+           [this](const RtlirModule& holder, const std::string& path) {
+             return module_scope_names_[&holder].uwire_drivers.DrivesPath(path);
+           },
+       .is_initialized =
+           [this](const RtlirModule& holder, const std::string& name) {
+             return module_scope_names_[&holder].initialized.contains(name);
+           }},
       diag_);
 }
 

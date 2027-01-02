@@ -24,6 +24,7 @@ enum class WriterKind : std::uint8_t {
   kAlwaysComb,
   kAlwaysLatch,
   kAlwaysFF,
+  kCalled,
   kSubroutine,
 };
 
@@ -43,6 +44,8 @@ struct Writer {
   std::string written = {};
   std::string driver = {};
   SourceLoc loc = {};
+  HierPath seen_from = {};
+  bool is_port = false;
   bool writes_variables = true;
   bool drives_outward = true;
   bool names_net = false;
@@ -60,6 +63,7 @@ using WritersOfModules =
 
 struct WriterSources {
   const RtlirModule& mod;
+  const HierPath& block;
   const ScopeMap& constants;
   ClassPropertyDriverNames& names;
   std::function<bool(std::string_view root, SourceLoc loc)> names_net;
@@ -67,7 +71,7 @@ struct WriterSources {
       drives_outward;
 };
 
-std::vector<Writer> WritersAmong(const std::vector<ModuleItem*>& items,
+std::vector<Writer> WritersAmong(const std::vector<const ModuleItem*>& items,
                                  const WriterSources& sources);
 
 }  // namespace delta

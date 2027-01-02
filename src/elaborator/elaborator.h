@@ -39,6 +39,7 @@
 namespace delta {
 
 class Arena;
+class ClassPropertyDriverNames;
 class DiagEngine;
 struct AppliedTypeParams;
 struct ConstFuncHome;
@@ -788,9 +789,16 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateSpecifyPathWidths(RtlirModule* mod);
 
-  void CheckAlwaysCombMultiDriver(const ModuleDecl* decl, RtlirModule* mod);
+  ClassPropertyDriverNames NamesOfWritten(const ScopeMap& scope);
 
-  void RecordWriters(const ModuleDecl* decl, RtlirModule* mod);
+  const std::vector<Writer>& RecordWriters(
+      const std::vector<const ModuleItem*>& items, const RtlirModule& mod,
+      const ScopeMap& scope, ClassPropertyDriverNames& names);
+
+  void RecordWritersAmong(const std::vector<const ModuleItem*>& items,
+                          RtlirModule* mod);
+
+  void RecordWritersOfModule(const ModuleDecl* decl, RtlirModule* mod);
 
   void JudgeWritersOf(const RtlirDesign& design);
 

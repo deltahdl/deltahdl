@@ -1,5 +1,6 @@
 #include "elaborator/variable_writers.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -7,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -16,6 +18,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/procedure_targets.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -64,17 +67,42 @@ WriterKind KindOfProcedure(ModuleItemKind kind) {
   }
 }
 
+const Expr* RootOf(const Expr* target) {
+  while (target->kind == ExprKind::kSelect ||
+         target->kind == ExprKind::kMemberAccess) {
+    target = target->kind == ExprKind::kSelect ? target->base : target->lhs;
+  }
+  return target;
+}
+
+bool IsSubroutine(const ModuleItem& item) {
+  return (item.kind == ModuleItemKind::kFunctionDecl ||
+          item.kind == ModuleItemKind::kTaskDecl) &&
+         item.method_class.empty();
+}
+
+bool SameStep(const HierStep& a, const HierStep& b) {
+  return a.name == b.name && a.external_name == b.external_name &&
+         a.has_index == b.has_index && a.index == b.index;
+}
+
+bool StandsIn(const HierPath& block, const HierPath& outer) {
+  return outer.size() <= block.size() &&
+         std::equal(outer.begin(), outer.end(), block.begin(), SameStep);
+}
+
 class WriterCollector {
  public:
   explicit WriterCollector(const WriterSources& sources) : sources_(sources) {
     for (const RtlirModuleInst& child : sources.mod.children) {
-      if (child.gen_block_path.empty() && child.resolved != nullptr &&
-          !child.resolved->is_checker)
+      if (child.resolved != nullptr && !child.resolved->is_checker &&
+          child.gen_block_path.size() == sources.block.size() &&
+          StandsIn(child.gen_block_path, sources.block))
         children_[child.item].push_back(&child);
     }
   }
 
-  std::vector<Writer> Take(const std::vector<ModuleItem*>& items) {
+  std::vector<Writer> Take(const std::vector<const ModuleItem*>& items) {
     for (const ModuleItem* item : items) {
       AddContinuous(*item);
       AddInstances(*item);
@@ -84,11 +112,16 @@ class WriterCollector {
   }
 
  private:
-  void Add(Writer writer) {
+  void Add(Writer writer) { Add(std::move(writer), sources_.block); }
+
+  void Add(Writer writer, const HierPath& block) {
     writer.written = sources_.names.WrittenPrefix(writer.target);
     if (writer.written.empty()) return;
     writer.driver = sources_.names.DriverPrefix(writer.target);
     writer.path = PathOf(writer.target, sources_.constants);
+    writer.seen_from = block;
+    const int kDepth = RootOf(writer.target)->enclosing_scope_depth;
+    if (kDepth >= 0) writer.seen_from.resize(kDepth);
     writer.names_net =
         sources_.names_net(std::string_view(writer.written)
                                .substr(0, writer.written.find_first_of(".[")),
@@ -98,7 +131,7 @@ class WriterCollector {
 
   void AddContinuous(const ModuleItem& item) {
     if (item.kind == ModuleItemKind::kContAssign) {
-      Add({.item = &item, .target = item.assign_lhs, .loc = item.loc});
+      AddParts({.item = &item, .target = item.assign_lhs, .loc = item.loc});
     }
     if (item.kind != ModuleItemKind::kGateInst &&
         item.kind != ModuleItemKind::kUdpInst)
@@ -116,6 +149,7 @@ class WriterCollector {
       AddParts({.item = &item,
                 .target = binding.connection,
                 .loc = item.loc,
+                .is_port = true,
                 .writes_variables = kOutput,
                 .drives_outward =
                     binding.connection->kind == ExprKind::kIdentifier ||
@@ -124,13 +158,12 @@ class WriterCollector {
   }
 
   void AddParts(const Writer& connected) {
-    const ExprKind kKind = connected.target->kind;
-    if (kKind != ExprKind::kConcatenation &&
-        kKind != ExprKind::kAssignmentPattern) {
+    const std::vector<Expr*>* parts = PartsOfTarget(*connected.target);
+    if (parts == nullptr) {
       Add(connected);
       return;
     }
-    for (const Expr* part : connected.target->elements) {
+    for (const Expr* part : *parts) {
       Writer writer = connected;
       writer.target = part;
       AddParts(writer);
@@ -145,26 +178,67 @@ class WriterCollector {
   }
 
   void AddProcedures(const ModuleItem& item) {
-    WriterKind kind = WriterKind::kSubroutine;
+    Writer writer{.item = &item};
+    HierPath block = sources_.block;
+    std::unordered_set<std::string> taken;
     const DriverPrefixer kPrefixOf = [this](const Expr* target) {
       return sources_.names.WrittenPrefix(target);
     };
-    const TargetSink kTake = [&](const std::string&, const Expr* target) {
-      Add({.kind = kind,
-           .item = &item,
-           .target = target,
-           .loc = target->range.start});
+    const TargetSink kTake = [&](const std::string& prefix,
+                                 const Expr* target) {
+      if (!taken.insert(prefix).second) return;
+      writer.target = target;
+      writer.loc = target->range.start;
+      Add(writer, block);
     };
-    if (item.method_class.empty())
-      ForEachTargetOfSubroutine(item, {kPrefixOf, kTake});
-    if (!IsProceduralItemKind(item.kind)) return;
-    kind = KindOfProcedure(item.kind);
-    ForEachTargetIn(item.body, {kPrefixOf, kTake});
+    const TargetWalk kWalk{kPrefixOf, kTake};
+    if (!IsProceduralItemKind(item.kind)) {
+      writer.kind = WriterKind::kSubroutine;
+      if (item.method_class.empty()) ForEachTargetOfSubroutine(item, kWalk);
+      return;
+    }
+    const WriterKind kOwn = KindOfProcedure(item.kind);
+    writer.kind = kOwn;
+    ForEachTargetIn(item.body, kWalk);
+    const CalledFinder kFind = [this](std::string_view name) {
+      return CalledAs(name).item;
+    };
+    ForEachCalledFrom(item.body, kFind, [&](const ModuleItem& called) {
+      taken.clear();
+      block = CalledAs(called.name).block;
+      const bool kAlone = kOwn != WriterKind::kProcedure &&
+                          called.kind == ModuleItemKind::kFunctionDecl;
+      writer.kind = kAlone ? kOwn : WriterKind::kCalled;
+      ForEachTargetOfSubroutine(called, kWalk);
+    });
+  }
+
+  struct Called {
+    const ModuleItem* item = nullptr;
+    HierPath block = {};
+  };
+
+  const Called& CalledAs(std::string_view name) {
+    if (!called_) {
+      called_.emplace();
+      for (const ModuleItem* item : sources_.mod.decl->items) {
+        if (IsSubroutine(*item)) (*called_)[item->name] = {.item = item};
+      }
+      for (const RtlirGenBlockSubroutine& sub :
+           sources_.mod.gen_block_subroutines) {
+        Called& held = (*called_)[sub.decl->name];
+        if (StandsIn(sources_.block, sub.gen_block_path) &&
+            held.block.size() < sub.gen_block_path.size())
+          held = {.item = sub.decl, .block = sub.gen_block_path};
+      }
+    }
+    return (*called_)[name];
   }
 
   const WriterSources& sources_;
   std::unordered_map<const ModuleItem*, std::vector<const RtlirModuleInst*>>
       children_;
+  std::optional<std::unordered_map<std::string_view, Called>> called_;
   std::vector<Writer> writers_;
 };
 
@@ -174,7 +248,7 @@ bool WritesAPart(const Writer& writer) {
   return writer.written.find_first_of(".[") != std::string::npos;
 }
 
-std::vector<Writer> WritersAmong(const std::vector<ModuleItem*>& items,
+std::vector<Writer> WritersAmong(const std::vector<const ModuleItem*>& items,
                                  const WriterSources& sources) {
   return WriterCollector(sources).Take(items);
 }

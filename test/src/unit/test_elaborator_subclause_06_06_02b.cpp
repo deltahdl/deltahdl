@@ -450,4 +450,34 @@ endmodule
                      });
 }
 
+TEST(DriversOfAUwireInTwoModules, TheyAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  uwire o;
+endinterface
+module mid(bus b);
+  assign b.o = 1;
+endmodule
+module low;
+  assign t.w = 1;
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  mid n(i);
+  uwire w;
+  assign w = 0;
+  low l();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'b.o' cannot have multiple drivers", 5,
+                            "6.6.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 't.w' cannot have multiple drivers", 8,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

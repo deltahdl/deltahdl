@@ -321,4 +321,76 @@ TEST(GenerateBlockEnumConstantsSim, ABlockVariableInitializerReadsBlockNames) {
       "3 6 6 6\n");
 }
 
+TEST(WritersInGenerateBlocks, SeparateElementsAreWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed { logic a, b; } s_t;
+  logic [1:0] v;
+  s_t s;
+  for (genvar i = 0; i < 2; i++) begin : g
+    s_t x;
+    assign v[i] = i;
+    assign x.a = i;
+    assign x.b = !i;
+  end
+  if (1) begin : h
+    assign s.a = 0;
+  end
+  assign s.b = 1;
+  initial #1 $display("%b %b %b %b", v, g[0].x, g[1].x, s);
+endmodule
+)",
+                       f),
+            "10 01 10 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WritersInGenerateBlocks,
+     ANameDeclaredLaterInTheBlockIsTheOuterOneUntilThen) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed { logic a, b; } s_t;
+  s_t s;
+  assign s.b = 0;
+  if (1) begin : g
+    assign s.a = 1;
+    s_t s;
+    assign s.a = 0;
+  end
+  initial #1 $display("%b %b", s, g.s);
+endmodule
+)",
+                       f),
+            "10 0x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WritersInGenerateBlocks, ASubroutineWritesTheVariableOfItsOwnScope) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic v;
+  function void set();
+    v = 1;
+  endfunction
+  initial set();
+  if (1) begin : g
+    logic v;
+    assign v = 0;
+    initial t.set();
+  end
+  if (1) begin : h
+    logic v;
+    function void set();
+      v = 1;
+    endfunction
+    always_comb set();
+  end
+  initial #1 $display("%b %b %b", v, g.v, h.v);
+endmodule
+)",
+                       f),
+            "1 0 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

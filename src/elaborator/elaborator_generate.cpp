@@ -364,6 +364,7 @@ void Elaborator::CloseGenerateBody(const std::vector<ModuleItem*>& items,
   LeaveGenerateBodyTypeRefs(items, mod);
   JudgeOpenBoundsIn(items, *mod);
   CheckSequenceActuals(items, *mod, BuildConstantScope(mod));
+  RecordWritersAmong({items.begin(), items.end()}, mod);
 }
 
 void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,

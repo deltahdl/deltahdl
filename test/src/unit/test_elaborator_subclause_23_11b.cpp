@@ -766,4 +766,55 @@ bind cpu ifc p[3]();
                   "23.3.3.5");
 }
 
+TEST(WritersOfABoundInstance, ItsOutputPortsAreAmongThem) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drv(output logic o);
+  assign o = 1;
+endmodule
+module t;
+  struct packed { logic a, b; } s;
+  assign s.a = 0;
+  assign s.b = 0;
+  initial set();
+  task set();
+    #1;
+    s.b = 1;
+  endtask
+endmodule
+bind t drv d(.o(s.a));
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 14,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 's.b' has both a continuous assignment "
+                            "and a procedural assignment",
+                            7, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersOfABoundInstance, OneInAnElementOfAnArrayIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drv(output logic o);
+  assign o = 1;
+endmodule
+module mid;
+  struct packed { logic a, b; } s;
+  assign s.a = 0;
+endmodule
+module t;
+  mid m[1:0]();
+endmodule
+bind t.m[1] drv d(.o(s.a));
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a'", 11,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -371,4 +371,75 @@ TEST(AlwaysCombMultiDriver, AWriteThroughAnotherProcessesFunctionIsReported) {
                             3, "9.2.2.2"));
 }
 
+TEST(AlwaysProceduresOfTheDesign, WhatTheyAssignIsWrittenByNoOtherProcess) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid;
+  logic a, b, q;
+  logic clk;
+  always_comb a = q;
+  always_ff @(posedge clk) b <= q;
+endmodule
+module t;
+  logic c, q;
+  struct packed { logic hi, lo; } s;
+  mid m();
+  initial begin
+    #1 q = 1;
+  end
+  initial m.a = 1;
+  always @(q) m.b = q;
+  if (1) begin : g
+    always_comb c = q;
+  end
+  if (1) begin : h
+    always_comb c = !q;
+  end
+  if (1) begin : k
+    always_comb s.hi = q;
+  end
+  always_comb s.lo = q;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'a' driven by always_comb and another process", 4, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'b' driven by always_ff and another process", 5, "9.2.2.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'c' driven by multiple "
+                            "always_comb/always_latch/always_ff processes",
+                            20, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(AlwaysProceduresOfTheDesign, ASubroutineThatAnotherProcessCallsCounts) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic v, w, q;
+  always_comb v = q;
+  initial set();
+  task set();
+    v = 1;
+  endtask
+  if (1) begin : g
+    always_comb w = q;
+    initial put();
+    function void put();
+      w = 1;
+    endfunction
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'v' driven by always_comb and another process", 3, "9.2.2.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'w' driven by always_comb and another process", 9, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

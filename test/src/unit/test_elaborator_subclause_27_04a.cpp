@@ -563,4 +563,21 @@ TEST(GenerateElaboration, ASizedKnownLiteralSetsAndStepsTheGenvar) {
             (std::set<std::string>{"g_0_v", "g_1_v", "g_2_v"}));
 }
 
+TEST(WritersInALoop, OneElementWrittenInEachPassIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic [1:0] v;
+  for (genvar i = 0; i < 2; i++) begin : g
+    assign v[0] = i;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'v[0]'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

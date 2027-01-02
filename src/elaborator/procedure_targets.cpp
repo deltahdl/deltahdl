@@ -49,15 +49,24 @@ bool IsDeclaredLocal(std::string_view prefix,
   return std::ranges::find(locals, base) != locals.end();
 }
 
+void TakeTarget(const Expr* target, const TargetWalk& walk,
+                const std::vector<std::string_view>& locals) {
+  if (const std::vector<Expr*>* parts = PartsOfTarget(*target)) {
+    for (const Expr* part : *parts) TakeTarget(part, walk, locals);
+    return;
+  }
+  const std::string kPrefix = walk.prefix_of(target);
+  if (!kPrefix.empty() && !IsDeclaredLocal(kPrefix, locals))
+    walk.take(kPrefix, target);
+}
+
 void WalkTargets(const Stmt* stmt, const TargetWalk& walk,
                  std::vector<std::string_view>& locals) {
   if (!stmt) return;
   if (stmt->kind == StmtKind::kBlockingAssign ||
       stmt->kind == StmtKind::kNonblockingAssign ||
       stmt->kind == StmtKind::kAssign) {
-    const std::string kPrefix = walk.prefix_of(stmt->lhs);
-    if (!kPrefix.empty() && !IsDeclaredLocal(kPrefix, locals))
-      walk.take(kPrefix, stmt->lhs);
+    TakeTarget(stmt->lhs, walk, locals);
   }
   std::size_t pushed = PushForHeaderLocals(stmt, locals);
   pushed += PushBlockLocals(stmt, locals);
@@ -94,6 +103,14 @@ std::vector<std::string_view> FunctionOwnNames(const ModuleItem& func) {
 
 }  // namespace
 
+const std::vector<Expr*>* PartsOfTarget(const Expr& target) {
+  return target.kind == ExprKind::kConcatenation ||
+                 target.kind == ExprKind::kAssignmentPattern ||
+                 target.kind == ExprKind::kStreamingConcat
+             ? &target.elements
+             : nullptr;
+}
+
 void ForEachTargetIn(const Stmt* body, const TargetWalk& walk) {
   std::vector<std::string_view> locals;
   WalkTargets(body, walk, locals);
@@ -106,8 +123,8 @@ void ForEachTargetOfSubroutine(const ModuleItem& subroutine,
     WalkTargets(stmt, walk, locals);
 }
 
-void ForEachTargetOfCalls(const Stmt* body, const FuncMap& funcs,
-                          const TargetWalk& walk) {
+void ForEachCalledFrom(const Stmt* body, const CalledFinder& find,
+                       const CalledSink& take) {
   std::unordered_set<std::string_view> pending;
   CollectCallNamesStmt(body, pending);
   std::unordered_set<std::string_view> visited;
@@ -115,10 +132,10 @@ void ForEachTargetOfCalls(const Stmt* body, const FuncMap& funcs,
     std::unordered_set<std::string_view> next;
     for (const std::string_view kName : pending) {
       if (!visited.insert(kName).second) continue;
-      const auto kFunction = funcs.find(kName);
-      if (kFunction == funcs.end()) continue;
-      ForEachTargetOfSubroutine(*kFunction->second, walk);
-      for (const Stmt* stmt : kFunction->second->func_body_stmts)
+      const ModuleItem* called = find(kName);
+      if (called == nullptr) continue;
+      take(*called);
+      for (const Stmt* stmt : called->func_body_stmts)
         CollectCallNamesStmt(stmt, next);
     }
     pending = std::move(next);

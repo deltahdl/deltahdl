@@ -172,8 +172,9 @@ const DesignPaths::Objects& DesignPaths::ObjectsOf(const RtlirModule& mod) {
   const auto [kAt, kFresh] = objects_.try_emplace(&mod);
   Objects& objects = kAt->second;
   if (!kFresh) return objects;
-  for (const RtlirNet& net : mod.nets)
-    objects.try_emplace(net.name, net.net_type);
+  for (const RtlirNet& net : mod.nets) {
+    if (!net.refers_outward) objects.try_emplace(net.name, net.net_type);
+  }
   for (const RtlirPort& port : mod.ports) {
     if (port.is_explicit_named || port.is_interface_port) continue;
     std::optional<NetType>& object = objects[port.name];
