@@ -23,7 +23,7 @@
 
 namespace delta {
 
-static thread_local std::unordered_set<std::string_view> expanding_lets;
+static thread_local std::unordered_set<const ModuleItem*> expanding_lets;
 static thread_local std::vector<const Expr*> let_instances;
 static thread_local std::unordered_set<const ModuleItem*> block_lets;
 
@@ -138,7 +138,7 @@ static void BindLetArgs(const ModuleItem* decl,
 Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
                            SimContext& ctx, Arena& arena,
                            uint32_t context_width) {
-  if (expanding_lets.count(decl->name)) {
+  if (expanding_lets.contains(decl)) {
     ctx.GetDiag().Error(call->range.start,
                         "recursive instantiation of let '" +
                             std::string(decl->name) + "' is not permitted",
@@ -146,7 +146,7 @@ Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
     return MakeAllX(arena, 32);
   }
   auto vals = EvalLetActuals(decl, call, ctx, arena);
-  expanding_lets.insert(decl->name);
+  expanding_lets.insert(decl);
 
   const bool kBlockLet = block_lets.contains(decl);
   std::vector<Scope> saved_scopes;
@@ -158,7 +158,7 @@ Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
   let_instances.pop_back();
   ctx.PopScope();
   if (!kBlockLet) ctx.SwapScopeStack(std::move(saved_scopes));
-  expanding_lets.erase(decl->name);
+  expanding_lets.erase(decl);
   return result;
 }
 

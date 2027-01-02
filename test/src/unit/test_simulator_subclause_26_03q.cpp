@@ -418,4 +418,17 @@ endmodule
                "3 4\n");
 }
 
+TEST(BodyOfALet, ReachesAnotherLetOfItsName) {
+  ExpectOutput(R"(module t;
+  let l = 5;
+  let m = l;
+  if (1) begin : g
+    let l = m + 1;
+    initial $display("%0d %0d", m, l);
+  end
+endmodule
+)",
+               "5 6\n");
+}
+
 }  // namespace
