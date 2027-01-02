@@ -14,6 +14,7 @@
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_specify_internal.h"
 #include "elaborator/expression_spelling.h"
+#include "elaborator/interface_variables.h"
 #include "elaborator/port_expression.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/scope_value_type.h"
@@ -51,11 +52,17 @@ void RegisterSpecifyBlockSpecparams(const ModuleItem* item, RtlirModule* mod,
 
 namespace {
 
-using IfaceMap = std::unordered_map<std::string_view, const ModuleDecl*>;
+struct IfaceSignals {
+  const ModuleDecl* decl;
+  SignalSet variables;
+};
+
+using IfaceMap = std::unordered_map<std::string_view, IfaceSignals>;
 
 struct IfaceTerminal {
   bool names_signal = false;
   Direction dir = Direction::kNone;
+  bool is_variable = false;
 };
 
 struct TerminalRole {
@@ -111,14 +118,22 @@ bool DeclaresSignal(const ModuleDecl& iface, std::string_view name) {
   });
 }
 
-IfaceTerminal SignalOfModport(const ModuleDecl& iface, std::string_view modport,
-                              std::string_view name) {
-  for (const auto* mp : iface.modports) {
+bool ListsAVariable(const ModportPort& port, const SignalSet& variables) {
+  return std::ranges::any_of(ObjectsListedBy(port),
+                             [&variables](std::string_view object) {
+                               return variables.contains(object);
+                             });
+}
+
+IfaceTerminal SignalOfModport(const IfaceSignals& iface,
+                              std::string_view modport, std::string_view name) {
+  for (const auto* mp : iface.decl->modports) {
     if (mp->name != modport) continue;
     for (const auto& member : mp->ports) {
       if (member.name != name) continue;
       return {.names_signal = member.direction != Direction::kNone,
-              .dir = member.direction};
+              .dir = member.direction,
+              .is_variable = ListsAVariable(member, iface.variables)};
     }
   }
   return {.names_signal = false, .dir = Direction::kNone};
@@ -137,10 +152,11 @@ IfaceTerminal ResolveIfaceTerminal(const SpecifyTerminal& t,
     return {.names_signal = true, .dir = Direction::kNone};
   }
   if (!type.modport_name.empty()) {
-    return SignalOfModport(*iit->second, type.modport_name, t.name);
+    return SignalOfModport(iit->second, type.modport_name, t.name);
   }
-  return {.names_signal = DeclaresSignal(*iit->second, t.name),
-          .dir = Direction::kNone};
+  return {.names_signal = DeclaresSignal(*iit->second.decl, t.name),
+          .dir = Direction::kNone,
+          .is_variable = iit->second.variables.contains(t.name)};
 }
 
 void CheckIfacePathTerminal(const IfaceTerminal& ift, const SpecifyTerminal& t,
@@ -177,6 +193,11 @@ void CheckIfacePathTerminal(const IfaceTerminal& ift, const SpecifyTerminal& t,
                            "path source",
                            t.interface_name, t.name),
                Subclause("25.6"));
+  } else if (tr.require_net && ift.is_variable) {
+    diag.Error(loc,
+               std::format("module path source '{}.{}' must be a net",
+                           t.interface_name, t.name),
+               Subclause("30.4.1"));
   }
 }
 
@@ -694,7 +715,10 @@ SignalSet CollectSpecparamsInScope(const ModuleDecl* mod,
 
 void Elaborator::ValidateSpecifyBlocks() {
   IfaceMap iface_map;
-  for (const auto* iface : unit_->interfaces) iface_map[iface->name] = iface;
+  for (const auto* iface : unit_->interfaces) {
+    iface_map[iface->name] = {
+        iface, VariablesOf(*unit_, *iface, SiteOf(*iface, nullptr))};
+  }
   auto check_modules = [&](const std::vector<ModuleDecl*>& modules) {
     for (auto* mod : modules) {
       const SpecifyConstants kConstants(*mod, typedefs_, arena_);

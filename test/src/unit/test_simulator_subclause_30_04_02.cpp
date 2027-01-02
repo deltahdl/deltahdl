@@ -94,7 +94,7 @@ TEST(SpecifyPathSim, InterfacePortSignalIsAPathSource) {
   SimFixture f;
   std::string out = RunCapture(
       "interface ifc;\n"
-      "  logic a;\n"
+      "  wire a;\n"
       "endinterface\n"
       "module mybuf(ifc p, output y);\n"
       "  assign y = p.a;\n"
@@ -104,13 +104,15 @@ TEST(SpecifyPathSim, InterfacePortSignalIsAPathSource) {
       "endmodule\n"
       "module top;\n"
       "  ifc i();\n"
+      "  logic a;\n"
       "  wire ty;\n"
+      "  assign i.a = a;\n"
       "  mybuf u(.p(i), .y(ty));\n"
-      "  always @(ty) if ($time >= 8) $display(\"t=%0t y=%b\", $time, ty);\n"
+      "  always @(ty) if ($time >= 8) $display(\"t=%0d y=%b\", $time, ty);\n"
       "  initial begin\n"
-      "    i.a = 0;\n"
-      "    #10 i.a = 1;\n"
-      "    #10 i.a = 0;\n"
+      "    a = 0;\n"
+      "    #10 a = 1;\n"
+      "    #10 a = 0;\n"
       "  end\n"
       "endmodule\n",
       f);

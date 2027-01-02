@@ -9,7 +9,7 @@ namespace {
 TEST(InterfaceSpecifySim, PathDelayToModportSignalIsApplied) {
   SimFixture f;
   EXPECT_EQ(RunCapture("interface itf;\n"
-                       "  logic c, d, q;\n"
+                       "  wire c;\n  logic d, q;\n"
                        "  modport flop(input c, d, output q);\n"
                        "endinterface\n"
                        "module dtype(itf.flop ch, output logic qo);\n"
@@ -26,7 +26,9 @@ TEST(InterfaceSpecifySim, PathDelayToModportSignalIsApplied) {
                        "  itf i();\n"
                        "  wire qo;\n"
                        "  dtype u(i, qo);\n"
-                       "  initial begin i.c = 0; i.d = 1; #10 i.c = 1; end\n"
+                       "  logic c = 0;\n"
+                       "  assign i.c = c;\n"
+                       "  initial begin i.d = 1; #10 c = 1; end\n"
                        "  initial begin\n"
                        "    #13 $display(\"q=%b qo=%b\", i.q, qo);\n"
                        "    #3 $display(\"q=%b\", i.q);\n"

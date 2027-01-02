@@ -738,6 +738,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/class_property_driver_names.cpp
     elaborator/string_numeric_assign.cpp
     elaborator/instance_local_types.cpp
+    elaborator/interface_variables.cpp
     elaborator/nettype_uses.cpp
     elaborator/aggregate_shape.cpp
     elaborator/new_placement.cpp

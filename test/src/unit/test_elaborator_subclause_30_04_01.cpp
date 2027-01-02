@@ -417,4 +417,78 @@ endmodule
       });
 }
 
+TEST(PathFromAnInterfaceSignal, AVariableAsTheSourceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface Bus(input var logic w);
+  logic a;
+  logic [1:0] v;
+  logic d;
+  modport mp(input a, v, w, .P(a), output d);
+endinterface
+module m(input i, Bus.mp p, output [4:0] o);
+  specify
+    (i => p.d) = 5;
+    (i => o[0]) = 5;
+    (p.a => o[0]) = 5;
+    (i, p.a *> o[1]) = 5;
+    (p.v[1] => o[2]) = 5;
+    (p.P => o[3]) = 5;
+    (p.w => o[4]) = 5;
+  endspecify
+endmodule
+module top;
+  logic s;
+  wire [4:0] o;
+  Bus b(s);
+  m u(s, b, o);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'p.a' must be a net", 11,
+                            "30.4.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'p.a' must be a net", 12,
+                            "30.4.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'p.v' must be a net", 13,
+                            "30.4.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'p.P' must be a net", 14,
+                            "30.4.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "module path source 'p.w' must be a net", 15,
+                            "30.4.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
+TEST(PathFromAnInterfaceSignal, ANetAsTheSourceIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface Bus(input n);
+  wire a;
+  wire [1:0] v;
+  logic d;
+  modport mp(input a, v, n, .P(a), output d);
+endinterface
+module m(input i, Bus.mp p, output [4:0] o);
+  specify
+    (i => p.d) = 5;
+    (p.a => o[0]) = 5;
+    (i, p.a *> o[1]) = 5;
+    (p.v[1] => o[2]) = 5;
+    (p.P => o[3]) = 5;
+    (p.n => o[4]) = 5;
+  endspecify
+endmodule
+module top;
+  logic s;
+  wire [4:0] o;
+  Bus b(s);
+  m u(s, b, o);
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
