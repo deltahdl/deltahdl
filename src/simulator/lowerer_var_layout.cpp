@@ -20,6 +20,7 @@
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
@@ -347,21 +348,23 @@ void RegisterDesignEnumTypes(const RtlirDesign* design, SimContext& ctx,
   }
 }
 
+static bool HoldsFourState(const StructFieldInfo& field) {
+  const StructTypeInfo* held = HeldLayout(field);
+  return held != nullptr
+             ? HasFourStateMember(*held)
+             : Is4stateType(field.type_kind) || field.is_4state_enum;
+}
+
 bool HasFourStateMember(const StructTypeInfo& info) {
-  return std::any_of(
-      info.fields.begin(), info.fields.end(), [](const StructFieldInfo& f) {
-        return f.nested != nullptr
-                   ? HasFourStateMember(*f.nested)
-                   : Is4stateType(f.type_kind) || f.is_4state_enum;
-      });
+  return std::ranges::any_of(info.fields, HoldsFourState);
 }
 
 static void SetFourStateMembersToX(Logic4Vec& value, const StructTypeInfo& info,
                                    uint32_t base, Arena& arena) {
   for (const auto& f : info.fields) {
-    if (f.nested != nullptr) {
+    if (f.nested != nullptr && !IsPackedLayout(*f.nested)) {
       SetFourStateMembersToX(value, *f.nested, base + f.bit_offset, arena);
-    } else if (Is4stateType(f.type_kind) || f.is_4state_enum) {
+    } else if (HoldsFourState(f)) {
       DepositBitField(value, base + f.bit_offset, MakeAllX(arena, f.width),
                       f.width);
     }

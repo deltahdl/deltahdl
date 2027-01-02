@@ -859,4 +859,29 @@ TEST(VariableDeclaration, AnArraysInitializerIsEvaluatedOnce) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(VariableDeclaration, APackedMemberOfAStructureStartsAtXAsAWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef struct packed { bit a; logic b; } mix;
+typedef struct packed { bit a; bit b; } none;
+typedef two [1:0] pair;
+module t;
+  struct { mix m; int k; } a;
+  struct { two m[2]; int k; } b;
+  struct { two [1:0] m; int k; } c;
+  struct { pair m; int k; } d;
+  struct { struct packed { bit a; logic b; } [1:0] m; int k; } e;
+  struct { none m; int k; } f;
+  struct { none [1:0] m; int k; } g;
+  initial begin
+    $display("%b %b%b %b %b %b", a.m, b.m[0], b.m[1], c.m, d.m, e.m);
+    $display("%b %b %0d", f.m, g.m, a.k);
+  end
+endmodule
+)",
+                       f),
+            "xx xxxx xxxx xxxx xxxx\n00 0000 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
