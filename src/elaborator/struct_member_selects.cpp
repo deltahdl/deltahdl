@@ -89,7 +89,9 @@ ReachedType Reached(const Expr& e, const CompilationUnit& unit,
     if (e.index_end == nullptr) --element.sited.dims;
     return element;
   }
-  if (e.kind != ExprKind::kMemberAccess || e.is_scope_resolution) return {};
+  if (e.kind != ExprKind::kMemberAccess) return {};
+  if (e.is_scope_resolution)
+    return NamedReached(root_type(e), unit, e.rhs->text);
   const ReachedType kHolder = Reached(*e.lhs, unit, root_type);
   const StructMember* member = MemberOf(kHolder, e.rhs->text);
   if (member == nullptr) return NamedReached(root_type(e), unit, e.rhs->text);

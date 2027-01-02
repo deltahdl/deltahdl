@@ -108,4 +108,68 @@ endpackage
                "4 44 5\n4\n1\n");
 }
 
+TEST(MemberBesideAPackagesVariable, ANameOfAnotherThingIsNotTakenForIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct packed {logic hi, lo;} two;
+  two s, x;
+endpackage
+module leaf;
+  logic v = 1;
+endmodule
+module low;
+  initial #1 $display("%b", y.v);
+endmodule
+module t;
+  import p::*;
+  typedef struct packed {logic a, b;} three;
+  three m = 2'b10;
+  three arr[2] = '{2'b10, 2'b10};
+  logic clk;
+  leaf x();
+  leaf y();
+  low k();
+  initial #2 $display("%b %0d", x.v, arr.sum(s) with (int'(s.a)));
+  covergroup cg(ref three s) @(posedge clk);
+    coverpoint s.a;
+  endgroup
+  property q;
+    three s;
+    @(posedge clk) (1, s = m) |-> s.a;
+  endproperty
+  assert property (q);
+endmodule
+p::two y;
+)",
+                       f),
+            "1\n1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberBesideAPackagesVariable, APropertyOfABaseGivenAsATypeIsFound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct packed {logic hi, lo;} two;
+  two s;
+endpackage
+class B;
+  struct packed {logic a, b;} s;
+endclass
+module t;
+  import p::*;
+  class C #(type T = B) extends T;
+    function logic f();
+      s.a = 1;
+      return s.a;
+    endfunction
+  endclass
+  C c = new;
+  initial #1 $display("%b", c.f());
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

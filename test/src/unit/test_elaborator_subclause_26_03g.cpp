@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include "fixture_elaborator.h"
 #include "helpers_elab_reports.h"
+#include "helpers_reported_error.h"
 
 namespace {
 
@@ -121,6 +123,201 @@ endmodule
                   "explicit import of 'p::', which package 'p' neither "
                   "declares nor exports",
                   "26.3"}});
+}
+
+TEST(MissingMemberOfOuterData, OneOfAPackagesVariableIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  typedef struct packed {logic hi, lo;} two;
+  two x;
+  logic v = x.mid;
+  function void f();
+    two l;
+    l.mid = 1;
+    x.mid = 1;
+  endfunction
+  class C;
+    logic q = x.mid;
+    function void g();
+      x.mid = 1;
+    endfunction
+  endclass
+endpackage
+module t;
+  import p::*;
+  initial x.mid = 1;
+  initial p::x.mid = 1;
+  wire w;
+  assign w = x.mid;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 4,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 7,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 11,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 13,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 19,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 20,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 22,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 8u);
+}
+
+TEST(MissingMemberOfOuterData, OneOfTheUnitsVariableIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed {logic hi, lo;} two;
+two y;
+logic v = y.mid;
+function void f();
+  y.mid = 1;
+endfunction
+class C;
+  logic q = y.mid;
+  function void g();
+    y.mid = 1;
+  endfunction
+endclass
+module t;
+  initial y.mid = 1;
+  initial $unit::y.mid = 1;
+  wire w;
+  assign w = y.mid;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 3,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 5,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 10,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 14,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 15,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 17,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(MissingMemberOfOuterData, OneInAnyDesignElementIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  typedef struct packed {logic hi, lo;} two;
+  two x;
+  logic w = x.hi;
+  logic v = x.mid;
+  class C;
+    logic q = x.mid;
+  endclass
+endpackage
+interface bus;
+  import p::*;
+  two z;
+  wire a;
+  assign a = z.mid;
+endinterface
+module t;
+  import p::*;
+  logic clk;
+  bus i();
+  assert property (@(posedge clk) x.mid);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 5,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 7,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 14,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 20,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(MissingMemberOfOuterData, TheMembersOfAPackagesVariableAreAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  typedef struct packed {logic hi, lo;} two;
+  two x;
+  logic v = x.hi;
+  function void f();
+    two l;
+    l.hi = 1;
+    x.hi = 1;
+  endfunction
+  class C;
+    logic q = x.hi;
+    function void g();
+      x.hi = 1;
+    endfunction
+  endclass
+endpackage
+module t;
+  import p::*;
+  initial x.hi = 1;
+  initial p::x.hi = 1;
+  wire w;
+  assign w = x.hi;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(MissingMemberOfOuterData, TheMembersOfTheUnitsVariableAreAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed {logic hi, lo;} two;
+two y;
+logic v = y.hi;
+function void f();
+  y.hi = 1;
+endfunction
+class C;
+  logic q = y.hi;
+  function void g();
+    y.hi = 1;
+  endfunction
+endclass
+module t;
+  initial y.hi = 1;
+  initial $unit::y.hi = 1;
+  wire w;
+  assign w = y.hi;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

@@ -465,7 +465,8 @@ void CheckSiteClasses(const DataScope& site,
 
 void CheckSiteArrayMethods(DataScope& site, DiagEngine& diag) {
   site.array_methods_only = true;
-  for (const ModuleItem* item : site.items) {
+  for (ModuleItem* item : site.items) {
+    ReportMissingMembersOf(*item, site, diag);
     ReportArrayMethodCalls(item->init_expr, site, diag);
     ReportUnsizedNewIn(item->name, item->init_expr, site, diag);
     if (IsSubroutineItem(*item) && item->method_class.empty()) {

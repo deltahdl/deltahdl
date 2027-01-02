@@ -1,13 +1,17 @@
+#include <algorithm>
 #include <cstddef>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
 
+#include "common/source_loc.h"
 #include "elaborator/assertion_body_slots.h"
 #include "elaborator/elaborator_call_targets_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/struct_member_selects.h"
 #include "elaborator/type_site_lookup.h"
+#include "elaborator/unit_scope_order.h"
 #include "parser/ast_class.h"
 #include "parser/ast_covergroup.h"
 #include "parser/ast_expr.h"
@@ -18,6 +22,64 @@
 namespace delta {
 
 namespace {
+
+bool IsData(const ModuleItem& item) {
+  return item.kind == ModuleItemKind::kVarDecl ||
+         item.kind == ModuleItemKind::kNetDecl;
+}
+
+bool NamesAnotherItem(const TypeSite& site, std::string_view name) {
+  for (const TypeSite* at = &site; at != nullptr; at = at->outer) {
+    if (std::ranges::any_of(*at->items, [name](const ModuleItem* item) {
+          return item->inst_name == name ||
+                 (item->name == name && !IsData(*item));
+        }))
+      return true;
+  }
+  return false;
+}
+
+bool KnowsEachBaseClass(const DataScope& scope) {
+  const ClassDecl* cls = scope.cls;
+  while (cls != nullptr && !cls->base_class.empty())
+    cls = BaseClassIn(scope.unit, *cls);
+  return scope.cls == nullptr || cls != nullptr;
+}
+
+SitedType TypeOfData(const DataType& named, SourceLoc loc, const TypeSite& site,
+                     const CompilationUnit& unit) {
+  for (const ModuleItemKind kKind :
+       {ModuleItemKind::kVarDecl, ModuleItemKind::kNetDecl}) {
+    const FoundItem kFound = NamedItemOf(unit, site, named, kKind);
+    if (kFound.item == nullptr) continue;
+    if (kFound.site.kind == SiteKind::kUnit &&
+        !PrecedesInText(kFound.item->loc, loc))
+      return {};
+    return {&kFound.item->data_type, kFound.site,
+            kFound.item->unpacked_dims.size()};
+  }
+  return {};
+}
+
+SitedType TypeDeclaredOutside(const Expr& root, const DataScope& scope) {
+  if (root.enclosing_scope_depth >= 0) return {};
+  const TypeSite* inner = scope.local_sites.Innermost();
+  const TypeSite kSite = inner == nullptr ? scope.Site() : *inner;
+  if (root.scope_prefix.empty() &&
+      (NamesAnotherItem(kSite, root.text) || !KnowsEachBaseClass(scope)))
+    return {};
+  DataType named;
+  named.type_name = root.text;
+  named.scope_name = root.scope_prefix;
+  return TypeOfData(named, root.range.start, kSite, scope.unit);
+}
+
+SitedType TypeInPackage(const Expr& scoped, const DataScope& scope) {
+  DataType named;
+  named.type_name = scoped.rhs->text;
+  named.scope_name = scoped.lhs->text;
+  return TypeOfData(named, scoped.range.start, scope.Site(), scope.unit);
+}
 
 void HideNames(const std::unordered_set<std::string_view>& names,
                DataScope& scope) {
@@ -83,11 +145,13 @@ class MemberReporter {
 }  // namespace
 
 SitedType DeclaredType(const Expr& root, const DataScope& scope) {
-  if (root.kind == ExprKind::kMemberAccess)
-    return HeldPropertyType(root, scope);
+  if (root.kind == ExprKind::kMemberAccess) {
+    return root.is_scope_resolution ? TypeInPackage(root, scope)
+                                    : HeldPropertyType(root, scope);
+  }
   const DeclaredVar* var = scope.DeclaredBy(root);
-  if (var == nullptr || scope.local_types.contains(var->type->type_name))
-    return {};
+  if (var == nullptr) return TypeDeclaredOutside(root, scope);
+  if (scope.local_types.contains(var->type->type_name)) return {};
   return {var->type, scope.SiteOf(*var), var->Dims()};
 }
 
