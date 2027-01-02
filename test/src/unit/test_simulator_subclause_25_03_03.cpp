@@ -100,4 +100,48 @@ TEST(GenericInterfacePortSim, InterfaceAndProgramHeadersBindTheInstance) {
             "wrap 42\nprog 17\n");
 }
 
+TEST(NetBehindAGenericPort,
+     TwoDriversFromTheModuleAroundTheInstanceAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  assign m.b.o = 1;
+  assign m.b.o = 0;
+  initial #1 $display("%b", i.o);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetBehindAGenericPort, TwoDriversThroughAPortHandedOnAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module leaf(interface c);
+endmodule
+module mid(interface b);
+  leaf n(b);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  assign m.n.c.o = 1;
+  assign m.n.c.o = 0;
+  initial #1 $display("%b", i.o);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

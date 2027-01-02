@@ -756,18 +756,11 @@ static void CheckProceduresAssignNoFarNet(const WrittenTargets& targets,
   }
 }
 
-const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port,
-                                               bool is_of_this_module) const {
-  std::string_view name = port.interface_type_name;
-  if (name.empty() && is_of_this_module) {
-    const auto kGeneric = CurrentGenericPortInterfaces().find(port.name);
-    if (kGeneric != CurrentGenericPortInterfaces().end())
-      name = kGeneric->second;
-  }
+const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port) const {
   const RtlirModule* first = nullptr;
   for (const auto& [kModule, kPath] : module_paths_) {
     if (kModule->decl->decl_kind == ModuleDeclKind::kInterface &&
-        kModule->decl->name == name &&
+        kModule->decl->name == port.connected_interface &&
         (first == nullptr || kPath < module_paths_.at(first)))
       first = kModule;
   }
@@ -782,11 +775,9 @@ void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
   ClassPropertyDriverNames names(
       [this](const DataType& type) { return ClassTypeOf(type); },
       {unit_, scope, typedefs_, arena_});
-  ObjectFinder finder(
-      *mod,
-      {*unit_, scope, [&](const RtlirModule& holder, const RtlirPort& port) {
-         return InterfaceOfPort(port, &holder == mod);
-       }});
+  ObjectFinder finder(*mod, {*unit_, scope, [this](const RtlirPort& port) {
+                               return InterfaceOfPort(port);
+                             }});
   std::vector<UwireDriver> uwires;
   const NetTest kReachesNet = [&](const DriverTarget& target,
                                   std::string_view root, SourceLoc loc) {

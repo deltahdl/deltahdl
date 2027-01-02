@@ -792,8 +792,7 @@ class Elaborator : public ElaboratorClassRules {
 
   void CheckAggregateElementDrivers(const ModuleDecl* decl, RtlirModule* mod);
 
-  const RtlirModule* InterfaceOfPort(const RtlirPort& port,
-                                     bool is_of_this_module) const;
+  const RtlirModule* InterfaceOfPort(const RtlirPort& port) const;
 
   void ValidateDisableTargets(const ModuleDecl* decl);
 

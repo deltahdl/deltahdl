@@ -29,8 +29,8 @@ struct ReachedObject {
   std::vector<ScopeOnPath> through;
 };
 
-using InterfaceBehindPort = std::function<const RtlirModule*(
-    const RtlirModule& holder, const RtlirPort& port)>;
+using InterfaceBehindPort =
+    std::function<const RtlirModule*(const RtlirPort& port)>;
 
 struct PathSources {
   const CompilationUnit& unit;

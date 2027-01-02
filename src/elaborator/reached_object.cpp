@@ -86,7 +86,7 @@ std::optional<ObjectFinder::Place> ObjectFinder::Below(const Place& at,
     const auto kChild = std::ranges::find(at.mod->children, kInstance,
                                           &RtlirModuleInst::inst_name);
     if (kPort != at.mod->ports.end()) {
-      below.mod = sources_.interface_behind(*at.mod, *kPort);
+      below.mod = sources_.interface_behind(*kPort);
     } else if (kChild != at.mod->children.end()) {
       below.mod = kChild->resolved;
     } else {

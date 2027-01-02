@@ -184,4 +184,45 @@ TEST(GenericInterfaceReference,
       4, "25.3.3"));
 }
 
+TEST(NetBehindAGenericPort, AProcedureOfTheModuleAroundTheInstanceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  initial m.b.o = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 'm.b.o' cannot be the target of a procedural assignment", 9,
+      "10.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(NetBehindAGenericPort, TwoDriversOfAUwireAreReportedAsThoseOfANet) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  uwire o;
+endinterface
+module mid(interface b);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  assign m.b.o = 1, m.b.o = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'm.b.o' cannot have multiple drivers", 9,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
