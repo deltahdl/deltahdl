@@ -370,4 +370,315 @@ TEST(StructureDeclarationElaboration, TaggedUnionDimensionNeedsPackedOrSoft) {
   EXPECT_FALSE(g.diag.HasErrors());
 }
 
+TEST(MissingMemberOutsideProcedures, AnAssignedOneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  two v, x;
+  wire two w;
+  assign v.mid = 1;
+  assign w.mid = 1;
+  initial x.mid = 1;
+  initial #1 $display("%b", x.mid);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 5,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 6,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 7,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(MissingMemberOutsideProcedures, OneOfAUwireIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  uwire two s;
+  assign s.mid = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 4,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(MissingMemberOutsideProcedures, EachItemThatReadsOrDrivesOneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module sub(input logic i, output logic o);
+  assign o = i;
+endmodule
+module t;
+  typedef struct packed {logic hi, lo;} two;
+  two x, y; wire two z;
+  wire a, g, h;
+  assign a = x.mid;
+  wire d = x.mid;
+  logic e = x.mid;
+  sub u(.i(x.mid), .o(h));
+  sub v(.i(a), .o(y.mid));
+  buf k(g, x.mid);
+  buf l(z.mid, h);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 9,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 10,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 11,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 12,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 13,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 14,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(MissingMemberOutsideProcedures, OneInAGenerateBlockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  two x, y;
+  if (1) begin : g
+    wire a;
+    assign a = x.mid;
+    assign y.mid = 1;
+    logic e = x.mid;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 6,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 7,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(MissingMemberOutsideProcedures, OneOfANetIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  nettype two nt;
+  wire two w;
+  nt n;
+  logic a, b;
+  initial a = w.mid;
+  initial b = n.mid;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 7,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'nt' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(MissingMemberOutsideProcedures, OneInADeclarationIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  two m;
+  sequence s;
+    @(posedge m.hi) m.mid;
+  endsequence
+  property p;
+    @(posedge m.hi) m.mid;
+  endproperty
+  assert property (@(posedge m.hi) m.mid);
+  covergroup cg @(posedge m.hi);
+    coverpoint m.mid;
+  endgroup
+  clocking cb @(posedge m.hi);
+    input c = m.mid;
+  endclocking
+  class C;
+    logic q = m.mid;
+  endclass
+  always @(m.mid) ;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 5,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 10,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 12,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 15,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 18,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 20,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(MissingMemberOutsideProcedures, OneInAnAssertionIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  two m;
+  logic clk, a;
+  always @(posedge clk) begin
+    assert property (a |-> m.mid);
+    cover property (@(posedge m.mid) a);
+  end assert property (@(posedge clk) disable iff (m.mid) a);
+  assert property (@(posedge clk) a) else m.mid = 1;
+  cover sequence (@(posedge clk) a ##1 m.mid);
+  covergroup cg with function sample(two s);
+    coverpoint s.mid;
+    coverpoint s.hi iff (m.mid);
+  endgroup
+  if (1) begin : g
+    assert property (@(posedge clk) m.mid);
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 6,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 7,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 8,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 9,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 10,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 12,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 13,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 16,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 8u);
+}
+
+TEST(MissingMemberOutsideProcedures, OneInAnInterfaceOrProgramIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  typedef struct packed {logic hi, lo;} two;
+  two z;
+  wire a;
+  assign a = z.mid;
+endinterface
+program pr;
+  typedef struct packed {logic hi, lo;} two;
+  two z;
+  logic b = z.mid;
+endprogram
+module t;
+  bus i();
+  pr q();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 5,
+                            "23.7"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 10,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(MissingMemberOutsideProcedures, TheMembersInDeclarationsAreAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed {logic hi, lo;} two;
+  two m;
+  sequence s;
+    @(posedge m.hi) m.lo;
+  endsequence
+  property p;
+    @(posedge m.hi) m.lo;
+  endproperty
+  assert property (@(posedge m.hi) m.lo);
+  covergroup cg @(posedge m.hi);
+    coverpoint m.lo;
+  endgroup
+  clocking cb @(posedge m.hi);
+    input c = m.lo;
+  endclocking
+  class C;
+    logic q = m.lo;
+  endclass
+  always @(m.lo) ;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(MissingMemberOutsideProcedures,
+     TheMembersInAnInterfaceOrProgramAreAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  typedef struct packed {logic hi, lo;} two;
+  two z;
+  wire a;
+  assign a = z.hi;
+endinterface
+program pr;
+  typedef struct packed {logic hi, lo;} two;
+  two z;
+  logic b = z.hi;
+endprogram
+module t;
+  bus i();
+  pr q();
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

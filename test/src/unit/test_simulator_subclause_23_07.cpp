@@ -438,4 +438,28 @@ TEST(DottedNameResolution, ALocalOfAnUnnamedBlockIsReachedByNoDottedName) {
                  "6.21");
 }
 
+TEST(MissingMemberOutsideProcedures, TheMembersOfItemsHaveTheirValues) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module sub(input logic i, output logic o);
+  assign o = i;
+endmodule
+module t;
+  typedef struct packed {logic hi, lo;} two;
+  two x, y;
+  wire two z;
+  wire a, g;
+  assign x.hi = 1;
+  assign a = x.hi;
+  wire d = x.hi;
+  sub v(.i(x.hi), .o(y.lo));
+  buf k(g, x.hi);
+  buf l(z.lo, x.hi);
+  initial #1 $display("%b %b %b %b %b", a, d, y.lo, g, z.lo);
+endmodule
+)",
+                       f),
+            "1 1 1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

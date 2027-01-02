@@ -618,6 +618,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_array_method_calls.cpp
     elaborator/scoped_array_shape.cpp
     elaborator/elaborator_call_targets.cpp
+    elaborator/missing_members.cpp
     elaborator/void_call_operands.cpp
     elaborator/elaborator_enclosing_subroutines.cpp
     elaborator/operator_result_members.cpp

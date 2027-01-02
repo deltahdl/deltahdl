@@ -99,17 +99,6 @@ std::string_view VifInterface(const DataType& type) {
                                                       : std::string_view();
 }
 
-SitedType DeclaredType(const Expr& root, const DataScope& scope) {
-  if (root.kind == ExprKind::kMemberAccess) {
-    return HeldPropertyType(root, scope);
-  }
-  const DeclaredVar* var = scope.DeclaredBy(root);
-  if (var == nullptr || scope.local_types.contains(var->type->type_name)) {
-    return {};
-  }
-  return {var->type, scope.SiteOf(*var), var->Dims()};
-}
-
 const ClassMember* HandleProperty(const Expr& access, const DataScope& scope) {
   if (access.kind != ExprKind::kMemberAccess || access.is_scope_resolution ||
       access.lhs->kind != ExprKind::kIdentifier) {
@@ -296,9 +285,14 @@ void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
   scope.statement_call =
       stmt->kind == StmtKind::kExprStmt ? stmt->expr : nullptr;
   ForEachChildExpr(stmt, [&](const Expr* expr) {
-    if (!scope.array_methods_only) CheckExprCalls(expr, scope, diag);
+    if (scope.array_methods_only) {
+      ReportMissingMembersIn(expr, scope, diag);
+    } else {
+      CheckExprCalls(expr, scope, diag);
+    }
     ReportArrayMethodCalls(expr, scope, diag);
   });
+  ReportMissingMembersOfAssertion(*stmt, scope, diag);
   ReportUnsizedNewOf(*stmt, scope, diag);
   scope.statement_call = nullptr;
   ForEachChildStmt(stmt,
@@ -349,7 +343,8 @@ void DeclareModuleVars(const ModuleDecl& decl, DataScope& scope) {
   }
   for (std::size_t at = 0; at < decl.items.size(); ++at) {
     const ModuleItem* item = decl.items[at];
-    if (item->kind == ModuleItemKind::kVarDecl) {
+    if (item->kind == ModuleItemKind::kVarDecl ||
+        item->kind == ModuleItemKind::kNetDecl) {
       scope.module_vars[item->name] =
           DeclaredVar{&item->data_type, &item->unpacked_dims, nullptr, at};
     }
@@ -437,6 +432,7 @@ void CheckClassCalls(const ClassDecl& cls, const DataScope& site,
       CheckSubroutineCalls(*member->method, scope, diag);
     }
     if (member->kind == ClassMemberKind::kProperty) {
+      ReportMissingMembersIn(member->init_expr, scope, diag);
       ReportVoidOperandsIn(member->init_expr, scope, diag);
       ReportUnsizedNewIn(member->name, member->init_expr, scope, diag);
     }
@@ -542,6 +538,13 @@ void CheckAssertionCalls(const Stmt& stmt, const DataScope& scope,
   }
 }
 
+void CheckAssertionItem(const Stmt& assertion, DataScope& scope,
+                        DiagEngine& diag) {
+  scope.array_methods_only = true;
+  CheckStmtCalls(&assertion, scope, diag);
+  scope.array_methods_only = false;
+}
+
 void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
                     DiagEngine& diag);
 
@@ -596,6 +599,7 @@ void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
     scope.in_module_process =
         !scope.in_generate && (IsProceduralItemKind(item->kind) ||
                                item->kind == ModuleItemKind::kContAssign);
+    ReportMissingMembersOf(*items[at], scope, diag);
     ReportVoidOperandsIn(ItemValue(*item), scope, diag);
     ReportArrayMethodCalls(ItemValue(*item), scope, diag);
     ReportArrayMethodCalls(item->assign_lhs, scope, diag);
@@ -613,6 +617,8 @@ void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
     } else if (item->kind == ModuleItemKind::kSequenceDecl ||
                item->kind == ModuleItemKind::kPropertyDecl) {
       CheckDeclarationCalls(*item, scope, diag);
+    } else if (item->body != nullptr) {
+      CheckAssertionItem(*item->body, scope, diag);
     }
   }
   scope.WalkTo(items.size());

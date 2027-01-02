@@ -16,9 +16,17 @@
 
 namespace delta {
 
+static FoundItem NamedTypeAt(const CompilationUnit& unit,
+                             const SitedType& named) {
+  const FoundItem kTypedef = TypedefOf(unit, named.site, *named.type);
+  return kTypedef.item != nullptr ? kTypedef
+                                  : NamedItemOf(unit, named.site, *named.type,
+                                                ModuleItemKind::kNettypeDecl);
+}
+
 SitedType ThroughTypedefsAt(const CompilationUnit& unit, SitedType named) {
-  for (FoundItem def = TypedefOf(unit, named.site, *named.type);
-       def.item != nullptr; def = TypedefOf(unit, named.site, *named.type)) {
+  for (FoundItem def = NamedTypeAt(unit, named); def.item != nullptr;
+       def = NamedTypeAt(unit, named)) {
     named = {&def.item->typedef_type, def.site,
              named.dims + def.item->unpacked_dims.size()};
   }
@@ -106,7 +114,7 @@ void ReportUndeclaredAggregateMember(const Expr& access,
       kHolder.type_name.empty()
           ? std::format("the {} of '{}'", noun, kHolder.declared)
           : std::format("{} '{}'", noun, FirstNameOf(kHolder.type_name));
-  diag.Error(
+  diag.ErrorOnce(
       access.rhs->range.start,
       std::format("{} has no member named '{}'", kAggregate, access.rhs->text),
       Subclause("23.7"));

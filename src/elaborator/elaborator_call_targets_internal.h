@@ -29,6 +29,7 @@ struct TypeShapeTables;
 struct CompilationUnit;
 struct Expr;
 struct ModuleItem;
+struct Stmt;
 
 struct DeclaredVar {
   const DataType* type = nullptr;
@@ -146,5 +147,15 @@ void ReportArrayMethodCalls(const Expr* e, const DataScope& scope,
 
 void ReportNoBuiltInMethod(const Expr& access, const DataScope& scope,
                            DiagEngine& diag);
+
+SitedType DeclaredType(const Expr& root, const DataScope& scope);
+
+void ReportMissingMembersIn(const Expr* e, DataScope& scope, DiagEngine& diag);
+
+void ReportMissingMembersOf(ModuleItem& item, DataScope& scope,
+                            DiagEngine& diag);
+
+void ReportMissingMembersOfAssertion(const Stmt& stmt, DataScope& scope,
+                                     DiagEngine& diag);
 
 }  // namespace delta
