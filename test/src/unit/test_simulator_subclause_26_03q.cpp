@@ -651,4 +651,41 @@ endmodule
                "5 6\n");
 }
 
+TEST(NameBoundToALet, GivesWayToAMemberOfTheClassInAMethod) {
+  ExpectOutput(R"(let u = 5;
+module t;
+  let l = 5;
+  let s = 5;
+  let w(a = 5) = a;
+  let f(a) = a;
+  let p = 5;
+  let b = 5;
+  let m = 5;
+  class C #(int p = 6);
+    int l = 1;
+    static int s = 2;
+    int w = 3;
+    int f = 4;
+    int b = 9;
+    int u = 7;
+    function void show();
+      $display("%0d %0d %0d %0d", l, s, w, f);
+      $display("%0d %0d %0d", u, p, m);
+    endfunction
+    function void show_own();
+      let b = 8;
+      $display("%0d", b);
+    endfunction
+  endclass
+  initial begin
+    C #() c;
+    c = new;
+    c.show();
+    c.show_own();
+  end
+endmodule
+)",
+               "1 2 3 4\n7 6 5\n8\n");
+}
+
 }  // namespace

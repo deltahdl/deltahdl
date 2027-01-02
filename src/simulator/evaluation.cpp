@@ -149,11 +149,11 @@ static Logic4Vec EvalMemberAccessOrCall(const Expr* expr, SimContext& ctx,
   return EvalMemberAccess(expr, ctx, arena);
 }
 
-static bool IsInstantiatedByItsName(const ModuleItem* let) {
-  return let != nullptr &&
-         std::ranges::all_of(let->func_args, [](const FunctionArg& formal) {
-           return formal.default_value != nullptr;
-         });
+static const ModuleItem* LetNamedBy(const Expr& name, SimContext& ctx) {
+  if (name.bound_let != nullptr) return name.bound_let;
+  if (const ModuleItem* own = ctx.FindLocalLet(name.text)) return own;
+  return ClassMemberHides(name.text, ctx) ? nullptr
+                                          : FindVisibleLet(ctx, name.text);
 }
 
 static Logic4Vec EvalIdentifier(const Expr* expr, SimContext& ctx,
@@ -168,11 +168,8 @@ static Logic4Vec EvalIdentifier(const Expr* expr, SimContext& ctx,
                   ? ctx.FindVariable(lookup_name)
                   : nullptr;
   if (!var) {
-    const ModuleItem* let_decl = expr->bound_let != nullptr
-                                     ? expr->bound_let
-                                     : FindVisibleLet(ctx, expr->text);
-    if (IsInstantiatedByItsName(let_decl)) {
-      return EvalLetExpansion(let_decl, expr, ctx, arena);
+    if (const ModuleItem* let = LetNamedBy(*expr, ctx)) {
+      return EvalLetExpansion(let, expr, ctx, arena);
     }
     Logic4Vec instance;
     if (TryInterfaceInstanceHandle(expr->text, ctx, arena, instance))
