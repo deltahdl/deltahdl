@@ -282,4 +282,121 @@ endmodule
 )");
 }
 
+TEST(FunctionCalledByAlwaysComb, OneOfTheModuleAboveWritesForIt) {
+  ExpectReported(R"(module low;
+  logic x;
+  always_comb x = f();
+endmodule
+module t;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  low u();
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 9, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, OneTwoModulesAboveWritesForIt) {
+  ExpectReported(R"(module low;
+  logic x;
+  always_comb x = f();
+endmodule
+module mid;
+  low u();
+endmodule
+module t;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  mid u();
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 12, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, OneOfTheModuleAroundWritesForIt) {
+  ExpectReported(R"(module t;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  module low;
+    logic x;
+    always_comb x = f();
+  endmodule
+  low u();
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 9, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, TheUnitsStandsBeforeThatOfTheModuleAbove) {
+  ExpectAccepted(R"(function logic f(); return 0; endfunction
+module low;
+  logic x;
+  always_comb x = f();
+endmodule
+module t;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  low u();
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(FunctionCalledByAlwaysComb, ThatOfTheModuleAroundStandsBeforeTheUnits) {
+  ExpectReported(R"(function logic f(); return 0; endfunction
+module t;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  module low;
+    logic x;
+    always_comb x = f();
+  endmodule
+  low u();
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 10, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, AForeignOneStandsBeforeThatOfTheModuleAbove) {
+  ExpectAccepted(R"(module low;
+  import "DPI-C" pure function real sin(real x);
+  real y;
+  always_comb y = sin(0.0);
+endmodule
+module t;
+  logic v;
+  function real sin(real x); v = 1; return x; endfunction
+  low u();
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(FunctionCalledByAlwaysComb, ALetStandsBeforeThatOfTheModuleAbove) {
+  ExpectAccepted(R"(module low;
+  let f() = 1'b1;
+  logic x;
+  always_comb x = f();
+endmodule
+module t;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  low u();
+  always_comb v = 0;
+endmodule
+)");
+}
+
 }  // namespace

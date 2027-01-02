@@ -91,6 +91,7 @@ struct WriterSources {
   std::function<FoundName(const std::vector<ModuleItem*>& imports,
                           const Expr& name)>
       imported_by = {};
+  std::function<bool(std::string_view name)> declared_around = {};
   std::function<const ModuleItem*(const Expr& name, const ModuleItem* caller)>
       called_outside = {};
   std::function<const std::vector<Writer>&(const ModuleItem& subroutine)>

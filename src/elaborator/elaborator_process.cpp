@@ -240,6 +240,10 @@ const std::vector<Writer>& Elaborator::RecordWriters(
                 [&](const std::vector<ModuleItem*>& imports, const Expr& name) {
                   return NameImportedBy(imports, name, kNames);
                 },
+            .declared_around =
+                [this](std::string_view name) {
+                  return IsNameInEnclosingScope(name);
+                },
             .called_outside =
                 [&](const Expr& name, const ModuleItem* caller) {
                   return CalleeOutside(name, caller, kNames);

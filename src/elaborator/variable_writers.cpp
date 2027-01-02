@@ -233,19 +233,20 @@ class WriterCollector {
   const ModuleItem* FindCalled(const Expr& call, const ModuleItem* caller,
                                Writer by_path) {
     if (call.lhs == nullptr) return nullptr;
+    const Expr& name = *call.lhs;
     const std::optional<std::size_t> kDepth = DepthOf(caller);
-    if (SelectsMember(*call.lhs)) {
-      by_path.is_call_by_path = true;
-      by_path.path = PathOfTarget(*call.lhs, sources_.constants);
-      by_path.seen_from = SeenFrom(*call.lhs, BlockAt(kDepth.value_or(0)));
-      if (!by_path.path.empty()) writers_.push_back(std::move(by_path));
-      return nullptr;
-    }
-    if (kDepth && IsBareName(*call.lhs)) {
-      const FoundName kNearest = NearestName(*call.lhs, *kDepth);
-      if (kNearest.is_declared) return kNearest.item;
-    }
-    return sources_.called_outside(*call.lhs, kDepth ? nullptr : caller);
+    const std::size_t kFrom = kDepth.value_or(0);
+    const bool kIsSearched = kDepth && IsBareName(name);
+    if (!kIsSearched && !SelectsMember(name))
+      return sources_.called_outside(name, caller);
+    const FoundName kFound =
+        kIsSearched ? NearestName(name, kFrom) : FoundName{};
+    if (kFound.is_declared) return kFound.item;
+    by_path.is_call_by_path = true;
+    by_path.path = PathOfTarget(name, sources_.constants);
+    by_path.seen_from = SeenFrom(name, BlockAt(kFrom));
+    if (!by_path.path.empty()) writers_.push_back(std::move(by_path));
+    return nullptr;
   }
 
   std::optional<std::size_t> DepthOf(const ModuleItem* subroutine) {
@@ -266,7 +267,9 @@ class WriterCollector {
     FoundName found = NameIn(scopes_[depth], name);
     while (depth > 0 && !found.is_declared)
       found = NameIn(scopes_[--depth], name);
-    return found;
+    if (found.is_declared || sources_.declared_around(name.text)) return found;
+    const ModuleItem* outer = sources_.called_outside(name, nullptr);
+    return {.is_declared = outer != nullptr, .item = outer};
   }
 
   FoundName NameIn(const Scope& scope, const Expr& name) const {
@@ -311,7 +314,8 @@ bool IsSubroutine(const ModuleItem& item) {
 }
 
 bool IsCallee(const ModuleItem& item) {
-  return IsSubroutine(item) || item.kind == ModuleItemKind::kDpiImport;
+  return IsSubroutine(item) || item.kind == ModuleItemKind::kDpiImport ||
+         item.kind == ModuleItemKind::kLetDecl;
 }
 
 WriterKind KindWhenCalled(WriterKind caller, const ModuleItem& called) {
