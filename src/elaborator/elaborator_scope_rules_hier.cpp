@@ -80,21 +80,19 @@ struct InstanceArrayBounds {
   int64_t high;
 };
 
+bool CanNameAnInstance(const Expr& head) {
+  return head.kind == ExprKind::kIdentifier && head.scope_prefix.empty();
+}
+
 bool DecodeInstanceArrayBase(const Expr* ma, std::string_view& name,
                              const Expr*& select_index) {
   const Expr* base = ma->lhs;
-  if (base->kind == ExprKind::kIdentifier) {
-    name = base->text;
-    select_index = nullptr;
-    return true;
-  }
-  if (base->kind == ExprKind::kSelect &&
-      base->base->kind == ExprKind::kIdentifier) {
-    name = base->base->text;
-    select_index = base->index;
-    return true;
-  }
-  return false;
+  const bool kSelected = base->kind == ExprKind::kSelect;
+  const Expr* head = kSelected ? base->base : base;
+  if (!CanNameAnInstance(*head)) return false;
+  name = head->text;
+  select_index = kSelected ? base->index : nullptr;
+  return true;
 }
 
 void CollectModuleMemberAccesses(const ModuleDecl* decl,
@@ -147,7 +145,7 @@ void CheckHierRefImportedMemberAccess(
     DiagEngine& diag, const CompilationUnit* unit,
     const std::unordered_map<std::string_view, const RtlirModule*>& inst_type,
     const Expr* ma) {
-  if (ma->lhs->kind != ExprKind::kIdentifier) return;
+  if (!CanNameAnInstance(*ma->lhs)) return;
   auto it = inst_type.find(ma->lhs->text);
   if (it == inst_type.end()) return;
   if (ModuleDeclaresMember(it->second, ma->rhs->text)) return;
@@ -331,7 +329,7 @@ struct InstanceSelectWalk {
 void Elaborator::CheckHierRefUndeclaredMember(
     const std::unordered_map<std::string_view, const RtlirModule*>& inst_type,
     const Expr* ma) {
-  if (ma->lhs->kind != ExprKind::kIdentifier) return;
+  if (!CanNameAnInstance(*ma->lhs)) return;
   auto it = inst_type.find(ma->lhs->text);
   if (it == inst_type.end()) return;
   if (!ChildDeclAllowsMemberCheck(FindModule(it->second->name))) return;

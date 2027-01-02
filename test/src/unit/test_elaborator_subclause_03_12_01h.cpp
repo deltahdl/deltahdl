@@ -210,4 +210,22 @@ TEST(CompilationUnitDirectives, AReportStandsAtTheLineOfTheOriginalSource) {
   EXPECT_EQ(kAt.line, 5u);
 }
 
+TEST(UnitPrefixPastANearerName, LeavesTheInstancesMissingItemReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; logic b; } two;
+two s;
+module low;
+  logic b;
+endmodule
+module t;
+  low s();
+  initial s.a = $unit::s.a;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'a' is not declared in module 'low'", 8, "23.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

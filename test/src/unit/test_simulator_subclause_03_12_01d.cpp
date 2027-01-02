@@ -345,4 +345,42 @@ TEST(UnitTypedefBesideAModuleTypedef, AUnitVariableTakesTheUnitsTypedef) {
             "6\n");
 }
 
+TEST(UnitPrefixPastANearerName, ReadsAndWritesAMemberBesideAnInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+two s = 2;
+module low;
+  logic b = 0;
+endmodule
+module t;
+  low s();
+  initial begin
+    #1 $write("%b %b ", $unit::s.a, s.b);
+    $unit::s.a = 0;
+    $unit::s.b = 1;
+    $display("%b", $unit::s);
+  end
+endmodule
+)",
+                       f),
+            "1 0 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(UnitPrefixPastANearerName, ReadsAMemberBesideAGenerateBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+two g = 2;
+module t;
+  if (1) begin : g
+    logic b = 0;
+  end
+  initial #1 $display("%b %b", $unit::g.a, g.b);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
