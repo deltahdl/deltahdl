@@ -121,7 +121,7 @@ struct Expr {
   bool names_outer_type = false;
   bool sized_per_instance = false;
   int enclosing_scope_depth = -1;
-  const ModuleItem* outer_let = nullptr;
+  const ModuleItem* bound_let = nullptr;
 };
 
 inline constexpr std::string_view kEnclosingScopeMarker = "$enclosing";

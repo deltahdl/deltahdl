@@ -270,4 +270,53 @@ endmodule
                "5\n");
 }
 
+TEST(NameBoundToALet, MeansTheLetOfItsOwnGenerateBlock) {
+  ExpectOutput(R"(module t;
+  int x, y;
+  if (1) begin : a
+    let l = 5;
+    initial x = l;
+  end
+  if (1) begin : b
+    let l = 6;
+    initial y = l;
+  end
+  initial #1 $display("%0d %0d", x, y);
+endmodule
+)",
+               "5 6\n");
+}
+
+TEST(NameBoundToALet, MeansTheLetOfItsOwnGenerateBlockWithAnArgument) {
+  ExpectOutput(R"(module t;
+  int x, y;
+  if (1) begin : a
+    let f(v) = v + 1;
+    initial x = f(10);
+  end
+  if (1) begin : b
+    let f(v) = v + 2;
+    initial y = f(10);
+  end
+  initial #1 $display("%0d %0d", x, y);
+endmodule
+)",
+               "11 12\n");
+}
+
+TEST(NameBoundToALet, MeansTheLetOfTheModuleOutsideABlockWithItsOwn) {
+  ExpectOutput(R"(module t;
+  int x, y;
+  let l = 5;
+  if (1) begin : a
+    let l = 6;
+    initial x = l;
+  end
+  initial y = l;
+  initial #1 $display("%0d %0d", x, y);
+endmodule
+)",
+               "6 5\n");
+}
+
 }  // namespace

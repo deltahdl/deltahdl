@@ -612,8 +612,8 @@ void Lowerer::LowerTopModules(const std::vector<RtlirModule*>& tops) {
 }
 
 static std::string SpellingByItsScope(const Expr& name) {
-  if (name.outer_let == nullptr) return IdentifierLookupKey(&name);
-  return std::format("{}let {}", kStorageKeyMark, name.outer_let->name);
+  if (name.bound_let == nullptr) return IdentifierLookupKey(&name);
+  return std::format("{}let {}", kStorageKeyMark, name.bound_let->name);
 }
 
 static bool SpellWithItsScope(Expr* name, Arena& arena) {

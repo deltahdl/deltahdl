@@ -76,7 +76,6 @@ struct OuterBoundRef {
   std::string_view origin;
   int enclosing_scope_depth = -1;
   bool names_a_type = false;
-  const ModuleItem* let = nullptr;
 };
 
 using OuterBoundRefs =
@@ -165,7 +164,6 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
       b.ref->scope_prefix = b.origin;
     }
     b.ref->names_outer_type = b.names_a_type;
-    b.ref->outer_let = b.let;
     if (!b.names_a_type) ctx.names_bound_outward.push_back(b.ref);
   }
   ctx.outer_bound.erase(bound);
@@ -243,17 +241,17 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
 }
 
 void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
+  if (!e->scope_prefix.empty()) return;
   const std::string_view kName = DeclaredNameOf(e->text);
   const auto kLet = binder.lets.find(kName);
-  const bool kNamesALet = kLet != binder.lets.end();
-  if ((binder.is_frame && !kNamesALet) || !e->scope_prefix.empty()) return;
+  if (kLet != binder.lets.end()) e->bound_let = kLet->second;
+  if (binder.is_frame && e->bound_let == nullptr) return;
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[kName].push_back(
         {.ref = e,
          .origin = {},
          .enclosing_scope_depth = binder.is_frame ? -1 : binder.generate_depth,
-         .names_a_type = binder.type_names.contains(kName),
-         .let = kNamesALet ? kLet->second : nullptr});
+         .names_a_type = binder.type_names.contains(kName)});
   }
 }
 

@@ -309,7 +309,10 @@ static bool TryDispatchModeMethod(const Expr* expr, SimContext& ctx,
   return TryEvalObjectRandMode(expr, ctx, arena, out);
 }
 
-ModuleItem* FindCalledLet(const Expr* expr, SimContext& ctx, Arena& arena) {
+const ModuleItem* FindCalledLet(const Expr* expr, SimContext& ctx,
+                                Arena& arena) {
+  if (expr->lhs != nullptr && expr->lhs->bound_let != nullptr)
+    return expr->lhs->bound_let;
   if (expr->callee.empty() && IsPackageScopedCall(expr))
     return ctx.FindLetDecl(ScopedClassKey(expr->lhs, arena));
   return FindVisibleLet(ctx, expr->callee);
@@ -337,7 +340,7 @@ static bool TryDispatchMethodOrLet(const Expr* expr, SimContext& ctx,
   if (TryEvalClassScopeCall(expr, ctx, arena, out)) return true;
   if (TryEvalEnclosingStaticCall(expr, ctx, arena, out)) return true;
   if (TryEvalEnclosingInstanceCall(expr, ctx, arena, out)) return true;
-  if (auto* let_decl = FindCalledLet(expr, ctx, arena)) {
+  if (const auto* let_decl = FindCalledLet(expr, ctx, arena)) {
     out = EvalLetExpansion(let_decl, expr, ctx, arena, CallContextWidth());
     return true;
   }
