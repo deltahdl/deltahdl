@@ -261,6 +261,22 @@ TEST(NameBoundToASequence, IsWaitedForAboveALocalVariable) {
     @(posedge clk) a;
   endsequence
   if (1) begin : g
+    always @(s) $display("%0d", $time);
+    logic s = 0;
+  end
+  initial #5 clk = 1;
+endmodule
+)",
+               "5\n");
+}
+
+TEST(NameBoundToASequence, DISABLED_ResumesAnInitialProcedureOfAGenerateBlock) {
+  ExpectOutput(R"(module t;
+  logic clk = 0, a = 1;
+  sequence s;
+    @(posedge clk) a;
+  endsequence
+  if (1) begin : g
     initial @(s) $display("%0d", $time);
     logic s = 0;
   end

@@ -949,4 +949,21 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(EventControlAboveALocalVariable, MayNameASequenceOfTheModule) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic clk, a;
+  sequence s;
+    @(posedge clk) a;
+  endsequence
+  if (1) begin : g
+    initial @(s) $display("end");
+    logic s;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace
