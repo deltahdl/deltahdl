@@ -67,13 +67,6 @@ static std::vector<std::optional<Logic4Vec>> EvalGivenLetActuals(
   return given;
 }
 
-static Logic4Vec EvalLetDefault(const FunctionArg& formal, SimContext& ctx,
-                                Arena& arena) {
-  return formal.default_value != nullptr
-             ? EvalExpr(formal.default_value, ctx, arena)
-             : MakeLogic4Vec(arena, 32);
-}
-
 static bool IsLetFormalTwoState(DataTypeKind kind) {
   switch (kind) {
     case DataTypeKind::kBit:
@@ -118,8 +111,9 @@ static std::vector<Logic4Vec> ValuesOfLetFormals(
   std::vector<const DataType*> types = LetFormalTypes(formals);
   for (size_t i = 0; i < formals.size(); ++i) {
     const std::optional<Logic4Vec>& actual = given[i];
-    Logic4Vec val =
-        actual.has_value() ? *actual : EvalLetDefault(formals[i], ctx, arena);
+    Logic4Vec val = actual.has_value()
+                        ? *actual
+                        : EvalExpr(formals[i].default_value, ctx, arena);
     if (types[i] != nullptr) {
       val = ResizeLetActualToFormal(val, *types[i], ctx, arena);
     }
