@@ -499,7 +499,7 @@ module t;
   c_t #(type(m[1] + m[0])) f = new;
   initial begin
     a.u = b.u;
-    four.u = c.u;
+    two.u = c.u;
     stwo.u = d.u;
     sfour.u = e.u;
     two.u = f.u;
