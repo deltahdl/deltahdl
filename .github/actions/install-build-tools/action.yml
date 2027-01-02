@@ -1,0 +1,47 @@
+---
+description: >-
+  Install what builds deltahdl with Clang on the runner's own platform: on
+  Linux the newest LLVM release, ccache and Ninja, and on macOS the newest
+  stable Xcode of the image, whose clang is the one a user of macOS has,
+  ccache, Ninja and zstd.
+inputs:
+  llvm-major:
+    default: ''
+    description: >-
+      The LLVM major version to install on Linux. Left empty, the newest
+      stable one is discovered. A job that goes on with the build tree of
+      another passes that job's, so that both compile with one compiler.
+    required: false
+name: Install build tools
+outputs:
+  llvm-major:
+    description: The LLVM major version installed, empty on macOS.
+    value: ${{ steps.llvm.outputs.major }}
+runs:
+  steps:
+    - id: llvm
+      if: runner.os == 'Linux'
+      name: Install LLVM
+      uses: ./.github/actions/install-llvm
+      with:
+        major: ${{ inputs.llvm-major }}
+        packages: clang-@MAJOR@ lld-@MAJOR@
+    - if: runner.os == 'Linux'
+      name: Install ccache and Ninja
+      uses: ./.github/actions/install-homebrew-formulae
+      with:
+        formulae: ccache ninja
+    - if: runner.os == 'macOS'
+      name: Select the newest stable Xcode on the image
+      run: |
+        xcode=$(ls -d /Applications/Xcode_*.app |
+          grep -E '/Xcode_[0-9.]+[.]app$' | sort -V | tail -1)
+        sudo xcode-select --switch "$xcode"
+        xcodebuild -version
+        clang --version
+      shell: bash
+    - if: runner.os == 'macOS'
+      name: Install ccache, Ninja and zstd
+      run: brew install ccache ninja zstd
+      shell: bash
+  using: composite

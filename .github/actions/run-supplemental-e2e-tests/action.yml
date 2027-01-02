@@ -1,0 +1,34 @@
+---
+description: >-
+  Run the supplemental end-to-end tests on build/src/deltahdl, split over the
+  runner's cores minus one. On Linux the program is run once more with too
+  little address space for the simulation thread's stack, which macOS has no
+  limit to ask for.
+name: Run supplemental e2e tests
+runs:
+  steps:
+    - name: Supplemental E2E tests
+      run: |
+        shards=$(( $(getconf _NPROCESSORS_ONLN) - 1 ))
+        export shards
+        status=0
+        seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
+          PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
+            --shard "$1/$shards" \
+            > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
+        cat "$RUNNER_TEMP"/e2e-*.log
+        exit "$status"
+      shell: bash
+    - if: runner.os == 'Linux'
+      name: Supplemental E2E test with no room for the simulation thread's stack
+      run: |
+        status=0
+        actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1) || status=$?
+        printf '%s\nexit status %s\n' "$actual" "$status"
+        report='error: cannot run the simulation on a stack of 1073741824 bytes: '
+        if [ "$status" -ne 1 ] || [ "${actual#"$report"}" = "$actual" ] || [ "$(wc -l <<< "$actual")" -ne 1 ]; then
+          echo "::error::expected exit status 1 and one line opening with '$report'"
+          exit 1
+        fi
+      shell: bash
+  using: composite

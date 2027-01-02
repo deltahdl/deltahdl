@@ -1,0 +1,115 @@
+---
+description: >-
+  Build one shard of the unit or the integration test programs on the build
+  tree compile-simulator uploaded for the platform, and run their cases. A
+  program of this build holds its own copy of the simulator, so the job that
+  builds the programs runs them, and none is uploaded. Expects
+  install-build-tools to have run, CCACHE_DIR to be .ccache in the workspace
+  and SHARD_SLICE to be set.
+inputs:
+  platform:
+    description: The platform compile-simulator was given.
+    required: true
+  shard:
+    default: '1'
+    description: Which of the shards to take, counted from 1.
+    required: false
+  shards:
+    default: '1'
+    description: How many shards share the tier's programs.
+    required: false
+  tier:
+    description: Which tests to build and run, unit or integration.
+    required: true
+name: Test tier
+runs:
+  steps:
+    - id: ccache
+      name: Restore ccache
+      uses: actions/cache/restore@v6
+      with:
+        key: >-
+          ccache-build-${{ inputs.platform }}-${{ inputs.tier }}-tests-shard-${{
+          inputs.shard }}-${{
+          hashFiles('**/CMakeLists.txt') }}-${{
+          github.sha }}
+        path: .ccache
+        restore-keys: |
+          ccache-build-${{ inputs.platform }}-${{ inputs.tier }}-tests-shard-${{ inputs.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+          ccache-build-${{ inputs.platform }}-${{ inputs.tier }}-tests-shard-${{ inputs.shard }}-
+    - name: Reset ccache statistics
+      run: |
+        ccache --zero-stats
+        date +%s > "$RUNNER_TEMP/ccache-epoch"
+      shell: bash
+    - name: Download the build tree
+      uses: actions/download-artifact@v8
+      with:
+        name: build-${{ inputs.platform }}
+        path: .
+    - name: Unpack the build tree
+      run: |
+        mkdir -p build
+        zstd -dc build.tar.zst | tar -C build -xf -
+        rm build.tar.zst
+      shell: bash
+    - name: Stamp the sources as older than the build tree
+      run: |
+        find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+          -prune -o -print0 |
+          xargs -0 touch -t 200101010000
+      shell: bash
+    - env:
+        SHARD: ${{ inputs.shard }}
+        SHARDS: ${{ inputs.shards }}
+        TIER: ${{ inputs.tier }}
+      name: Build the shard's test programs
+      run: |
+        prefix=''
+        if [ "$TIER" = integration ]; then prefix=integration_; fi
+        sed -n "s/^add_${TIER}_test(\([^)]*\)).*/\1/p" \
+          "test/src/${TIER}/CMakeLists.txt" \
+          | awk -v n="$SHARDS" -v s="$SHARD" "$SHARD_SLICE" \
+          | sed "s/^/${prefix}/" > "$RUNNER_TEMP/programs"
+        wc -l < "$RUNNER_TEMP/programs"
+        if [ ! -s "$RUNNER_TEMP/programs" ]; then
+          echo "::error::shard ${SHARD} holds no program" \
+            "test/src/${TIER}/CMakeLists.txt adds"
+          exit 1
+        fi
+        cmake --build build \
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))" \
+          --target $(cat "$RUNNER_TEMP/programs")
+      shell: bash
+    - if: always()
+      name: Report free space after the build
+      run: df -h /
+      shell: bash
+    - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
+      name: Evict what the build did not use
+      run: |
+        age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+        echo "Evicting entries unused for the last ${age} seconds"
+        ccache --evict-older-than "${age}s"
+      shell: bash
+    - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+      name: Report ccache statistics
+      run: |
+        ccache -s
+        du -sk "$CCACHE_DIR"
+      shell: bash
+    - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+      name: Save ccache
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
+        path: .ccache
+    - env:
+        TIER: ${{ inputs.tier }}
+      name: Run the shard's test programs
+      run: >-
+        ctest --test-dir "build/test/src/${TIER}" --verbose --timeout 60
+        --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))"
+        --exclude-regex '_NOT_BUILT' --no-tests=error
+      shell: bash
+  using: composite

@@ -1899,6 +1899,46 @@ jobs:
             ${{ steps.ccache.outputs.cache-primary-key }}.${{
             github.run_id }}.${{ github.run_attempt }}
           path: .ccache-integration-tests
+  build-macos-arm64-clang:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    needs: cache-googletest
+    outputs:
+      llvm-major: ${{ steps.tools.outputs.llvm-major }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: tools
+        name: Install the build tools
+        uses: ./.github/actions/install-build-tools
+      - name: Build the library and the simulator
+        uses: ./.github/actions/compile-simulator
+        with:
+          googletest-sha256: ${{ needs.cache-googletest.outputs.archive-sha256 }}
+          googletest-tag: ${{ needs.cache-googletest.outputs.tag }}
+          platform: macos-arm64-clang
+  build-ubuntu-x86-64-clang:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    needs: cache-googletest
+    outputs:
+      llvm-major: ${{ steps.tools.outputs.llvm-major }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: tools
+        name: Install the build tools
+        uses: ./.github/actions/install-build-tools
+      - name: Build the library and the simulator
+        uses: ./.github/actions/compile-simulator
+        with:
+          googletest-sha256: ${{ needs.cache-googletest.outputs.archive-sha256 }}
+          googletest-tag: ${{ needs.cache-googletest.outputs.tag }}
+          platform: ubuntu-x86-64-clang
   build-unit-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -2054,7 +2094,7 @@ jobs:
         name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
   cache-sv-tests:
-    needs: assert-coverage-integration-tests
+    needs: *ungated-jobs
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -3396,6 +3436,46 @@ jobs:
             ${{ runner.temp }}/select/keys
             ${{ runner.temp }}/select/todo/compile_commands.json
           retention-days: 1
+  integration-test-macos-arm64-clang:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    needs:
+      - build-macos-arm64-clang
+      - unit-test-macos-arm64-clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the build tools
+        uses: ./.github/actions/install-build-tools
+        with:
+          llvm-major: ${{ needs.build-macos-arm64-clang.outputs.llvm-major }}
+      - name: Build and run the integration tests
+        uses: ./.github/actions/test-tier
+        with:
+          platform: macos-arm64-clang
+          tier: integration
+  integration-test-ubuntu-x86-64-clang:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    needs:
+      - build-ubuntu-x86-64-clang
+      - unit-test-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the build tools
+        uses: ./.github/actions/install-build-tools
+        with:
+          llvm-major: ${{ needs.build-ubuntu-x86-64-clang.outputs.llvm-major }}
+      - name: Build and run the integration tests
+        uses: ./.github/actions/test-tier
+        with:
+          platform: ubuntu-x86-64-clang
+          tier: integration
   link-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -3897,15 +3977,21 @@ jobs:
       - assert-cpp-definition-is-used-in-src-scan
       - assert-cpp-definition-is-used-in-src-verdict
       - build-integration-tests-for-coverage-cache
+      - build-macos-arm64-clang
+      - build-ubuntu-x86-64-clang
       - build-unit-tests-for-coverage
       - clang-include-cleaner-headers-cache
       - clang-include-cleaner-headers-scan
       - compile-libdeltahdl-for-coverage-testing-cache
       - determine-testing-tier-of-source-code-cache
+      - integration-test-macos-arm64-clang
+      - integration-test-ubuntu-x86-64-clang
       - lint-src-with-clang-tidy-cache
       - lint-src-with-clang-tidy-scan
       - lint-tests-with-clang-tidy-cache
       - lint-tests-with-clang-tidy-scan
+      - unit-test-macos-arm64-clang
+      - unit-test-ubuntu-x86-64-clang
     permissions:
       actions: write
       contents: read
@@ -4137,27 +4223,8 @@ jobs:
         uses: ./.github/actions/seed-profile-pools
         with:
           images: build/src/deltahdl
-      - name: Supplemental E2E tests
-        run: |
-          shards=$(( $(nproc) - 1 ))
-          export shards
-          status=0
-          seq 0 $(( shards - 1 )) | xargs -P "$shards" -n 1 bash -c '
-            PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests \
-              --shard "$1/$shards" \
-              > "$RUNNER_TEMP/e2e-$1.log" 2>&1' run-e2e-shard || status=$?
-          cat "$RUNNER_TEMP"/e2e-*.log
-          exit "$status"
-      - name: Supplemental E2E test with no room for the simulation thread's stack
-        run: |
-          status=0
-          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1) || status=$?
-          printf '%s\nexit status %s\n' "$actual" "$status"
-          report='error: cannot run the simulation on a stack of 1073741824 bytes: '
-          if [ "$status" -ne 1 ] || [ "${actual#"$report"}" = "$actual" ] || [ "$(wc -l <<< "$actual")" -ne 1 ]; then
-            echo "::error::expected exit status 1 and one line opening with '$report'"
-            exit 1
-          fi
+      - name: Run the supplemental E2E tests
+        uses: ./.github/actions/run-supplemental-e2e-tests
       - name: Upload profraw
         uses: actions/upload-artifact@v7
         with:
@@ -4204,6 +4271,60 @@ jobs:
           name: profraw-sv-tests
           path: profraw/
           retention-days: 1
+  run-sv-tests-macos-arm64-clang:
+    needs:
+      - cache-sv-tests
+      - integration-test-macos-arm64-clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v6
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download the simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: simulator-macos-arm64-clang
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-sv-tests-ubuntu-x86-64-clang:
+    needs:
+      - cache-sv-tests
+      - integration-test-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v6
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download the simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: simulator-ubuntu-x86-64-clang
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -4295,6 +4416,44 @@ jobs:
       - if: github.event_name == 'push'
         name: Summarize pushed commits
         uses: ./.github/actions/summarize-commits
+  supplemental-e2e-test-macos-arm64-clang:
+    needs: integration-test-macos-arm64-clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Download the simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: simulator-macos-arm64-clang
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run the supplemental E2E tests
+        uses: ./.github/actions/run-supplemental-e2e-tests
+  supplemental-e2e-test-ubuntu-x86-64-clang:
+    needs: integration-test-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Download the simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: simulator-ubuntu-x86-64-clang
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run the supplemental E2E tests
+        uses: ./.github/actions/run-supplemental-e2e-tests
   test-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
@@ -4484,6 +4643,83 @@ jobs:
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-sv-tests-key }}
           sources: scripts/run_sv_tests
           tests: test/scripts/run_sv_tests
+  unit-test-macos-arm64-clang:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    name: unit-test-macos-arm64-clang-shard-${{ matrix.shard }}
+    needs: build-macos-arm64-clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the build tools
+        uses: ./.github/actions/install-build-tools
+        with:
+          llvm-major: ${{ needs.build-macos-arm64-clang.outputs.llvm-major }}
+      - name: Build and run the shard's unit tests
+        uses: ./.github/actions/test-tier
+        with:
+          platform: macos-arm64-clang
+          shard: ${{ matrix.shard }}
+          shards: ${{ strategy.job-total }}
+          tier: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+  unit-test-ubuntu-x86-64-clang:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    name: unit-test-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
+    needs: build-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the build tools
+        uses: ./.github/actions/install-build-tools
+        with:
+          llvm-major: ${{ needs.build-ubuntu-x86-64-clang.outputs.llvm-major }}
+      - name: Build and run the shard's unit tests
+        uses: ./.github/actions/test-tier
+        with:
+          platform: ubuntu-x86-64-clang
+          shard: ${{ matrix.shard }}
+          shards: ${{ strategy.job-total }}
+          tier: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
   yamllint:
     runs-on: ubuntu-latest
     steps:

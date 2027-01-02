@@ -1,0 +1,101 @@
+---
+description: >-
+  Build deltahdl as people run it, optimized and in one file, together with
+  what every test program links, and upload two artifacts: the build tree, as
+  build-PLATFORM, for test-tier to go on with, and the program alone, as
+  simulator-PLATFORM. Expects install-build-tools to have run and CCACHE_DIR to
+  be .ccache in the workspace.
+inputs:
+  googletest-sha256:
+    description: The SHA256 the cache-googletest job measured.
+    required: true
+  googletest-tag:
+    description: The googletest release tag the cache-googletest job resolved.
+    required: true
+  platform:
+    description: >-
+      The operating system, instruction set and compiler, as the names of the
+      platform's jobs give them.
+    required: true
+name: Compile simulator
+runs:
+  steps:
+    - id: ccache
+      name: Restore ccache
+      uses: actions/cache/restore@v6
+      with:
+        key: >-
+          ccache-build-${{ inputs.platform }}-library-${{
+          hashFiles('**/CMakeLists.txt') }}-${{
+          github.sha }}
+        path: .ccache
+        restore-keys: |
+          ccache-build-${{ inputs.platform }}-library-${{ hashFiles('**/CMakeLists.txt') }}-
+          ccache-build-${{ inputs.platform }}-library-
+    - name: Reset ccache statistics
+      run: |
+        ccache --zero-stats
+        date +%s > "$RUNNER_TEMP/ccache-epoch"
+      shell: bash
+    - name: Fetch googletest
+      uses: ./.github/actions/fetch-googletest
+      with:
+        sha256: ${{ inputs.googletest-sha256 }}
+        tag: ${{ inputs.googletest-tag }}
+    - name: Build
+      run: |
+        linker=''
+        if [ "$RUNNER_OS" = Linux ]; then linker=-DCMAKE_LINKER_TYPE=LLD; fi
+        cmake -B build -G Ninja \
+          -DCMAKE_CXX_COMPILER=clang++ \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_C_COMPILER=clang \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_BUILD_TYPE=Release \
+          ${linker}
+        cmake --build build \
+          --parallel "$(( $(getconf _NPROCESSORS_ONLN) - 1 ))" \
+          --target deltahdl gtest test_case_markers
+        ls -l build/src/deltahdl
+      shell: bash
+    - name: Report free space after the build
+      run: df -h /
+      shell: bash
+    - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
+      name: Evict what the build did not use
+      run: |
+        age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+        echo "Evicting entries unused for the last ${age} seconds"
+        ccache --evict-older-than "${age}s"
+      shell: bash
+    - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+      name: Report ccache statistics
+      run: |
+        ccache -s
+        du -sk "$CCACHE_DIR"
+      shell: bash
+    - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+      name: Save ccache
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
+        path: .ccache
+    - name: Pack the build tree
+      run: tar -C build -cf - . | zstd -T0 -o build.tar.zst
+      shell: bash
+    - name: Upload the build tree
+      uses: actions/upload-artifact@v7
+      with:
+        compression-level: 0
+        if-no-files-found: error
+        name: build-${{ inputs.platform }}
+        path: build.tar.zst
+        retention-days: 1
+    - name: Upload the simulator
+      uses: actions/upload-artifact@v7
+      with:
+        if-no-files-found: error
+        name: simulator-${{ inputs.platform }}
+        path: build/src/deltahdl
+        retention-days: 1
+  using: composite
