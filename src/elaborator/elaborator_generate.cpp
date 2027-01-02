@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "elaborator/assertion_rules.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/disable_iff_resolution.h"
 #include "elaborator/elaborator.h"
@@ -186,6 +187,7 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
   size_t first_var = mod->variables.size();
   ElaborateItem(item, mod);
   ValidateGeneratedItem(item, *mod);
+  MarkSequenceEventsOfProcedures(*mod, first_proc, property_registry_);
   bool is_subroutine = item->kind == ModuleItemKind::kFunctionDecl ||
                        item->kind == ModuleItemKind::kTaskDecl;
   if (is_subroutine && item->method_class.empty()) {

@@ -16,7 +16,9 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
+#include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/sequence_bound_actuals.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
@@ -137,6 +139,29 @@ static void MarkSequenceClockEvents(
     if (ev.signal->kind == ExprKind::kIdentifier &&
         seq_names.count(ev.signal->text) != 0) {
       ev.is_sequence_event = true;
+    }
+  }
+}
+
+static bool IsSequenceOutsideGenerateBlocks(const RtlirModule& mod,
+                                            const ModuleItem* decl) {
+  return std::ranges::find(mod.sequence_decls, decl) !=
+             mod.sequence_decls.end() &&
+         std::ranges::any_of(mod.assertion_item_decls,
+                             [decl](const RtlirAssertionItemDecl& own) {
+                               return own.item == decl &&
+                                      own.gen_block_path.empty();
+                             });
+}
+
+void MarkSequenceEventsOfProcedures(RtlirModule& mod, size_t first,
+                                    const PropertyRegistry& registry) {
+  for (size_t i = first; i < mod.processes.size(); ++i) {
+    if (mod.processes[i].is_concurrent_clocked) continue;
+    for (EventExpr& ev : mod.processes[i].sensitivity) {
+      ev.is_sequence_event =
+          ev.signal->kind == ExprKind::kIdentifier &&
+          IsSequenceOutsideGenerateBlocks(mod, registry.FindVisible(ev.signal));
     }
   }
 }

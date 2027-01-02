@@ -42,4 +42,7 @@ void ValidateAssertionContextRules(const ModuleDecl* decl,
 
 void ValidateLocalVariableFlow(const ModuleDecl* decl, DiagEngine& diag);
 
+void MarkSequenceEventsOfProcedures(RtlirModule& mod, size_t first,
+                                    const PropertyRegistry& registry);
+
 }  // namespace delta

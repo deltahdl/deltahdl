@@ -87,4 +87,21 @@ TEST(SequenceEventElaboration, AnArgumentIsJudgedByTheVariableItNames) {
   }
 }
 
+TEST(SequenceEventElaboration, AnAlwaysProcedureMayNameItsBlocksSequence) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic clk, a;
+  int n;
+  if (1) begin : g
+    sequence s;
+      @(posedge clk) a;
+    endsequence
+    always @(s) n = n + 1;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

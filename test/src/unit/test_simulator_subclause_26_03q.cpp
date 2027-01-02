@@ -270,6 +270,23 @@ endmodule
                "5\n");
 }
 
+TEST(NameBoundToASequence, GivesWayToAVariableAboveTheEventControl) {
+  ExpectOutput(R"(module t;
+  logic clk = 0, a = 1;
+  sequence s;
+    @(posedge clk) a;
+  endsequence
+  if (1) begin : g
+    logic s = 0;
+    always @(s) $display("%0d", $time);
+    initial #7 s = 1;
+  end
+  initial #5 clk = 1;
+endmodule
+)",
+               "7\n");
+}
+
 TEST(NameBoundToASequence, DISABLED_ResumesAnInitialProcedureOfAGenerateBlock) {
   ExpectOutput(R"(module t;
   logic clk = 0, a = 1;
