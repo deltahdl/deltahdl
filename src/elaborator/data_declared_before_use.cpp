@@ -46,6 +46,18 @@ Declarations DataDeclarationsOf(const std::vector<ModuleItem*>& items) {
   return found;
 }
 
+using EventSignals = std::unordered_set<const Expr*>;
+
+void AddEventSignals(const std::vector<EventExpr>& events, EventSignals& out) {
+  for (const EventExpr& ev : events) out.insert(ev.signal);
+}
+
+void CollectEventSignals(const Stmt* s, EventSignals& out) {
+  if (s == nullptr) return;
+  AddEventSignals(s->events, out);
+  ForEachChildStmt(s, [&](Stmt* const& sub) { CollectEventSignals(sub, out); });
+}
+
 void AddEnumConstants(const DataType& type, SourceLoc loc, Declarations& out) {
   ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
     for (const EnumMember& member : enumeration.enum_members)
@@ -389,7 +401,15 @@ class UseBeforeDeclaration {
     const std::vector<Stmt*> kStatements = StatementsOf(item);
     CollectBodyUses(kStatements, {}, uses);
     if (kIsSubroutine) CollectSubroutineUses(item, uses);
-    for (const Expr* use : uses) Use(*use);
+    EventSignals signals;
+    AddEventSignals(item.sensitivity, signals);
+    for (const Stmt* s : kStatements) CollectEventSignals(s, signals);
+    for (const Stmt* s : item.func_body_stmts) CollectEventSignals(s, signals);
+    for (const Expr* use : uses) {
+      AssertionRead read = ReadOf(*use);
+      read.may_name_sequence = signals.contains(use);
+      Use(read);
+    }
     for (const AssertionRead& read : AssertionReadsOfItem(item, kStatements))
       Use(read);
     for (const Stmt* s : kStatements) Procedure(s, {});
