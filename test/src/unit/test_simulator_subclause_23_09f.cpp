@@ -499,4 +499,72 @@ endmodule
                "block 64 8\nabove 64 8 64 longint\nown 3 4\n");
 }
 
+TEST(NameLikeThatOfABlocksMember, DISABLED_AVariableOfTheModuleIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  int g_x = 5;
+  if (1) begin : g
+    int x = 6;
+    initial $display("%0d %0d", x, g_x);
+  end
+endmodule
+)",
+                       f),
+            "6 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NameLikeThatOfABlocksMember,
+     DISABLED_AVariableBesideALoopsBlockIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  int g_0_x = 5;
+  for (genvar k = 0; k < 1; k++) begin : g
+    int x = 6;
+    initial $display("%0d %0d", x, g_0_x);
+  end
+endmodule
+)",
+                       f),
+            "6 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NameLikeThatOfABlocksMember, DISABLED_AFunctionOfTheModuleIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  function int h_f();
+    return 1;
+  endfunction
+  if (1) begin : h
+    function int f();
+      return 2;
+    endfunction
+    initial $display("%0d %0d", f(), h_f());
+  end
+endmodule
+)",
+                       f),
+            "2 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NameLikeThatOfABlocksMember, DISABLED_ThatOfAnotherBlocksMemberIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  if (1) begin : a_b
+    int c = 1;
+    initial #1 $display("%0d", c);
+  end
+  if (1) begin : a
+    int b_c = 2;
+    initial #2 $display("%0d", b_c);
+  end
+endmodule
+)",
+                       f),
+            "1\n2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

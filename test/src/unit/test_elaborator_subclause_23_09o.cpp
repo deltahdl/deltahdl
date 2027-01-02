@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include "fixture_elaborator.h"
 #include "helpers_elab_reports.h"
+#include "helpers_reported_error.h"
 
 namespace {
 
@@ -247,6 +249,23 @@ package z;
 endpackage
 )",
                 {{9, "class 'K' declares no type 'w'", "8.23"}});
+}
+
+TEST(NameLikeThatOfABlocksMember,
+     DISABLED_OnlyItsUseBeforeItsDeclarationIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  if (1) begin : g
+    int x = 6;
+    initial #1 $display("%0d %0d", x, g_x);
+  end
+  int g_x = 5;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'g_x' is used before its declaration", 4, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace
