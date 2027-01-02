@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <iosfwd>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -262,6 +263,7 @@ class VpiContext {
   std::vector<VpiHandle> cb_handles_;
   std::unordered_map<std::string_view, VpiObject*> object_map_;
   std::vector<VpiObject*> all_objects_;
+  std::unordered_map<VpiObject*, std::unique_ptr<VpiObject>> open_iterators_;
   Scheduler* scheduler_ = nullptr;
   int sim_time_unit_ = 0;
   std::vector<VpiTimeQueueSlot> time_queue_slots_;

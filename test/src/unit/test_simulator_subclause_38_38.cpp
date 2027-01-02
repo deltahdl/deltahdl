@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <type_traits>
 
 #include "common/arena.h"
@@ -120,6 +121,60 @@ TEST_F(VpiReleaseHandleSim, AnExhaustedIteratorIsFreedWithoutARelease) {
   ASSERT_NE(again, nullptr);
   EXPECT_EQ(VpiObjectOf(vpi_scan(again)), &first_child);
   EXPECT_EQ(vpi_release_handle(again), 1);
+}
+
+std::weak_ptr<bool> HeldBy(vpiHandle iterator) {
+  auto held = std::make_shared<bool>(true);
+  VpiObjectOf(iterator)->put_superseded = held;
+  return held;
+}
+
+TEST_F(VpiReleaseHandleSim, AnIteratorLeftOpenIsFreedWithItsContext) {
+  VpiObject first_child;
+  first_child.type = vpiModule;
+  VpiObject second_child;
+  second_child.type = vpiModule;
+
+  VpiObject scope;
+  scope.type = vpiModule;
+  scope.children = {&first_child, &second_child};
+
+  std::weak_ptr<bool> unread;
+  std::weak_ptr<bool> read_once;
+  {
+    VpiContext context;
+    VpiContextInstallation installed(context);
+    unread = HeldBy(vpi_iterate(vpiModule, VpiHandleOf(&scope)));
+    vpiHandle left = vpi_iterate(vpiModule, VpiHandleOf(&scope));
+    read_once = HeldBy(left);
+    EXPECT_EQ(VpiObjectOf(vpi_scan(left)), &first_child);
+    EXPECT_FALSE(unread.expired());
+    EXPECT_FALSE(read_once.expired());
+  }
+  EXPECT_TRUE(unread.expired());
+  EXPECT_TRUE(read_once.expired());
+}
+
+TEST_F(VpiReleaseHandleSim, AnIteratorIsFreedByItsReleaseOrByItsLastScan) {
+  VpiObject only_child;
+  only_child.type = vpiModule;
+
+  VpiObject scope;
+  scope.type = vpiModule;
+  scope.children = {&only_child};
+
+  vpiHandle released = vpi_iterate(vpiModule, VpiHandleOf(&scope));
+  const std::weak_ptr<bool> kOfReleased = HeldBy(released);
+  EXPECT_FALSE(kOfReleased.expired());
+  EXPECT_EQ(vpi_release_handle(released), 1);
+  EXPECT_TRUE(kOfReleased.expired());
+
+  vpiHandle ended = vpi_iterate(vpiModule, VpiHandleOf(&scope));
+  const std::weak_ptr<bool> kOfEnded = HeldBy(ended);
+  EXPECT_EQ(VpiObjectOf(vpi_scan(ended)), &only_child);
+  EXPECT_FALSE(kOfEnded.expired());
+  EXPECT_EQ(vpi_scan(ended), nullptr);
+  EXPECT_TRUE(kOfEnded.expired());
 }
 
 TEST_F(VpiReleaseHandleSim, AHandleThatIsNeverReleasedStaysValid) {

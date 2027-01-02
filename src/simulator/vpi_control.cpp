@@ -316,7 +316,7 @@ PLI_INT32 VpiContext::ReleaseHandleStatus(VpiHandle handle) {
   if (!HandleValid(handle)) return 0;
 
   if (handle->type == vpiIterator) {
-    delete handle;
+    open_iterators_.erase(handle);
     return 1;
   }
 

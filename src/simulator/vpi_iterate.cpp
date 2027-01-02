@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <memory>
+#include <utility>
 #include <vector>
 
 #include "simulator/sv_vpi_user.h"
@@ -569,7 +571,8 @@ VpiHandle VpiContext::Iterate(int type, VpiHandle ref, int compatibility_mode) {
     return nullptr;
   }
 
-  auto* iter = new VpiObject();
+  auto made = std::make_unique<VpiObject>();
+  VpiObject* iter = made.get();
   iter->type = vpiIterator;
   iter->iter_ref = ref;
   iter->iter_type = type;
@@ -579,10 +582,8 @@ VpiHandle VpiContext::Iterate(int type, VpiHandle ref, int compatibility_mode) {
                           callbacks_};
   DispatchVpiIterate(type, ref, kModes, stores, iter);
 
-  if (iter->children.empty()) {
-    delete iter;
-    return nullptr;
-  }
+  if (iter->children.empty()) return nullptr;
+  open_iterators_.emplace(iter, std::move(made));
   const char* unsupported =
       VpiCompatibilityUnsupportedConstruct(compatibility_mode, iter->children);
   if (unsupported != nullptr) {
@@ -604,7 +605,7 @@ VpiHandle VpiContext::Scan(VpiHandle iterator) {
     return nullptr;
   }
   if (iterator->scan_index >= iterator->children.size()) {
-    delete iterator;
+    open_iterators_.erase(iterator);
     return nullptr;
   }
   return iterator->children[iterator->scan_index++];
