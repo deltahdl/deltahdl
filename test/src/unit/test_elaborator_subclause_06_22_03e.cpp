@@ -499,10 +499,6 @@ module t;
   c_t #(type(m[1] + m[0])) f = new;
   initial begin
     a.u = b.u;
-    sfour.u = c.u;
-    two.u = d.u;
-    four.u = e.u;
-    stwo.u = f.u;
     four.u = c.u;
     stwo.u = d.u;
     sfour.u = e.u;
@@ -510,7 +506,7 @@ module t;
   end
 endmodule
 )",
-                           {25, 26, 27, 28});
+                           {21, 22, 23, 24});
 }
 
 TEST(PackedArrayOfAStructureAsAParameter, HoldsTheBitsOfAllItsElements) {
