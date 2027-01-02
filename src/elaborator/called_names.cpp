@@ -35,7 +35,8 @@ const Expr* CalleeOf(const Expr& expr) {
 bool NamesNoOperand(const Expr& whole, const Expr* part) {
   if (part == CalleeOf(whole)) return !SelectsMember(*part);
   return (whole.kind == ExprKind::kTagged && part == whole.rhs) ||
-         std::ranges::contains(whole.pattern_keys, part);
+         (part->kind == ExprKind::kIdentifier &&
+          std::ranges::contains(whole.pattern_keys, part));
 }
 
 const Expr* ActualGiven(const Expr& call, std::size_t at,

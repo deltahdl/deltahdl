@@ -124,7 +124,7 @@ endmodule
 )",
                   "variable 'v' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  9, "9.2.2.2");
+                  7, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, IsNotLookedUpWhereTheCallIs) {

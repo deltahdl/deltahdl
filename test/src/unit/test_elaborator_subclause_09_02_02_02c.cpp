@@ -136,7 +136,7 @@ endmodule
 )",
                   "variable 'v' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  9, "9.2.2.2");
+                  7, "9.2.2.2");
 }
 
 TEST(FunctionCalledByAlwaysComb, OneOfItsBlockIsNotCalledByTheModulesFunction) {
@@ -168,9 +168,9 @@ module t;
   always_comb p::v = 0;
 endmodule
 )",
-                  "variable 'v' driven by multiple "
+                  "variable 'p.v' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  12, "9.2.2.2");
+                  10, "9.2.2.2");
 }
 
 TEST(FunctionCalledByAlwaysComb, TheModulesStandsBehindOneItsBlockImports) {
@@ -205,9 +205,9 @@ module t;
   always_comb p::v = 0;
 endmodule
 )",
-                  "variable 'v' driven by multiple "
+                  "variable 'p.v' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  12, "9.2.2.2");
+                  10, "9.2.2.2");
 }
 
 TEST(FunctionCalledByAlwaysComb,
@@ -228,7 +228,7 @@ endmodule
 )",
                   "variable 'w' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  12, "9.2.2.2");
+                  9, "9.2.2.2");
 }
 
 TEST(FunctionCalledByAlwaysComb, AWildcardImportAfterTheCallLeavesItTheUnits) {
@@ -733,9 +733,9 @@ module t;
   always_comb p::v = 0;
 endmodule
 )",
-                  "variable 'v' driven by multiple "
+                  "variable 'p.v' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  13, "9.2.2.2");
+                  10, "9.2.2.2");
 }
 
 TEST(LetUsedByAlwaysComb, AVariableStandsBeforeOneOfAPackage) {
@@ -812,7 +812,7 @@ endmodule
 )",
                   "variable 'v' driven by multiple "
                   "always_comb/always_latch/always_ff processes",
-                  9, "9.2.2.2");
+                  6, "9.2.2.2");
 }
 
 TEST(LetUsedByAlwaysComb, OneOfTheUnitWritesWhatItsFunctionDoes) {
