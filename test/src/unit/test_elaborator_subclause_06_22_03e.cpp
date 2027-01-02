@@ -478,4 +478,59 @@ endmodule
                            {10});
 }
 
+TEST(PackedArrayOfAStructureAsAnArgument, HasItsOwnSignAndThatOfItsElements) {
+  ExpectUnlikeStructuresAt(R"(class c_t #(type T = int);
+  typedef struct { T a; } u_t;
+  u_t u;
+endclass
+module t;
+  typedef struct packed signed { logic [1:0] a; } one_t;
+  struct packed signed { logic [1:0] a; } [1:0] n;
+  one_t [1:0] m;
+  c_t #(logic signed [3:0]) sfour = new;
+  c_t #(logic [3:0]) four = new;
+  c_t #(logic signed [1:0]) stwo = new;
+  c_t #(logic [1:0]) two = new;
+  c_t #(type(n)) a = new;
+  c_t #(type(n)) b = new;
+  c_t #(type(n + n)) c = new;
+  c_t #(type(n[1] + n[0])) d = new;
+  c_t #(type(m + m)) e = new;
+  c_t #(type(m[1] + m[0])) f = new;
+  initial begin
+    a.u = b.u;
+    sfour.u = c.u;
+    two.u = d.u;
+    four.u = e.u;
+    stwo.u = f.u;
+    four.u = c.u;
+    stwo.u = d.u;
+    sfour.u = e.u;
+    two.u = f.u;
+  end
+endmodule
+)",
+                           {25, 26, 27, 28});
+}
+
+TEST(PackedArrayOfAStructureAsAParameter, HoldsTheBitsOfAllItsElements) {
+  ExpectUnlikeStructuresAt(
+      R"(class v_t #(parameter struct packed { logic [1:0] a; } [1:0] P = 0);
+  typedef struct { int a; } u_t;
+  u_t u;
+endclass
+module t;
+  v_t #(4'b1001) a = new;
+  v_t #(8'b0001_1001) b = new;
+  v_t #(4'b0001) c = new;
+  initial begin
+    a.u = b.u;
+    b.u = a.u;
+    a.u = c.u;
+  end
+endmodule
+)",
+      {12});
+}
+
 }  // namespace
