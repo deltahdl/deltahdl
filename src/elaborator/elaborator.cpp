@@ -540,6 +540,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   for (auto* top : design->top_modules) WarnUnresolvedDefparams(top);
   ApplyBindDirectives(design->top_modules);
   while (!pending_generates_.empty()) ProcessPendingBatch();
+  JudgeWritersOf(*design);
   RunUnsizedConcatWalks(*design);
 
   JudgeParamValues(*design, diag_);

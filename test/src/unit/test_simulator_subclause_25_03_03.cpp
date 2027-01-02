@@ -144,4 +144,27 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NetBehindAGenericPort, TwoDriversThroughAPortConnectedByAPathAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module sub;
+  bus i();
+endmodule
+module mid(interface b);
+  assign b.o = 1;
+  assign b.o = 0;
+  initial #1 $display("%b", b.o);
+endmodule
+module t;
+  sub s();
+  mid m(s.i);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

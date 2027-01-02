@@ -25,9 +25,11 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/global_clock_assertion_event.h"
 #include "elaborator/part_reads.h"
-#include "elaborator/reached_object.h"
+#include "elaborator/procedure_targets.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
+#include "elaborator/variable_writers.h"
+#include "elaborator/writer_conflicts.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -133,121 +135,24 @@ void AddStaticAssertionProcess(RtlirProcessKind kind, ModuleItem* item,
   mod->processes.push_back(proc);
 }
 
-static size_t PushForHeaderLocals(const Stmt* stmt,
-                                  std::vector<std::string_view>& locals) {
-  if (stmt->kind != StmtKind::kFor) return 0;
-  size_t pushed = 0;
-  for (size_t k = 0; k < stmt->for_inits.size(); ++k) {
-    if (stmt->for_init_types[k].kind == DataTypeKind::kImplicit) continue;
-    locals.push_back(stmt->for_inits[k]->lhs->text);
-    ++pushed;
-  }
-  return pushed;
-}
+using PrefixSet = std::unordered_set<std::string>;
 
-static size_t PushBlockLocals(const Stmt* stmt,
-                              std::vector<std::string_view>& locals) {
-  if (stmt->kind != StmtKind::kBlock && stmt->kind != StmtKind::kFork) return 0;
-  size_t pushed = 0;
-  for (const auto* item : stmt->stmts) {
-    if (item->kind != StmtKind::kVarDecl) continue;
-    locals.push_back(item->var_name);
-    ++pushed;
-  }
-  return pushed;
-}
-
-static bool IsDeclaredLocal(std::string_view prefix,
-                            const std::vector<std::string_view>& locals) {
-  std::string_view base = prefix.substr(0, prefix.find_first_of(".["));
-  return std::ranges::find(locals, base) != locals.end();
-}
-
-using DriverPrefixer = std::function<std::string(const Expr*)>;
-
-static void CollectLhsPrefixesInScope(const Stmt* stmt,
-                                      std::unordered_set<std::string>& out,
-                                      const DriverPrefixer& prefix_of,
-                                      std::vector<std::string_view>& locals) {
-  if (!stmt) return;
-  if (stmt->kind == StmtKind::kBlockingAssign ||
-      stmt->kind == StmtKind::kNonblockingAssign ||
-      stmt->kind == StmtKind::kAssign) {
-    std::string prefix = prefix_of(stmt->lhs);
-    if (!prefix.empty() && !IsDeclaredLocal(prefix, locals))
-      out.insert(std::move(prefix));
-  }
-  size_t pushed = PushForHeaderLocals(stmt, locals);
-  pushed += PushBlockLocals(stmt, locals);
-  ForEachChildStmt(stmt, [&](Stmt* const& sub) {
-    CollectLhsPrefixesInScope(sub, out, prefix_of, locals);
-  });
-  locals.resize(locals.size() - pushed);
-}
-
-static void CollectStmtLhsPrefixes(const Stmt* stmt,
-                                   std::unordered_set<std::string>& out,
+static void CollectStmtLhsPrefixes(const Stmt* stmt, PrefixSet& out,
                                    const DriverPrefixer& prefix_of) {
-  std::vector<std::string_view> locals;
-  CollectLhsPrefixesInScope(stmt, out, prefix_of, locals);
-}
-
-static void CollectCallNamesExpr(const Expr* expr,
-                                 std::unordered_set<std::string_view>& out) {
-  if (!expr) return;
-  if (expr->kind == ExprKind::kCall && !expr->callee.empty())
-    out.insert(expr->callee);
-  ForEachExprChild(
-      expr, [&](const Expr* child) { CollectCallNamesExpr(child, out); });
-}
-
-static void CollectCallNamesStmt(const Stmt* stmt,
-                                 std::unordered_set<std::string_view>& out) {
-  if (!stmt) return;
-  ForEachChildExpr(stmt, [&](Expr* const& e) { CollectCallNamesExpr(e, out); });
-  ForEachChildStmt(stmt,
-                   [&](Stmt* const& sub) { CollectCallNamesStmt(sub, out); });
-}
-
-static std::vector<std::string_view> FunctionOwnNames(const ModuleItem& func) {
-  std::vector<std::string_view> names{func.name};
-  for (const FunctionArg& arg : func.func_args) names.push_back(arg.name);
-  for (const Stmt* s : func.func_body_stmts) {
-    if (s->kind == StmtKind::kVarDecl) names.push_back(s->var_name);
-  }
-  return names;
-}
-
-static void CollectFuncLhsPrefixes(const Stmt* body, const FuncMap& funcs,
-                                   std::unordered_set<std::string>& out,
-                                   const DriverPrefixer& prefix_of) {
-  std::unordered_set<std::string_view> pending;
-  CollectCallNamesStmt(body, pending);
-  std::unordered_set<std::string_view> visited;
-  while (!pending.empty()) {
-    std::unordered_set<std::string_view> next;
-    for (auto& name : pending) {
-      if (visited.count(name)) continue;
-      visited.insert(name);
-      auto it = funcs.find(name);
-      if (it == funcs.end()) continue;
-      std::vector<std::string_view> locals = FunctionOwnNames(*it->second);
-      for (auto* s : it->second->func_body_stmts) {
-        CollectLhsPrefixesInScope(s, out, prefix_of, locals);
-        CollectCallNamesStmt(s, next);
-      }
-    }
-    pending = std::move(next);
-  }
+  const TargetSink kTake = [&out](const std::string& prefix, const Expr*) {
+    out.insert(prefix);
+  };
+  ForEachTargetIn(stmt, {prefix_of, kTake});
 }
 
 static void CollectProcedureLhsPrefixes(const Stmt* body,
-                                        const FuncMap* func_map,
-                                        std::unordered_set<std::string>& out,
+                                        const FuncMap* func_map, PrefixSet& out,
                                         const DriverPrefixer& prefix_of) {
   CollectStmtLhsPrefixes(body, out, prefix_of);
-  if (!func_map->empty())
-    CollectFuncLhsPrefixes(body, *func_map, out, prefix_of);
+  const TargetSink kTake = [&out](const std::string& prefix, const Expr*) {
+    out.insert(prefix);
+  };
+  ForEachTargetOfCalls(body, *func_map, {prefix_of, kTake});
 }
 
 struct TrailingSelect {
@@ -508,96 +413,6 @@ void Elaborator::CheckAlwaysCombMultiDriver(const ModuleDecl* decl,
   CheckDriverConflicts(procs, cont_assign_lhs, general_proc_lhs, diag_);
 }
 
-struct ContTarget {
-  std::string prefix;
-  bool aggregate;
-  SourceLoc loc;
-  std::string written;
-};
-
-struct UwireDriver {
-  std::string path;
-  std::string name;
-  SourceLoc loc;
-  std::vector<ScopeOnPath> through;
-};
-
-using DrivesPathIn =
-    std::function<bool(const RtlirModule& mod, const std::string& path)>;
-
-struct DriverTargets {
-  std::vector<ContTarget> conts;
-  std::unordered_set<std::string> proc_prefixes;
-};
-
-using NetTest =
-    std::function<bool(const DriverTarget&, std::string_view root, SourceLoc)>;
-
-static void CollectAggregateDriverTargets(const ModuleDecl* decl,
-                                          const ContinuousDrivers& continuous,
-                                          ClassPropertyDriverNames& names,
-                                          const NetTest& reaches_net,
-                                          DriverTargets& out) {
-  const DriverPrefixer kPrefixOf = [&](const Expr* target) {
-    return names.DriverPrefix(target);
-  };
-  for (const auto* item : decl->items) {
-    for (const DriverTarget& target : continuous.Of(item)) {
-      std::string written = names.WrittenPrefix(target.expr);
-      if (written.empty() || reaches_net(target,
-                                         std::string_view(written).substr(
-                                             0, written.find_first_of(".[")),
-                                         item->loc)) {
-        continue;
-      }
-      if (!AssignsVariables(target)) continue;
-      bool aggregate = written.find('.') != std::string::npos ||
-                       written.find('[') != std::string::npos;
-      out.conts.push_back(
-          {kPrefixOf(target.expr), aggregate, item->loc, std::move(written)});
-    }
-    if (item->kind == ModuleItemKind::kInitialBlock ||
-        item->kind == ModuleItemKind::kAlwaysBlock ||
-        item->kind == ModuleItemKind::kFinalBlock) {
-      CollectStmtLhsPrefixes(item->body, out.proc_prefixes, kPrefixOf);
-    }
-  }
-}
-
-static void CheckOverlappingContTargets(const std::vector<ContTarget>& conts,
-                                        DiagEngine& diag) {
-  for (size_t i = 0; i < conts.size(); ++i) {
-    for (size_t j = i + 1; j < conts.size(); ++j) {
-      if (!conts[i].aggregate && !conts[j].aggregate) continue;
-      if (PrefixesOverlap(conts[i].prefix, conts[j].prefix)) {
-        diag.Error(conts[j].loc,
-                   std::format("multiple continuous assignments drive "
-                               "overlapping element '{}'",
-                               conts[j].written),
-                   Subclause("6.5"));
-      }
-    }
-  }
-}
-
-static void CheckContProcElementMix(
-    const std::vector<ContTarget>& conts,
-    const std::unordered_set<std::string>& proc_prefixes, DiagEngine& diag) {
-  for (const auto& ct : conts) {
-    if (!ct.aggregate) continue;
-    for (const auto& pp : proc_prefixes) {
-      if (PrefixesOverlap(ct.prefix, pp)) {
-        diag.Error(ct.loc,
-                   std::format("element '{}' has both a continuous assignment "
-                               "and a procedural assignment",
-                               ct.written),
-                   Subclause("10.3.2"));
-        break;
-      }
-    }
-  }
-}
-
 struct InputTarget {
   std::string prefix;
   bool whole;
@@ -646,15 +461,16 @@ static void ReportAssignedInput(SourceLoc loc, std::string_view written,
 
 static void CheckPartsOfInputs(const ModuleDecl* decl,
                                const std::vector<InputTarget>& inputs,
-                               const std::vector<ContTarget>& conts,
+                               const std::vector<Writer>& writers,
                                ClassPropertyDriverNames& names,
                                DiagEngine& diag) {
-  for (const ContTarget& target : conts) {
-    if (std::ranges::any_of(inputs, [&](const InputTarget& input) {
-          return (target.aggregate || !input.whole) &&
-                 PrefixesOverlap(input.prefix, target.prefix);
+  for (const Writer& writer : writers) {
+    if (writer.kind == WriterKind::kContinuous && writer.writes_variables &&
+        std::ranges::any_of(inputs, [&](const InputTarget& input) {
+          return (WritesAPart(writer) || !input.whole) &&
+                 PrefixesOverlap(input.prefix, writer.driver);
         }))
-      ReportAssignedInput(target.loc, target.written, diag);
+      ReportAssignedInput(writer.loc, writer.written, diag);
   }
   const DriverPrefixer kJudged = [&](const Expr* target) {
     std::string prefix = names.DriverPrefix(target);
@@ -681,131 +497,38 @@ static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
   return nets;
 }
 
-static UwireDriver DriverOfUwire(const ReachedObject& net, const Expr* target,
-                                 const ClassPropertyDriverNames& names,
-                                 SourceLoc loc) {
-  std::string name = names.WrittenPrefix(net.whole);
-  std::string path = net.path + names.WrittenPrefix(target).substr(name.size());
-  return {std::move(path), std::move(name), loc, net.through};
-}
-
-static void CheckUwiresOfOtherScopes(const std::vector<UwireDriver>& drivers,
-                                     const DrivesPathIn& drives_path_in,
-                                     DiagEngine& diag) {
-  for (size_t i = 0; i < drivers.size(); ++i) {
-    const UwireDriver& driver = drivers[i];
-    const bool kMeetsInside = std::ranges::any_of(
-        driver.through | std::views::drop(1), [&](const ScopeOnPath& scope) {
-          return drives_path_in(*scope.mod,
-                                driver.path.substr(scope.path_from));
-        });
-    const bool kMeetsBeside = std::ranges::any_of(
-        drivers | std::views::take(i), [&](const UwireDriver& earlier) {
-          return PrefixesOverlap(earlier.path, driver.path);
-        });
-    if (!kMeetsInside && !kMeetsBeside) continue;
-    diag.ErrorOnce(
-        driver.loc,
-        std::format("uwire '{}' cannot have multiple drivers", driver.name),
-        Subclause("6.6.2"));
-  }
-}
-
-namespace {
-
-struct WrittenTargets {
-  std::unordered_set<std::string> not_local;
-  std::vector<std::pair<std::string, const Expr*>> in_order;
-};
-
-}  // namespace
-
-static WrittenTargets TargetsOfProcedures(
-    const ModuleDecl& decl, const ClassPropertyDriverNames& names) {
-  WrittenTargets targets;
-  const DriverPrefixer kKeep = [&](const Expr* target) {
-    std::string prefix = names.WrittenPrefix(target);
-    targets.in_order.emplace_back(prefix, target);
-    return prefix;
-  };
-  for (const ModuleItem* item : decl.items) {
-    if (IsProceduralItemKind(item->kind))
-      CollectStmtLhsPrefixes(item->body, targets.not_local, kKeep);
-    if (!item->method_class.empty()) continue;
-    std::vector<std::string_view> locals = FunctionOwnNames(*item);
-    for (const Stmt* stmt : item->func_body_stmts)
-      CollectLhsPrefixesInScope(stmt, targets.not_local, kKeep, locals);
-  }
-  return targets;
-}
-
-static void CheckProceduresAssignNoFarNet(const WrittenTargets& targets,
-                                          ObjectFinder& finder,
-                                          DiagEngine& diag) {
-  for (const auto& [kPrefix, kTarget] : targets.in_order) {
-    if (!targets.not_local.contains(kPrefix)) continue;
-    const std::optional<ReachedObject> kObject = finder.Find(kTarget);
-    if (!kObject || !kObject->net ||
-        kObject->whole->kind != ExprKind::kMemberAccess)
-      continue;
-    diag.Error(kTarget->range.start,
-               std::format("net '{}' cannot be the target of a procedural "
-                           "assignment",
-                           kPrefix),
-               Subclause("10.4"));
-  }
-}
-
-const RtlirModule* Elaborator::InterfaceOfPort(const RtlirPort& port) const {
-  const RtlirModule* first = nullptr;
-  for (const auto& [kModule, kPath] : module_paths_) {
-    if (kModule->decl->decl_kind == ModuleDeclKind::kInterface &&
-        kModule->decl->name == port.connected_interface &&
-        (first == nullptr || kPath < module_paths_.at(first)))
-      first = kModule;
-  }
-  return first;
-}
-
-void Elaborator::CheckAggregateElementDrivers(const ModuleDecl* decl,
-                                              RtlirModule* mod) {
-  ScopeMap scope = BuildConstantScope(mod);
-  DriverTargets targets;
+void Elaborator::RecordWriters(const ModuleDecl* decl, RtlirModule* mod) {
+  const ScopeMap kScope = BuildConstantScope(mod);
   const std::unordered_set<std::string> kNets = NetsDeclaredIn(*mod);
   ClassPropertyDriverNames names(
       [this](const DataType& type) { return ClassTypeOf(type); },
-      {unit_, scope, typedefs_, arena_});
-  ObjectFinder finder(*mod, {*unit_, scope, [this](const RtlirPort& port) {
-                               return InterfaceOfPort(port);
-                             }});
-  std::vector<UwireDriver> uwires;
-  const NetTest kReachesNet = [&](const DriverTarget& target,
-                                  std::string_view root, SourceLoc loc) {
-    if (kNets.contains(std::string(root)) || RootNamesNet(root, loc))
-      return true;
-    const std::optional<ReachedObject> kObject = finder.Find(target.expr);
-    if (kObject && kObject->net == NetType::kUwire &&
-        (target.inst == nullptr ||
-         DrivesOutward(*target.inst, *target.binding)))
-      uwires.push_back(DriverOfUwire(*kObject, target.expr, names, loc));
-    return kObject && kObject->net;
-  };
-  CollectAggregateDriverTargets(decl, ContinuousDrivers(*mod), names,
-                                kReachesNet, targets);
-  CheckUwiresOfOtherScopes(
-      uwires,
-      [&](const RtlirModule& inside, const std::string& path) {
-        return module_scope_names_[&inside].uwire_drivers.DrivesPath(path);
+      {unit_, kScope, typedefs_, arena_});
+  std::vector<Writer> writers = WritersAmong(
+      decl->items, {.mod = *mod,
+                    .constants = kScope,
+                    .names = names,
+                    .names_net =
+                        [&](std::string_view root, SourceLoc loc) {
+                          return kNets.contains(std::string(root)) ||
+                                 RootNamesNet(root, loc);
+                        },
+                    .drives_outward =
+                        [this](const RtlirModuleInst& inst,
+                               const RtlirPortBinding& binding) {
+                          return DrivesOutward(inst, binding);
+                        }});
+  CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names), writers,
+                     names, diag_);
+  writers_[mod].push_back({.writers = std::move(writers)});
+}
+
+void Elaborator::JudgeWritersOf(const RtlirDesign& design) {
+  JudgeWriters(
+      design, writers_,
+      [this](const RtlirModule& holder, const std::string& path) {
+        return module_scope_names_[&holder].uwire_drivers.DrivesPath(path);
       },
       diag_);
-  for (UwireDriver& driver : uwires)
-    uwire_drivers_.AddPath(std::move(driver.path));
-  CheckProceduresAssignNoFarNet(TargetsOfProcedures(*decl, names), finder,
-                                diag_);
-  CheckOverlappingContTargets(targets.conts, diag_);
-  CheckContProcElementMix(targets.conts, targets.proc_prefixes, diag_);
-  CheckPartsOfInputs(decl, InputTargets(decl, *mod, kNets, names),
-                     targets.conts, names, diag_);
 }
 
 }  // namespace delta

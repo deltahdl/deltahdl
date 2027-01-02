@@ -605,4 +605,67 @@ bind t n u(a);
             "other 1\nbound 1\n");
 }
 
+TEST(DriversOfABoundInstance, TwoOfItsNetAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module extra;
+  wire w;
+endmodule
+module mid;
+endmodule
+module t;
+  mid m();
+  assign m.e.w = 1;
+  assign m.e.w = 0;
+  initial #1 $display("%b", m.e.w);
+endmodule
+bind mid extra e();
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversOfABoundInstance, TwoBehindItsGenericPortAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+  assign b.o = 1;
+  assign b.o = 0;
+  initial #1 $display("%b", b.o);
+endmodule
+module t;
+  bus i();
+endmodule
+bind t mid m(i);
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversOfABoundInstance, TwoBehindAPortOfItsTargetAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+  assign b.o = 1;
+  assign b.o = 0;
+  initial #1 $display("%b", b.o);
+endmodule
+module target(bus p);
+endmodule
+module t;
+  bus i();
+  target u(i);
+endmodule
+bind target mid m(p);
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

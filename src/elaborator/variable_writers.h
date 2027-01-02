@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include "common/source_loc.h"
+#include "elaborator/const_eval.h"
+#include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_module.h"
+
+namespace delta {
+
+class ClassPropertyDriverNames;
+
+enum class WriterKind : std::uint8_t {
+  kContinuous,
+  kProcedure,
+  kAlwaysComb,
+  kAlwaysLatch,
+  kAlwaysFF,
+  kSubroutine,
+};
+
+inline constexpr std::string_view kRootOfDesign = "$root";
+
+struct PathStep {
+  std::string_view name;
+  std::string selects = {};
+  bool is_fixed = true;
+};
+
+struct Writer {
+  WriterKind kind = WriterKind::kContinuous;
+  const ModuleItem* item = nullptr;
+  const Expr* target = nullptr;
+  std::vector<PathStep> path = {};
+  std::string written = {};
+  std::string driver = {};
+  SourceLoc loc = {};
+  bool writes_variables = true;
+  bool drives_outward = true;
+  bool names_net = false;
+};
+
+bool WritesAPart(const Writer& writer);
+
+struct ScopeWriters {
+  HierPath block = {};
+  std::vector<Writer> writers = {};
+};
+
+using WritersOfModules =
+    std::unordered_map<const RtlirModule*, std::vector<ScopeWriters>>;
+
+struct WriterSources {
+  const RtlirModule& mod;
+  const ScopeMap& constants;
+  ClassPropertyDriverNames& names;
+  std::function<bool(std::string_view root, SourceLoc loc)> names_net;
+  std::function<bool(const RtlirModuleInst&, const RtlirPortBinding&)>
+      drives_outward;
+};
+
+std::vector<Writer> WritersAmong(const std::vector<ModuleItem*>& items,
+                                 const WriterSources& sources);
+
+}  // namespace delta

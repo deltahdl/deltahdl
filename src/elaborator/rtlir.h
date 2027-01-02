@@ -73,7 +73,6 @@ struct RtlirPort {
   bool is_interface_port = false;
   bool is_explicit_named = false;
   std::string_view interface_type_name;
-  std::string_view connected_interface;
   Expr* default_value = nullptr;
   Expr* init_value = nullptr;
   Expr* port_expr = nullptr;

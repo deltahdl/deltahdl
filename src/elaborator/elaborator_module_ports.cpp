@@ -24,7 +24,6 @@
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/expression_self_type.h"
-#include "elaborator/interface_port_typedef.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/net_drivers.h"
 #include "elaborator/port_expression.h"
@@ -974,8 +973,6 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
     if (port.is_interface_port || InterfaceOfPort(port) != nullptr) {
       rp.is_interface_port = true;
       rp.interface_type_name = port.data_type.type_name;
-      rp.connected_interface =
-          InterfaceTypeOfPort(port.name, *decl, CurrentGenericPortInterfaces());
     }
 
     ValidateFixedSizePortDims(decl, port, rp, ctx);

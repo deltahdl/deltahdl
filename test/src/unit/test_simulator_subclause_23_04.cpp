@@ -746,4 +746,23 @@ TEST(NestedModuleScopeRun, ANestedModulesBlockDrivesAnOuterNet) {
             "1\n");
 }
 
+TEST(DriversOfALaterInstance, TwoOfANestedModuleInABlockAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  module mid;
+    wire w;
+  endmodule
+  if (1) begin : g
+    mid m();
+    initial #1 $display("%b", m.w);
+  end
+  assign g.m.w = 1;
+  assign g.m.w = 0;
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -735,4 +735,31 @@ TEST(InterfaceArrayPort, OfAnotherShapeIsReportedWhateverItsDimensions) {
                             7, "23.3.3.5"));
 }
 
+TEST(DriversBehindAnArrayOfPorts, ThoseOfEachElementStayApart) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b[2]);
+  assign b[0].o = 1;
+  assign b[0].o = 0;
+  assign b[1].o = 1;
+  initial #1 $display("%b %b %b %b", t.i[3].o, t.i[2].o, t.j[0].o, t.j[1].o);
+endmodule
+module top(bus b[2]);
+  assign b[0].o = 0;
+  assign b[1].o = 1;
+endmodule
+module t;
+  bus i[3:2]();
+  bus j[2]();
+  mid m(i);
+  top n(j);
+endmodule
+)",
+                       f),
+            "x 1 0 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

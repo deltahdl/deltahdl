@@ -604,7 +604,10 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/registered_declaration.cpp
     elaborator/generate_body_scope.cpp
     elaborator/real_use_rules.cpp
-    elaborator/reached_object.cpp
+    elaborator/design_paths.cpp
+    elaborator/procedure_targets.cpp
+    elaborator/variable_writers.cpp
+    elaborator/writer_conflicts.cpp
     elaborator/referenced_enumerations.cpp
     elaborator/elaborator_process.cpp
     elaborator/elaborator_process_validate.cpp

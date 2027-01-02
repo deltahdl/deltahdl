@@ -518,4 +518,47 @@ TEST(StdObjectUpwardNames, ANestedModuleSeesTheScopesAroundIt) {
       "i.");
 }
 
+TEST(WritersNamedFromBelow, AProcedureThatAssignsToANetIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid;
+  initial t.w = 1;
+  initial l.w = 1;
+endmodule
+module leaf;
+  wire w;
+endmodule
+module t;
+  wire w;
+  leaf l();
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 't.w' cannot be the target of a procedural assignment", 2, "10.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 'l.w' cannot be the target of a procedural assignment", 3, "10.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(WritersNamedFromBelow, TwoDriversOfAUwireAreReportedAsThoseOfANet) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid;
+  assign t.w = 1;
+  assign t.w = 0;
+endmodule
+module t;
+  uwire w;
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 't.w' cannot have multiple drivers", 3,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -40,6 +40,7 @@
 #include "elaborator/unpacked_array_type.h"
 #include "elaborator/uwire_drivers.h"
 #include "elaborator/var_array_info.h"
+#include "elaborator/variable_writers.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -515,6 +516,8 @@ class ElaboratorData {
   std::unordered_map<const ModuleItem*, const ModuleItem*>
       written_declarations_;
   std::unordered_map<const ModuleItem*, bool> writes_a_structure_;
+
+  WritersOfModules writers_;
 
   std::vector<ModuleItem*> argument_typedefs_;
   StateChangingCalls state_changing_calls_;

@@ -434,6 +434,7 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
 
 void Elaborator::ResetPendingElaboration() {
   pending_generates_.clear();
+  writers_.clear();
   applied_defparams_.clear();
   generate_defparams_.clear();
   defparam_top_roots_.clear();

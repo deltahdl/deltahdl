@@ -564,4 +564,48 @@ module t; logic p; c u(.p); endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(DriversBehindAPortJoinedToNothing, OnlyTheUnconnectedPortIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+module t;
+  mid m();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "interface port 'b' of module 'mid' cannot be left unconnected", 9,
+      "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(DriversBehindAPortJoinedToNothing,
+     OnlyTheConnectionToAVariableIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b);
+  assign b.o = 1;
+  assign b.o = 0;
+endmodule
+module t;
+  logic q;
+  mid m(q);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "interface port 'b' must be connected to an "
+                            "interface instance or interface port",
+                            10, "23.3.3.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

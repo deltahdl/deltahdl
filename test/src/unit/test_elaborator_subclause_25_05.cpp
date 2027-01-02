@@ -907,4 +907,28 @@ TEST(InterfaceModportAccess, ANameThatHoldsNoInstanceTakesNoModport) {
   ExpectNoErrorOn(f.diag.Diagnostics(), {8});
 }
 
+TEST(WritersBehindAPortInABlock, AProcedureThatAssignsToANetIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b);
+endmodule
+module t;
+  if (1) begin : g
+    bus i();
+    mid m(i);
+  end
+  logic q;
+  initial g.m.b.o = q;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "net 'g.m.b.o' cannot be the target of a procedural assignment", 12,
+      "10.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -790,9 +790,9 @@ class Elaborator : public ElaboratorClassRules {
 
   void CheckAlwaysCombMultiDriver(const ModuleDecl* decl, RtlirModule* mod);
 
-  void CheckAggregateElementDrivers(const ModuleDecl* decl, RtlirModule* mod);
+  void RecordWriters(const ModuleDecl* decl, RtlirModule* mod);
 
-  const RtlirModule* InterfaceOfPort(const RtlirPort& port) const;
+  void JudgeWritersOf(const RtlirDesign& design);
 
   void ValidateDisableTargets(const ModuleDecl* decl);
 

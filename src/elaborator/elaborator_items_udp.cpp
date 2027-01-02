@@ -455,7 +455,7 @@ void Elaborator::ValidateSpecifyPathWidths(RtlirModule* mod) {
 void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
                                         RtlirModule* mod) {
   CheckAlwaysCombMultiDriver(decl, mod);
-  CheckAggregateElementDrivers(decl, mod);
+  RecordWriters(decl, mod);
   type_ref_mod_ = mod;
   ValidateModuleConstraints(decl, mod);
   ValidateValueParams(decl, mod);

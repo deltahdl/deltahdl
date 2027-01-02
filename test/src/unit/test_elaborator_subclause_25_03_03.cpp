@@ -225,4 +225,30 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(NetBehindAGenericPort,
+     TwoDriversThroughAPortOfAnInterfaceInsideAnotherAreNotReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface inner;
+  wire o;
+endinterface
+interface bus;
+  inner n();
+endinterface
+module low(interface c);
+  assign c.o = 1;
+  assign c.o = 0;
+  initial #1 $display("%b", c.o);
+endmodule
+module mid(bus b);
+  low l(b.n);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
