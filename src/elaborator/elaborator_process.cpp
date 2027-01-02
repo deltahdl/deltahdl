@@ -1,18 +1,14 @@
-#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/class_property_driver_names.h"
@@ -25,8 +21,8 @@
 #include "elaborator/expression_self_type.h"
 #include "elaborator/global_clock_assertion_event.h"
 #include "elaborator/handle_paths.h"
+#include "elaborator/input_ports.h"
 #include "elaborator/part_reads.h"
-#include "elaborator/procedure_targets.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
 #include "elaborator/storage_shape.h"
@@ -137,16 +133,6 @@ void AddStaticAssertionProcess(RtlirProcessKind kind, ModuleItem* item,
   mod->processes.push_back(proc);
 }
 
-using PrefixSet = std::unordered_set<std::string>;
-
-static void CollectStmtLhsPrefixes(const Stmt* stmt, PrefixSet& out,
-                                   const DriverPrefixer& prefix_of) {
-  const TargetSink kTake = [&out](const std::string& prefix, const Expr*) {
-    out.insert(prefix);
-  };
-  ForEachTargetIn(stmt, {prefix_of, kTake});
-}
-
 TrailingSelect SelectEnding(std::string_view p) {
   const size_t kOpen = p.rfind('[');
   const char* begin = p.data() + kOpen + 1;
@@ -162,125 +148,6 @@ TrailingSelect SelectEnding(std::string_view p) {
   return sel;
 }
 
-static std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
-  if (!p.ends_with(']')) return std::nullopt;
-  return SelectEnding(p);
-}
-
-static bool Holds(std::string_view holder, std::string_view part) {
-  if (!part.starts_with(holder)) return false;
-  return part.size() == holder.size() || part[holder.size()] == '.' ||
-         part[holder.size()] == '[';
-}
-
-static bool LastSelectReaches(std::string_view a, std::string_view b) {
-  const std::optional<TrailingSelect> kLast = SplitTrailingSelect(a);
-  if (!kLast || !Holds(kLast->base, b)) return false;
-  const std::size_t kClose = b.find(']', kLast->base.size());
-  const std::optional<TrailingSelect> kOther =
-      SplitTrailingSelect(b.substr(0, kClose + 1));
-  return kOther && kOther->base == kLast->base && kLast->low <= kOther->high &&
-         kOther->low <= kLast->high;
-}
-
-bool PrefixesOverlap(const std::string& a, const std::string& b) {
-  return Holds(a, b) || Holds(b, a) || LastSelectReaches(a, b) ||
-         LastSelectReaches(b, a);
-}
-
-struct InputTarget {
-  std::string prefix;
-  bool whole;
-};
-
-static void AddPartsBehind(const Expr* expr, ClassPropertyDriverNames& names,
-                           std::vector<InputTarget>& inputs) {
-  for (const Expr* part : expr->elements) AddPartsBehind(part, names, inputs);
-  std::string prefix = names.DriverPrefix(expr);
-  const bool kWhole = expr->kind == ExprKind::kIdentifier;
-  if (!prefix.empty()) inputs.push_back({std::move(prefix), kWhole});
-}
-
-static std::vector<InputTarget> InputTargets(
-    const ModuleDecl* decl, const RtlirModule& mod,
-    const std::unordered_set<std::string>& nets,
-    ClassPropertyDriverNames& names) {
-  std::vector<InputTarget> inputs;
-  for (const RtlirPort& port : mod.ports) {
-    if (port.direction != Direction::kInput) continue;
-    if (!port.is_explicit_named) {
-      inputs.push_back({std::string(port.name), true});
-    } else if (!decl->is_non_ansi_ports && port.port_expr != nullptr) {
-      AddPartsBehind(port.port_expr, names, inputs);
-    }
-  }
-  for (const PortDecl& port : decl->port_expr_objects) {
-    if (port.direction == Direction::kInput)
-      inputs.push_back({std::string(port.name), true});
-  }
-  std::erase_if(inputs, [&](const InputTarget& input) {
-    return nets.contains(
-        input.prefix.substr(0, input.prefix.find_first_of(".[")));
-  });
-  return inputs;
-}
-
-static void ReportAssignedInput(SourceLoc loc, std::string_view written,
-                                DiagEngine& diag) {
-  diag.Error(loc,
-             std::format("'{}' is assigned by an input port and cannot be the "
-                         "target of an assignment",
-                         written),
-             Subclause("6.5"));
-}
-
-struct InputRules {
-  const std::vector<InputTarget>& inputs;
-  const TargetTest& is_behind_handle;
-  ClassPropertyDriverNames& names;
-  DiagEngine& diag;
-};
-
-static void CheckPartsOfInputs(const ModuleDecl* decl,
-                               const std::vector<Writer>& writers,
-                               const InputRules& rules) {
-  for (const Writer& writer : writers) {
-    if (writer.kind == WriterKind::kContinuous && writer.writes_variables &&
-        std::ranges::any_of(rules.inputs,
-                            [&](const InputTarget& input) {
-                              return (WritesAPart(writer) || !input.whole) &&
-                                     PrefixesOverlap(input.prefix,
-                                                     writer.driver);
-                            }) &&
-        !rules.is_behind_handle(*writer.target))
-      ReportAssignedInput(writer.loc, writer.written, rules.diag);
-  }
-  const DriverPrefixer kJudged = [&](const Expr* target) {
-    std::string prefix = rules.names.DriverPrefix(target);
-    if (std::ranges::any_of(rules.inputs,
-                            [&](const InputTarget& input) {
-                              return !input.whole &&
-                                     PrefixesOverlap(input.prefix, prefix);
-                            }) &&
-        !rules.is_behind_handle(*target))
-      ReportAssignedInput(target->range.start,
-                          rules.names.WrittenPrefix(target), rules.diag);
-    return prefix;
-  };
-  std::unordered_set<std::string> judged;
-  for (const ModuleItem* item : decl->items) {
-    if (IsProceduralItemKind(item->kind))
-      CollectStmtLhsPrefixes(item->body, judged, kJudged);
-  }
-}
-
-static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
-  std::unordered_set<std::string> nets;
-  for (const auto& net : mod.nets) nets.emplace(net.name);
-  for (const auto& port : mod.ports) {
-    if (port.net_type != NetType::kNone) nets.emplace(port.name);
-  }
-  return nets;
 }
 
 void Elaborator::WithNamesOfWritten(
@@ -340,12 +207,12 @@ void Elaborator::RecordWritersOfModule(const ModuleDecl* decl,
   WithNamesOfWritten(*mod, kScope, [&](ClassPropertyDriverNames& names) {
     const std::vector<Writer>& writers = RecordWriters(
         {decl->items.begin(), decl->items.end()}, *mod, kScope, names);
-    CheckPartsOfInputs(
-        decl, writers,
-        {.inputs = InputTargets(decl, *mod, NetsDeclaredIn(*mod), names),
-         .is_behind_handle = BehindHandleIn(*mod),
-         .names = names,
-         .diag = diag_});
+    CheckInputPorts({.decl = *decl,
+                     .mod = *mod,
+                     .writers = writers,
+                     .is_behind_handle = BehindHandleIn(*mod),
+                     .names = names,
+                     .diag = diag_});
   });
 }
 

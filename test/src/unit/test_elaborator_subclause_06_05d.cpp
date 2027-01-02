@@ -616,4 +616,125 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(InputPortsOfOneVariable, TwoListedPortsAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module a(.p(v), .q(v));
+  input v;
+  logic v;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "more than one input port assigns 'v'", 1, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InputPortsOfOneVariable, TwoUnnamedOnesOfOneBitAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module a(v[1:0], v[0]);
+  input [1:0] v;
+  logic [1:0] v;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "more than one input port assigns 'v[0]'", 1,
+                            "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InputPortsOfOneVariable, OnePortMayNameABitTwice) {
+  ElabFixture f;
+  ElaborateSrc(R"(module a(input .p({v[0], v[0]}));
+  logic [1:0] v;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(InputPortsOfOneVariable, ThoseOfSharedBitsAreReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module a(input .p(v[1:0]), input .q(v[0]));
+  logic [1:0] v;
+endmodule
+module b(input .p(v), input .q(v));
+  logic v;
+endmodule
+module t;
+  a x(.p(2'b10), .q(1'b0));
+  b y(.p(1'b1), .q(1'b1));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "more than one input port assigns 'v[0]'", 1,
+                            "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "more than one input port assigns 'v'", 4, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(InputPortsOfOneVariable, ANetMayHaveMoreThanOne) {
+  ElabFixture f;
+  ElaborateSrc(R"(module a(v[1], v[1]);
+  input [1:0] v;
+endmodule
+module c(.p(v), .q(v[0]));
+  input [1:0] v;
+  wire [1:0] v;
+endmodule
+module t;
+  a x(1'b1, 1'b1);
+  c z(.p(2'b11), .q(1'b1));
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(InputListedInPart, IsNotAssignedInTheModule) {
+  ElabFixture f;
+  ElaborateSrc(R"(module a(v[1]);
+  input [1:0] v;
+  logic [1:0] v;
+  assign v[1] = 1;
+  assign v[0] = 1;
+endmodule
+module b(v[1]);
+  input [1:0] v;
+  logic [1:0] v;
+  initial v[1] = 1;
+endmodule
+module c(v[1]);
+  input [1:0] v;
+  logic [1:0] v;
+  initial v[0] = 1;
+endmodule
+module t;
+  a x(1'b1);
+  b y(1'b1);
+  c z(1'b1);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'v[1]' is assigned by an input port and cannot be "
+                            "the target of an assignment",
+                            4, "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'v[0]' is assigned by an input port and cannot be "
+                            "the target of an assignment",
+                            5, "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' is declared as an input port and cann"
+                            "ot be the target of an assignment",
+                            10, "23.3.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' is declared as an input port and cann"
+                            "ot be the target of an assignment",
+                            15, "23.3.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
 }  // namespace

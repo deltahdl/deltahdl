@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -23,7 +22,5 @@ struct TrailingSelect {
 };
 
 TrailingSelect SelectEnding(std::string_view p);
-
-bool PrefixesOverlap(const std::string& a, const std::string& b);
 
 }  // namespace delta

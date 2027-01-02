@@ -429,4 +429,57 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(InputPortsOfOneVariable, EachAssignsABitOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m(input .p(v[1]), input .q(v[0]));
+  logic [1:0] v;
+  initial #1 $write("%b ", v);
+endmodule
+module n(input .p(w), input .q(w));
+  wire w;
+  initial #2 $display("%b", w);
+endmodule
+module t;
+  m a(1'b1, 1'b0);
+  n b(1'b1, 1'b1);
+endmodule
+)",
+                       f),
+            "10 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(InputPortsOfOneVariable, EachUnnamedOneAssignsABitOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module a(v[1], v[0]);
+  input [1:0] v;
+  logic [1:0] v;
+  initial #1 $display("%b", v);
+endmodule
+module t;
+  a u(1'b1, 1'b0);
+endmodule
+)",
+                       f),
+            "10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(InputListedInPart, MayBeDrivenAsANet) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module a(v[1]);
+  input [1:0] v;
+  assign v[1] = 1;
+  assign v[0] = 1;
+  initial #1 $display("%b", v);
+endmodule
+module t;
+  a x(1'bz);
+endmodule
+)",
+                       f),
+            "11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
