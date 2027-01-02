@@ -5,7 +5,7 @@
 namespace {
 
 TEST(DefaultOfAnOmittedArgument, WritesWhatItsFunctionDoes) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -13,13 +13,13 @@ TEST(DefaultOfAnOmittedArgument, WritesWhatItsFunctionDoes) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, WritesOnceForTwoCalls) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -27,13 +27,13 @@ TEST(DefaultOfAnOmittedArgument, WritesOnceForTwoCalls) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, WritesNothingWhenTheArgumentIsGiven) {
-  ExpectAccepted(R"(module t;
+  ExpectDesignAccepted(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -44,7 +44,7 @@ endmodule
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesAnEmptyPlace) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g(), logic b); return a & b; endfunction
@@ -52,13 +52,13 @@ TEST(DefaultOfAnOmittedArgument, ServesAnEmptyPlace) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesAnEmptyName) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g(), logic b); return a & b; endfunction
@@ -66,13 +66,13 @@ TEST(DefaultOfAnOmittedArgument, ServesAnEmptyName) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesANameLeftOut) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g(), logic b); return a & b; endfunction
@@ -80,13 +80,13 @@ TEST(DefaultOfAnOmittedArgument, ServesANameLeftOut) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, WritesNothingWhenTheArgumentIsGivenByName) {
-  ExpectAccepted(R"(module t;
+  ExpectDesignAccepted(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g(), logic b); return a & b; endfunction
@@ -97,7 +97,7 @@ endmodule
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesACallWithoutParentheses) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function void f(logic a = g()); w = a; endfunction
@@ -105,13 +105,13 @@ TEST(DefaultOfAnOmittedArgument, ServesACallWithoutParentheses) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, IsLookedUpWhereTheFunctionIsDeclared) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -122,13 +122,13 @@ TEST(DefaultOfAnOmittedArgument, IsLookedUpWhereTheFunctionIsDeclared) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 9, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  9, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, IsNotLookedUpWhereTheCallIs) {
-  ExpectAccepted(R"(module t;
+  ExpectDesignAccepted(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -142,7 +142,7 @@ endmodule
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesACallThroughAnInstance) {
-  ExpectReported(R"(module low;
+  ExpectOnlyError(R"(module low;
   logic v;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -154,14 +154,14 @@ module t;
   always_comb u.v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 10, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  10, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument,
      WritesNothingWhenACallThroughAnInstanceGivesIt) {
-  ExpectAccepted(R"(module low;
+  ExpectDesignAccepted(R"(module low;
   logic v;
   function logic g(); v = 1; return 1; endfunction
   function logic f(logic a = g()); return a; endfunction
@@ -176,7 +176,7 @@ endmodule
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesALet) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   let l(a = g()) = a;
@@ -184,13 +184,13 @@ TEST(DefaultOfAnOmittedArgument, ServesALet) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 6, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  6, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument, WritesNothingWhenALetIsGivenTheArgument) {
-  ExpectAccepted(R"(module t;
+  ExpectDesignAccepted(R"(module t;
   logic v, w, x;
   function logic g(); v = 1; return 1; endfunction
   let l(a = g()) = a;
@@ -201,7 +201,7 @@ endmodule
 }
 
 TEST(DefaultOfAnOmittedArgument, ServesALetOfABlock) {
-  ExpectReported(R"(module t;
+  ExpectOnlyError(R"(module t;
   logic v, x;
   function logic f(); v = 1; return 1; endfunction
   always_comb begin
@@ -211,14 +211,14 @@ TEST(DefaultOfAnOmittedArgument, ServesALetOfABlock) {
   always_comb v = 0;
 endmodule
 )",
-                 "variable 'v' driven by multiple "
-                 "always_comb/always_latch/always_ff processes",
-                 8, "9.2.2.2");
+                  "variable 'v' driven by multiple "
+                  "always_comb/always_latch/always_ff processes",
+                  8, "9.2.2.2");
 }
 
 TEST(DefaultOfAnOmittedArgument,
      WritesNothingWhenALetOfABlockIsGivenTheArgument) {
-  ExpectAccepted(R"(module t;
+  ExpectDesignAccepted(R"(module t;
   logic v, x;
   function logic f(); v = 1; return 1; endfunction
   always_comb begin
