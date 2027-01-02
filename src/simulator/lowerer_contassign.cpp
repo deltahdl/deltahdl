@@ -31,6 +31,7 @@
 #include "simulator/lowerer_net_array_contassign.h"
 #include "simulator/module_path_delay.h"
 #include "simulator/net.h"
+#include "simulator/net_part.h"
 #include "simulator/process.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -355,50 +356,11 @@ static void CommitContAssignValue(const ContAssignParams& params,
       params, drv, ContAssignDrivenValue{driven_val, effective_ds}, ctx, arena);
 }
 
-static Net* NetNamedBy(const Expr* e, SimContext& ctx) {
-  if (e->kind == ExprKind::kIdentifier) {
-    return ctx.FindNet(EnclosingScopedName(*e));
-  }
-  if (e->kind != ExprKind::kMemberAccess) return nullptr;
-  return FindHierarchicalNet(e, ctx);
-}
-
-static Net* NetArrayElementNamedBy(const Expr* e, SimContext& ctx) {
-  std::vector<const Expr*> indices;
-  const Expr* root = e;
-  while (root->kind == ExprKind::kSelect && root->index_end == nullptr) {
-    indices.push_back(root->index);
-    root = root->base;
-  }
-  if (indices.empty() || root->kind != ExprKind::kIdentifier) return nullptr;
-  std::string_view name = root->text;
-  if (ctx.FindArrayInfo(name) == nullptr || ctx.FindNet(name) == nullptr) {
-    return nullptr;
-  }
-  std::string key(name);
-  for (auto it = indices.rbegin(); it != indices.rend(); ++it) {
-    Logic4Vec idx = EvalExpr(*it, ctx, ctx.GetArena());
-    if (!idx.IsKnown()) return nullptr;
-    key += "[" + std::to_string(idx.ToUint64()) + "]";
-  }
-  return ctx.FindNet(key);
-}
-
 static ContAssignDriver MakeContAssignDriver(const Expr* lhs, SimContext& ctx) {
+  const NetPart kPart = NetPartNamedBy(*lhs, ctx);
   ContAssignDriver drv;
-  if (lhs->kind == ExprKind::kIdentifier ||
-      lhs->kind == ExprKind::kMemberAccess) {
-    drv.net = NetNamedBy(lhs, ctx);
-  } else if (Net* elem = NetArrayElementNamedBy(lhs, ctx)) {
-    drv.net = elem;
-  } else if (lhs->kind == ExprKind::kSelect && lhs->base != nullptr) {
-    Net* net = NetNamedBy(lhs->base, ctx);
-    if (net == nullptr) net = NetArrayElementNamedBy(lhs->base, ctx);
-    if (net != nullptr && net->resolved != nullptr) {
-      drv.net = net;
-      drv.partial = true;
-    }
-  }
+  drv.net = kPart.net;
+  drv.partial = kPart.is_part;
   drv.driver_idx = drv.net ? drv.net->drivers.size() : 0;
   drv.first = true;
   if (const Process* proc = ctx.CurrentProcess())

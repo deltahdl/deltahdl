@@ -318,6 +318,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/annex_d_list_calls.cpp
     simulator/event_trigger.cpp
     simulator/net.cpp
+    simulator/net_part.cpp
     simulator/net_trireg.cpp
     simulator/net_bit_outcomes.cpp
     simulator/net_strength.cpp

@@ -532,6 +532,112 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DriversOfAPartOfANet, MeetInABitBelowAPackedElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module one(output logic o);
+  assign o = 1;
+endmodule
+module nil(output logic o);
+  assign o = 0;
+endmodule
+module t;
+  wire [1:0][3:0] a, b, c, d;
+  wire [0:1][3:0] r;
+  wire [1:0][3:0] e [1:0];
+  assign a[1][0] = 1, a[1][0] = 0;
+  assign b[1][2:1] = 2'b11, b[1][2:1] = 2'b00;
+  buf g1(c[0][3], 1'b1);
+  buf g0(c[0][3], 1'b0);
+  one p1(d[1][1]);
+  nil p0(d[1][1]);
+  assign r[1][0] = 1, r[1][0] = 0;
+  assign e[1][0][2] = 1, e[1][0][2] = 0;
+  initial #1 $display("%b %b %b %b %b %b %b", a, b, c, d, r, e[1], e[0]);
+endmodule
+)",
+                       f),
+            "zzzxzzzz zxxzzzzz zzzzxzzz zzxzzzzz "
+            "zzzzzzzx zzzzzxzz zzzzzzzz\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversOfAPartOfANet, MeetInAnElementBehindAPath) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module one(output logic o);
+  assign o = 1;
+endmodule
+module nil(output logic o);
+  assign o = 0;
+endmodule
+module low;
+  wire w [1:0];
+  wire [1:0] v [1:0];
+endmodule
+module t;
+  low m(), n();
+  assign m.w[1] = 1;
+  assign m.w[0] = 1, m.w[0] = 0;
+  assign m.v[1] = 2'b01;
+  assign m.v[0][1] = 1, m.v[0][1] = 0;
+  buf g1(n.w[1], 1'b1);
+  buf g0(n.w[1], 1'b0);
+  one p(n.w[0]);
+  one p1(n.v[1][0]);
+  nil p0(n.v[1][0]);
+  buf g(n.v[0][1], 1'b1);
+  initial begin
+    #1 $write("%b%b %b %b ", m.w[1], m.w[0], m.v[1], m.v[0]);
+    $display("%b%b %b %b", n.w[1], n.w[0], n.v[1], n.v[0]);
+  end
+endmodule
+)",
+                       f),
+            "1x 01 xz x1 zx 1z\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversOfAPartOfANet, MeetThoseOfAUserDefinedPrimitive) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(primitive inv(output o, input i);
+  table
+    0 : 1;
+    1 : 0;
+  endtable
+endprimitive
+module low;
+  wire w [1:0];
+  wire [1:0] v [1:0];
+  wire [1:0][1:0] q;
+endmodule
+module t;
+  low m();
+  wire w [1:0];
+  wire [1:0] v [1:0];
+  wire [1:0][1:0] q;
+  logic a = 0, b = 1;
+  inv u1(w[1], a), u2(w[0], a), u3(w[0], b);
+  inv u4(v[1][0], a), u5(v[1][0], b);
+  inv u6(q[1][0], a), u7(q[1][0], b);
+  inv m1(m.w[1], a), m2(m.w[0], a), m3(m.w[0], b);
+  inv m4(m.v[1][0], a), m5(m.v[1][0], b);
+  inv m6(m.q[0][1], a), m7(m.q[0][1], b);
+  task show;
+    $write("%b%b %b %b ", w[1], w[0], v[1], q);
+    $display("%b%b %b %b", m.w[1], m.w[0], m.v[1], m.q);
+  endtask
+  initial begin
+    #1 show;
+    a = 1;
+    #1 show;
+  end
+endmodule
+)",
+                       f),
+            "1x zx zxzz 1x zx zzxz\n"
+            "00 z0 z0zz 00 z0 zz0z\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(MemberBehindAPath, ALaterTypeOfTheNameIsNotItsStructures) {
   SimFixture f;
   EXPECT_EQ(RunCapture(R"(typedef struct packed { logic [3:0] a, b; } S;
@@ -551,4 +657,37 @@ endmodule
             "a b 1 2\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
+
+TEST(DriversOfAPartOfANet, MeetInAnArrayOfPackedNets) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(primitive inv(output o, input i);
+  table
+    0 : 1;
+    1 : 0;
+  endtable
+endprimitive
+module one(output logic o);
+  assign o = 1;
+endmodule
+module nil(output logic o);
+  assign o = 0;
+endmodule
+module t;
+  wire [1:0][3:0] e [1:0];
+  wire [1:0][3:0] f [1:0];
+  logic a = 0, b = 1;
+  assign e[0][1][2:1] = 2'b11, e[0][1][2:1] = 2'b00;
+  buf g1(e[1][0][3], 1'b1);
+  buf g0(e[1][0][3], 1'b0);
+  one p1(f[1][1][1]);
+  nil p0(f[1][1][1]);
+  inv u1(f[0][0][2], a), u0(f[0][0][2], b);
+  initial #1 $display("%b %b %b %b", e[0], e[1], f[1], f[0]);
+endmodule
+)",
+                       f),
+            "zxxzzzzz zzzzxzzz zzxzzzzz zzzzzxzz\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

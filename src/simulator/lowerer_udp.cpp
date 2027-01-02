@@ -17,6 +17,7 @@
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_always_comb.h"
 #include "simulator/net.h"
+#include "simulator/net_part.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -85,7 +86,7 @@ struct UdpOutputDriver {
   std::size_t idx = 0;
   bool first = true;
   bool partial = false;
-  uint32_t bit = 0;
+  PartSelectBits bits = {0, 0};
   char committed = 0;
   char pending = 0;
   uint64_t generation = 0;
@@ -104,21 +105,13 @@ static UdpOutputDriver MakeUdpOutputDriver(const RtlirUdpInst& inst,
   return drv;
 }
 
-static void FindUdpOutputBelow(const Expr* output, UdpOutputDriver* drv,
-                               SimContext& ctx) {
-  const bool kSelect = output->kind == ExprKind::kSelect;
-  const Expr* name = kSelect ? output->base : output;
-  if (name->kind == ExprKind::kMemberAccess) {
-    drv->net = FindHierarchicalNet(name, ctx);
-  } else if (kSelect) {
-    drv->net = ctx.FindNet(name->text);
-  }
-  drv->partial = kSelect && drv->net != nullptr;
-  if (!drv->partial) return;
-  int64_t index =
-      SelectBoundValue(EvalExpr(output->index, ctx, ctx.GetArena()));
-  drv->bit = static_cast<uint32_t>(
-      drv->net->resolved->DeclaredRange().OffsetOf(index));
+static void FindUdpOutputBelow(const Expr& output, UdpOutputDriver* drv,
+                               SimContext& ctx, Arena& arena) {
+  const NetPart kPart = NetPartNamedBy(output, ctx);
+  drv->net = kPart.net;
+  drv->partial = kPart.is_part;
+  if (drv->partial)
+    drv->bits = SelectStorageBits(*drv->net->resolved, &output, ctx, arena);
 }
 
 static void CommitUdpOutput(const Expr* terminal, UdpOutputDriver* drv,
@@ -127,7 +120,7 @@ static void CommitUdpOutput(const Expr* terminal, UdpOutputDriver* drv,
   Logic4Vec val = UdpDrivenBit(out, drv->strength, arena);
   if (drv->partial) {
     Logic4Vec whole = MakeAllHighZ(arena, drv->net->resolved->value.width);
-    DepositBitField(whole, drv->bit, val, 1);
+    DepositBitField(whole, drv->bits.lo, val, drv->bits.width);
     val = whole;
   }
   if (drv->net == nullptr) {
@@ -243,7 +236,7 @@ static SimCoroutine MakeUdpInstCoroutine(const RtlirUdpInst* inst,
   const std::vector<std::string_view> kReadVars = WatchedNames(read_strs, ctx);
 
   UdpEvalState& state = *drv->state;
-  FindUdpOutputBelow(inst->output, drv, ctx);
+  FindUdpOutputBelow(*inst->output, drv, ctx, arena);
 
   if (inst->decl->is_sequential && drv->first) {
     CommitUdpOutput(inst->output, drv, state.GetOutput(), ctx, arena);

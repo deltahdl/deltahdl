@@ -581,4 +581,29 @@ TEST(ArrayAssignmentSimulation, AStructuresArrayOfRealsFillsAnArrayOfReals) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NetArrayAssignment, DISABLED_ReachesAnArrayOrASliceNamedByAPath) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low;
+  wire w [1:0];
+  wire x [1:0];
+  wire [1:0] y [3:0];
+endmodule
+module t;
+  low m();
+  wire v [1:0];
+  assign v[1] = 1, v[0] = 0;
+  assign m.w = '{1'b1, 1'b0};
+  assign m.x = v;
+  assign m.y[2:1] = '{2'b10, 2'b01};
+  initial begin
+    #1 $write("%b%b %b%b ", m.w[1], m.w[0], m.x[1], m.x[0]);
+    $display("%b %b", m.y[2], m.y[1]);
+  end
+endmodule
+)",
+                       f),
+            "10 10 10 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
