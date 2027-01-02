@@ -230,4 +230,19 @@ endmodule
 )");
 }
 
+TEST(InstanceInAGenerateLoop, DrivesTheVariableOfItsIteration) {
+  ExpectDesignAccepted(R"(module drv(output logic o);
+  assign o = 1;
+endmodule
+module t;
+  logic [1:0] v;
+  for (genvar i = 0; i < 2; i++) begin : g
+    logic w;
+    drv d(.o(w));
+    always_comb v[i] = w;
+  end
+endmodule
+)");
+}
+
 }  // namespace

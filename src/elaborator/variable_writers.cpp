@@ -70,17 +70,13 @@ const Expr* RootOf(const Expr* target) {
   return target;
 }
 
-bool SameStep(const HierStep& a, const HierStep& b) {
-  return a.name == b.name && a.external_name == b.external_name &&
-         a.index == b.index;
-}
-
 class WriterCollector {
  public:
   explicit WriterCollector(const WriterSources& sources) : sources_(sources) {
     for (const RtlirModuleInst& child : sources.mod.children) {
       if (child.resolved != nullptr && !child.resolved->is_checker &&
-          std::ranges::equal(child.gen_block_path, sources.block, SameStep))
+          std::ranges::equal(child.gen_block_path, sources.block, {},
+                             &HierStep::index, &HierStep::index))
         children_[child.item].push_back(&child);
     }
   }
