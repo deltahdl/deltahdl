@@ -192,4 +192,24 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UwireDrivenInPart, AnInstanceAndTheModuleAroundItDriveABitEach) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf(output wire q);
+  assign q = 1;
+endmodule
+module low;
+  uwire [1:0] w;
+  leaf u(w[0]);
+endmodule
+module t;
+  low m();
+  assign m.w[1] = 0;
+  initial #1 $display("%b", m.w);
+endmodule
+)",
+                       f),
+            "01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
