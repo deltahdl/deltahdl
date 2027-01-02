@@ -487,4 +487,62 @@ TEST(NetsAndVariables, ContinuousAndProceduralWritersOfOneStaticReported) {
                           10, "10.3.2"});
 }
 
+TEST(SelectsInsideASlice, AWriterOfABitInTheSliceIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic [3:0][1:0] v;
+  logic [1:0] a [3:0];
+  assign v[1:0] = 0;
+  assign v[1][0] = 1;
+  assign a[3:2] = '{2'b00, 2'b00};
+  initial a[2][1] = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'v[1][0]'", 5,
+      "6.5"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "element 'a[2:3]' has both a continuous assignment "
+                            "and a procedural assignment",
+                            6, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(SelectsInsideASlice, WritersOfOtherBitsAreNotReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic [3:0][1:0] v;
+  logic [1:0] a [3:0];
+  assign v[1:0] = 0;
+  assign v[2] = 2'b11;
+  assign v[3][1] = 0;
+  assign v[3][0] = 0;
+  assign a[3:2] = '{2'b01, 2'b00};
+  initial a[1] = 2'b11;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(SelectsInsideASlice, ThoseOfAUwireAreReportedAlike) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  uwire [3:0][1:0] v;
+  uwire [3:0][1:0] w;
+  assign v[1:0] = 0;
+  assign v[1][0] = 1;
+  assign w[1:0] = 0;
+  assign w[2][0] = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'v' cannot have multiple drivers", 5,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

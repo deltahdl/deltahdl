@@ -888,4 +888,23 @@ endmodule
   });
 }
 
+TEST(SelectsInsideASlice, DISABLED_WritersOfOtherBitsKeepTheirValues) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic [3:0][1:0] v;
+  logic [1:0] a [3:0];
+  assign v[1:0] = 0;
+  assign v[2] = 2'b11;
+  assign v[3][1] = 0;
+  assign v[3][0] = 0;
+  assign a[3:2] = '{2'b01, 2'b00};
+  initial a[1] = 2'b11;
+  initial #1 $display("%b %b %b %b", v, a[3][0], a[2][0], a[1]);
+endmodule
+)",
+                       f),
+            "00110000 1 0 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

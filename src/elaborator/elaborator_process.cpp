@@ -161,19 +161,25 @@ std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
   return sel;
 }
 
+static bool Holds(std::string_view holder, std::string_view part) {
+  if (!part.starts_with(holder)) return false;
+  return part.size() == holder.size() || part[holder.size()] == '.' ||
+         part[holder.size()] == '[';
+}
+
+static bool LastSelectReaches(std::string_view a, std::string_view b) {
+  const std::optional<TrailingSelect> kLast = SplitTrailingSelect(a);
+  if (!kLast || !Holds(kLast->base, b)) return false;
+  const std::size_t kClose = b.find(']', kLast->base.size());
+  const std::optional<TrailingSelect> kOther =
+      SplitTrailingSelect(b.substr(0, kClose + 1));
+  return kOther && kOther->base == kLast->base && kLast->low <= kOther->high &&
+         kOther->low <= kLast->high;
+}
+
 bool PrefixesOverlap(const std::string& a, const std::string& b) {
-  if (a == b) return true;
-  auto sa = SplitTrailingSelect(a);
-  auto sb = SplitTrailingSelect(b);
-  if (sa && sb && sa->base == sb->base)
-    return sa->low <= sb->high && sb->low <= sa->high;
-  if (a.size() < b.size())
-    return b.compare(0, a.size(), a) == 0 &&
-           (b[a.size()] == '.' || b[a.size()] == '[');
-  if (b.size() < a.size())
-    return a.compare(0, b.size(), b) == 0 &&
-           (a[b.size()] == '.' || a[b.size()] == '[');
-  return false;
+  return Holds(a, b) || Holds(b, a) || LastSelectReaches(a, b) ||
+         LastSelectReaches(b, a);
 }
 
 struct InputTarget {
