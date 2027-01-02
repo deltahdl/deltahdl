@@ -162,4 +162,21 @@ TEST(
   EXPECT_EQ(f.diag.ErrorCount(), 5u);
 }
 
+TEST(NegativeWidthOfASliceConnected, DISABLED_ItIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module sa(input logic [3:0] p [2]);
+endmodule
+module t;
+  logic [3:0] r [4];
+  sa u1(.p(r[2-:-2]));
+  sa u2(.p(r[2-:2]));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "indexed part-select width must be a positive constant", 5, "7.4.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

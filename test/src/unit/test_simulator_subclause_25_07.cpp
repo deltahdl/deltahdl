@@ -244,4 +244,128 @@ TEST(InterfaceSubroutineSim, AnExternTaskAModuleDefinesRunsThroughTheInstance) {
             "5 at 4\n");
 }
 
+TEST(SubroutineOfAnInterfaceElement, APortJoinedToOneElementCallsIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  int a = 4;
+  task tk(int v); a = v; endtask
+  function int f(); return a; endfunction
+endinterface
+module m(ifc p);
+  initial begin
+    p.tk(6);
+    #1 $display("%0d %0d", p.f(), p.a);
+  end
+endmodule
+module t;
+  ifc ia[2]();
+  m u(ia[1]);
+  initial begin
+    ia[0].tk(3);
+    #2 $display("%0d %0d", ia[0].f(), ia[0].a);
+  end
+endmodule
+)",
+                       f),
+            "6 6\n3 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SubroutineOfAnInterfaceElement,
+     DISABLED_AnArrayPortCallsThatOfItsElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  int a = 4;
+  task tk(int v); a = v; endtask
+  function int f(); return a; endfunction
+endinterface
+module m(ifc p[2]);
+  initial begin
+    p[1].tk(7);
+    #1 $display("%0d %0d %0d %0d", p[1].f(), p[1].a, p[0].f(), p[0].a);
+  end
+endmodule
+module t;
+  ifc ia[2]();
+  m u(ia);
+endmodule
+)",
+                       f),
+            "7 7 4 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SubroutineOfAnInterfaceElement, DISABLED_AnArrayPortWithAModportCallsIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  int a = 4;
+  task tk(int v); a = v; endtask
+  function int f(); return a; endfunction
+  modport mp(import tk, import f);
+endinterface
+module m(ifc.mp p[2]);
+  initial begin
+    p[1].tk(8);
+    #1 $display("%0d %0d", p[1].f(), p[0].f());
+  end
+endmodule
+module t;
+  ifc ia[2]();
+  m u(ia);
+endmodule
+)",
+                       f),
+            "8 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SubroutineOfAnInterfaceElement, DISABLED_AGenvarSelectsTheElementCalled) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  int a = 4;
+  task tk(int v); a = v; endtask
+  function int f(); return a; endfunction
+endinterface
+module m(ifc p[2]);
+  for (genvar k = 0; k < 2; k++) begin : g
+    initial begin
+      p[k].tk(9 + k);
+      #(1 + k) $display("%0d", p[k].f());
+    end
+  end
+endmodule
+module t;
+  ifc ia[2]();
+  m u(ia);
+endmodule
+)",
+                       f),
+            "9\n10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SubroutineOfAnInterfaceElement,
+     DISABLED_TwoDimensionsSelectTheElementCalled) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  int a = 4;
+  task tk(int v); a = v; endtask
+  function int f(); return a; endfunction
+endinterface
+module m(ifc p[2][1]);
+  initial begin
+    p[1][0].tk(5);
+    #1 $display("%0d %0d", p[1][0].f(), p[0][0].f());
+  end
+endmodule
+module t;
+  ifc ia[2][1]();
+  m u(ia);
+endmodule
+)",
+                       f),
+            "5 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

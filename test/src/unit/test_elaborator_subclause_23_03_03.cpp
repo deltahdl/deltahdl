@@ -537,4 +537,24 @@ endmodule
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(NettypePortOnAnotherDataType, ItIsReportedBesideOneThatMatches) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype int nt;
+module c(input nt n);
+endmodule
+module t;
+  byte v;
+  int w;
+  c u(v);
+  c x(w);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'n' joins user-defined nettype 'nt' to a "
+                            "connection whose data type does not match it",
+                            7, "23.3.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

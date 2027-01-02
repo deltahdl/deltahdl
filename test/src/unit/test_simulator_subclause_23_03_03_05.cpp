@@ -762,4 +762,45 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NetArrayAcrossInstances, EachInstanceDrivesItsElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module child(input wire [7:0] i);
+endmodule
+module t;
+  wire [7:0] a [4];
+  assign a[0] = 1, a[1] = 2, a[2] = 3, a[3] = 4;
+  child c[4](.i(a));
+  initial #1 $display("%h %h %h %h", c[0].i, c[1].i, c[2].i, c[3].i);
+endmodule
+)",
+                       f),
+            "01 02 03 04\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NetArrayAcrossInstances, DISABLED_ARowOfAnInterfaceArrayIsJoined) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  int a;
+  modport mp(input a);
+endinterface
+module user(ifc p[2]);
+  initial #1 $display("%0d %0d", p[0].a, p[1].a);
+endmodule
+module t;
+  ifc ia[2][2]();
+  initial begin
+    ia[0][0].a = 3;
+    ia[0][1].a = 4;
+    ia[1][0].a = 1;
+    ia[1][1].a = 2;
+  end
+  user u(ia[1]);
+endmodule
+)",
+                       f),
+            "1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

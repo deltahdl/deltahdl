@@ -811,4 +811,22 @@ TEST(InterfaceArrayPort, AModuleInstantiatedByItsDeclarationAloneIsNoArray) {
                             5, "23.3.3.4"));
 }
 
+TEST(NetArrayAcrossInstances, DISABLED_OneOfAnotherSizeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module child(input wire [7:0] i);
+endmodule
+module t;
+  wire [7:0] b [3];
+  assign b[0] = 1, b[1] = 2, b[2] = 3;
+  child d[4](.i(b));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array connection to port 'i' dimension 0 "
+                            "has size 3 but instance array has size 4",
+                            6, "23.3.3.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
