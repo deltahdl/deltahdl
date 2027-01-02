@@ -783,4 +783,23 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PortsOfAnInstanceInABlock, AnInoutPortIsFoundByItsPath) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(inout p);
+endmodule
+module t;
+  if (1) begin : g
+    wire w;
+    mid m(w);
+    assign w = 1;
+  end
+  assign g.m.p = 0;
+  initial #1 $display("%b %b", g.w, g.m.p);
+endmodule
+)",
+                       f),
+            "x x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

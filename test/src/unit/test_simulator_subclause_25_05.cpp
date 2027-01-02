@@ -323,4 +323,75 @@ TEST(ModportConnectionSim, AnElementsModportJoinsThePortToThatElement) {
   }
 }
 
+TEST(PortsOfAnInstanceInABlock, WhatAnInterfacePortReachesIsFoundByItsPath) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+  logic v;
+  assign o = 1;
+  initial v = 1;
+endinterface
+module mid(bus b);
+endmodule
+module t;
+  if (1) begin : g
+    bus i();
+    mid m(i);
+  end
+  initial begin
+    #1 $display("%b %b", g.m.b.o, g.m.b.v);
+    g.m.b.v = 0;
+    #1 $display("%b %b", g.i.v, g.m.b.v);
+  end
+endmodule
+)",
+                       f),
+            "1 1\n0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversBehindAPortInABlock, TwoThroughANamedInterfaceAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b);
+endmodule
+module t;
+  if (1) begin : g
+    bus i();
+    mid m(i);
+    initial #1 $display("%b", i.o);
+  end
+  assign g.m.b.o = 1;
+  assign g.m.b.o = 0;
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DriversBehindAPortInABlock, TwoThroughAGenericInterfaceAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(interface b);
+endmodule
+module t;
+  if (1) begin : g
+    bus i();
+    mid m(i);
+    initial #1 $display("%b", i.o);
+  end
+  assign g.m.b.o = 1;
+  assign g.m.b.o = 0;
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

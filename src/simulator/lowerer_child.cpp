@@ -680,8 +680,6 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   CreateChildModulePorts(inst_prefix_, child.resolved, ctx_, arena_);
   CreateChildModuleNets(inst_prefix_, child, ctx_, arena_);
   RegisterGenBlockMembers(child.resolved);
-  if (!child_path.empty())
-    AliasChildObjectsUnderPath(child_prefix, child_path, ctx_, arena_);
   RegisterChildInstanceDecls(child.resolved, inst_prefix_, ctx_);
   RecordSubroutineAssertionSampleScopes(child.resolved);
   RecordStaticLocalSubroutines(child.resolved);
@@ -690,6 +688,8 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   inst_prefix_ = saved_prefix;
   ctx_.SetLoweringInstancePrefix(inst_prefix_);
   LowerPortBindings(child, child.resolved->is_program);
+  if (!child_path.empty())
+    AliasChildObjectsUnderPath(child_prefix, child_path, ctx_, arena_);
   inst_prefix_ = child_prefix;
   ctx_.SetLoweringInstancePrefix(inst_prefix_);
 
