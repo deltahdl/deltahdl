@@ -268,7 +268,8 @@ void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
   std::vector<AssertionRead> own = s->assertion_reads;
   for (const Expr* read : reads) own.push_back(ReadOf(*read));
   for (AssertionRead& read : own)
-    read.may_name_sequence = s->is_procedural_concurrent;
+    read.may_name_sequence =
+        s->is_procedural_concurrent || s->is_concurrent_clocked;
   std::ranges::move(own, std::back_inserter(out));
   ForEachChildStmt(s,
                    [&](Stmt* const& sub) { CollectAssertionReads(sub, out); });
