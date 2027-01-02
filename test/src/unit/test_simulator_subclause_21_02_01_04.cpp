@@ -649,4 +649,35 @@ TEST(StrengthFormat, DISABLED_AScalarVariableIsShownWithAStrength) {
   EXPECT_TRUE(f.diag.Diagnostics().empty());
 }
 
+TEST(StrengthOfAPartOfANet, IsPrintedAndPassedOnByASwitch) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low;
+  wire w [1:0];
+  wire [1:0][1:0] q;
+endmodule
+module t;
+  low m();
+  wire w [1:0];
+  wire [1:0][1:0] q;
+  wire a, b, c, d;
+  buf (pull1, pull0) b1(w[1], 1'b1);
+  buf (weak1, weak0) b2(q[1][0], 1'b0);
+  buf (pull1, pull0) b3(m.w[1], 1'b0);
+  buf (weak1, weak0) b4(m.q[1][0], 1'b1);
+  nmos n1(a, w[1], 1'b1);
+  nmos n2(b, q[1][0], 1'b1);
+  nmos n3(c, m.w[1], 1'b1);
+  nmos n4(d, m.q[1][0], 1'b1);
+  initial begin
+    #1 $display("%v %v %v %v", w[1], q[1][0], m.w[1], m.q[1][0]);
+    $display("%v %v %v %v", a, b, c, d);
+  end
+endmodule
+)",
+                       f),
+            "Pu1 We0 Pu0 We1\n"
+            "Pu1 We0 Pu0 We1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

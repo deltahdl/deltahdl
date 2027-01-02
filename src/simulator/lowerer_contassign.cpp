@@ -132,25 +132,16 @@ static DriverStrength ThreeStateGateStrength(const ContAssignParams& params,
   return drive;
 }
 
-static Net* DataInputNet(const Expr* data, SimContext& ctx) {
-  const Expr* base = data->kind == ExprKind::kSelect ? data->base : data;
-  if (base->kind == ExprKind::kMemberAccess) {
-    return FindHierarchicalNet(base, ctx);
-  }
-  return base->kind == ExprKind::kIdentifier ? ctx.FindNet(base->text)
-                                             : nullptr;
-}
-
 static NetStrength DataInputStrength(const Expr* data, SimContext& ctx) {
-  Net* net = DataInputNet(data, ctx);
-  if (net == nullptr) {
-    return {Strength::kStrong, Strength::kStrong, Strength::kStrong,
-            Strength::kStrong};
+  const NetPart kPart = NetPartNamedBy(*data, ctx);
+  if (kPart.net != nullptr) {
+    if (!kPart.is_part) return kPart.net->resolved_strength;
+    const PartSelectBits kBits =
+        SelectStorageBits(*kPart.net->resolved, data, ctx, ctx.GetArena());
+    if (kBits.width > 0) return kPart.net->BitStrength(kBits.lo);
   }
-  if (data->kind != ExprKind::kSelect) return net->resolved_strength;
-  int64_t index = SelectBoundValue(EvalExpr(data->index, ctx, ctx.GetArena()));
-  PackedRange range = net->resolved->DeclaredRange();
-  return net->BitStrength(static_cast<uint32_t>(range.OffsetOf(index)));
+  return {Strength::kStrong, Strength::kStrong, Strength::kStrong,
+          Strength::kStrong};
 }
 
 static Strength ReducedRangeLow(Strength (*reduce)(Strength), Strength hi,
@@ -632,7 +623,7 @@ static std::string ModulePathOutputName(const ContAssignParams& params) {
 static bool WatchDataInputStrength(const ContAssignParams& params,
                                    SimContext& ctx) {
   if (!params.nonresistive_switch && !params.resistive_switch) return false;
-  Net* net = DataInputNet(params.data_input, ctx);
+  Net* net = NetPartNamedBy(*params.data_input, ctx).net;
   if (net != nullptr) net->strength_watched = true;
   return true;
 }

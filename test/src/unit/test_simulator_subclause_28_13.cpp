@@ -288,4 +288,20 @@ TEST(StrengthReductionNonresistive, AMixedRangeLosesOnlyItsSupplyLevel) {
   EXPECT_EQ(out, "57X | 56X 56X 56X 56X | WeX WeX\n");
 }
 
+TEST(StrengthOfAPartOfANet, ABitOutsideTheNetPassesUnknownOn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  wire [1:0] n;
+  wire a, b;
+  assign n = 2'b10;
+  nmos n1(a, n[2], 1'b1);
+  nmos n2(b, n[1], 1'b1);
+  initial #1 $display("%b %b", a, b);
+endmodule
+)",
+                       f),
+            "x 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

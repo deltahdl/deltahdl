@@ -27,11 +27,13 @@
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/net.h"
+#include "simulator/net_part.h"
 #include "simulator/probabilistic_distribution.h"
 #include "simulator/process.h"
 #include "simulator/scope_hier_name.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stream_members.h"
 #include "simulator/variable.h"
@@ -96,41 +98,20 @@ struct PercentVArg {
   uint32_t bit = 0;
 };
 
-static PercentVArg ClassifyNetBitSelect(const Expr* arg, const Net* net,
-                                        SimContext& ctx, Arena& arena) {
-  if (net->resolved->packed_elem_width > 1)
-    return {PercentVArgKind::kNetMultibitSelect};
-  auto idx = EvalExpr(arg->index, ctx, arena);
-  if (!idx.IsKnown()) return {};
-  PackedRange range = net->resolved->BitSelectRange();
-  auto declared = static_cast<int64_t>(idx.ToUint64());
-  if (!range.Contains(declared)) return {};
-  return {PercentVArgKind::kNetBit, net,
-          static_cast<uint32_t>(range.OffsetOf(declared))};
-}
-
-static bool IsNetName(const Expr* e) {
-  return e->kind == ExprKind::kIdentifier || e->kind == ExprKind::kMemberAccess;
-}
-
-static const Net* FindNamedNet(const Expr* e, SimContext& ctx) {
-  if (e->kind == ExprKind::kIdentifier) return ctx.FindNet(e->text);
-  return FindHierarchicalNet(e, ctx);
-}
-
 static PercentVArg ClassifyPercentVArg(const Expr* arg, SimContext& ctx,
                                        Arena& arena) {
-  if (IsNetName(arg)) {
-    const Net* net = FindNamedNet(arg, ctx);
-    if (net == nullptr) return {};
-    if (!IsScalarNet(*net->resolved)) return {PercentVArgKind::kVectorNet};
-    return {PercentVArgKind::kNetBit, net, 0};
+  const NetPart kPart = NetPartNamedBy(*arg, ctx);
+  if (kPart.net == nullptr) return {};
+  const Variable& held = *kPart.net->resolved;
+  if (!kPart.is_part) {
+    if (!IsScalarNet(held)) return {PercentVArgKind::kVectorNet};
+    return {PercentVArgKind::kNetBit, kPart.net, 0};
   }
-  if (arg->kind != ExprKind::kSelect || !IsNetName(arg->base)) return {};
-  const Net* net = FindNamedNet(arg->base, ctx);
-  if (net == nullptr) return {};
-  if (arg->index_end != nullptr) return {PercentVArgKind::kNetMultibitSelect};
-  return ClassifyNetBitSelect(arg, net, ctx, arena);
+  const PartSelectBits kBits = SelectStorageBits(held, arg, ctx, arena);
+  if (arg->index_end != nullptr || kBits.width > 1)
+    return {PercentVArgKind::kNetMultibitSelect};
+  if (kBits.width == 0) return {};
+  return {PercentVArgKind::kNetBit, kPart.net, kBits.lo};
 }
 
 bool IsDisplayOrWriteTask(std::string_view name) {
