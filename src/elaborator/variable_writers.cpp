@@ -239,7 +239,8 @@ class WriterCollector {
       return nullptr;
     }
     if (kDepth && IsBareName(*call.lhs)) {
-      if (const ModuleItem* own = OwnSubroutine(call.callee)) return own;
+      if (const ModuleItem* own = NearestSubroutine(call.callee, *kDepth))
+        return own;
     }
     return sources_.called_outside(call, kDepth ? nullptr : caller);
   }
@@ -257,14 +258,12 @@ class WriterCollector {
     return block;
   }
 
-  const ModuleItem* OwnSubroutine(std::string_view name) {
+  const ModuleItem* NearestSubroutine(std::string_view name,
+                                      std::size_t depth) {
     OpenScopes();
-    for (std::size_t depth = scopes_.size(); depth > 0; --depth) {
-      const Subroutines& own = scopes_[depth - 1];
-      const auto kFound = own.find(name);
-      if (kFound != own.end()) return kFound->second;
-    }
-    return nullptr;
+    while (depth > 0 && !scopes_[depth].contains(name)) --depth;
+    const auto kFound = scopes_[depth].find(name);
+    return kFound == scopes_[depth].end() ? nullptr : kFound->second;
   }
 
   void OpenScopes() {

@@ -142,4 +142,35 @@ endmodule
 )");
 }
 
+TEST(FunctionCalledByAlwaysComb, OneCalledByTheModulesFunctionIsTheModules) {
+  ExpectReported(R"(module t;
+  logic v, w;
+  function void s(); v = 1; endfunction
+  function void f(); s(); endfunction
+  if (1) begin : g
+    function void s(); w = 1; endfunction
+    always_comb f();
+  end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 9, "9.2.2.2");
+}
+
+TEST(FunctionCalledByAlwaysComb, OneOfItsBlockIsNotCalledByTheModulesFunction) {
+  ExpectAccepted(R"(module t;
+  logic v, w;
+  function void s(); v = 1; endfunction
+  function void f(); s(); endfunction
+  if (1) begin : g
+    function void s(); w = 1; endfunction
+    always_comb f();
+  end
+  always_comb w = 0;
+endmodule
+)");
+}
+
 }  // namespace
