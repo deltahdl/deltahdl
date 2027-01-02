@@ -88,9 +88,14 @@ static const AssocArrayObject* ArrayOfEntry(const Expr* base, SimContext& ctx) {
   return outer != nullptr ? outer->element_assoc : nullptr;
 }
 
-static const StructTypeInfo* EntryLayout(const Expr* base, SimContext& ctx) {
-  const AssocArrayObject* array = ArrayOfEntry(base, ctx);
-  return array != nullptr ? AssocPatternLayout(*array) : nullptr;
+static const StructTypeInfo* LayoutOfElementsIn(const Expr* array,
+                                                SimContext& ctx) {
+  while (array->kind == ExprKind::kSelect) array = array->base;
+  if (array->kind == ExprKind::kMemberAccess)
+    return ContainerElementLayout(array, ctx);
+  const bool kHoldsElements = ctx.FindArrayInfo(array->text) != nullptr ||
+                              ctx.FindQueue(array->text) != nullptr;
+  return kHoldsElements ? StructLayoutOfName(array->text, ctx) : nullptr;
 }
 
 static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
@@ -101,12 +106,10 @@ static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
   }
   if (lhs->kind != ExprKind::kSelect || lhs->index_end != nullptr)
     return nullptr;
-  if (const StructTypeInfo* entry = EntryLayout(lhs->base, ctx)) return entry;
-  std::string_view base = lhs->base->text;
-  if (lhs->base->kind != ExprKind::kIdentifier ||
-      (ctx.FindArrayInfo(base) == nullptr && ctx.FindQueue(base) == nullptr))
-    return nullptr;
-  return StructLayoutOfName(base, ctx);
+  if (const AssocArrayObject* entries = ArrayOfEntry(lhs->base, ctx))
+    return AssocPatternLayout(*entries);
+  return LayoutOfWholeElement(LayoutOfElementsIn(lhs->base, ctx),
+                              LhsContextWidth(lhs, ctx, ctx.GetArena()));
 }
 
 const StructTypeInfo* AssignTargetLayout(const Expr* lhs, SimContext& ctx) {

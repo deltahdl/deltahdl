@@ -106,6 +106,13 @@ const StructTypeInfo* AssocPatternLayout(const AssocArrayObject& aa) {
   return FillsTheElement(*layout, aa.elem_width) ? layout : nullptr;
 }
 
+const StructTypeInfo* LayoutOfWholeElement(const StructTypeInfo* layout,
+                                           uint32_t elem_width) {
+  const bool kIsPartOfElement = layout != nullptr && IsPackedLayout(*layout) &&
+                                layout->total_width != elem_width;
+  return kIsPartOfElement ? nullptr : layout;
+}
+
 Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena) {
   if (aa.element_kind == ElementKind::kOther) return OwnRhsWords(value, arena);

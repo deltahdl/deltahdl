@@ -41,6 +41,9 @@ void ShareAssocElementType(AssocArrayObject* to, const AssocArrayObject& from);
 
 const StructTypeInfo* AssocPatternLayout(const AssocArrayObject& aa);
 
+const StructTypeInfo* LayoutOfWholeElement(const StructTypeInfo* layout,
+                                           uint32_t elem_width);
+
 Logic4Vec AssocStoredValue(const AssocArrayObject& aa, const Logic4Vec& value,
                            Arena& arena);
 

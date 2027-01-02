@@ -10,6 +10,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
+#include "simulator/assoc_element.h"
 #include "simulator/class_event_property.h"
 #include "simulator/class_object.h"
 #include "simulator/element_queue_rows.h"
@@ -88,13 +89,6 @@ static bool DispatchQueueEval(std::string_view method, QueueObject* q,
   return false;
 }
 
-static const StructTypeInfo* QueueElementLayout(const Expr* call,
-                                                SimContext& ctx) {
-  const Expr* access = call->lhs;
-  if (access->lhs->kind != ExprKind::kIdentifier) return nullptr;
-  return StructLayoutOfName(access->lhs->text, ctx);
-}
-
 static Logic4Vec PushedValue(QueueObject* q, const Expr* call, uint64_t id,
                              SimContext& ctx, Arena& arena) {
   const Expr* item = call->args.back();
@@ -104,7 +98,11 @@ static Logic4Vec PushedValue(QueueObject* q, const Expr* call, uint64_t id,
     return OwnRhsWords(
         SizedForQueueElement(
             *q,
-            EvalItemForLayout(item, QueueElementLayout(call, ctx), ctx, arena),
+            EvalItemForLayout(
+                item,
+                LayoutOfWholeElement(
+                    ContainerElementLayout(call->lhs->lhs, ctx), q->elem_width),
+                ctx, arena),
             arena),
         arena);
   }

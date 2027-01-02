@@ -492,4 +492,179 @@ endmodule
                "1 2, 1 2, 3\n");
 }
 
+TEST(PatternForAnElement, TakesTheElementsStructure) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { int x; byte y; } pair;
+  typedef struct { pair a[2]; pair m[2][2]; pair d[]; pair q[$]; } st;
+  class C;
+    st s;
+    pair q[$];
+  endclass
+  st s, sa[2];
+  C o;
+  initial begin
+    o = new;
+    s.a[1] = '{7, 8};
+    s.m[1][0] = '{7, 8};
+    s.d = new[2];
+    s.d[1] = '{7, 8};
+    s.q = '{s.d[0]};
+    s.q[0] = '{7, 8};
+    $write("%0d %0d ", s.a[1].x, s.a[1].y);
+    $write("%0d %0d ", s.m[1][0].x, s.m[1][0].y);
+    $write("%0d %0d ", s.d[1].x, s.d[1].y);
+    $display("%0d %0d", s.q[0].x, s.q[0].y);
+    o.s.a[1] = '{7, 8};
+    o.s.d = new[2];
+    o.s.d[1] = '{7, 8};
+    o.q = '{s.d[0]};
+    o.q[0] = '{7, 8};
+    sa[1].a[0] = '{7, 8};
+    $write("%0d %0d ", o.s.a[1].x, o.s.a[1].y);
+    $write("%0d %0d ", o.s.d[1].x, o.s.d[1].y);
+    $write("%0d %0d ", o.q[0].x, o.q[0].y);
+    $display("%0d %0d", sa[1].a[0].x, sa[1].a[0].y);
+    sa[1].d = new[1];
+    sa[1].d[0] = '{9, 10};
+    $display("%0d %0d", sa[1].d[0].x, sa[1].d[0].y);
+  end
+endmodule
+)",
+                       f),
+            "7 8 7 8 7 8 7 8\n"
+            "7 8 7 8 7 8 7 8\n"
+            "9 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PatternForAnElement, TakesItInAQueuesMethods) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { int x; byte y; } pair;
+  typedef struct { pair q[$]; int k; } st;
+  class C;
+    st s;
+    pair q[$];
+  endclass
+  st s, sa[2];
+  C o;
+  function void show(pair q[$]);
+    $write("%0d %0d ", q[0].x, q[0].y);
+    $write("%0d %0d ", q[1].x, q[1].y);
+    $display("%0d %0d", q[2].x, q[2].y);
+  endfunction
+  initial begin
+    o = new;
+    s.q.push_back('{9, 10});
+    s.q.push_front('{5, 6});
+    s.q.insert(1, '{7, 8});
+    show(s.q);
+    o.s.q.push_back('{9, 10});
+    o.s.q.push_front('{5, 6});
+    o.s.q.insert(1, '{7, 8});
+    show(o.s.q);
+    o.q.push_back('{9, 10});
+    o.q.push_front('{5, 6});
+    o.q.insert(1, '{7, 8});
+    show(o.q);
+    sa[1].q.push_back('{9, 10});
+    sa[1].q.push_front('{5, 6});
+    sa[1].q.insert(1, '{7, 8});
+    show(sa[1].q);
+  end
+endmodule
+)",
+                       f),
+            "5 6 7 8 9 10\n"
+            "5 6 7 8 9 10\n"
+            "5 6 7 8 9 10\n"
+            "5 6 7 8 9 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PatternForAnElement, TakesTheStructureInAHeldOne) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { int x; byte y; } pair;
+  typedef struct { pair m[2][2]; pair q[$]; } st;
+  class C;
+    st s;
+  endclass
+  st sa[2];
+  pair one;
+  C o;
+  initial begin
+    o = new;
+    o.s.m[1][0] = '{7, 8};
+    o.s.q.push_back(one);
+    o.s.q[0] = '{7, 8};
+    $write("%0d %0d ", o.s.m[1][0].x, o.s.m[1][0].y);
+    $display("%0d %0d", o.s.q[0].x, o.s.q[0].y);
+    sa[1].m[0][1] = '{7, 8};
+    sa[1].q.push_back(one);
+    sa[1].q[0] = '{7, 8};
+    $write("%0d %0d ", sa[1].m[0][1].x, sa[1].m[0][1].y);
+    $display("%0d %0d", sa[1].q[0].x, sa[1].q[0].y);
+  end
+endmodule
+)",
+                       f),
+            "7 8 7 8\n"
+            "7 8 7 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PatternForAnElement, IsNotTakenForOneStructureOfAPackedArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct packed { logic [3:0] a; logic [3:0] b; } two;
+  typedef struct { two [1:0] q[$]; two [1:0] d[]; two [1:0] f[2]; } holder;
+  two [1:0] kept[$];
+  two [1:0] fixed[2];
+endpackage
+module t;
+  import p::*;
+  class C;
+    two [1:0] q[$];
+    two [1:0] f[2];
+    static two [1:0] s[2];
+  endclass
+  holder h;
+  C c = new;
+  two [1:0] q[$];
+  initial begin
+    h.q = '{16'h0};
+    h.d = new[1];
+    c.q = '{16'h0};
+    p::kept = '{16'h0};
+    q = '{16'h0};
+    h.q[0] = '{8'h12, 8'h34};
+    h.d[0] = '{8'h12, 8'h34};
+    h.f[1] = '{8'h12, 8'h34};
+    c.q[0] = '{8'h12, 8'h34};
+    c.f[1] = '{8'h12, 8'h34};
+    C::s[1] = '{8'h12, 8'h34};
+    p::kept[0] = '{8'h12, 8'h34};
+    p::fixed[1] = '{8'h12, 8'h34};
+    q[0] = '{8'h12, 8'h34};
+    $display("%h %h %h", h.q[0], h.d[0], h.f[1]);
+    $display("%h %h %h", c.q[0], c.f[1], C::s[1]);
+    $display("%h %h %h", p::kept[0], p::fixed[1], q[0]);
+    h.q.push_back('{8'h12, 8'h34});
+    c.q.push_back('{8'h12, 8'h34});
+    p::kept.push_back('{8'h12, 8'h34});
+    q.push_back('{8'h12, 8'h34});
+    $display("%h %h %h %h", h.q[1], c.q[1], p::kept[1], q[1]);
+  end
+endmodule
+)",
+                       f),
+            "1234 1234 1234\n"
+            "1234 1234 1234\n"
+            "1234 1234 1234\n"
+            "1234 1234 1234 1234\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
