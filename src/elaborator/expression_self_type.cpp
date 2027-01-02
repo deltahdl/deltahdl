@@ -660,17 +660,13 @@ const DataType* PackedArrayType(const DataType& type,
 
 DataType PackedElement(const DataType& array) {
   DataType element = array;
+  element.is_signed = false;
   element.packed_dim_left = nullptr;
   element.packed_dim_right = nullptr;
   if (!element.extra_packed_dims.empty()) {
     element.packed_dim_left = element.extra_packed_dims.front().first;
     element.packed_dim_right = element.extra_packed_dims.front().second;
     element.extra_packed_dims.erase(element.extra_packed_dims.begin());
-  }
-  if (element.kind == DataTypeKind::kBit ||
-      element.kind == DataTypeKind::kLogic ||
-      element.kind == DataTypeKind::kReg) {
-    element.is_signed = false;
   }
   return element;
 }

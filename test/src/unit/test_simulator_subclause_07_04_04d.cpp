@@ -635,4 +635,29 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PackedArrayOfAStructure, HasASignedElementOnlyOfANamedSignedType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed signed { logic [1:0] a; } [1:0] arr;
+  typedef struct packed signed { logic [1:0] a; } one;
+  arr k;
+  one [1:0] m;
+  var type(k[1]) plain;
+  var type(m[1]) named;
+  logic signed [7:0] x;
+  initial begin
+    plain = 2'b10;
+    x = plain;
+    $display("%b", x);
+    named = 2'b10;
+    x = named;
+    $display("%b", x);
+  end
+endmodule
+)",
+                       f),
+            "00000010\n11111110\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
