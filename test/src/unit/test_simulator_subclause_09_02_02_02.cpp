@@ -329,4 +329,200 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PropertyBehindAHandle, ItIsNoPartOfTheHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    bit x;
+  endclass
+  C h;
+  logic a = 0;
+  initial h = new;
+  always_comb if (a) h.x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", h.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, ItIsNoPartOfTheElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    bit x;
+  endclass
+  C h[2];
+  logic a = 0;
+  initial h[0] = new;
+  always_comb if (a) h[0].x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", h[0].x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, ItIsNoPartOfTheMember) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    bit x;
+  endclass
+  struct {C c;} s;
+  logic a = 0;
+  initial s.c = new;
+  always_comb if (a) s.c.x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", s.c.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, ItIsNoPartOfAnotherInstancesHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low;
+  class C;
+    bit x;
+  endclass
+  C h;
+  initial h = new;
+endmodule
+module top;
+  low u();
+  logic a = 0;
+  always_comb if (a) u.h.x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", u.h.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, ATypedefNamesTheClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    bit x;
+  endclass
+  typedef C held_t;
+  typedef struct {held_t c;} pair_t;
+  pair_t s;
+  logic a = 0;
+  initial s.c = new;
+  always_comb if (a) s.c.x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", s.c.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, AnotherAlwaysCombWritesTheHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    bit x;
+  endclass
+  C g = new, h;
+  logic a = 0;
+  always_comb h = g;
+  always_comb if (a) h.x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", g.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, DISABLED_ItIsWrittenBehindAnInput) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class C;
+  bit x;
+endclass
+module low(input var C h, input logic a);
+  always_comb if (a) h.x = a;
+endmodule
+module top;
+  C h = new;
+  logic a = 0;
+  low u(h, a);
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", h.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, AStaticOneIsWrittenBehindAnInput) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class C;
+  static bit s;
+endclass
+module low(input var C h, input logic a);
+  always_comb h.s = a;
+endmodule
+module top;
+  C h = new;
+  logic a = 1;
+  low u(h, a);
+  initial #1 $display("%b", C::s);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PropertyBehindAHandle, ItIsNoPartOfAChosenElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    bit x;
+  endclass
+  C h[2];
+  logic a = 0;
+  int i = 0;
+  initial h[0] = new;
+  always_comb if (a) h[i].x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", h[0].x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

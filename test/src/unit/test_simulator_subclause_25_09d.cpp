@@ -397,4 +397,50 @@ TEST(VirtualInterfaceSim, AParameterOfTheInstanceIsRead) {
                           "22 21\n");
 }
 
+TEST(SignalBehindAVirtualInterface, AnAlwaysCombWritesItBesideTheHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  logic x;
+endinterface
+module top;
+  ifc i();
+  virtual ifc v;
+  logic a = 0;
+  initial v = i;
+  always_comb if (a) v.x = a;
+  initial begin
+    #1 a = 1;
+    #1 $display("%b", i.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SignalBehindAVirtualInterface, DISABLED_ItIsWrittenBehindAnInputHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface ifc;
+  logic x;
+endinterface
+class C;
+  virtual ifc v;
+endclass
+module low(input var C h);
+  initial #1 h.v.x = 1;
+endmodule
+module top;
+  ifc i();
+  C h = new;
+  low u(h);
+  initial h.v = i;
+  initial #2 $display("%b", i.x);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

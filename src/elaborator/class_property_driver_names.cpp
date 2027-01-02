@@ -1,9 +1,9 @@
 #include "elaborator/class_property_driver_names.h"
 
 #include <cstddef>
-#include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "elaborator/const_eval.h"
@@ -35,25 +35,18 @@ const Expr* ClassPropertyDriverNames::ClassScopedAccess(
   return at->kind == ExprKind::kMemberAccess ? at : nullptr;
 }
 
-std::string ClassPropertyDriverNames::NameOf(const ClassSpecialization& owner) {
-  std::size_t i = 0;
-  while (i < seen_.size() &&
-         !SameSpecialization(seen_[i], owner, tables_.scope, tables_.typedefs)
-              .value_or(false)) {
-    ++i;
-  }
-  if (i == seen_.size()) seen_.push_back(owner);
-  return std::format("{}#{}", owner.cls->name, i);
-}
-
 std::optional<std::string>
 ClassPropertyDriverNames::DeclaringSpecializationName(const Expr& access) {
   const std::optional<ClassSpecialization> kWritten =
       class_of_(spelled_.emplace_back(TypeSpelledBy(access.lhs)));
   if (!kWritten) return std::nullopt;
-  ClassSpecialization owner = *kWritten;
+  return OwnerOf(*kWritten, access.rhs->text);
+}
+
+std::optional<std::string> ClassPropertyDriverNames::OwnerOf(
+    ClassSpecialization owner, std::string_view property) {
   const OwnedMember kOwned =
-      FindMemberAndOwner(owner.cls, access.rhs->text, tables_.unit);
+      FindMemberAndOwner(owner.cls, property, tables_.unit);
   while (kOwned.owner != nullptr && owner.cls != kOwned.owner &&
          owner.args != nullptr) {
     owner = {FindBaseClass(owner.cls, tables_.unit),
@@ -61,7 +54,7 @@ ClassPropertyDriverNames::DeclaringSpecializationName(const Expr& access) {
                                          tables_.arena)};
   }
   if (kOwned.owner == nullptr || owner.args == nullptr) return std::nullopt;
-  return NameOf(owner);
+  return tables_.names.NameOf(owner, tables_.scope, tables_.typedefs);
 }
 
 std::string ClassPropertyDriverNames::WrittenPrefix(const Expr* target) const {

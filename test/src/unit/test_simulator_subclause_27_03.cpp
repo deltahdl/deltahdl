@@ -393,4 +393,25 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(PropertyBehindAHandle, ABlocksClassIsFound) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  logic a = 0;
+  if (1) begin : g
+    class C;
+      bit x;
+    endclass
+    C h;
+    initial h = new;
+    always_comb if (a) h.x = a;
+    initial #2 $display("%b", h.x);
+  end
+  initial #1 a = 1;
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

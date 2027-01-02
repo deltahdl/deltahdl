@@ -382,11 +382,15 @@ bool ExprUsesInterconnect(const Expr* e,
                           const std::unordered_set<std::string_view>& names);
 bool EventsUseInterconnect(const std::vector<EventExpr>& events,
                            const std::unordered_set<std::string_view>& names);
+using TargetTest = std::function<bool(const Expr& target)>;
+
 void CollectProcTargets(const std::vector<FunctionArg>& formals,
                         const std::vector<Stmt*>& body,
+                        const TargetTest& is_behind_handle,
                         std::unordered_map<std::string_view, SourceLoc>& out);
 void CollectProcContAssignTargets(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
+    const TargetTest& is_behind_handle,
     std::unordered_map<std::string_view, SourceLoc>& out);
 std::span<Expr* const> PrimitiveOutputTerminals(const ModuleItem* item);
 void ReportProcContAssignNets(
@@ -394,7 +398,8 @@ void ReportProcContAssignNets(
     const std::unordered_set<std::string_view>& net_names, DiagEngine& diag);
 
 void CollectForceReleaseTargets(
-    const Stmt* s, std::unordered_map<std::string_view, SourceLoc>& out);
+    const Stmt* s, const TargetTest& is_behind_handle,
+    std::unordered_map<std::string_view, SourceLoc>& out);
 void CheckInterconnectProcContAssign(
     const Stmt* s,
     const std::unordered_set<std::string_view>& interconnect_names,

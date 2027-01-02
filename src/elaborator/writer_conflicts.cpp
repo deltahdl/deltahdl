@@ -16,10 +16,15 @@
 #include "common/types.h"
 #include "elaborator/design_paths.h"
 #include "elaborator/design_scopes.h"
+#include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_process_validate.h"
+#include "elaborator/handle_paths.h"
 #include "elaborator/overlapping_elements.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/type_site_lookup.h"
 #include "elaborator/variable_writers.h"
+#include "parser/ast_class.h"
+#include "parser/ast_module.h"
 
 namespace delta {
 
@@ -50,9 +55,9 @@ bool IsAlone(const Writer& writer) {
 }
 
 struct WriterPlace {
+  const RtlirModule* mod;
   std::string instance;
   std::string scope;
-  std::string record;
 };
 
 struct PlacedWriter {
@@ -63,9 +68,15 @@ struct PlacedWriter {
 };
 
 struct WrittenVariable {
-  const RtlirModule* holder = nullptr;
-  std::string name;
+  bool is_initialized = false;
   std::vector<PlacedWriter> writers;
+};
+
+struct StaticProperty {
+  const RtlirModule& mod;
+  const std::string& instance;
+  std::string_view owner;
+  std::string element;
 };
 
 bool ExcludesOthers(const Writer& writer) {
@@ -80,7 +91,11 @@ class WriterJudge {
  public:
   WriterJudge(const RtlirDesign& design, const WritersOfModules& writers,
               const DeclaredFacts& facts, DiagEngine& diag)
-      : paths_(design), writers_(writers), facts_(facts), diag_(diag) {}
+      : paths_(design),
+        handles_(facts.unit),
+        writers_(writers),
+        facts_(facts),
+        diag_(diag) {}
 
   void PlaceInstance(const RtlirModule& mod, const std::string& path) {
     for (const RtlirModuleInst& child : mod.children) {
@@ -92,9 +107,7 @@ class WriterJudge {
     for (const ScopeWriters& scope : kWriters->second) {
       const std::string kScope = GenerateBlockPath(path, scope.block);
       const WriterPlace& place = places_.emplace_back(
-          WriterPlace{.instance = path,
-                      .scope = kScope,
-                      .record = std::format("{}#{}", kScope, places_.size())});
+          WriterPlace{.mod = &mod, .instance = path, .scope = kScope});
       for (const Writer& writer : scope.writers) Place(writer, place);
     }
   }
@@ -118,6 +131,15 @@ class WriterJudge {
 
  private:
   void Place(const Writer& writer, const WriterPlace& place) {
+    if (writer.driver != writer.written) {
+      const std::size_t kOwner = writer.driver.find('.');
+      AddStatic(writer, place,
+                {.mod = *place.mod,
+                 .instance = place.instance,
+                 .owner = std::string_view(writer.driver).substr(0, kOwner),
+                 .element = writer.driver.substr(kOwner + 1)});
+      return;
+    }
     const std::optional<ReachedObject> kObject =
         writer.path.empty()
             ? std::nullopt
@@ -129,7 +151,7 @@ class WriterJudge {
     }
     if (kObject->holder == nullptr) return;
     if (!kObject->net) {
-      if (writer.writes_variables) AddVariable(writer, place, *kObject);
+      if (writer.writes_variables) PlaceVariable(writer, place, *kObject);
     } else if (kObject->steps > 1 || kObject->instance != place.instance) {
       JudgeFarNet(writer, *kObject);
     }
@@ -142,20 +164,80 @@ class WriterJudge {
   }
 
   void AddUnresolved(const Writer& writer, const WriterPlace& place) {
-    const bool kOfAClass = writer.driver != writer.written;
-    const std::string& within = kOfAClass ? place.record : place.instance;
-    const std::string kRoot =
-        writer.driver.substr(0, writer.driver.find_first_of(".["));
-    VariableAt(std::format("{}\n{}", within, kRoot))
-        .writers.push_back({&writer, &place, writer.driver, false});
+    const std::string_view kRoot =
+        std::string_view(writer.written)
+            .substr(0, writer.written.find_first_of(".["));
+    VariableAt(std::format("{}\n{}", place.instance, kRoot))
+        .writers.push_back({&writer, &place, writer.written, false});
+  }
+
+  void PlaceVariable(const Writer& writer, const WriterPlace& place,
+                     const ReachedObject& object) {
+    const std::optional<HeldObject> kHeld =
+        handles_.Follow({.holder = *object.holder,
+                         .object = object.name,
+                         .path = writer.path,
+                         .steps = object.steps});
+    if (kHeld) {
+      PlaceHeld(writer, place, object, *kHeld);
+    } else {
+      AddVariable(writer, place, object);
+    }
+  }
+
+  void PlaceHeld(const Writer& writer, const WriterPlace& place,
+                 const ReachedObject& object, const HeldObject& held) {
+    const std::string kHandle = TextOfSteps(writer.path, held.handle_steps) +
+                                writer.path[held.handle_steps - 1].selects;
+    if (writer.written.size() <= kHandle.size()) return;
+    std::string element = writer.written.substr(kHandle.size() + 1);
+    const std::optional<std::string> kOwner =
+        held.shared == nullptr
+            ? std::nullopt
+            : facts_.owner_of(*object.holder, held.handle, held.shared->name);
+    if (kOwner) {
+      AddStatic(writer, place,
+                {.mod = *object.holder,
+                 .instance = object.instance,
+                 .owner = *kOwner,
+                 .element = std::move(element)});
+      return;
+    }
+    const std::string kNamed = TextOfSteps(writer.path, object.steps);
+    VariableAt(std::format("{}\n{}{}->", object.instance, object.name,
+                           kHandle.substr(kNamed.size())))
+        .writers.push_back({&writer, &place, std::move(element), true});
+  }
+
+  void AddStatic(const Writer& writer, const WriterPlace& place,
+                 StaticProperty property) {
+    const ClassDecl& owner = facts_.specializations.ClassNamed(property.owner);
+    const std::string kName =
+        property.element.substr(0, property.element.find_first_of(".["));
+    WrittenVariable& variable = VariableAt(
+        std::format("{}\n{}.{}", ScopeOfClass(owner, property, place),
+                    property.owner, kName));
+    variable.is_initialized =
+        FindMemberAndOwner(&owner, kName, &facts_.unit).member->init_expr !=
+        nullptr;
+    variable.writers.push_back(
+        {&writer, &place, std::move(property.element), true});
+  }
+
+  std::string ScopeOfClass(const ClassDecl& cls, const StaticProperty& property,
+                           const WriterPlace& place) const {
+    if (DeclaringSite(cls, facts_.unit).kind != SiteKind::kModule) return {};
+    const bool kOfModule = std::ranges::contains(property.mod.decl->items, &cls,
+                                                 &ModuleItem::class_decl);
+    return kOfModule ? property.instance : place.scope;
   }
 
   void AddVariable(const Writer& writer, const WriterPlace& place,
                    const ReachedObject& object) {
     WrittenVariable& variable =
         VariableAt(std::format("{}\n{}", object.instance, object.name));
-    variable.holder = object.holder;
-    variable.name = object.name;
+    variable.is_initialized =
+        facts_.is_initialized(*object.holder, object.name);
     variable.writers.push_back({&writer, &place, PartWritten(writer, object),
                                 object.instance != place.instance});
   }
@@ -191,18 +273,27 @@ class WriterJudge {
                     Subclause("6.6.2"));
   }
 
+  static bool DrivesDeclared(const PlacedWriter& placed) {
+    const Writer& writer = *placed.writer;
+    return writer.kind == WriterKind::kContinuous &&
+           (placed.is_far ||
+            (WritesAPart(writer) &&
+             writer.item->kind == ModuleItemKind::kContAssign));
+  }
+
   void JudgeInitializer(const WrittenVariable& variable) {
-    if (variable.holder == nullptr ||
-        !facts_.is_initialized(*variable.holder, variable.name))
-      return;
+    if (!variable.is_initialized) return;
     for (const PlacedWriter& placed : variable.writers) {
-      if (!placed.is_far || placed.writer->kind != WriterKind::kContinuous)
-        continue;
-      diag_.ErrorOnce(placed.writer->loc,
-                      std::format("variable '{}' has both an initializer and a "
-                                  "continuous assignment",
-                                  placed.writer->written),
-                      Subclause("10.3.2"));
+      if (!DrivesDeclared(placed)) continue;
+      const std::string& written = placed.writer->written;
+      diag_.ErrorOnce(
+          placed.writer->loc,
+          std::format("variable '{}' has both an initializer and a "
+                      "continuous assignment",
+                      placed.is_far
+                          ? written
+                          : written.substr(0, written.find_first_of(".["))),
+          Subclause("10.3.2"));
     }
   }
 
@@ -300,6 +391,7 @@ class WriterJudge {
   }
 
   DesignPaths paths_;
+  HandlePaths handles_;
   const WritersOfModules& writers_;
   const DeclaredFacts& facts_;
   DiagEngine& diag_;

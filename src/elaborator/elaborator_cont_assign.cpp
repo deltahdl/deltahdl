@@ -326,6 +326,12 @@ bool Elaborator::ValidateContAssignLeaf(ModuleItem* item, RtlirModule* mod,
   bool is_net = NamesNet(leaf.root, item->loc);
   bool is_var = !is_net && !leaf.has_member;
   if (is_var) ValidateContAssignVarLeaf(item, leaf.root);
+  if (is_var && leaf.expr->kind == ExprKind::kIdentifier) {
+    ReportContTargetInitializer(
+        item, leaf.root,
+        DeclaredScopedName(leaf.root, gen_prefix_scopes_, declared_names_),
+        var_init_names_, diag_);
+  }
   if (nettype_net_names_.count(leaf.root) != 0 &&
       (leaf.has_member ||
        leaf.selects >
@@ -337,14 +343,7 @@ bool Elaborator::ValidateContAssignLeaf(ModuleItem* item, RtlirModule* mod,
                 "drives the whole net and cannot index or select into it",
                 Subclause("10.3.2"));
   }
-  bool is_var_member = !is_var && !is_net && var_types_.count(leaf.root) != 0;
-  if (is_var_member) {
-    ReportContTargetInitializer(
-        item, leaf.root,
-        DeclaredScopedName(leaf.root, gen_prefix_scopes_, declared_names_),
-        var_init_names_, diag_);
-  }
-  return is_var || is_var_member;
+  return is_var || (!is_net && var_types_.count(leaf.root) != 0);
 }
 
 void Elaborator::ValidateContAssignVarLeaf(ModuleItem* item,
@@ -360,7 +359,6 @@ void Elaborator::ValidateContAssignVarLeaf(ModuleItem* item,
                 Subclause("6.5"));
     ReportForcesOverMixture(declared, name);
   }
-  ReportContTargetInitializer(item, name, declared, var_init_names_, diag_);
 }
 
 bool Elaborator::ValidateContAssignLeaves(
@@ -392,9 +390,10 @@ void Elaborator::ValidateGeneratedItem(const ModuleItem* item,
   ValidateItemLhsPatternWidths(item, &mod);
   if (!IsProceduralItemKind(item->kind)) return;
   std::unordered_map<std::string_view, SourceLoc> targets;
-  CollectProcTargets({}, {item->body}, targets);
+  const TargetTest kBehindHandle = BehindHandleIn(mod);
+  CollectProcTargets({}, {item->body}, kBehindHandle, targets);
   std::unordered_map<std::string_view, SourceLoc> assigned;
-  CollectProcContAssignTargets({}, {item->body}, assigned);
+  CollectProcContAssignTargets({}, {item->body}, kBehindHandle, assigned);
   for (const auto& [kName, kLoc] : assigned) {
     if (!NamesNet(kName, kLoc)) targets.emplace(kName, kLoc);
   }
@@ -410,7 +409,7 @@ void Elaborator::ValidateGeneratedItem(const ModuleItem* item,
     RecordProcTarget(kName, kLoc);
   }
   std::unordered_map<std::string_view, SourceLoc> forced;
-  CollectForceReleaseTargets(item->body, forced);
+  CollectForceReleaseTargets(item->body, kBehindHandle, forced);
   for (const auto& [kName, kLoc] : forced) {
     std::string_view declared =
         DeclaredScopedName(kName, gen_prefix_scopes_, declared_names_);

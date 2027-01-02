@@ -535,20 +535,44 @@ void ResolveClassScopedFormalTypes(ModuleItem& item,
   }
 }
 
+std::optional<BoundArguments> ArgumentsOf(
+    const ClassSpecialization& specialization, const ScopeMap& module_scope,
+    const TypedefMap& typedefs) {
+  const ClassDecl& cls = *specialization.cls;
+  std::optional<SpecializationBindings> bound =
+      BindSpecialization(&cls, *specialization.args, module_scope, typedefs);
+  if (!bound) return std::nullopt;
+  BoundArguments arguments;
+  for (const auto& param : cls.params) {
+    const std::string_view kName = param.first;
+    if (cls.type_param_names.contains(kName)) {
+      arguments.types.push_back(bound->types[kName]);
+    } else {
+      arguments.values.push_back(bound->scope[kName]);
+    }
+  }
+  return arguments;
+}
+
+bool SameArguments(const BoundArguments& a, const BoundArguments& b) {
+  return a.values == b.values &&
+         std::ranges::equal(a.types, b.types,
+                            [](const DataType& one, const DataType& other) {
+                              return TypesMatch(one, other);
+                            });
+}
+
 std::optional<bool> SameSpecialization(const ClassSpecialization& a,
                                        const ClassSpecialization& b,
                                        const ScopeMap& module_scope,
                                        const TypedefMap& typedefs) {
   if (a.cls != b.cls) return false;
-  auto bound_a = BindSpecialization(a.cls, *a.args, module_scope, typedefs);
-  auto bound_b = BindSpecialization(b.cls, *b.args, module_scope, typedefs);
-  if (!bound_a || !bound_b) return std::nullopt;
-  return std::ranges::all_of(a.cls->params, [&](const auto& param) {
-    const std::string_view kName = param.first;
-    if (a.cls->type_param_names.count(kName) != 0)
-      return TypesMatch(bound_a->types[kName], bound_b->types[kName]);
-    return bound_a->scope[kName] == bound_b->scope[kName];
-  });
+  const std::optional<BoundArguments> kOfA =
+      ArgumentsOf(a, module_scope, typedefs);
+  const std::optional<BoundArguments> kOfB =
+      ArgumentsOf(b, module_scope, typedefs);
+  if (!kOfA || !kOfB) return std::nullopt;
+  return SameArguments(*kOfA, *kOfB);
 }
 
 std::optional<SpecializedClassType> SpecializedMemberType(

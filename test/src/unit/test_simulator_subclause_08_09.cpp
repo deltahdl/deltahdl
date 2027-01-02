@@ -921,4 +921,56 @@ module top; sub #(1) a(); sub #(2) b(); endmodule
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(StaticPropertyBehindAHandle, ItIsDrivenWhereTheHandleHasAnInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    static bit s;
+  endclass
+  C h = new;
+  assign h.s = 1'b1;
+  initial #1 $display("%b", C::s);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StaticPropertyBehindAHandle, ItIsDrivenBesideAWriteOfTheHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    static bit s;
+  endclass
+  C h;
+  assign h.s = 1'b1;
+  initial h = new;
+  initial #1 $display("%b", C::s);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StaticPropertyBehindAHandle, AnOutputDrivesIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module drive(output bit o);
+  assign o = 1'b1;
+endmodule
+module top;
+  class C;
+    static bit s;
+  endclass
+  C h = new;
+  drive d(h.s);
+  initial #1 $display("%b", C::s);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

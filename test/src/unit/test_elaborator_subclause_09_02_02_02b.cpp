@@ -442,4 +442,155 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(PropertyBehindAHandle, ItIsNoPartOfAnInput) {
+  ElabFixture f;
+  ElaborateSrc(R"(class C;
+  bit x;
+endclass
+module low(input var C h, input logic a);
+  always_comb if (a) h.x = a;
+endmodule
+module top;
+  C h = new;
+  logic a = 0;
+  low u(h, a);
+  initial #1 a = 1;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PropertyBehindAHandle, ItIsNoPartOfAHandleAPortDrives) {
+  ElabFixture f;
+  ElaborateSrc(R"(class C;
+  bit x;
+endclass
+module give(output C h);
+  initial h = new;
+endmodule
+module top;
+  C h;
+  give d(h);
+  initial #1 h.x = 1;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PropertyBehindAHandle, ThatOfAnInterfaceIsNoPartOfAnInput) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface ifc;
+  logic x;
+endinterface
+class C;
+  virtual ifc v;
+endclass
+module low(input var C h);
+  initial #1 h.v.x = 1;
+endmodule
+module top;
+  ifc i();
+  C h = new;
+  low u(h);
+  initial h.v = i;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StaticPropertyBehindAHandle, ThatOfALikeNamedClassIsWrittenBesideIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(module low;
+  class C;
+    static bit s;
+  endclass
+  C h;
+  logic a = 1;
+  always_comb h.s = a;
+endmodule
+module top;
+  class C;
+    static bit s;
+  endclass
+  C h;
+  logic b = 0;
+  low u();
+  always_comb h.s = b;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(WritersOfAStaticProperty, OneInABlockIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  if (1) begin : g
+    class C;
+      static bit s;
+    endclass
+    C h;
+    logic a = 1;
+    initial h = new;
+    always_comb h.s = a;
+    initial C::s = 0;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "variable 'h.s' driven by always_comb and another process",
+                    9, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PropertyBehindAHandle, ThatOfAMemberIsReportedTwiceWritten) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  class C;
+    bit x;
+  endclass
+  struct {C c;} s;
+  logic a = 0;
+  initial s.c = new;
+  always_comb if (a) s.c.x = a;
+  always_comb if (a) s.c.x = !a;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 's.c.x' driven by multiple "
+                            "always_comb/always_latch/always_ff processes",
+                            9, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PropertyBehindAHandle, ItIsReportedWrittenFromAboveToo) {
+  ElabFixture f;
+  ElaborateSrc(R"(module low;
+  class C;
+    bit x;
+  endclass
+  C h = new;
+  logic a = 1;
+  always_comb h.x = a;
+endmodule
+module top;
+  low u();
+  initial
+    #1 u.h.x = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "variable 'h.x' driven by always_comb and another process",
+                    7, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

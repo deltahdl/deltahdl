@@ -55,12 +55,15 @@ void Elaborator::ValidateSubroutineBodyTargets(const ModuleItem* item,
     return;
   if (!item->method_class.empty()) return;
   std::unordered_map<std::string_view, SourceLoc> targets;
-  CollectProcTargets(item->func_args, item->func_body_stmts, targets);
+  const TargetTest kBehindHandle = BehindHandleIn(mod);
+  CollectProcTargets(item->func_args, item->func_body_stmts, kBehindHandle,
+                     targets);
   ReportProceduralNetTargets(targets);
   const std::unordered_set<std::string_view> kNetNames = NetNamesAt(item->loc);
   ReportProcContAssignNets(item->func_args, item->func_body_stmts, kNetNames,
                            diag_);
-  CollectProcContAssignTargets(item->func_args, item->func_body_stmts, targets);
+  CollectProcContAssignTargets(item->func_args, item->func_body_stmts,
+                               kBehindHandle, targets);
   for (const auto& [kName, kLoc] : targets)
     if (!NamesNet(kName, kLoc)) RecordProcTarget(kName, kLoc);
   const ForceLhsNames kForceNames{kNetNames, nettype_net_names_, mod, typedefs_,
@@ -75,14 +78,16 @@ void Elaborator::ValidateItemConstraints(const ModuleItem* item,
                                          const RtlirModule& mod,
                                          const ScopeMap& scope) {
   if (IsProceduralItemKind(item->kind)) {
-    CollectProcTargets({}, {item->body}, proc_assign_targets_);
+    const TargetTest kBehindHandle = BehindHandleIn(mod);
+    CollectProcTargets({}, {item->body}, kBehindHandle, proc_assign_targets_);
     std::unordered_map<std::string_view, SourceLoc> assigned;
-    CollectProcContAssignTargets({}, {item->body}, assigned);
+    CollectProcContAssignTargets({}, {item->body}, kBehindHandle, assigned);
     std::erase_if(assigned, [this](const auto& target) {
       return NamesNet(target.first, target.second);
     });
     proc_assign_targets_.merge(assigned);
-    CollectForceReleaseTargets(item->body, force_release_targets_);
+    CollectForceReleaseTargets(item->body, kBehindHandle,
+                               force_release_targets_);
   }
   CheckHighzStrengthPair(item, diag_);
   ValidateItemRules(item, mod, scope);

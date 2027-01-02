@@ -51,6 +51,17 @@ struct ClassSpecialization {
   const std::vector<DataType>* args = nullptr;
 };
 
+struct BoundArguments {
+  std::vector<DataType> types;
+  std::vector<int64_t> values;
+};
+
+std::optional<BoundArguments> ArgumentsOf(
+    const ClassSpecialization& specialization, const ScopeMap& module_scope,
+    const TypedefMap& typedefs);
+
+bool SameArguments(const BoundArguments& a, const BoundArguments& b);
+
 std::optional<bool> SameSpecialization(const ClassSpecialization& a,
                                        const ClassSpecialization& b,
                                        const ScopeMap& module_scope,

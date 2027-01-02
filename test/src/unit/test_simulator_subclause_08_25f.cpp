@@ -777,4 +777,66 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StaticPropertyBehindAHandle, ThatOfAnotherSpecializationIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C #(int N = 1);
+    static bit s;
+  endclass
+  C #(1) g;
+  C #(2) h;
+  assign g.s = 1'b1;
+  assign h.s = 1'b0;
+  initial #1 $display("%b %b", C#(1)::s, C#(2)::s);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StaticPropertyBehindAHandle, ItsBitsAreDrivenApart) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module top;
+  class C;
+    static bit [1:0] v;
+  endclass
+  C g, h;
+  assign g.v[0] = 1'b1;
+  assign h.v[1] = 1'b0;
+  initial #1 $display("%b", C::v);
+endmodule
+)",
+                       f),
+            "01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StaticPropertyBehindAHandle, DISABLED_ThatOfALikeNamedClassIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low;
+  class C;
+    static bit s;
+  endclass
+  C h;
+  logic a = 1;
+  always_comb h.s = a;
+  initial #1 $write("%b ", h.s);
+endmodule
+module top;
+  class C;
+    static bit s;
+  endclass
+  C h;
+  logic b = 0;
+  low u();
+  always_comb h.s = b;
+  initial #2 $display("%b", h.s);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -34,6 +34,7 @@
 #include "elaborator/rtlir_typedef_facts.h"
 #include "elaborator/sensitivity.h"
 #include "elaborator/sequence_bound_actuals.h"
+#include "elaborator/specialization_names.h"
 #include "elaborator/state_changing_calls.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
@@ -518,6 +519,7 @@ class ElaboratorData {
   std::unordered_map<const ModuleItem*, bool> writes_a_structure_;
 
   WritersOfModules writers_;
+  SpecializationNames specialization_names_;
 
   std::vector<ModuleItem*> argument_typedefs_;
   StateChangingCalls state_changing_calls_;

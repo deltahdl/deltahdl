@@ -53,6 +53,9 @@ struct Writer {
 
 bool WritesAPart(const Writer& writer);
 
+std::vector<PathStep> PathOfTarget(const Expr& target,
+                                   const ScopeMap& constants);
+
 struct ScopeWriters {
   HierPath block = {};
   std::vector<Writer> writers = {};

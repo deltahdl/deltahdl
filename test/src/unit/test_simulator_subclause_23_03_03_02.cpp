@@ -926,4 +926,26 @@ endmodule
   });
 }
 
+TEST(ObjectBehindADrivenHandle, DISABLED_ItsPropertyIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(class C;
+  bit x;
+endclass
+module give(output C h);
+  initial h = new;
+endmodule
+module top;
+  C h;
+  give d(h);
+  initial #1 begin
+    h.x = 1;
+    $display("%b", h.x);
+  end
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

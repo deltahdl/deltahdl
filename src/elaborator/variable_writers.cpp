@@ -48,12 +48,6 @@ bool AppendSteps(const Expr* path, const ScopeMap& constants,
          (kRooted || path->scope_prefix.empty());
 }
 
-std::vector<PathStep> PathOf(const Expr* target, const ScopeMap& constants) {
-  std::vector<PathStep> steps;
-  if (!AppendSteps(target, constants, steps)) steps.clear();
-  return steps;
-}
-
 WriterKind KindOfProcedure(ModuleItemKind kind) {
   switch (kind) {
     case ModuleItemKind::kAlwaysCombBlock:
@@ -118,7 +112,7 @@ class WriterCollector {
     writer.written = sources_.names.WrittenPrefix(writer.target);
     if (writer.written.empty()) return;
     writer.driver = sources_.names.DriverPrefix(writer.target);
-    writer.path = PathOf(writer.target, sources_.constants);
+    writer.path = PathOfTarget(*writer.target, sources_.constants);
     writer.seen_from = block;
     const int kDepth = RootOf(writer.target)->enclosing_scope_depth;
     if (kDepth >= 0) writer.seen_from.resize(kDepth);
@@ -246,6 +240,13 @@ class WriterCollector {
 
 bool WritesAPart(const Writer& writer) {
   return writer.written.find_first_of(".[") != std::string::npos;
+}
+
+std::vector<PathStep> PathOfTarget(const Expr& target,
+                                   const ScopeMap& constants) {
+  std::vector<PathStep> steps;
+  if (!AppendSteps(&target, constants, steps)) steps.clear();
+  return steps;
 }
 
 std::vector<Writer> WritersAmong(const std::vector<const ModuleItem*>& items,

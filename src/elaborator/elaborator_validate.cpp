@@ -463,20 +463,21 @@ std::string_view LhsBaseName(const Expr* e) {
 }
 
 static void CollectLhsBaseNames(
-    const Expr* e, SourceLoc loc,
+    const Expr* e, SourceLoc loc, const TargetTest& is_behind_handle,
     std::unordered_map<std::string_view, SourceLoc>& out) {
   if (e->kind == ExprKind::kConcatenation ||
       e->kind == ExprKind::kStreamingConcat) {
-    for (const auto* elem : e->elements) CollectLhsBaseNames(elem, loc, out);
+    for (const auto* elem : e->elements)
+      CollectLhsBaseNames(elem, loc, is_behind_handle, out);
     return;
   }
   auto name = LhsBaseName(e);
-  if (!name.empty()) out.emplace(name, loc);
+  if (!name.empty() && !is_behind_handle(*e)) out.emplace(name, loc);
 }
 
 static void ForEachBodyTarget(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
-    std::initializer_list<StmtKind> kinds,
+    std::initializer_list<StmtKind> kinds, const TargetTest& is_behind_handle,
     const std::function<void(std::string_view, SourceLoc)>& visit) {
   BodyDeclScopes scopes;
   for (const auto& arg : formals) scopes.DeclareFormal(arg);
@@ -485,7 +486,7 @@ static void ForEachBodyTarget(
     scopes.Walk(s, [&](const Stmt* st) {
       if (std::ranges::find(kinds, st->kind) == kinds.end()) return;
       written.clear();
-      CollectLhsBaseNames(st->lhs, st->range.start, written);
+      CollectLhsBaseNames(st->lhs, st->range.start, is_behind_handle, written);
       for (const auto& [kName, kLoc] : written)
         if (scopes.Find(kName) == nullptr) visit(kName, kLoc);
     });
@@ -494,43 +495,50 @@ static void ForEachBodyTarget(
 
 void CollectProcTargets(const std::vector<FunctionArg>& formals,
                         const std::vector<Stmt*>& body,
+                        const TargetTest& is_behind_handle,
                         std::unordered_map<std::string_view, SourceLoc>& out) {
   ForEachBodyTarget(
       formals, body, {StmtKind::kBlockingAssign, StmtKind::kNonblockingAssign},
+      is_behind_handle,
       [&out](std::string_view name, SourceLoc loc) { out.emplace(name, loc); });
 }
 
 void CollectProcContAssignTargets(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
+    const TargetTest& is_behind_handle,
     std::unordered_map<std::string_view, SourceLoc>& out) {
   ForEachBodyTarget(
-      formals, body, {StmtKind::kAssign},
+      formals, body, {StmtKind::kAssign}, is_behind_handle,
       [&out](std::string_view name, SourceLoc loc) { out.emplace(name, loc); });
 }
 
 void ReportProcContAssignNets(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
     const std::unordered_set<std::string_view>& net_names, DiagEngine& diag) {
-  ForEachBodyTarget(formals, body, {StmtKind::kAssign, StmtKind::kDeassign},
-                    [&](std::string_view name, SourceLoc loc) {
-                      if (net_names.count(name) == 0) return;
-                      diag.Error(loc,
-                                 std::format("net '{}' cannot be the target "
-                                             "of a procedural assign or "
-                                             "deassign",
-                                             name),
-                                 Subclause("10.6.1"));
-                    });
+  ForEachBodyTarget(
+      formals, body, {StmtKind::kAssign, StmtKind::kDeassign},
+      [](const Expr&) { return false; },
+      [&](std::string_view name, SourceLoc loc) {
+        if (net_names.count(name) == 0) return;
+        diag.Error(loc,
+                   std::format("net '{}' cannot be the target "
+                               "of a procedural assign or "
+                               "deassign",
+                               name),
+                   Subclause("10.6.1"));
+      });
 }
 
 void CollectForceReleaseTargets(
-    const Stmt* s, std::unordered_map<std::string_view, SourceLoc>& out) {
+    const Stmt* s, const TargetTest& is_behind_handle,
+    std::unordered_map<std::string_view, SourceLoc>& out) {
   if (!s) return;
   if (s->kind == StmtKind::kForce || s->kind == StmtKind::kRelease) {
-    CollectLhsBaseNames(s->lhs, s->range.start, out);
+    CollectLhsBaseNames(s->lhs, s->range.start, is_behind_handle, out);
   }
-  ForEachChildStmt(
-      s, [&out](const Stmt* sub) { CollectForceReleaseTargets(sub, out); });
+  ForEachChildStmt(s, [&](const Stmt* sub) {
+    CollectForceReleaseTargets(sub, is_behind_handle, out);
+  });
 }
 
 void CheckInterconnectProcContAssign(

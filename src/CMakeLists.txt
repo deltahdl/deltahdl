@@ -736,6 +736,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/default_pattern_values.cpp
     elaborator/class_property_cont_assign.cpp
     elaborator/class_property_driver_names.cpp
+    elaborator/handle_paths.cpp
+    elaborator/specialization_names.cpp
     elaborator/string_numeric_assign.cpp
     elaborator/instance_local_types.cpp
     elaborator/interface_variables.cpp

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -788,6 +789,9 @@ class Elaborator : public ElaboratorClassRules {
                        const RtlirModule* mod);
 
   void ValidateSpecifyPathWidths(RtlirModule* mod);
+
+  std::function<bool(const Expr& target)> BehindHandleIn(
+      const RtlirModule& mod) const;
 
   ClassPropertyDriverNames NamesOfWritten(const ScopeMap& scope);
 

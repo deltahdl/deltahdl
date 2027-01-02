@@ -20,10 +20,12 @@
 #include "elaborator/class_property_driver_names.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_process_validate.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/global_clock_assertion_event.h"
+#include "elaborator/handle_paths.h"
 #include "elaborator/part_reads.h"
 #include "elaborator/procedure_targets.h"
 #include "elaborator/rtlir.h"
@@ -228,25 +230,36 @@ static void ReportAssignedInput(SourceLoc loc, std::string_view written,
              Subclause("6.5"));
 }
 
+struct InputRules {
+  const std::vector<InputTarget>& inputs;
+  const TargetTest& is_behind_handle;
+  ClassPropertyDriverNames& names;
+  DiagEngine& diag;
+};
+
 static void CheckPartsOfInputs(const ModuleDecl* decl,
-                               const std::vector<InputTarget>& inputs,
                                const std::vector<Writer>& writers,
-                               ClassPropertyDriverNames& names,
-                               DiagEngine& diag) {
+                               const InputRules& rules) {
   for (const Writer& writer : writers) {
     if (writer.kind == WriterKind::kContinuous && writer.writes_variables &&
-        std::ranges::any_of(inputs, [&](const InputTarget& input) {
-          return (WritesAPart(writer) || !input.whole) &&
-                 PrefixesOverlap(input.prefix, writer.driver);
-        }))
-      ReportAssignedInput(writer.loc, writer.written, diag);
+        std::ranges::any_of(rules.inputs,
+                            [&](const InputTarget& input) {
+                              return (WritesAPart(writer) || !input.whole) &&
+                                     PrefixesOverlap(input.prefix,
+                                                     writer.driver);
+                            }) &&
+        !rules.is_behind_handle(*writer.target))
+      ReportAssignedInput(writer.loc, writer.written, rules.diag);
   }
   const DriverPrefixer kJudged = [&](const Expr* target) {
-    std::string prefix = names.DriverPrefix(target);
-    if (std::ranges::any_of(inputs, [&](const InputTarget& input) {
-          return !input.whole && PrefixesOverlap(input.prefix, prefix);
-        }))
-      ReportAssignedInput(target->range.start, prefix, diag);
+    std::string prefix = rules.names.DriverPrefix(target);
+    if (std::ranges::any_of(rules.inputs,
+                            [&](const InputTarget& input) {
+                              return !input.whole &&
+                                     PrefixesOverlap(input.prefix, prefix);
+                            }) &&
+        !rules.is_behind_handle(*target))
+      ReportAssignedInput(target->range.start, prefix, rules.diag);
     return prefix;
   };
   std::unordered_set<std::string> judged;
@@ -268,7 +281,13 @@ static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
 
 ClassPropertyDriverNames Elaborator::NamesOfWritten(const ScopeMap& scope) {
   return {[this](const DataType& type) { return ClassTypeOf(type); },
-          {unit_, scope, typedefs_, arena_}};
+          {unit_, scope, typedefs_, arena_, specialization_names_}};
+}
+
+TargetTest Elaborator::BehindHandleIn(const RtlirModule& mod) const {
+  return [this, &mod](const Expr& target) {
+    return ReachesBehindHandle(*unit_, mod, gen_prefix_scopes_, target);
+  };
 }
 
 const std::vector<Writer>& Elaborator::RecordWriters(
@@ -307,15 +326,26 @@ void Elaborator::RecordWritersOfModule(const ModuleDecl* decl,
   ClassPropertyDriverNames names = NamesOfWritten(kScope);
   const std::vector<Writer>& writers = RecordWriters(
       {decl->items.begin(), decl->items.end()}, *mod, kScope, names);
-  CheckPartsOfInputs(decl,
-                     InputTargets(decl, *mod, NetsDeclaredIn(*mod), names),
-                     writers, names, diag_);
+  CheckPartsOfInputs(
+      decl, writers,
+      {.inputs = InputTargets(decl, *mod, NetsDeclaredIn(*mod), names),
+       .is_behind_handle = BehindHandleIn(*mod),
+       .names = names,
+       .diag = diag_});
 }
 
 void Elaborator::JudgeWritersOf(const RtlirDesign& design) {
   JudgeWriters(
       design, writers_,
-      {.drives_uwire =
+      {.unit = *unit_,
+       .specializations = specialization_names_,
+       .owner_of =
+           [this](const RtlirModule& holder, const ClassSpecialization& handle,
+                  std::string_view property) {
+             const ScopeMap kScope = BuildParamScope(&holder, {});
+             return NamesOfWritten(kScope).OwnerOf(handle, property);
+           },
+       .drives_uwire =
            [this](const RtlirModule& holder, const std::string& path) {
              return module_scope_names_[&holder].uwire_drivers.DrivesPath(path);
            },
