@@ -948,4 +948,21 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(InitializedVariableAtAnOutput, AMemberWithNoneIsDriven) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module drive(output bit o);
+  assign o = 1'b1;
+endmodule
+module top;
+  typedef struct {bit f; bit g;} st;
+  st s;
+  drive d(s.f);
+  initial #1 $display("%b", s.f);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

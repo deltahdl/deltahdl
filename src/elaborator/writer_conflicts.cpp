@@ -276,9 +276,7 @@ class WriterJudge {
   static bool DrivesDeclared(const PlacedWriter& placed) {
     const Writer& writer = *placed.writer;
     return writer.kind == WriterKind::kContinuous &&
-           (placed.is_far ||
-            (WritesAPart(writer) &&
-             writer.item->kind == ModuleItemKind::kContAssign));
+           (placed.is_far || WritesAPart(writer));
   }
 
   void JudgeInitializer(const WrittenVariable& variable) {

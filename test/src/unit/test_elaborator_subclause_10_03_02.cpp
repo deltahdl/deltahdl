@@ -701,4 +701,41 @@ TEST(ContAssignStatementElaboration,
   }
 }
 
+TEST(InitializedVariableAtAnOutput, AMemberIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drive(output bit o);
+  assign o = 1'b1;
+endmodule
+module top;
+  typedef struct {bit f; bit g;} st;
+  st s = '{0, 0};
+  drive d(s.f);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 's' has both an initializer and a continuous assignment", 7,
+      "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(InitializedVariableAtAnOutput, ABitIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module drive(output bit o);
+  assign o = 1'b1;
+endmodule
+module top;
+  bit [1:0] v = 0;
+  drive d(v[0]);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "variable 'v' has both an initializer and a continuous assignment", 6,
+      "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
