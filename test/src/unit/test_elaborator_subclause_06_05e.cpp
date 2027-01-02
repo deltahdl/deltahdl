@@ -879,4 +879,74 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(AssertionAboveALocalVariable, MayNameASequenceOfTheModule) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic clk, a;
+  sequence s;
+    a;
+  endsequence
+  if (1) begin : g
+    assert property (@(posedge clk) s);
+    logic s;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(AssertionAboveALocalVariable, MayNameAPropertyOfTheModule) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic clk, a;
+  property p;
+    a;
+  endproperty
+  if (1) begin : g
+    assert property (@(posedge clk) p);
+    logic p;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(AssertionAboveALocalVariable, MayNameASequenceOfAnOuterBlock) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic clk, a;
+  if (1) begin : g
+    sequence s;
+      a;
+    endsequence
+    if (1) begin : n
+      assert property (@(posedge clk) s);
+      logic s;
+    end
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(AssertionAboveALocalVariable, MayNameASequenceOfTheModuleInAProcedure) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  logic clk, a;
+  sequence s;
+    a;
+  endsequence
+  if (1) begin : g
+    initial assert property (@(posedge clk) s);
+    logic s;
+  end
+endmodule
+)",
+               f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

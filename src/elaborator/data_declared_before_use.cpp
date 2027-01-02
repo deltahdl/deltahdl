@@ -67,6 +67,18 @@ Declarations ConstantsAndLetsOf(const std::vector<ModuleItem*>& items) {
   return found;
 }
 
+bool DeclaresSequenceOrProperty(const ModuleItem& item) {
+  return item.kind == ModuleItemKind::kSequenceDecl ||
+         item.kind == ModuleItemKind::kPropertyDecl;
+}
+
+Declarations SequencesAndPropertiesOf(const std::vector<ModuleItem*>& items) {
+  Declarations found;
+  for (const ModuleItem* item : items)
+    if (DeclaresSequenceOrProperty(*item)) found.emplace(item->name, item->loc);
+  return found;
+}
+
 bool DeclaresType(const ModuleItem& item) {
   return item.kind == ModuleItemKind::kTypedef ||
          item.kind == ModuleItemKind::kClassDecl;
@@ -228,7 +240,8 @@ AssertionRead ReadOf(const Expr& use) {
   return {.name = use.text,
           .loc = use.range.start,
           .heads_member_access = false,
-          .may_name_type = use.may_name_type};
+          .may_name_type = use.may_name_type,
+          .may_name_sequence = false};
 }
 
 void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
@@ -240,8 +253,11 @@ void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
     CollectBareIdents(ev.signal, reads);
     CollectBareIdents(ev.iff_condition, reads);
   }
-  for (const Expr* read : reads) out.push_back(ReadOf(*read));
-  out.insert(out.end(), s->assertion_reads.begin(), s->assertion_reads.end());
+  std::vector<AssertionRead> own = s->assertion_reads;
+  for (const Expr* read : reads) own.push_back(ReadOf(*read));
+  for (AssertionRead& read : own)
+    read.may_name_sequence = s->is_procedural_concurrent;
+  std::ranges::move(own, std::back_inserter(out));
   ForEachChildStmt(s,
                    [&](Stmt* const& sub) { CollectAssertionReads(sub, out); });
 }
@@ -271,6 +287,7 @@ std::vector<AssertionRead> AssertionReadsOfItem(
     const ModuleItem& item, const std::vector<Stmt*>& statements) {
   std::vector<AssertionRead> reads;
   if (IsAssertionItem(item.kind)) reads = item.assertion_reads;
+  for (AssertionRead& read : reads) read.may_name_sequence = true;
   if (item.kind == ModuleItemKind::kTaskDecl ||
       item.kind == ModuleItemKind::kFunctionDecl) {
     std::ranges::move(SubroutineAssertionReads(item),
@@ -310,11 +327,13 @@ class UseBeforeDeclaration {
   void Scope(const std::vector<ModuleItem*>& items) {
     scopes_.push_back(DataDeclarationsOf(items));
     constants_and_lets_.push_back(ConstantsAndLetsOf(items));
+    sequences_and_properties_.push_back(SequencesAndPropertiesOf(items));
     types_.push_back(TypesOf(items));
     bodies_.push_back(&items);
     for (const ModuleItem* item : items) Item(*item);
     bodies_.pop_back();
     types_.pop_back();
+    sequences_and_properties_.pop_back();
     constants_and_lets_.pop_back();
     scopes_.pop_back();
   }
@@ -453,7 +472,7 @@ class UseBeforeDeclaration {
       if (!PrecedesInText(use.loc, it->second)) return;
       declared = true;
     }
-    if (!declared || NamesAConstantLetOrTypeAbove(use) || ImportedAbove(use) ||
+    if (!declared || NamesOtherThanDataAbove(use) || ImportedAbove(use) ||
         outer_(use))
       return;
     diag_.ErrorOnce(
@@ -469,8 +488,10 @@ class UseBeforeDeclaration {
     });
   }
 
-  bool NamesAConstantLetOrTypeAbove(const AssertionRead& use) const {
+  bool NamesOtherThanDataAbove(const AssertionRead& use) const {
     return AnyDeclaresAbove(constants_and_lets_, use) ||
+           (use.may_name_sequence &&
+            AnyDeclaresAbove(sequences_and_properties_, use)) ||
            (use.may_name_type && AnyDeclaresAbove(types_, use));
   }
 
@@ -486,6 +507,7 @@ class UseBeforeDeclaration {
   DiagEngine& diag_;
   std::vector<Declarations> scopes_;
   std::vector<Declarations> constants_and_lets_;
+  std::vector<Declarations> sequences_and_properties_;
   std::vector<Declarations> types_;
   std::vector<const std::vector<ModuleItem*>*> bodies_;
   const ClassDecl* class_ = nullptr;

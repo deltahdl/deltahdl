@@ -102,7 +102,7 @@ struct ImportRuleCtx {
   std::unordered_map<std::string_view, SourceLoc>& wildcard_claimed;
   std::unordered_set<std::string_view>& seen_decls;
   std::unordered_set<std::string_view>& type_names;
-  std::unordered_set<std::string_view>& subroutines;
+  std::unordered_set<std::string_view>& kept_as_written;
   LetsByName& lets;
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
@@ -119,7 +119,7 @@ struct NestedImportRuleScope {
   std::unordered_map<std::string_view, SourceLoc> wildcard_claimed;
   std::unordered_set<std::string_view> seen_decls;
   std::unordered_set<std::string_view> type_names;
-  std::unordered_set<std::string_view> subroutines;
+  std::unordered_set<std::string_view> kept_as_written;
   LetsByName lets;
   OuterBoundRefs outer_bound;
   ImportRuleCtx ctx;
@@ -134,7 +134,7 @@ struct NestedImportRuleScope {
             wildcard_claimed,
             seen_decls,
             type_names,
-            subroutines,
+            kept_as_written,
             lets,
             outer_bound,
             &outer} {
@@ -308,7 +308,7 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
   ImportRuleCtx* module = &ctx;
   for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
     module = scope;
-    if (scope->subroutines.contains(kName)) return;
+    if (scope->kept_as_written.contains(kName)) return;
     if (scope->seen_decls.count(kName)) {
       const bool kIsImported = scope->wildcard_claimed.contains(kName) ||
                                scope->explicit_imports.contains(kName);
@@ -501,7 +501,7 @@ void HandleGenerateBlockImportRules(ImportRuleCtx& outer,
   NestedImportRuleScope scope(outer);
   scope.ctx.generate_depth = outer.generate_depth + 1;
   if (!genvar.empty()) scope.seen_decls.insert(genvar);
-  scope.subroutines = ItemSubroutineNames(items);
+  scope.kept_as_written = ItemSubroutineNames(items);
   for (const auto* item : items) HandleImportRuleItem(scope.ctx, item);
 }
 
@@ -601,6 +601,9 @@ void HandleDeclarationImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   TrackImportRuleDecl(ctx, item->name, item->loc);
   if (item->kind == ModuleItemKind::kTypedef || DeclaresTypeParam(*item))
     ctx.type_names.insert(DeclaredNameOf(item->name));
+  if (item->kind == ModuleItemKind::kSequenceDecl ||
+      item->kind == ModuleItemKind::kPropertyDecl)
+    ctx.kept_as_written.insert(item->name);
   TrackEnumConstants(ctx, item->typedef_type, item->loc);
   TrackEnumConstants(ctx, item->data_type, item->loc);
   WrittenNames refs;
@@ -737,7 +740,7 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
 
   std::unordered_set<std::string_view> seen_decls;
   std::unordered_set<std::string_view> type_names = decl->type_param_names;
-  std::unordered_set<std::string_view> subroutines =
+  std::unordered_set<std::string_view> kept_as_written =
       ItemSubroutineNames(decl->items);
   SeedImportRuleSeenDecls(decl, seen_decls);
   LetsByName lets;
@@ -773,7 +776,7 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
                     wildcard_claimed_,
                     seen_decls,
                     type_names,
-                    subroutines,
+                    kept_as_written,
                     lets,
                     outer_bound,
                     nullptr,

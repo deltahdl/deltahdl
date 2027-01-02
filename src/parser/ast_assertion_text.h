@@ -11,6 +11,7 @@ struct AssertionRead {
   SourceLoc loc;
   bool heads_member_access = false;
   bool may_name_type = false;
+  bool may_name_sequence = false;
 };
 
 struct AssertionInstanceArg {
