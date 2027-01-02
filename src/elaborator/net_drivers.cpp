@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "elaborator/operand_bits.h"
+#include "elaborator/storage_shape.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
@@ -21,7 +22,7 @@ static OperandBits Overlap(const OperandBits& a, const OperandBits& b) {
   return {kLow, kEnd > kLow ? kEnd - kLow : 0};
 }
 
-static bool Meet(const OperandBits& a, const OperandBits& b) {
+bool Meet(const OperandBits& a, const OperandBits& b) {
   return Overlap(a, b).width != 0;
 }
 
@@ -89,6 +90,14 @@ bool NetDrivers::Drive(const NetPart& part, bool through_port) {
   });
   drivers.push_back({part.bits, through_port});
   return kMeets;
+}
+
+bool NetDrivers::Drives(std::string_view net, const OperandBits& bits) const {
+  const auto kDrivers = drivers_.find(net);
+  return kDrivers != drivers_.end() &&
+         std::ranges::any_of(kDrivers->second, [&](const Driver& driver) {
+           return Meet(driver.bits, bits);
+         });
 }
 
 bool NetDrivers::Join(std::string_view net) {

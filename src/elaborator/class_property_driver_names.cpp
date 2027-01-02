@@ -1,6 +1,8 @@
 #include "elaborator/class_property_driver_names.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,36 +12,32 @@
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/expression_self_type.h"
+#include "elaborator/operand_bits.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/type_spelled_by.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
 
 ClassPropertyDriverNames::ClassPropertyDriverNames(
-    ClassOfType class_of, const ClassPropertyTables& tables)
-    : class_of_(std::move(class_of)), tables_(tables) {}
+    ClassOfType class_of, TypeOfProperty property_type,
+    const ClassPropertyTables& tables)
+    : class_of_(std::move(class_of)),
+      property_type_(std::move(property_type)),
+      tables_(tables) {}
 
-bool ClassPropertyDriverNames::NamesClassScope(const Expr& access) const {
-  return access.is_scope_resolution &&
-         class_of_(TypeSpelledBy(access.lhs)).has_value();
-}
-
-const Expr* ClassPropertyDriverNames::ClassScopedAccess(
-    const Expr* target) const {
-  const Expr* at = target;
-  while (at->kind == ExprKind::kSelect ||
-         (at->kind == ExprKind::kMemberAccess && !NamesClassScope(*at))) {
-    at = at->kind == ExprKind::kSelect ? at->base : at->lhs;
+std::optional<ClassPropertyDriverNames::ScopedProperty>
+ClassPropertyDriverNames::ClassScopedProperty(const Expr* target) {
+  for (const Expr* at = target; at != RootOfOperand(target);
+       at = at->kind == ExprKind::kSelect ? at->base : at->lhs) {
+    if (at->kind == ExprKind::kSelect || !at->is_scope_resolution) continue;
+    const std::optional<ClassSpecialization> kHandle =
+        class_of_(spelled_.emplace_back(TypeSpelledBy(at->lhs)));
+    if (kHandle) return ScopedProperty{.access = at, .handle = *kHandle};
   }
-  return at->kind == ExprKind::kMemberAccess ? at : nullptr;
-}
-
-std::optional<std::string>
-ClassPropertyDriverNames::DeclaringSpecializationName(const Expr& access) {
-  const std::optional<ClassSpecialization> kWritten =
-      class_of_(spelled_.emplace_back(TypeSpelledBy(access.lhs)));
-  if (!kWritten) return std::nullopt;
-  return OwnerOf(*kWritten, access.rhs->text);
+  return std::nullopt;
 }
 
 std::optional<std::string> ClassPropertyDriverNames::OwnerOf(
@@ -60,13 +58,63 @@ std::string ClassPropertyDriverNames::WrittenPrefix(const Expr* target) const {
   return LongestStaticPrefix(target, tables_.scope);
 }
 
+bool ClassPropertyDriverNames::IsObject(const Expr& prefix) const {
+  if (prefix.kind != ExprKind::kMemberAccess || prefix.is_scope_resolution)
+    return prefix.kind != ExprKind::kSelect;
+  const std::optional<UnpackedArrayType> kHolder =
+      ExprSelfArrayType(prefix.lhs, tables_.types);
+  return kHolder && class_of_(kHolder->element);
+}
+
+const Expr* ClassPropertyDriverNames::ObjectIn(const Expr* target) const {
+  while (!IsObject(*target))
+    target = target->kind == ExprKind::kSelect ? target->base : target->lhs;
+  return target;
+}
+
+std::string ClassPropertyDriverNames::PartOfObject(
+    std::string_view steps, const UnpackedArrayType& object) const {
+  return PartByStorage(steps,
+                       StorageOf(object, {.tables = *tables_.types.array_tables,
+                                          .constants = tables_.types.constants,
+                                          .arena = tables_.arena}));
+}
+
+std::string ClassPropertyDriverNames::PartPrefix(const Expr* target) const {
+  std::string written = WrittenPrefix(target);
+  const Expr* object = ObjectIn(target);
+  const std::size_t kName = WrittenPrefix(object).size();
+  if (kName == written.size()) return written;
+  const std::optional<UnpackedArrayType> kObject =
+      ExprSelfArrayType(object, tables_.types);
+  if (!kObject) return written;
+  return written.substr(0, kName) +
+         PartOfObject(std::string_view(written).substr(kName), *kObject);
+}
+
 std::string ClassPropertyDriverNames::DriverPrefix(const Expr* target) {
-  std::string prefix = WrittenPrefix(target);
-  const Expr* access = ClassScopedAccess(target);
-  if (access == nullptr) return prefix;
-  const std::size_t kWritten = WrittenPrefix(access->lhs).size();
-  std::optional<std::string> name = DeclaringSpecializationName(*access);
-  return name ? *name + prefix.substr(kWritten) : prefix;
+  std::string part = PartPrefix(target);
+  const std::optional<ScopedProperty> kProperty = ClassScopedProperty(target);
+  if (!kProperty) return part;
+  const std::optional<std::string> kOwner =
+      OwnerOf(kProperty->handle, kProperty->access->rhs->text);
+  return kOwner ? *kOwner +
+                      part.substr(WrittenPrefix(kProperty->access->lhs).size())
+                : part;
+}
+
+std::optional<std::string> ClassPropertyDriverNames::StaticPart(
+    const ClassSpecialization& handle, std::string_view element) {
+  const std::size_t kEnd =
+      std::min(element.find_first_of(".["), element.size());
+  const std::string_view kProperty = element.substr(0, kEnd);
+  const std::optional<std::string> kOwner = OwnerOf(handle, kProperty);
+  if (!kOwner) return std::nullopt;
+  return std::format(
+      "{}.{}{}", *kOwner, kProperty,
+      PartOfObject(
+          element.substr(kEnd),
+          property_type_(handle, kProperty).value_or(UnpackedArrayType{})));
 }
 
 }  // namespace delta

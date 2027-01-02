@@ -109,6 +109,7 @@ class WriterCollector {
   void Add(Writer writer, const HierPath& block) {
     writer.written = sources_.names.WrittenPrefix(writer.target);
     if (writer.written.empty()) return;
+    writer.part = sources_.names.PartPrefix(writer.target);
     writer.driver = sources_.names.DriverPrefix(writer.target);
     writer.path = PathOfTarget(*writer.target, sources_.constants);
     writer.seen_from = block;

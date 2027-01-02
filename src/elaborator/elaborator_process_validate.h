@@ -22,7 +22,7 @@ struct TrailingSelect {
   int64_t high;
 };
 
-std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p);
+TrailingSelect SelectEnding(std::string_view p);
 
 bool PrefixesOverlap(const std::string& a, const std::string& b);
 

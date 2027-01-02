@@ -42,6 +42,7 @@ struct Writer {
   const Expr* target = nullptr;
   std::vector<PathStep> path = {};
   std::string written = {};
+  std::string part = {};
   std::string driver = {};
   SourceLoc loc = {};
   HierPath seen_from = {};

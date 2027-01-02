@@ -30,6 +30,7 @@
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_io_decl.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/type_ref_walks.h"
@@ -293,6 +294,7 @@ static void DeclareAggregatePortVariable(const PortDecl& port,
   var.elem_type_kind = port.data_type.kind;
   var.decl_kind = port.data_type.kind;
   var.dtype = aggregate;
+  var.storage = rp.storage;
   var.written_type = &port.data_type;
   ctx.mod->variables.push_back(var);
 }
@@ -450,6 +452,10 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
   rp.bits_by_selects = BitsBySelects(port.data_type, port.unpacked_dims,
                                      ctx.shapes, ctx.param_scope);
+  rp.storage = ctx.arena.Create<StorageShape>(StorageOf(
+      {port.data_type, port.unpacked_dims}, {.tables = ctx.shapes,
+                                             .constants = ctx.param_scope,
+                                             .arena = ctx.arena}));
   if (NettypeStandsAlone(port, ctx)) TakeNettype(port, ctx, rp);
   rp.data_kind = ResolvedTypeKind(port.data_type, ctx.typedefs);
   rp.is_4state = PortNetType(port.data_type.kind) != NetType::kNone ||
@@ -664,6 +670,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
       net.net_type = rp.net_type;
       net.width = rp.width;
       net.dtype = rp.dtype;
+      net.storage = rp.storage;
       net.written_type = &obj.data_type;
       net.bits_by_selects = rp.bits_by_selects;
       net.enum_type_name = kEnumeration.name;
@@ -684,6 +691,7 @@ static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
     var.is_4state = Is4stateType(obj.data_type, ctx.typedefs);
     var.is_real = IsRealType(rp.data_kind);
     var.dtype = kEnumeration.type != nullptr ? kEnumeration.type : rp.dtype;
+    var.storage = rp.storage;
     var.enum_type_name = kEnumeration.name;
     var.written_type = &obj.data_type;
     mod->variables.push_back(var);

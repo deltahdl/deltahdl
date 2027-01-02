@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,12 +22,14 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_process_validate.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/expression_self_type.h"
 #include "elaborator/global_clock_assertion_event.h"
 #include "elaborator/handle_paths.h"
 #include "elaborator/part_reads.h"
 #include "elaborator/procedure_targets.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/sensitivity.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/variable_writers.h"
 #include "elaborator/writer_conflicts.h"
 #include "parser/ast_expr.h"
@@ -144,9 +147,8 @@ static void CollectStmtLhsPrefixes(const Stmt* stmt, PrefixSet& out,
   ForEachTargetIn(stmt, {prefix_of, kTake});
 }
 
-std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
+TrailingSelect SelectEnding(std::string_view p) {
   const size_t kOpen = p.rfind('[');
-  if (kOpen == std::string_view::npos || p.back() != ']') return std::nullopt;
   const char* begin = p.data() + kOpen + 1;
   const char* end = p.data() + p.size() - 1;
   TrailingSelect sel{p.substr(0, kOpen), 0, 0};
@@ -158,6 +160,11 @@ std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
     static_cast<void>(kHigh);
   }
   return sel;
+}
+
+static std::optional<TrailingSelect> SplitTrailingSelect(std::string_view p) {
+  if (!p.ends_with(']')) return std::nullopt;
+  return SelectEnding(p);
 }
 
 static bool Holds(std::string_view holder, std::string_view part) {
@@ -256,7 +263,8 @@ static void CheckPartsOfInputs(const ModuleDecl* decl,
                                      PrefixesOverlap(input.prefix, prefix);
                             }) &&
         !rules.is_behind_handle(*target))
-      ReportAssignedInput(target->range.start, prefix, rules.diag);
+      ReportAssignedInput(target->range.start,
+                          rules.names.WrittenPrefix(target), rules.diag);
     return prefix;
   };
   std::unordered_set<std::string> judged;
@@ -275,9 +283,18 @@ static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
   return nets;
 }
 
-ClassPropertyDriverNames Elaborator::NamesOfWritten(const ScopeMap& scope) {
-  return {[this](const DataType& type) { return ClassTypeOf(type); },
-          {unit_, scope, typedefs_, arena_, specialization_names_}};
+void Elaborator::WithNamesOfWritten(
+    const RtlirModule& mod, const ScopeMap& scope,
+    const std::function<void(ClassPropertyDriverNames&)>& use) {
+  InExprTypeScope(mod, [&](const ExprTypeScope& types) {
+    ClassPropertyDriverNames names(
+        [this](const DataType& type) { return ClassTypeOf(type); },
+        [&](const ClassSpecialization& handle, std::string_view property) {
+          return MemberTypeOf(handle, property, scope);
+        },
+        {unit_, scope, typedefs_, arena_, specialization_names_, types});
+    use(names);
+  });
 }
 
 TargetTest Elaborator::BehindHandleIn(const RtlirModule& mod) const {
@@ -312,22 +329,24 @@ const std::vector<Writer>& Elaborator::RecordWriters(
 void Elaborator::RecordWritersAmong(const std::vector<const ModuleItem*>& items,
                                     RtlirModule* mod) {
   const ScopeMap kScope = BuildConstantScope(mod);
-  ClassPropertyDriverNames names = NamesOfWritten(kScope);
-  RecordWriters(items, *mod, kScope, names);
+  WithNamesOfWritten(*mod, kScope, [&](ClassPropertyDriverNames& names) {
+    RecordWriters(items, *mod, kScope, names);
+  });
 }
 
 void Elaborator::RecordWritersOfModule(const ModuleDecl* decl,
                                        RtlirModule* mod) {
   const ScopeMap kScope = BuildConstantScope(mod);
-  ClassPropertyDriverNames names = NamesOfWritten(kScope);
-  const std::vector<Writer>& writers = RecordWriters(
-      {decl->items.begin(), decl->items.end()}, *mod, kScope, names);
-  CheckPartsOfInputs(
-      decl, writers,
-      {.inputs = InputTargets(decl, *mod, NetsDeclaredIn(*mod), names),
-       .is_behind_handle = BehindHandleIn(*mod),
-       .names = names,
-       .diag = diag_});
+  WithNamesOfWritten(*mod, kScope, [&](ClassPropertyDriverNames& names) {
+    const std::vector<Writer>& writers = RecordWriters(
+        {decl->items.begin(), decl->items.end()}, *mod, kScope, names);
+    CheckPartsOfInputs(
+        decl, writers,
+        {.inputs = InputTargets(decl, *mod, NetsDeclaredIn(*mod), names),
+         .is_behind_handle = BehindHandleIn(*mod),
+         .names = names,
+         .diag = diag_});
+  });
 }
 
 void Elaborator::JudgeWritersOf(const RtlirDesign& design) {
@@ -335,15 +354,22 @@ void Elaborator::JudgeWritersOf(const RtlirDesign& design) {
       design, writers_,
       {.unit = *unit_,
        .specializations = specialization_names_,
-       .owner_of =
+       .static_part =
            [this](const RtlirModule& holder, const ClassSpecialization& handle,
-                  std::string_view property) {
-             const ScopeMap kScope = BuildParamScope(&holder, {});
-             return NamesOfWritten(kScope).OwnerOf(handle, property);
+                  std::string_view element) {
+             std::optional<std::string> part;
+             WithNamesOfWritten(holder, BuildParamScope(&holder, {}),
+                                [&](ClassPropertyDriverNames& names) {
+                                  part = names.StaticPart(handle, element);
+                                });
+             return part;
            },
        .drives_uwire =
-           [this](const RtlirModule& holder, const std::string& path) {
-             return module_scope_names_[&holder].uwire_drivers.DrivesPath(path);
+           [this](const RtlirModule& holder, std::string_view net,
+                  const OperandBits& bits) {
+             return module_scope_names_[&holder]
+                 .uwire_drivers.EveryNet()
+                 .Drives(net, bits);
            },
        .is_initialized =
            [this](const RtlirModule& holder, const std::string& name) {

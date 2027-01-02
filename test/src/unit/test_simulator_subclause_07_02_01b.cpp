@@ -404,4 +404,35 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(OneBitByTwoNames, ASelectAndMembersThatShareNone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  struct packed { logic [1:0] a; logic b; } s;
+  assign s[0] = 1;
+  assign s.a[1] = 0;
+  initial s.a[0] = 1;
+  initial #1 $display("%b", s);
+endmodule
+)",
+                       f),
+            "011\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(OneBitByTwoNames, ASelectOfNoElementWritesNone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed { logic [1:0] a; logic b; } two;
+  two [0:1] v;
+  assign v[5] = 1;
+  assign v[0].a = 3;
+  assign v[1].a = 2;
+  initial #1 $display("%b", v);
+endmodule
+)",
+                       f),
+            "11x10x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

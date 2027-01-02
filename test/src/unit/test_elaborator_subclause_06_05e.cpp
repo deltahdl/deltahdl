@@ -547,4 +547,266 @@ endmodule
       });
 }
 
+TEST(OneBitByTwoNames, ASelectAndAMember) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic [1:0] a; logic b; } s;
+  assign s[0] = 1;
+  assign s.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.b'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, ASelectAndAMemberOfAnElement) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic [1:0] a; logic b; } [1:0] v;
+  assign v[1][0] = 1;
+  assign v[1].b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'v[1].b'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, ElementsAndAMemberOfOne) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic [1:0] a; logic b; } [1:0] v;
+  assign v[1:0] = 0;
+  assign v[1].b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'v[1].b'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, ASelectAndAMemberOfAMember) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { struct packed { logic c, d; } a; logic b; } s;
+  assign s.a[1] = 1;
+  assign s.a.c = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.a.c'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, AnInputPortAndAMember) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m(input .p(s[0]));
+  struct packed { logic [1:0] a; logic b; } s;
+  assign s.b = 1;
+endmodule
+module t;
+  logic x;
+  m u(x);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'s.b' is assigned by an input port and cannot be the target of an "
+      "assignment",
+      3, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, TwoContinuousOnesToAStaticProperty) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed { logic [1:0] a; logic b; } st;
+  class C;
+    static st s;
+  endclass
+  C h;
+  assign h.s[0] = 1;
+  assign h.s.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'h.s.b'", 8,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, TwoMembersOfAPackedUnion) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  union packed { logic [3:0] n; logic [1:0][1:0] p; } u;
+  assign u.n[0] = 1;
+  assign u.p[0] = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'u.p[0]'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, TwoMembersOfAnUnpackedUnion) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  union { int i; logic [7:0] b; } u;
+  assign u.i = 1;
+  assign u.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'u.b'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, TheFirstMembersOfTwoStructuresOfAUnion) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct { byte x; byte y; } pair;
+  typedef struct { byte p; byte q; byte r; } three;
+  typedef union { pair a; three b; } either;
+  either u;
+
+  assign u.a.x = 1;
+  assign u.b.p = 2;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'u.b.p'", 8,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, AVariableOfTheUnit) {
+  ElabFixture f;
+  ElaborateSrc(R"(struct packed { logic [1:0] a; logic b; } s;
+module t;
+  assign s[0] = 1;
+  assign s.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.b'", 4,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, AVariableOfANamedPackage) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  struct packed { logic [1:0] a; logic b; } s;
+endpackage
+module t;
+  assign p::s[0] = 1;
+  assign p::s.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 'p.s.b'", 6,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, AnImportedVariable) {
+  ElabFixture f;
+  ElaborateSrc(R"(package p;
+  struct packed { logic [1:0] a; logic b; } s;
+endpackage
+module t;
+  import p::*;
+  assign s[0] = 1;
+  assign s.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "multiple continuous assignments drive overlapping element 's.b'", 7,
+      "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, AnInitialWritesPartOfTheSelect) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct packed { logic [1:0] a; logic b; } s;
+  assign s[2:1] = 0;
+  initial s.a[0] = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "element 's[1:2]' has both a continuous assignment and a procedural "
+      "assignment",
+      3, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, AnInitialWritesTheMemberAPortDrives) {
+  ElabFixture f;
+  ElaborateSrc(R"(module d(output logic o);
+  assign o = 1;
+endmodule
+module t;
+  struct packed { logic [1:0] a; logic b; } s;
+  d u(s[0]);
+  initial s.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "element 's[0]' has both a continuous assignment and a procedural "
+      "assignment",
+      6, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitByTwoNames, TwoAlwaysCombProcedures) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t(input logic i);
+  struct packed { logic [1:0] a; logic b; } s;
+  always_comb s.b = i;
+  always_comb s[1:0] = {i, i};
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 's.b' driven by multiple "
+                            "always_comb/always_latch/always_ff processes",
+                            4, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

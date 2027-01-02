@@ -1,19 +1,18 @@
 #pragma once
 
-#include <cstdint>
 #include <optional>
 
+#include "elaborator/const_eval.h"
 #include "elaborator/expression_self_type.h"
+#include "elaborator/storage_shape.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
 
-struct OperandBits {
-  uint64_t low = 0;
-  uint64_t width = 0;
-};
-
 const Expr* RootOfOperand(const Expr* operand);
+
+std::optional<StoragePath> PathOfOperand(const Expr* operand,
+                                         const ScopeMap& constants);
 
 std::optional<OperandBits> BitsOfOperand(const Expr* operand,
                                          const ExprTypeScope& types);

@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -50,14 +49,12 @@ class OverlapFinder {
   void AddSelects(std::string_view text, std::size_t i) {
     for (std::size_t close = text.find(']'); close != std::string_view::npos;
          close = text.find(']', close + 1)) {
-      const std::optional<TrailingSelect> kSelect =
-          SplitTrailingSelect(text.substr(0, close + 1));
-      if (!kSelect) continue;
-      Selects& selects = selects_[kSelect->base];
+      const TrailingSelect kSelect = SelectEnding(text.substr(0, close + 1));
+      Selects& selects = selects_[kSelect.base];
       if (close + 1 == text.size()) {
-        selects.last.push_back({*kSelect, i});
+        selects.last.push_back({kSelect, i});
       } else {
-        selects.inner.emplace(kSelect->low, i);
+        selects.inner.emplace(kSelect.low, i);
       }
     }
   }

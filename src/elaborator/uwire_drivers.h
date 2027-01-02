@@ -2,10 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -14,19 +12,13 @@
 #include "elaborator/net_drivers.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/storage_shape.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
-
-struct UwireStep {
-  std::string_view member;
-  int64_t lo = 0;
-  int64_t hi = 0;
-};
-using UwirePath = std::vector<UwireStep>;
 
 struct UnresolvedNettypeNet {
   std::string_view nettype;
@@ -48,32 +40,26 @@ class UwireDrivers {
   }
 
   void Record(std::string_view name, std::string_view declared,
-              const UwirePath& path, SourceLoc loc, DiagEngine& diag);
+              const StoragePath& path, SourceLoc loc, DiagEngine& diag);
 
   void Clear() {
     nets_.clear();
     unresolved_.clear();
     every_net_.Clear();
-    paths_.clear();
   }
-
-  void AddPath(std::string path) { paths_.push_back(std::move(path)); }
-
-  [[nodiscard]] bool DrivesPath(const std::string& path) const;
 
   NetDrivers& EveryNet() { return every_net_; }
 
   [[nodiscard]] const std::unordered_map<std::string_view,
-                                         std::vector<UwirePath>>&
+                                         std::vector<StoragePath>>&
   Nets() const {
     return nets_;
   }
 
  private:
-  std::unordered_map<std::string_view, std::vector<UwirePath>> nets_;
+  std::unordered_map<std::string_view, std::vector<StoragePath>> nets_;
   std::unordered_map<std::string_view, UnresolvedNettypeNet> unresolved_;
   NetDrivers every_net_;
-  std::vector<std::string> paths_;
 };
 
 using UnitUwireDrivers = std::unordered_map<const void*, UwireDrivers>;

@@ -20,11 +20,12 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_port_binding_internal.h"
-#include "elaborator/elaborator_process_validate.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_drivers.h"
+#include "elaborator/operand_bits.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/unit_scope_order.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_gate_type.h"
@@ -33,7 +34,8 @@
 
 namespace delta {
 
-static bool PathsMeet(const UwirePath& a, const UwirePath& b, size_t steps) {
+static bool PathsMeet(const StoragePath& a, const StoragePath& b,
+                      size_t steps) {
   const size_t kSteps = std::min({a.size(), b.size(), steps});
   for (size_t i = 0; i < kSteps; ++i) {
     if (a[i].member != b[i].member) return false;
@@ -43,16 +45,16 @@ static bool PathsMeet(const UwirePath& a, const UwirePath& b, size_t steps) {
 }
 
 void UwireDrivers::Record(std::string_view name, std::string_view declared,
-                          const UwirePath& path, SourceLoc loc,
+                          const StoragePath& path, SourceLoc loc,
                           DiagEngine& diag) {
   auto unresolved = unresolved_.find(declared);
   const size_t kSteps = unresolved != unresolved_.end()
                             ? unresolved->second.net_dims
                             : path.size();
-  std::vector<UwirePath>& earlier = nets_[declared];
-  const bool kMeets = std::ranges::any_of(earlier, [&](const UwirePath& other) {
-    return PathsMeet(other, path, kSteps);
-  });
+  std::vector<StoragePath>& earlier = nets_[declared];
+  const bool kMeets = std::ranges::any_of(
+      earlier,
+      [&](const StoragePath& other) { return PathsMeet(other, path, kSteps); });
   earlier.push_back(path);
   if (!kMeets) return;
   if (unresolved != unresolved_.end()) {
@@ -68,32 +70,6 @@ void UwireDrivers::Record(std::string_view name, std::string_view declared,
                  Subclause("6.6.2"));
 }
 
-static std::string WrittenPath(std::string_view net, const UwirePath& path) {
-  std::string written(net);
-  for (const UwireStep& step : path) {
-    if (!step.member.empty()) {
-      written += std::format(".{}", step.member);
-    } else if (step.lo == step.hi) {
-      written += std::format("[{}]", step.lo);
-    } else {
-      written += std::format("[{}:{}]", step.lo, step.hi);
-    }
-  }
-  return written;
-}
-
-bool UwireDrivers::DrivesPath(const std::string& path) const {
-  const auto kMeets = [&](const std::string& other) {
-    return PrefixesOverlap(path, other);
-  };
-  if (std::ranges::any_of(paths_, kMeets)) return true;
-  return std::ranges::any_of(nets_, [&](const auto& net) {
-    return std::ranges::any_of(net.second, [&](const UwirePath& other) {
-      return kMeets(WrittenPath(net.first, other));
-    });
-  });
-}
-
 UnitUwireCounts CountUnitUwireDrivers(const UnitUwireDrivers& units) {
   UnitUwireCounts counts;
   for (const auto& [kUnit, kDrivers] : units) {
@@ -103,10 +79,10 @@ UnitUwireCounts CountUnitUwireDrivers(const UnitUwireDrivers& units) {
   return counts;
 }
 
-static std::vector<std::pair<std::string_view, UwirePath>> DriversSince(
+static std::vector<std::pair<std::string_view, StoragePath>> DriversSince(
     const UwireDrivers& drivers,
     const std::unordered_map<std::string_view, size_t>& counts) {
-  std::vector<std::pair<std::string_view, UwirePath>> since;
+  std::vector<std::pair<std::string_view, StoragePath>> since;
   for (const auto& [kNet, kPaths] : drivers.Nets()) {
     auto count = counts.find(kNet);
     const size_t kFrom = count != counts.end() ? count->second : 0;
@@ -130,36 +106,6 @@ void RepeatUnitUwireDrivers(UnitUwireDrivers& units,
   }
 }
 
-static std::optional<UwireStep> SelectStep(const Expr* e,
-                                           const ScopeMap& constants) {
-  std::optional<int64_t> index = ConstEvalInt(e->index, constants);
-  if (!index) return std::nullopt;
-  if (e->index_end == nullptr) return UwireStep{{}, *index, *index};
-  std::optional<int64_t> end = ConstEvalInt(e->index_end, constants);
-  if (!end) return std::nullopt;
-  if (e->is_part_select_plus) return UwireStep{{}, *index, *index + *end - 1};
-  if (e->is_part_select_minus) return UwireStep{{}, *index - *end + 1, *index};
-  return UwireStep{{}, std::min(*index, *end), std::max(*index, *end)};
-}
-
-static const Expr* RootAndPath(const Expr* target, const ScopeMap& constants,
-                               UwirePath& path) {
-  const Expr* e = target;
-  while (e->kind == ExprKind::kSelect || e->kind == ExprKind::kMemberAccess) {
-    if (e->kind == ExprKind::kMemberAccess) {
-      path.push_back({e->rhs->text});
-      e = e->lhs;
-      continue;
-    }
-    std::optional<UwireStep> step = SelectStep(e, constants);
-    if (!step) return nullptr;
-    path.push_back(*step);
-    e = e->base;
-  }
-  std::ranges::reverse(path);
-  return e->kind == ExprKind::kIdentifier ? e : nullptr;
-}
-
 static bool ScopeDeclares(std::string_view name, std::string_view declared,
                           const UwireTargetScope& in) {
   if (in.types.count(name) != 0 || in.names.declared.count(declared) != 0)
@@ -175,7 +121,7 @@ struct UwireTarget {
   UwireDrivers* drivers = nullptr;
   std::string_view name;
   std::string_view declared;
-  UwirePath path;
+  StoragePath path;
 };
 
 }  // namespace
@@ -191,7 +137,8 @@ static bool DeclareSharedUnresolved(const ModuleItem* net,
 }
 
 static std::optional<UwireTarget> UnitNetTarget(std::string_view name,
-                                                SourceLoc loc, UwirePath& path,
+                                                SourceLoc loc,
+                                                StoragePath& path,
                                                 const UwireTargetScope& in) {
   const ModuleItem* net = UnitNetBefore(in.unit, name, loc);
   if (net == nullptr) return std::nullopt;
@@ -221,7 +168,7 @@ static const PackageDecl* ImportingPackage(std::string_view name,
 }
 
 static std::optional<UwireTarget> PackageNetTarget(std::string_view name,
-                                                   UwirePath& path,
+                                                   StoragePath& path,
                                                    const UwireTargetScope& in) {
   const PackageDecl* pkg = ImportingPackage(name, in);
   std::string_view item_name = name;
@@ -237,6 +184,31 @@ static std::optional<UwireTarget> PackageNetTarget(std::string_view name,
   return UwireTarget{&drivers, item_name, net->name, std::move(path)};
 }
 
+static StoragePath PathByBits(const Expr* target, const UwireTargetScope& in) {
+  const OperandBits kBits = in.naming.bits_of(target).value_or(OperandBits{});
+  const auto kLow = static_cast<int64_t>(kBits.low);
+  return {{.member = {},
+           .lo = kLow,
+           .hi = kLow + static_cast<int64_t>(kBits.width) - 1}};
+}
+
+static std::optional<UwireTarget> UwireTargetNamed(UwireDrivers& drivers,
+                                                   const Expr* target,
+                                                   SourceLoc loc,
+                                                   const UwireTargetScope& in) {
+  const Expr* root = RootOfOperand(target);
+  std::optional<StoragePath> path = PathOfOperand(target, in.constants);
+  if (!path || root->kind != ExprKind::kIdentifier) return std::nullopt;
+  const std::string_view kName = root->text;
+  const std::string_view kDeclared =
+      DeclaredScopedName(kName, in.names.scopes, in.names.declared);
+  if (drivers.Declares(kDeclared))
+    return UwireTarget{&drivers, kName, kDeclared, std::move(*path)};
+  if (ScopeDeclares(kName, kDeclared, in)) return std::nullopt;
+  std::optional<UwireTarget> shared = UnitNetTarget(kName, loc, *path, in);
+  return shared ? std::move(shared) : PackageNetTarget(kName, *path, in);
+}
+
 static void FindUwireTargets(UwireDrivers& drivers, const Expr* target,
                              SourceLoc loc, const UwireTargetScope& in,
                              std::vector<UwireTarget>& found) {
@@ -245,20 +217,11 @@ static void FindUwireTargets(UwireDrivers& drivers, const Expr* target,
       FindUwireTargets(drivers, element, loc, in, found);
     return;
   }
-  UwirePath path;
-  const Expr* root = RootAndPath(target, in.constants, path);
-  if (root == nullptr) return;
-  std::string_view name = root->text;
-  std::string_view declared =
-      DeclaredScopedName(name, in.names.scopes, in.names.declared);
-  if (drivers.Declares(declared)) {
-    found.push_back({&drivers, name, declared, std::move(path)});
-    return;
-  }
-  if (ScopeDeclares(name, declared, in)) return;
-  std::optional<UwireTarget> shared = UnitNetTarget(name, loc, path, in);
-  if (!shared) shared = PackageNetTarget(name, path, in);
-  if (shared) found.push_back(std::move(*shared));
+  std::optional<UwireTarget> named = UwireTargetNamed(drivers, target, loc, in);
+  if (!named) return;
+  if (!named->drivers->DeclaresUnresolved(named->declared))
+    named->path = PathByBits(target, in);
+  found.push_back(std::move(*named));
 }
 
 static void ReportSecondDriver(const NetPart& part, SourceLoc loc,

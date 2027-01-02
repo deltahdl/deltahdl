@@ -418,4 +418,18 @@ TEST(PackedUnionSimulation, AUnionInAPackedStructureIsReadByEitherMember) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(OneBitByTwoNames, MembersOfAPackedUnionThatShareNone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  union packed { logic [3:0] n; logic [1:0][1:0] p; } u;
+  assign u.n[1:0] = 3;
+  assign u.p[1] = 0;
+  initial #1 $display("%b", u);
+endmodule
+)",
+                       f),
+            "0011\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

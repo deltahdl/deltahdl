@@ -28,6 +28,7 @@
 #include "elaborator/referenced_enumerations.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_element_shape.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/uwire_drivers.h"
 #include "lexer/token.h"
@@ -596,8 +597,12 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
   net.gen_block_consts = gen_loop_consts_;
   net.gen_block_prefix = InternedGenPrefix();
+  const ScopeMap kConstants = BuildParamScope(mod);
   net.bits_by_selects = BitsBySelects(item->data_type, item->unpacked_dims,
-                                      kShapeTables, BuildParamScope(mod));
+                                      kShapeTables, kConstants);
+  net.storage = arena_.Create<StorageShape>(StorageOf(
+      {item->data_type, item->unpacked_dims},
+      {.tables = kShapeTables, .constants = kConstants, .arena = arena_}));
   ValidateNetDeclDataType(
       item, nettype_names_, kShapeTables,
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_), diag_);
@@ -676,16 +681,20 @@ static void SetEnumTypeInfo(const ModuleItem* item, RtlirVariable& var,
 }
 
 static void SetStructTypeInfo(const ModuleItem* item, RtlirVariable& var,
-                              const TypedefMap& typedefs, const ScopeMap& scope,
-                              Arena& arena) {
-  const DataType* aggregate =
-      ResolvedAggregateType(item->data_type, typedefs, scope, arena);
-  if (aggregate != nullptr) var.dtype = aggregate;
+                              const StorageMeasures& in) {
+  const DataType* aggregate = ResolvedAggregateType(
+      item->data_type, in.tables.typedefs, in.constants, in.arena);
+  if (aggregate == nullptr) return;
+  var.dtype = aggregate;
+  var.storage = in.arena.Create<StorageShape>(
+      StorageOf({item->data_type, item->unpacked_dims}, in));
 }
 
 void Elaborator::SetVariableTypeInfo(const ModuleItem* item, RtlirVariable& var,
                                      const ScopeMap& scope) {
-  SetStructTypeInfo(item, var, typedefs_, scope, arena_);
+  const TypeShapeTables kTables = ArrayTables();
+  SetStructTypeInfo(item, var,
+                    {.tables = kTables, .constants = scope, .arena = arena_});
   const DataType* class_type = &item->data_type;
   std::string_view nested = NestedClassKey(item->data_type, unit_, arena_);
   if (nested.empty()) {

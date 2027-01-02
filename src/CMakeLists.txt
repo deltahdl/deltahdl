@@ -606,6 +606,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/real_use_rules.cpp
     elaborator/design_paths.cpp
     elaborator/overlapping_elements.cpp
+    elaborator/storage_shape.cpp
     elaborator/procedure_targets.cpp
     elaborator/variable_writers.cpp
     elaborator/writer_conflicts.cpp

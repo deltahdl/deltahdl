@@ -9,7 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "elaborator/operand_bits.h"
+#include "elaborator/storage_shape.h"
 #include "parser/ast_expr.h"
 
 namespace delta {
@@ -30,6 +30,8 @@ struct NetNaming {
 std::optional<NetParts> PartsOfNets(const Expr* operand,
                                     const NetNaming& naming);
 
+bool Meet(const OperandBits& a, const OperandBits& b);
+
 uint64_t WidthOfParts(const NetParts& parts);
 
 NetParts PartsUnder(const NetParts& parts, const OperandBits& bits);
@@ -42,6 +44,9 @@ class NetDrivers {
                                          std::numeric_limits<uint64_t>::max()};
 
   bool Drive(const NetPart& part, bool through_port);
+
+  [[nodiscard]] bool Drives(std::string_view net,
+                            const OperandBits& bits) const;
 
   bool Join(std::string_view net);
 

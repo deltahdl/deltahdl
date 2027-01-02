@@ -158,4 +158,38 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(OneBitOfAUwireByTwoNames, ASelectOutsideTheRangeDrivesNone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed { logic [1:0] a; logic b; } two;
+  uwire two w;
+  assign w.a[5] = 1;
+  assign w[7] = 1;
+  assign w.a = 2;
+  assign w.b = 1;
+  initial #1 $display("%b", w);
+endmodule
+)",
+                       f),
+            "101\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(OneBitOfAUwireByTwoNames, TheModuleAroundDrivesAnotherBit) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module low(output uwire [1:0] w);
+  assign w[0] = 1;
+endmodule
+module t;
+  wire [1:0] p;
+  low m(p);
+  assign m.w[1] = 0;
+  initial #1 $display("%b", m.w);
+endmodule
+)",
+                       f),
+            "01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

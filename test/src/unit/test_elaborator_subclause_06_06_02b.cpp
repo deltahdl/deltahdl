@@ -480,4 +480,71 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(OneBitOfAUwireByTwoNames, InItsModule) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed { logic [1:0] a; logic b; } st;
+  uwire st w;
+  assign w[0] = 1;
+  assign w.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'w' cannot have multiple drivers", 5,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitOfAUwireByTwoNames, FromTheModuleAround) {
+  ElabFixture f;
+  ElaborateSrc(R"(module l;
+  typedef struct packed { logic [1:0] a; logic b; } st;
+  uwire st w;
+endmodule
+module t;
+  l m();
+  assign m.w[0] = 1;
+  assign m.w.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'm.w' cannot have multiple drivers", 8,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitOfAUwireByTwoNames, OfTheUnit) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic [1:0] a; logic b; } two;
+uwire two w;
+module t;
+  assign w[0] = 1;
+  assign w.b = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "uwire 'w' cannot have multiple drivers", 5,
+                            "6.6.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(OneBitOfAUwireByTwoNames, AMissingMemberDrivesNothing) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  typedef struct packed { logic [1:0] a; logic b; } two;
+  uwire two w;
+  assign w.nosuch = 1;
+  assign w = 3;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 4,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

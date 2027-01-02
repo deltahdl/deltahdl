@@ -578,12 +578,6 @@ bool Elaborator::DrivesOutward(const RtlirModuleInst& inst,
          !inside.DrivenBitsOf(PartsBehindPort(port, inside)).empty();
 }
 
-static void AddPathsOf(const NetParts& nets, UwireDrivers& drivers) {
-  for (const NetPart& part : nets) {
-    if (drivers.Declares(part.net)) drivers.AddPath(std::string(part.net));
-  }
-}
-
 void Elaborator::DriveNetsThroughPort(const RtlirPortBinding& binding,
                                       const InstanceDrivers& from,
                                       RtlirModule& mod) {
@@ -610,7 +604,6 @@ void Elaborator::DriveNetsThroughPort(const RtlirPortBinding& binding,
   }
   for (const NetPart& part : *kOutside)
     JoinUwire(drivers, part, from.inst.item->loc, mod, diag_);
-  if (!all_driven.empty()) AddPathsOf(*kOutside, uwire_drivers_);
 }
 
 void Elaborator::CheckInstanceConnections(

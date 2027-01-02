@@ -31,6 +31,8 @@
 
 namespace delta {
 
+struct StorageShape;
+
 enum class RtlirProcessKind : uint8_t {
   kInitial,
   kAlways,
@@ -64,6 +66,7 @@ struct RtlirPort {
   bool has_data_type = true;
 
   const DataType* dtype = nullptr;
+  const StorageShape* storage = nullptr;
 
   bool is_var = false;
   bool elem_type_is_unpacked_array = false;
@@ -104,6 +107,7 @@ struct RtlirNet {
   bool is_4state = true;
 
   const DataType* dtype = nullptr;
+  const StorageShape* storage = nullptr;
 
   uint32_t num_unpacked_dims = 0;
   std::vector<uint32_t> unpacked_dim_sizes;
@@ -166,6 +170,7 @@ struct RtlirVariable {
   const Expr* init_expr = nullptr;
   GenBlockConsts gen_block_consts;
   const DataType* dtype = nullptr;
+  const StorageShape* storage = nullptr;
   const DataType* written_type = nullptr;
   DataTypeKind elem_type_kind = DataTypeKind::kImplicit;
   DataTypeKind decl_kind = DataTypeKind::kImplicit;

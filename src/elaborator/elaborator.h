@@ -794,7 +794,9 @@ class Elaborator : public ElaboratorClassRules {
   std::function<bool(const Expr& target)> BehindHandleIn(
       const RtlirModule& mod) const;
 
-  ClassPropertyDriverNames NamesOfWritten(const ScopeMap& scope);
+  void WithNamesOfWritten(
+      const RtlirModule& mod, const ScopeMap& scope,
+      const std::function<void(ClassPropertyDriverNames&)>& use);
 
   const std::vector<Writer>& RecordWriters(
       const std::vector<const ModuleItem*>& items, const RtlirModule& mod,

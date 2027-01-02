@@ -17,10 +17,11 @@
 #include "elaborator/design_paths.h"
 #include "elaborator/design_scopes.h"
 #include "elaborator/elaborator_class_lookup.h"
-#include "elaborator/elaborator_process_validate.h"
 #include "elaborator/handle_paths.h"
+#include "elaborator/net_drivers.h"
 #include "elaborator/overlapping_elements.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/type_site_lookup.h"
 #include "elaborator/variable_writers.h"
 #include "parser/ast_class.h"
@@ -75,8 +76,7 @@ struct WrittenVariable {
 struct StaticProperty {
   const RtlirModule& mod;
   const std::string& instance;
-  std::string_view owner;
-  std::string element;
+  std::string_view part;
 };
 
 bool ExcludesOthers(const Writer& writer) {
@@ -131,13 +131,11 @@ class WriterJudge {
 
  private:
   void Place(const Writer& writer, const WriterPlace& place) {
-    if (writer.driver != writer.written) {
-      const std::size_t kOwner = writer.driver.find('.');
+    if (writer.driver != writer.part) {
       AddStatic(writer, place,
                 {.mod = *place.mod,
                  .instance = place.instance,
-                 .owner = std::string_view(writer.driver).substr(0, kOwner),
-                 .element = writer.driver.substr(kOwner + 1)});
+                 .part = writer.driver});
       return;
     }
     const std::optional<ReachedObject> kObject =
@@ -168,7 +166,7 @@ class WriterJudge {
         std::string_view(writer.written)
             .substr(0, writer.written.find_first_of(".["));
     VariableAt(std::format("{}\n{}", place.instance, kRoot))
-        .writers.push_back({&writer, &place, writer.written, false});
+        .writers.push_back({&writer, &place, writer.part, false});
   }
 
   void PlaceVariable(const Writer& writer, const WriterPlace& place,
@@ -189,18 +187,16 @@ class WriterJudge {
                  const ReachedObject& object, const HeldObject& held) {
     const std::string kHandle = TextOfSteps(writer.path, held.handle_steps) +
                                 writer.path[held.handle_steps - 1].selects;
-    if (writer.written.size() <= kHandle.size()) return;
-    std::string element = writer.written.substr(kHandle.size() + 1);
-    const std::optional<std::string> kOwner =
+    if (writer.part.size() <= kHandle.size()) return;
+    std::string element = writer.part.substr(kHandle.size() + 1);
+    const std::optional<std::string> kPart =
         held.shared == nullptr
             ? std::nullopt
-            : facts_.owner_of(*object.holder, held.handle, held.shared->name);
-    if (kOwner) {
-      AddStatic(writer, place,
-                {.mod = *object.holder,
-                 .instance = object.instance,
-                 .owner = *kOwner,
-                 .element = std::move(element)});
+            : facts_.static_part(*object.holder, held.handle, element);
+    if (kPart) {
+      AddStatic(
+          writer, place,
+          {.mod = *object.holder, .instance = object.instance, .part = *kPart});
       return;
     }
     const std::string kNamed = TextOfSteps(writer.path, object.steps);
@@ -210,18 +206,20 @@ class WriterJudge {
   }
 
   void AddStatic(const Writer& writer, const WriterPlace& place,
-                 StaticProperty property) {
-    const ClassDecl& owner = facts_.specializations.ClassNamed(property.owner);
-    const std::string kName =
-        property.element.substr(0, property.element.find_first_of(".["));
+                 const StaticProperty& property) {
+    const std::size_t kOwner = property.part.find('.');
+    const ClassDecl& owner =
+        facts_.specializations.ClassNamed(property.part.substr(0, kOwner));
+    const std::string_view kElement = property.part.substr(kOwner + 1);
+    const std::string_view kName =
+        kElement.substr(0, kElement.find_first_of(".["));
     WrittenVariable& variable = VariableAt(
-        std::format("{}\n{}.{}", ScopeOfClass(owner, property, place),
-                    property.owner, kName));
+        std::format("{}\n{}", ScopeOfClass(owner, property, place),
+                    property.part.substr(0, kOwner + 1 + kName.size())));
     variable.is_initialized =
         FindMemberAndOwner(&owner, kName, &facts_.unit).member->init_expr !=
         nullptr;
-    variable.writers.push_back(
-        {&writer, &place, std::move(property.element), true});
+    variable.writers.push_back({&writer, &place, std::string(kElement), true});
   }
 
   std::string ScopeOfClass(const ClassDecl& cls, const StaticProperty& property,
@@ -242,10 +240,17 @@ class WriterJudge {
                                 object.instance != place.instance});
   }
 
+  static std::string_view StepsBelow(const ReachedObject& object,
+                                     const Writer& writer) {
+    return std::string_view(writer.written)
+        .substr(TextOfSteps(writer.path, object.steps).size());
+  }
+
   static std::string PartWritten(const Writer& writer,
                                  const ReachedObject& object) {
-    const std::string kName = TextOfSteps(writer.path, object.steps);
-    return object.name + writer.written.substr(kName.size());
+    return object.name +
+           PartByStorage(StepsBelow(object, writer),
+                         StorageOfObject(*object.holder, object.name));
   }
 
   void JudgeFarNet(const Writer& writer, const ReachedObject& net) {
@@ -258,14 +263,17 @@ class WriterJudge {
       return;
     }
     if (net.net != NetType::kUwire || !writer.drives_outward) return;
-    const std::string kPart = PartWritten(writer, net);
-    const std::string kPath = std::format("{}.{}", net.instance, kPart);
+    const OperandBits kBits = BitsAt(PathWritten(StepsBelow(net, writer)),
+                                     StorageOfObject(*net.holder, net.name))
+                                  .value_or(OperandBits{});
+    std::vector<OperandBits>& earlier =
+        far_uwires_[std::format("{}.{}", net.instance, net.name)];
     const bool kMeets =
-        facts_.drives_uwire(*net.holder, kPart) ||
-        std::ranges::any_of(far_uwires_, [&](const std::string& earlier) {
-          return PrefixesOverlap(earlier, kPath);
+        facts_.drives_uwire(*net.holder, net.name, kBits) ||
+        std::ranges::any_of(earlier, [&](const OperandBits& other) {
+          return Meet(other, kBits);
         });
-    far_uwires_.push_back(kPath);
+    earlier.push_back(kBits);
     if (!kMeets) return;
     diag_.ErrorOnce(writer.loc,
                     std::format("uwire '{}' cannot have multiple drivers",
@@ -393,7 +401,7 @@ class WriterJudge {
   const WritersOfModules& writers_;
   const DeclaredFacts& facts_;
   DiagEngine& diag_;
-  std::vector<std::string> far_uwires_;
+  std::unordered_map<std::string, std::vector<OperandBits>> far_uwires_;
   std::unordered_map<std::string, WrittenVariable> variables_;
   std::vector<std::string> order_;
   std::deque<WriterPlace> places_;
