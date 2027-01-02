@@ -1,28 +1,8 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <string>
-
-#include "fixture_elaborator.h"
-#include "helpers_reported_error.h"
-
-using namespace delta;
+#include "helpers_design_judged.h"
 
 namespace {
-
-void ExpectAccepted(const std::string& src) {
-  ElabFixture f;
-  ElaborateSrc(src, f);
-  EXPECT_EQ(f.diag.ErrorCount(), 0u);
-}
-
-void ExpectReported(const std::string& src, const char* report, uint32_t line,
-                    const char* subclause) {
-  ElabFixture f;
-  ElaborateSrc(src, f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report, line, subclause));
-  EXPECT_EQ(f.diag.ErrorCount(), 1u);
-}
 
 TEST(DefaultOfAnOmittedArgument, WritesWhatItsFunctionDoes) {
   ExpectReported(R"(module t;
