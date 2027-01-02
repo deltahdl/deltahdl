@@ -17,12 +17,15 @@ namespace delta {
 
 namespace {
 
-const ModuleItem* CalleeAmong(const std::vector<ModuleItem*>& items,
-                              std::string_view name) {
-  const auto kFound = std::ranges::find_if(items, [&](const ModuleItem* item) {
-    return item->name == name && IsCallee(*item);
-  });
-  return kFound == items.end() ? nullptr : *kFound;
+FoundName NameAmong(const std::vector<ModuleItem*>& items,
+                    std::string_view name) {
+  FoundName found;
+  for (const ModuleItem* item : items) {
+    if (item->name != name || !item->method_class.empty()) continue;
+    found.is_declared = true;
+    if (IsCallee(*item)) found.item = item;
+  }
+  return found;
 }
 
 const ModuleItem* CalleeOfPackage(std::string_view package,
@@ -31,7 +34,8 @@ const ModuleItem* CalleeOfPackage(std::string_view package,
   const PackageDecl* declaring = PackageNamed(
       names.unit,
       ProvidedNameOrigin(&names.unit, names.provided, package, name));
-  return declaring == nullptr ? nullptr : CalleeAmong(declaring->items, name);
+  return declaring == nullptr ? nullptr
+                              : NameAmong(declaring->items, name).item;
 }
 
 std::vector<ModuleItem*> ImportsInReach(const std::vector<ModuleItem*>& items,
@@ -71,14 +75,16 @@ const ModuleItem* CalleeOutside(const Expr& name, const ModuleItem* caller,
                                 const OuterNames& names) {
   if (name.is_scope_resolution)
     return CalleeOfPackage(name.lhs->text, name.rhs->text, names);
+  if (PackageNamed(names.unit, name.scope_prefix) != nullptr)
+    return CalleeOfPackage(name.scope_prefix, name.text, names);
   if (!name.scope_prefix.empty())
-    return CalleeAmong(names.unit.cu_items, name.text);
+    return NameAmong(names.unit.cu_items, name.text).item;
   const PackageDecl* package =
       caller == nullptr ? nullptr : PackageHolding(names.unit, *caller);
   const std::vector<ModuleItem*>& items =
       package == nullptr ? names.unit.cu_items : package->items;
-  if (const ModuleItem* own = CalleeAmong(items, name.text)) return own;
-  return NameImportedBy(items, name, names).item;
+  const FoundName kOwn = NameAmong(items, name.text);
+  return kOwn.is_declared ? kOwn.item : NameImportedBy(items, name, names).item;
 }
 
 }  // namespace delta

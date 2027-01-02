@@ -429,6 +429,14 @@ std::unordered_set<std::string_view> MatchesBindingsOf(const Expr* e) {
   return names;
 }
 
+std::unordered_set<std::string_view> BoundBeside(const Expr& filtered) {
+  std::unordered_set<std::string_view> bound = MatchesBindingsOf(filtered.lhs);
+  ForEachPatternBinding(filtered.lhs, [&bound](const Expr* binding) {
+    bound.insert(binding->text);
+  });
+  return bound;
+}
+
 static void MarkBoundReads(const Expr* e,
                            const std::unordered_set<std::string_view>& in_scope,
                            std::unordered_set<const Expr*>& bound) {

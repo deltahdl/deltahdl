@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "elaborator/called_names.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -23,8 +24,7 @@ const std::vector<Expr*>* PartsOfTarget(const Expr& target);
 
 void ForEachTargetIn(const Stmt* body, const TargetWalk& walk);
 
-using CalledFinder =
-    std::function<const ModuleItem*(const Expr& name, const ModuleItem* from)>;
+using CalledFinder = std::function<const ModuleItem*(const CalledName& called)>;
 using CalledSink = std::function<void(const ModuleItem& called)>;
 
 void ForEachCalledFrom(const ModuleItem& item, const CalledFinder& find,

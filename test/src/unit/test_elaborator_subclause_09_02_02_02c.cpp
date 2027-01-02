@@ -455,4 +455,399 @@ endmodule
 )");
 }
 
+TEST(LetUsedByAlwaysComb, OneOfTheModuleWritesWhatItsFunctionDoes) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l() = f();
+  always_comb x = l();
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 6, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfItsBlockWritesWhatItsFunctionDoes) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  always_comb begin
+    let l() = f();
+    x = l();
+  end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 8, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneWithoutParenthesesWritesWhatItsFunctionDoes) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  always_comb x = l;
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 6, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfItsBlockStandsBeforeTheModulesFunction) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  always_comb begin
+    let f() = 1'b0;
+    x = f();
+  end
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AVariableOfItsBlockStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  always_comb begin
+    logic l;
+    l = 0;
+    x = l;
+  end
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, ALoopsVariableStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  always_comb begin
+    x = 0;
+    for (int l = 0; l < 2; l++) x = l[0];
+  end
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AForeachVariableStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  logic a [2];
+  always_comb begin
+    x = 0;
+    foreach (a[l]) x = a[l];
+  end
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AFormalOfAFunctionStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  function logic g(logic l); return l; endfunction
+  always_comb x = g(0);
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AFormalOfAnotherStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  let k(l) = l;
+  always_comb x = k(1'b0);
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, APatternsVariableStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  union tagged { void none; logic l; } u;
+  always_comb begin
+    x = 0;
+    if (u matches tagged l .l &&& l) x = l;
+  end
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb,
+     APatternsVariableInAConditionStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  union tagged { void none; logic l; } u;
+  always_comb x = u matches tagged l .l ? l : 0;
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AnIteratorStandsBeforeOneOfTheModule) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  logic a [2];
+  always_comb x = a.or(l) with (l);
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AMembersNameInAPatternIsNoUse) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  struct { logic l; } s;
+  always_comb s = '{l: 1'b0};
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, ATagIsNoUse) {
+  ExpectAccepted(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  union tagged { void none; logic l; } u;
+  always_comb u = tagged l 1'b0;
+  always_comb v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfItsBlockWritesWhatAnEarlierOneDoes) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  always_comb begin
+    let k = f();
+    let l = k;
+    x = l;
+  end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 9, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, TheNameInItsBodyIsThatOfItsPlace) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let k = f();
+  let l = k;
+  always_comb begin
+    logic k;
+    k = 0;
+    x = l;
+  end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 11, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, TheNameInTheBodyOfItsBlocksOneIsThatOfItsPlace) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  always_comb begin
+    let k = f();
+    let l = k;
+    begin
+      logic k;
+      k = 0;
+      x = l;
+    end
+  end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 13, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfAPackageWritesWhatItsFunctionDoes) {
+  ExpectReported(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t;
+  import p::*;
+  logic x;
+  always_comb x = l;
+  always_comb p::v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 10, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneNamedByItsPackageWritesWhatItsFunctionDoes) {
+  ExpectReported(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t;
+  import p::*;
+  logic x;
+  always_comb x = p::l;
+  always_comb p::v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 10, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfAPackageServesAheadOfALocalName) {
+  ExpectReported(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t;
+  import p::*;
+  logic x;
+  if (1) begin : g
+    always_comb x = l;
+    logic l;
+  end
+  always_comb p::v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 13, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, AVariableStandsBeforeOneOfAPackage) {
+  ExpectAccepted(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t;
+  import p::*;
+  logic l, x;
+  always_comb x = l;
+  always_comb p::v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, APortStandsBeforeOneOfAPackage) {
+  ExpectAccepted(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t(input logic l);
+  import p::*;
+  logic x;
+  always_comb x = l;
+  always_comb p::v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AParameterStandsBeforeOneOfAPackage) {
+  ExpectAccepted(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t #(parameter logic l = 0);
+  import p::*;
+  logic x;
+  always_comb x = l;
+  always_comb p::v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, AnEnumerationConstantStandsBeforeOneOfAPackage) {
+  ExpectAccepted(R"(package p;
+  logic v;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+endpackage
+module t;
+  import p::*;
+  enum logic { l, h } x;
+  always_comb x = l;
+  always_comb p::v = 0;
+endmodule
+)");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfTheModuleServesAheadOfALocalName) {
+  ExpectReported(R"(module t;
+  logic v, x;
+  function logic f(); v = 1; return 1; endfunction
+  let l = f();
+  if (1) begin : g
+    always_comb x = l;
+    logic l;
+  end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 9, "9.2.2.2");
+}
+
+TEST(LetUsedByAlwaysComb, OneOfTheUnitWritesWhatItsFunctionDoes) {
+  ExpectReported(R"(logic v;
+function logic f(); v = 1; return 1; endfunction
+let l = f();
+module t;
+  logic x, y;
+  always_comb begin x = l; y = $unit::l; end
+  always_comb v = 0;
+endmodule
+)",
+                 "variable 'v' driven by multiple "
+                 "always_comb/always_latch/always_ff processes",
+                 7, "9.2.2.2");
+}
+
 }  // namespace

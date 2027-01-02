@@ -39,14 +39,6 @@ DataType TypeOfRanges(const std::vector<std::pair<Expr*, Expr*>>& ranges) {
   return type;
 }
 
-std::unordered_set<std::string_view> BoundBeside(const Expr& filtered) {
-  std::unordered_set<std::string_view> bound = MatchesBindingsOf(filtered.lhs);
-  ForEachPatternBinding(filtered.lhs, [&bound](const Expr* binding) {
-    bound.insert(binding->text);
-  });
-  return bound;
-}
-
 void MarkAutomatic(const std::vector<FunctionArg>& formals, NameScope& body) {
   const bool kIsAutomatic = IsAutomaticBody(body);
   for (auto& [kName, symbol] : body.names) symbol.is_automatic = kIsAutomatic;

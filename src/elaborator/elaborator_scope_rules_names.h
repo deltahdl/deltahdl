@@ -91,6 +91,8 @@ void CollectProcRhsIdents(const Stmt* s,
 
 std::unordered_set<std::string_view> MatchesBindingsOf(const Expr* e);
 
+std::unordered_set<std::string_view> BoundBeside(const Expr& filtered);
+
 std::vector<std::string_view> ForHeaderDeclaredNames(const Stmt* s);
 
 void ForEachChildStmtWithBindings(

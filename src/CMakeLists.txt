@@ -610,6 +610,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/overlapping_elements.cpp
     elaborator/storage_shape.cpp
     elaborator/procedure_targets.cpp
+    elaborator/called_names.cpp
     elaborator/variable_writers.cpp
     elaborator/writer_conflicts.cpp
     elaborator/referenced_enumerations.cpp

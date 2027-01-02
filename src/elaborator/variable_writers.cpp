@@ -12,8 +12,10 @@
 #include <utility>
 #include <vector>
 
+#include "elaborator/called_names.h"
 #include "elaborator/class_property_driver_names.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/procedure_targets.h"
 #include "elaborator/rtlir.h"
@@ -68,14 +70,6 @@ const Expr* RootOf(const Expr* target) {
   return target;
 }
 
-bool SelectsMember(const Expr& name) {
-  return name.kind == ExprKind::kMemberAccess && !name.is_scope_resolution;
-}
-
-bool IsBareName(const Expr& name) {
-  return name.kind == ExprKind::kIdentifier && name.scope_prefix.empty();
-}
-
 bool SameStep(const HierStep& a, const HierStep& b) {
   return a.name == b.name && a.external_name == b.external_name &&
          a.index == b.index;
@@ -108,7 +102,7 @@ class WriterCollector {
 
  private:
   struct Scope {
-    std::unordered_map<std::string_view, const ModuleItem*> callees = {};
+    std::unordered_map<std::string_view, const ModuleItem*> names = {};
     std::vector<ModuleItem*> imports = {};
   };
 
@@ -210,8 +204,12 @@ class WriterCollector {
     const WriterKind kOwn =
         kIsSubroutine ? WriterKind::kSubroutine : KindOfProcedure(item.kind);
     AddTargets({.kind = kOwn, .item = &item}, item, sources_.block);
-    const CalledFinder kFind = [&](const Expr& name, const ModuleItem* caller) {
-      return FindCalled(name, caller, {.kind = kOwn, .item = &item});
+    const CalledFinder kFind = [&](const CalledName& called) {
+      const ModuleItem* found =
+          FindCalled(called, {.kind = kOwn, .item = &item});
+      const bool kIsRead = called.is_operand && found != nullptr &&
+                           found->kind != ModuleItemKind::kLetDecl;
+      return kIsRead ? nullptr : found;
     };
     ForEachCalledFrom(item, kFind, [&](const ModuleItem& called) {
       AddCalled(called, {.kind = KindWhenCalled(kOwn, called), .item = &item});
@@ -230,19 +228,18 @@ class WriterCollector {
     }
   }
 
-  const ModuleItem* FindCalled(const Expr& name, const ModuleItem* caller,
-                               Writer by_path) {
-    const std::optional<std::size_t> kDepth = DepthOf(caller);
-    const std::size_t kFrom = kDepth.value_or(0);
+  const ModuleItem* FindCalled(const CalledName& called, Writer by_path) {
+    const Expr& name = *called.name;
+    const std::optional<std::size_t> kDepth = DepthOf(called.from);
     const bool kIsSearched = kDepth && IsBareName(name);
     if (!kIsSearched && !SelectsMember(name))
-      return sources_.called_outside(name, caller);
+      return sources_.called_outside(name, called.from);
+    by_path.seen_from = SeenFrom(name, BlockAt(kDepth.value_or(0)));
     const FoundName kFound =
-        kIsSearched ? NearestName(name, kFrom) : FoundName{};
-    if (kFound.is_declared) return kFound.item;
+        kIsSearched ? NearestName(name, by_path.seen_from.size()) : FoundName{};
+    if (kFound.is_declared || called.is_operand) return kFound.item;
     by_path.is_call_by_path = true;
     by_path.path = PathOfTarget(name, sources_.constants);
-    by_path.seen_from = SeenFrom(name, BlockAt(kFrom));
     if (!by_path.path.empty()) writers_.push_back(std::move(by_path));
     return nullptr;
   }
@@ -271,8 +268,8 @@ class WriterCollector {
   }
 
   FoundName NameIn(const Scope& scope, const Expr& name) const {
-    const auto kOwn = scope.callees.find(name.text);
-    if (kOwn != scope.callees.end())
+    const auto kOwn = scope.names.find(name.text);
+    if (kOwn != scope.names.end())
       return {.is_declared = true, .item = kOwn->second};
     return sources_.imported_by(scope.imports, name);
   }
@@ -280,6 +277,10 @@ class WriterCollector {
   void OpenScopes() {
     if (!scopes_.empty()) return;
     OpenScope(sources_.mod.decl->items);
+    for (const PortDecl& port : sources_.mod.decl->ports)
+      scopes_.front().names.try_emplace(port.name);
+    for (const auto& param : sources_.mod.decl->params)
+      scopes_.front().names.try_emplace(param.first);
     for (const std::vector<ModuleItem*>* body : sources_.bodies)
       OpenScope(*body);
   }
@@ -289,9 +290,22 @@ class WriterCollector {
     for (ModuleItem* item : items) {
       if (item->kind == ModuleItemKind::kImportDecl)
         scope.imports.push_back(item);
-      if (!IsCallee(*item)) continue;
-      scope.callees.insert_or_assign(item->name, item);
-      depths_.insert_or_assign(item, scopes_.size() - 1);
+      DeclareNames(*item, scope);
+      if (IsCallee(*item)) depths_.insert_or_assign(item, scopes_.size() - 1);
+    }
+  }
+
+  static void DeclareNames(const ModuleItem& item, Scope& scope) {
+    ForEachEnumTypeOfItem(
+        &item, [&](std::string_view, const DataType& enumeration) {
+          for (const EnumMember& member : enumeration.enum_members)
+            scope.names.try_emplace(member.name);
+        });
+    scope.names.try_emplace(item.inst_name);
+    if (IsCallee(item)) {
+      scope.names.insert_or_assign(item.name, &item);
+    } else if (item.method_class.empty()) {
+      scope.names.try_emplace(item.name);
     }
   }
 
