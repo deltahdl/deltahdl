@@ -740,6 +740,21 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 8u);
 }
 
+TEST(MissingMemberOfOuterData, OneOfANetOfTheUnitIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; logic b; } two;
+wire two y;
+module t;
+  initial $display("%b", y.mid);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 4,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(MissingMemberBehindAPath, AnotherTypeOfTheNameDoesNotGiveIt) {
   ElabFixture f;
   ElaborateSrc(R"(typedef struct packed { logic [3:0] a, b; } S;
@@ -807,4 +822,24 @@ endmodule
                             9, "23.7"));
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
+
+TEST(MissingMemberOfOuterData, OneOfANetIsReportedInAMethod) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic a; logic b; } two;
+module t;
+  wire two y;
+  class C;
+    function logic f();
+      return y.mid;
+    endfunction
+  endclass
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'mid'", 6,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

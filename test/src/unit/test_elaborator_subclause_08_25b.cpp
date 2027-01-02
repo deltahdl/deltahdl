@@ -386,4 +386,43 @@ endmodule
                            {17});
 }
 
+TEST(TypesByTheirArguments, OneWithAnArgumentThatIsNoConstantIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  class C #(int N = 1);
+  endclass
+  int v;
+  C #(v) a;
+  C #(2) b;
+  initial $display("%b", type(a) == type(b));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'C' parameter override is not a constant exp"
+                            "ression",
+                            5, "23.10.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(TypesByTheirArguments,
+     ASecondOneWithAnArgumentThatIsNoConstantIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  class C #(int N = 1);
+  endclass
+  int v;
+  C #(v) a;
+  C #(2) b;
+  initial $display("%b", type(b) == type(a));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'C' parameter override is not a constant exp"
+                            "ression",
+                            5, "23.10.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

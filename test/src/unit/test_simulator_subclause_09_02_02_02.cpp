@@ -584,4 +584,44 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(FunctionCalledByAlwaysComb, OneOfAnotherBlockIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic a, b;
+  function void f(); a = 1; endfunction
+  if (1) begin : g
+    function void f(); b = 1; endfunction
+    always_comb f();
+  end
+  if (1) begin : h
+    always_comb f();
+  end
+  initial #1 $display("%b%b", a, b);
+endmodule
+)",
+                       f),
+            "11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FunctionCalledByAlwaysComb, TheInnerBlocksStandsBesideTheOuter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic a, b;
+  if (1) begin : g
+    if (1) begin : k
+      function void f(); a = 1; endfunction
+      always_comb f();
+    end
+    function void f(); b = 1; endfunction
+    always_comb f();
+  end
+  initial #1 $display("%b%b", a, b);
+endmodule
+)",
+                       f),
+            "11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

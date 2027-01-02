@@ -547,4 +547,23 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(OneBitOfAUwireByTwoNames, AMissingMemberBehindAPathDrivesNothing) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct packed { logic [1:0] a; logic b; } two;
+module low;
+  uwire two w;
+endmodule
+module t;
+  low m();
+  assign m.w.nosuch = 1;
+  assign m.w = 3;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "structure 'two' has no member named 'nosuch'", 7,
+                            "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

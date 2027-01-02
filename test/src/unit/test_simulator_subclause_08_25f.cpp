@@ -839,4 +839,73 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(StaticPropertyBehindAHandle, DISABLED_ThatOfABlocksClassIsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  class C;
+    static logic s;
+  endclass
+  C h;
+  if (1) begin : g
+    class C;
+      static logic s;
+    endclass
+    C k;
+    assign k.s = 0;
+  end
+  assign h.s = 1;
+  initial #1 $display("%b%b", h.s, g.k.s);
+endmodule
+)",
+                       f),
+            "10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TypesByTheirArguments, DISABLED_RealOnesAreComparedByTheirValues) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  class C #(real R = 1.0);
+  endclass
+  C #(1.5) a;
+  C #(2.5) b;
+  C #(1.5) c;
+  initial $display("%b %b", type(a) == type(b), type(a) == type(c));
+  if (type(a) == type(c)) begin : g
+    initial #1 $display("same");
+  end
+  else begin : h
+    initial #1 $display("apart");
+  end
+endmodule
+)",
+                       f),
+            "0 1\n"
+            "same\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TypesByTheirArguments, DISABLED_WideOnesAreComparedInAllTheirBits) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  class C #(logic [99:0] N = 0);
+  endclass
+  C #(100'h1_0000_0000_0000_0000_0001) a;
+  C #(100'h2_0000_0000_0000_0000_0001) b;
+  C #(100'h1_0000_0000_0000_0000_0001) c;
+  initial $display("%b %b", type(a) == type(b), type(a) == type(c));
+  if (type(a) == type(b)) begin : g
+    initial #1 $display("same");
+  end
+  else begin : h
+    initial #1 $display("apart");
+  end
+endmodule
+)",
+                       f),
+            "0 1\n"
+            "apart\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

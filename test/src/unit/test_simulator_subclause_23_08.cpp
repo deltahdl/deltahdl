@@ -897,6 +897,24 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(VariableOfAnotherTop, IsNamedByItsModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops(R"(module a;
+  logic v = 1;
+endmodule
+module low;
+  initial #1 $display("%b %b", a.v, b.v);
+endmodule
+module b;
+  logic v = 0;
+  low l();
+endmodule
+)",
+                              f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(UpwardSearchStopsAtAnObject,
      DISABLED_AUnitsStructureIsReadNotAParentsInstance) {
   SimFixture f;

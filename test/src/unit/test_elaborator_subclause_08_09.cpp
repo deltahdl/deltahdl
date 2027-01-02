@@ -202,4 +202,77 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(StaticPropertyBehindAnInputPort, AHandleInAStructureLeadsToIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(class C;
+  static logic x;
+endclass
+module t(input .p(s.h));
+  struct { C h; logic f; } s;
+  initial s.h.x = 1;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StaticPropertyBehindAnInputPort, AHandleLeadsToIt) {
+  ElabFixture f;
+  ElaborateSrc(R"(class C;
+  static logic s;
+endclass
+module t(input var C h);
+  assign h.s = 1;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StaticPropertyBehindAnInputPort, ABlocksClassHasOneOfItsOwn) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  class C;
+    static logic s;
+  endclass
+  C h;
+  if (1) begin : g
+    class C;
+      static logic s;
+    endclass
+    C k;
+    assign k.s = 0;
+  end
+  assign h.s = 1;
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StaticPropertyBehindAnInputPort,
+     ABaseBehindUnknownArgumentsIsNotFollowed) {
+  ElabFixture f;
+  ElaborateSrc(R"(module low;
+  int v;
+  class B;
+    static logic s;
+  endclass
+  class D #(int N = 1) extends B; endclass
+  class E extends D #(v); endclass
+  E h;
+endmodule
+module t;
+  low m();
+  assign m.h.s = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'D' parameter override is not a constant exp"
+                            "ression",
+                            7, "23.10.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

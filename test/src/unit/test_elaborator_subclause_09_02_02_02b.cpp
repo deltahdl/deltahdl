@@ -750,6 +750,60 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
+TEST(AlwaysCombBesideAnotherWriter, OneOfEachInstanceWritesTheSameVariable) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m;
+  always_comb t.v = 1;
+endmodule
+module t;
+  logic v;
+  m a();
+  m b();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 't.v' driven by multiple always_comb/alwa"
+                            "ys_latch/always_ff processes",
+                            2, "9.2.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(AlwaysCombBesideAnotherWriter, AContinuousAssignmentMeetsItsFunction) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  struct { logic a; logic b; } s;
+  assign s.a = 1;
+  function void f(); s.a = 0; endfunction always_comb f();
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 's.a' driven by always_comb and continuou"
+                            "s assignment",
+                            4, "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(AlwaysCombBesideAnotherWriter, AnOutputPortDrivesItsVariable) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m(output logic q);
+  assign q = 1;
+endmodule
+module t;
+  logic v;
+  m u(v);
+  always_comb v = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'v' driven by output port has procedural "
+                            "assignments",
+                            6, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(FunctionCalledByAlwaysComb, OneThatCallsItselfByItsPathWritesForItOnce) {
   ElabFixture f;
   ElaborateSrc(R"(module t;

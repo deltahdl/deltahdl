@@ -464,4 +464,21 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(InterconnectBehindTwoPorts, ItJoinsTheirNets) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(inout .w(x), inout .v(x));
+  interconnect x;
+endmodule
+module t;
+  wire p, q;
+  assign p = 1;
+  mid m(.w(p), .v(q));
+  initial #1 $display("%b", q);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

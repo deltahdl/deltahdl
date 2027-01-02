@@ -671,4 +671,21 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SelectBehindAnExplicitPort, BitsPastTheNetStandForNone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(inout .w(x[1:0]));
+  wire [2:1] x;
+  assign x = 2'b01;
+endmodule
+module t;
+  wire [1:0] p;
+  mid m(.w(p));
+  initial #1 $display("%b %b", p[1], m.x);
+endmodule
+)",
+                       f),
+            "1 01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

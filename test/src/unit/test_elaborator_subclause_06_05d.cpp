@@ -876,6 +876,21 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(InputPortsOfOneVariable, AMemberOfOneIsNotAssigned) {
+  ElabFixture f;
+  ElaborateSrc(R"(typedef struct { logic f; logic g; } pair;
+module t(input var pair s);
+  assign s.f = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'s.f' is assigned by an input port and cannot be t"
+                            "he target of an assignment",
+                            3, "6.5"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(InputPortsOfOneVariable, ThoseOfSharedBitsAreReported) {
   ElabFixture f;
   ElaborateSrc(R"(module a(input .p(v[1:0]), input .q(v[0]));
