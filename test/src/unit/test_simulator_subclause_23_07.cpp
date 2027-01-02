@@ -690,4 +690,28 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DriversOfAPartOfANet, APrimitiveOutsideTheNetDrivesNothing) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(primitive inv(output o, input i);
+  table
+    0 : 1;
+    1 : 0;
+  endtable
+endprimitive
+module t;
+  wire w [1:0];
+  wire [1:0] p;
+  logic a = 0;
+  inv u(w[1], a);
+  inv v(p[0], a);
+  assign p[2] = 1;
+  inv x(p[3], a);
+  initial #1 $display("%b%b %b", w[1], w[0], p);
+endmodule
+)",
+                       f),
+            "1z z1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

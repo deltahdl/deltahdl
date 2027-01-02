@@ -480,4 +480,118 @@ TEST(StagedPackedSelects, AVariableOverATypeParameterSelectsEachStage) {
       "c c000 2 20 80c\nc 0c00 2 08 203\n");
 }
 
+TEST(TypedefOfAPackedArrayOfStructures,
+     MayReadAConstantOfTheModuleInItsBounds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+module t;
+  localparam int W = 2;
+  typedef two [W-1:0] pair;
+  typedef struct packed { logic a; logic b; } [W-1:0] arr;
+  struct { pair m; int k; } h;
+  struct { arr m; int k; } j;
+  initial begin
+    h.m = 4'b1001;
+    j.m = 4'b1001;
+    $write("%b %b %b %b ", h.m, j.m, h.m[1], j.m[1]);
+    $display("%b %b", h.m[0].b, j.m[0].b);
+  end
+endmodule
+)",
+                       f),
+            "1001 1001 10 10 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TypedefOfAPackedArrayOfStructures, GivesAMemberAPatternOfItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+typedef struct packed { logic a; logic b; } [1:0] arr;
+module t;
+  struct { pair m; int k; } h;
+  struct { arr m; int k; } j;
+  struct { two [1:0] m; int k; } g;
+  initial begin
+    h = '{m: '{2'b10, 2'b01}, k: 3};
+    j = '{m: '{2'b10, 2'b01}, k: 3};
+    g = '{m: '{2'b10, 2'b01}, k: 3};
+    $display("%b %b %b", h.m, j.m, g.m);
+  end
+endmodule
+)",
+                       f),
+            "1001 1001 1001\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TypedefOfAPackedArrayOfStructures,
+     OfANamedPackageGivesAPropertyItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct packed { logic a; logic b; } two;
+  typedef two [1:0] pair;
+endpackage
+module t;
+  class C;
+    p::pair n;
+    p::two [1:0] s;
+    static p::pair u;
+  endclass
+  C c;
+  initial begin
+    c = new;
+    c.n = 4'b1001;
+    c.s = 4'b1001;
+    C::u = 4'b1001;
+    c.n[1].b = 1;
+    c.s[1].b = 1;
+    C::u[1].b = 1;
+    $display("%b %b %b", c.n, c.s, C::u);
+    $display("%b %b %b", c.n[1].a, c.s[1].a, C::u[1].a);
+  end
+endmodule
+)",
+                       f),
+            "1101 1101 1101\n1 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PackedArrayOfAStructureInPlace, HasATypeAndItsElementsAnother) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed { logic a; } [1:0] arr;
+  struct packed { logic a; } [1:0] n;
+  arr k;
+  var type(n) a;
+  var type(k) b;
+  var type(k[1]) c;
+  var type(n[0]) d;
+  initial $display("%0d %0d %0d %0d", $bits(a), $bits(b), $bits(c), $bits(d));
+endmodule
+)",
+                       f),
+            "2 2 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SpecializationsByAPackedArray, EachValueOfAnArrayIsOneOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct packed { logic a; logic b; } [1:0] arr;
+  class C #(arr v = 4'b1111);
+    static int n;
+  endclass
+  initial begin
+    C #(4'b1001)::n = 1;
+    C #(4'b0001)::n = 2;
+    $display("%0d %0d", C #(4'b1001)::n, C #(4'b0001)::n);
+  end
+endmodule
+)",
+                       f),
+            "1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

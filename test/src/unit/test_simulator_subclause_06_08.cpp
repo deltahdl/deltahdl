@@ -884,4 +884,32 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(VariableDeclaration, APackedMemberInAnObjectOrACallStartsAtX) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef struct packed { bit a; logic b; } mix;
+module t;
+  typedef struct { mix m; two [1:0] n; } holder;
+  class C;
+    holder h;
+    mix p;
+    two [1:0] q;
+  endclass
+  C c;
+  function automatic void f();
+    holder l;
+    $display("%b %b", l.m, l.n);
+  endfunction
+  initial begin
+    c = new;
+    $display("%b %b %b %b", c.h.m, c.h.n, c.p, c.q);
+    f();
+  end
+endmodule
+)",
+                       f),
+            "xx xxxx xx xxxx\nxx xxxx\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
