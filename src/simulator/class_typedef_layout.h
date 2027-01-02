@@ -68,4 +68,8 @@ PropertyLayout LayoutOfTypeArgument(const DataType& type,
                                     const PropertyKeyScope& place,
                                     SimContext& ctx);
 
+std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
+                                 std::string_view param, const DataType& actual,
+                                 const ScopeMap& scope, SimContext& ctx);
+
 }  // namespace delta

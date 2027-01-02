@@ -19,6 +19,7 @@
 #include "elaborator/variable_writers.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 

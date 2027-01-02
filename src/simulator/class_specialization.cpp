@@ -524,22 +524,6 @@ const DataType* IntegralElementOf(const DataType* actual, SimContext& ctx) {
   return element;
 }
 
-std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
-                                 std::string_view param, const DataType& actual,
-                                 const ScopeMap& scope, SimContext& ctx) {
-  std::string_view key;
-  if (actual.struct_members.empty()) {
-    key = LayoutOfTypeArgument(
-              actual, {.info = spec, .cls = *spec.decl, .params = scope}, ctx)
-              .key;
-  } else {
-    key = *ctx.GetArena().Create<std::string>(std::string(spec.name) +
-                                              "::" + std::string(param));
-    RegisterTypeLayout(key, &actual, ctx, ctx.GetArena());
-  }
-  return ctx.FindStructType(key) != nullptr ? key : std::string_view{};
-}
-
 const ClassMember* DeclaredProperty(const ClassDecl* decl,
                                     std::string_view name) {
   for (const auto* m : decl->members) {
@@ -698,6 +682,16 @@ uint32_t SpecializationTypeWidth(const DataType& type,
   return width;
 }
 
+std::string_view LayoutOfTypeParam(const ClassTypeInfo& spec,
+                                   std::string_view param,
+                                   const TypedefMap& type_params,
+                                   const ScopeMap& scope, SimContext& ctx) {
+  const auto kActual = type_params.find(param);
+  return kActual == type_params.end()
+             ? std::string_view{}
+             : ActualLayoutKey(spec, param, kActual->second, scope, ctx);
+}
+
 void SizePropertiesUnder(ClassTypeInfo* spec, const ScopeMap& scope,
                          const std::vector<DataType>& actuals, SimContext& ctx,
                          Arena& arena) {
@@ -720,12 +714,8 @@ void SizePropertiesUnder(ClassTypeInfo* spec, const ScopeMap& scope,
     prop.width = width;
     prop.width_is_declared = true;
     if (TypeParamNamedBy(spec->decl, type.type_name).empty()) continue;
-    const auto kActual = type_params.find(type.type_name);
     const std::string_view kLayout =
-        kActual == type_params.end()
-            ? std::string_view{}
-            : ActualLayoutKey(*spec, type.type_name, kActual->second, scope,
-                              ctx);
+        LayoutOfTypeParam(*spec, type.type_name, type_params, scope, ctx);
     if (!kLayout.empty()) prop.type_name = kLayout;
     prop.is_4state = ClassPropertyIs4State(type, kNamedTypes, ctx);
     prop.is_signed = ClassPropertyIsSigned(type, kNamedTypes, ctx);

@@ -109,6 +109,32 @@ TEST(IteratorIndexWildcard, IndexOfAnIteratorOverAKeyedArrayIsAllowed) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(IteratorIndexNaming, OnlyTheMethodOfTheIteratorIsNoMember) {
+  ElabFixture f;
+  Elaborate(
+      "module t;\n"
+      "  typedef struct packed { logic [3:0] a; logic [3:0] b; } s_t;\n"
+      "  s_t q [3];\n"
+      "  s_t m [2][2];\n"
+      "  int n;\n"
+      "  initial begin\n"
+      "    n = q.sum with (item.index);\n"
+      "    n = q.sum(x, p) with (x.p);\n"
+      "    n = q.sum(x, p) with (x.index);\n"
+      "    n = q.sum with (item.p);\n"
+      "    n = m.sum with (item[0].index);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  const char* const kIndex = "structure 's_t' has no member named 'index'";
+  EXPECT_TRUE(ReportedError(diags, kIndex, 9, "23.7"));
+  EXPECT_TRUE(ReportedError(diags, "structure 's_t' has no member named 'p'",
+                            10, "23.7"));
+  EXPECT_TRUE(ReportedError(diags, kIndex, 11, "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 TEST(IteratorIndexNaming, AnIndexMethodBesideTheDefaultIteratorIsAccepted) {
   for (const char* statement : {"void'({A}.sum(, i) with (item));",
                                 "void'({A}.find(, i) with (item > 0));",

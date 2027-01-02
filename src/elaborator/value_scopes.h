@@ -66,7 +66,7 @@ struct ScopedValue {
   const NameScope* where = nullptr;
   const ClassDecl* cls = nullptr;
   const NameScope* inside = nullptr;
-  bool iterator = false;
+  std::string_view index_method = {};
   std::vector<UnpackedDimension> unpacked = {};
   std::size_t packed = 0;
   const PackedOver* packed_over = nullptr;

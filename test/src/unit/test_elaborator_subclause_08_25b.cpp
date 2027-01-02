@@ -1,10 +1,32 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "helpers_unlike_structures.h"
 
 namespace {
+
+TEST(TypeParameterMembers, AreThoseOfEachSpecializationsStructure) {
+  const std::string kClass =
+      "module t;\n"
+      "  typedef struct { int k; } has_t;\n"
+      "  typedef struct { int j; } lacks_t;\n"
+      "  class K #(type T = has_t);\n"
+      "    function int of(T y); return y.k; endfunction\n"
+      "  endclass\n"
+      "  K #(has_t) a;\n";
+  ElabFixture has;
+  ElaborateSrc(kClass + "  lacks_t b;\nendmodule\n", has);
+  EXPECT_EQ(has.diag.ErrorCount(), 0u);
+  ElabFixture lacks;
+  ElaborateSrc(kClass + "  K #(lacks_t) b;\nendmodule\n", lacks);
+  EXPECT_TRUE(ReportedError(lacks.diag.Diagnostics(),
+                            "structure 'T' has no member named 'k'", 5,
+                            "23.7"));
+  EXPECT_EQ(lacks.diag.ErrorCount(), 1u);
+}
 
 TEST(NestedSpecializationElaboration,
      AMemberOfItsClasssTypeParameterIsJudgedAtEveryDepth) {

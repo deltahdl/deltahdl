@@ -133,7 +133,7 @@ const ClassDecl* ClassNamed(const DataScope& scope, const DeclaredVar& var,
 
 const Expr& SelectRoot(const Expr& e, std::size_t& selects);
 
-const ClassDecl* HandleClass(const Expr& e, const DataScope& scope);
+const ClassDecl* ClassOfHandle(const Expr& e, const DataScope& scope);
 
 const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
                                std::string_view name, const DataScope& scope);

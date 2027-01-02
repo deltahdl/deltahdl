@@ -153,6 +153,17 @@ static void RecordPackedDims(const StructMember& m, StructFieldInfo& fi,
   fi.packed_dims = std::move(dims);
 }
 
+static void RecordElements(const StructMember& m, StructFieldInfo& fi) {
+  if (!m.unpacked_dims.empty()) fi.unpacked_dims = &m.unpacked_dims;
+  fi.elem_dims = UnpackedMemberDims(m);
+  if (fi.elem_dims.empty()) return;
+  const PackedRange& outer = fi.elem_dims.front();
+  fi.elem_left = outer.left;
+  fi.elem_right = outer.right;
+  fi.elem_count =
+      static_cast<uint32_t>(outer.HighIndex() - outer.LowIndex() + 1);
+}
+
 static void ShapeHeldElements(StructFieldInfo& fi, Arena& arena) {
   if (!fi.is_dynamic && !fi.is_assoc) return;
   auto* shape = arena.Create<Variable>();
@@ -257,15 +268,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     fi.is_4state_enum = m.nested_type != nullptr &&
                         m.nested_type->kind == DataTypeKind::kEnum &&
                         Is4stateType(*m.nested_type, TypedefMap{});
-    fi.elem_dims = UnpackedMemberDims(m);
-    if (!fi.elem_dims.empty()) {
-      const PackedRange& outer = fi.elem_dims.front();
-      fi.elem_left = outer.left;
-      fi.elem_right = outer.right;
-      fi.elem_count =
-          static_cast<uint32_t>(outer.HighIndex() - outer.LowIndex() + 1);
-    }
-    if (!m.unpacked_dims.empty()) fi.unpacked_dims = &m.unpacked_dims;
+    RecordElements(m, fi);
     fi.default_expr = m.init_expr;
     RecordOuterPackedDim(m, fi, ctx);
     RecordPackedDims(m, fi, ctx, arena);

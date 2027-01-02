@@ -21,6 +21,7 @@
 #include "elaborator/operand_bits.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"

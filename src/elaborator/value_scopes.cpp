@@ -12,6 +12,7 @@
 #include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/expression_spelling.h"
 #include "elaborator/std_package.h"
+#include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/unit_scope_order.h"
 #include "parser/ast_class.h"

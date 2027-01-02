@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "elaborator/expression_self_type.h"
+#include "elaborator/scoped_array_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_scopes.h"
 #include "parser/ast_expr.h"
@@ -167,7 +168,7 @@ ScopedValue ValueScopes::IndexQueueOf(const ScopedValue& array) const {
 MethodResult ValueScopes::MethodOn(const ScopedValue& receiver,
                                    std::string_view name, bool has_with) const {
   if (MemberOf(receiver, name).has_value()) return {};
-  if (receiver.iterator && name == "index") {
+  if (receiver.index_method == name) {
     return {true, PlainValue(DataTypeKind::kInt)};
   }
   if (!receiver.mode.empty() && receiver.mode == name) {
@@ -205,6 +206,7 @@ ScopedValue ValueScopes::ValueOfSelect(const Expr& e,
   ScopedValue value = ValueOf(*e.base, scope);
   const bool kOfElements = value.dims != 0;
   if (!kOfElements && value.packed == 0) return {};
+  value.index_method = {};
   if (e.index_end != nullptr) {
     value.unpacked.clear();
   } else if (kOfElements) {
@@ -323,10 +325,8 @@ void ValueScopes::DeclareIterator(const Expr& call, const NameScope& scope,
   symbol.value = ValueOf(*access->lhs, scope);
   if (symbol.value.dims == 0) return;
   DropOutermostDimension(symbol.value);
-  symbol.value.iterator = true;
-  const bool kNamed = !call.args.empty() && call.args[0] != nullptr;
-  with.names.insert_or_assign(
-      kNamed ? call.args[0]->text : std::string_view("item"), symbol);
+  symbol.value.index_method = NameGiven(call, 1, "index");
+  with.names.insert_or_assign(NameGiven(call, 0, "item"), symbol);
 }
 
 }  // namespace delta

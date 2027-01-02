@@ -224,7 +224,7 @@ const ClassDecl* HolderClass(const Expr& holder, const DataScope& scope) {
   const bool kBase = holder.kind == ExprKind::kIdentifier &&
                      holder.text == "super" && scope.cls != nullptr;
   return kBase ? BaseClassIn(scope.unit, *scope.cls)
-               : HandleClass(holder, scope);
+               : ClassOfHandle(holder, scope);
 }
 
 CalledFunction CalledIn(const Expr& callee, const DataScope& scope) {

@@ -60,7 +60,7 @@ const ModuleItem* HeldTarget(const Expr& callee, const DataScope& scope) {
   if (kNamedHolder && scope.cls != nullptr && holder.text == "super") {
     return MethodIn(BaseClassIn(scope.unit, *scope.cls), kName, scope);
   }
-  if (const ClassDecl* cls = HandleClass(holder, scope)) {
+  if (const ClassDecl* cls = ClassOfHandle(holder, scope)) {
     return MethodIn(cls, kName, scope);
   }
   const ModuleDecl* element =

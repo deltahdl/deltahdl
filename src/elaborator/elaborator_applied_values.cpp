@@ -126,7 +126,7 @@ DataTypeKind CallResultKind(const Expr& callee, const DataScope& scope) {
   if (const auto kStd = StdClassOf(*callee.lhs, scope)) {
     return StdResultKind(*kStd, kMethod);
   }
-  const ClassDecl* cls = HandleClass(*callee.lhs, scope);
+  const ClassDecl* cls = ClassOfHandle(*callee.lhs, scope);
   if (cls == nullptr) return DataTypeKind::kImplicit;
   const ClassMember* method =
       ChainMember(*cls, ClassMemberKind::kMethod, kMethod, scope);
@@ -158,7 +158,7 @@ struct AppliedValue {
 AppliedValue HeldPropertyValue(const Expr& root, std::size_t selects,
                                const DataScope& scope) {
   AppliedValue value;
-  const ClassDecl* cls = HandleClass(*root.lhs, scope);
+  const ClassDecl* cls = ClassOfHandle(*root.lhs, scope);
   const ClassMember* property =
       cls == nullptr ? nullptr
                      : ChainMember(*cls, ClassMemberKind::kProperty,
@@ -248,7 +248,7 @@ const Expr& SelectRoot(const Expr& e, std::size_t& selects) {
   return *root;
 }
 
-const ClassDecl* HandleClass(const Expr& e, const DataScope& scope) {
+const ClassDecl* ClassOfHandle(const Expr& e, const DataScope& scope) {
   std::size_t selects = 0;
   const Expr& root = SelectRoot(e, selects);
   if (root.kind == ExprKind::kIdentifier) {
@@ -259,14 +259,14 @@ const ClassDecl* HandleClass(const Expr& e, const DataScope& scope) {
     return kClassType ? ClassNamed(scope, *var, selects) : nullptr;
   }
   if (root.kind != ExprKind::kMemberAccess) return nullptr;
-  const ClassDecl* holder = HandleClass(*root.lhs, scope);
+  const ClassDecl* holder = ClassOfHandle(*root.lhs, scope);
   return holder == nullptr
              ? nullptr
              : scope.classes->PropertyClass(*holder, root.rhs->text, selects);
 }
 
 SitedType HeldPropertyType(const Expr& access, const DataScope& scope) {
-  const ClassDecl* cls = HandleClass(*access.lhs, scope);
+  const ClassDecl* cls = ClassOfHandle(*access.lhs, scope);
   const ClassMember* property =
       cls == nullptr ? nullptr
                      : ChainMember(*cls, ClassMemberKind::kProperty,

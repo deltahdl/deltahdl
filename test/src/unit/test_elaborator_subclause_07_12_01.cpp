@@ -144,6 +144,8 @@ TEST(BuiltinMethodElaboration,
   EXPECT_TRUE(ReportedError(diags, kReport, 13, "7.12.1"));
   EXPECT_TRUE(ReportedError(diags, kReport, 14, "7.12.2"));
   EXPECT_TRUE(ReportedError(diags, kReport, 15, "7.12.1"));
+  EXPECT_TRUE(ReportedError(diags, "structure 's_t' has no member named 'zz'",
+                            19, "23.7"));
   for (const auto& d : diags) {
     EXPECT_FALSE(d.loc.line >= 16 && d.loc.line <= 21 &&
                  d.message.find(kReport) != std::string::npos)

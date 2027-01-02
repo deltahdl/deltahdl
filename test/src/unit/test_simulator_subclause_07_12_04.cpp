@@ -468,6 +468,19 @@ TEST(ArrayIteratorIndex, RenamedIndexBesideAMemberOrPropertyNamedIndex) {
             "'{1}\n");
 }
 
+TEST(ArrayIteratorIndex, IndexOfAPackedArrayOfStructures) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef struct packed { logic [3:0] a; logic [3:0] b; } s_t;\n"
+      "  s_t [1:0] w [3];\n"
+      "  initial $display(\"%0d %0d\", w.sum with (item.index),\n"
+      "                   w.sum(x, p) with (x.p * 2));\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "3 6\n");
+}
+
 TEST(ArrayIteratorIndex, DISABLED_RenamedIndexBesideAMethodNamedIndex) {
   SimFixture f;
   auto out = RunCapture(

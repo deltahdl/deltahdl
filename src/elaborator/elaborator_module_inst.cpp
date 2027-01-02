@@ -35,6 +35,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/sequence_bound_actuals.h"
+#include "elaborator/storage_shape.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/uwire_drivers.h"

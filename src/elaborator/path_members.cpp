@@ -44,7 +44,8 @@ class PathMemberWalk : public ScopedWalk {
     }
     if (StartsInLaterData(e, scope)) return;
     const ScopedValue kHolder = Scopes().ValueOf(*e.lhs, scope);
-    if (!HoldsStructures(kHolder)) return;
+    if (!HoldsStructures(kHolder) || kHolder.index_method == e.rhs->text)
+      return;
     if (kHolder.packed != 0) {
       ReportMemberOfPackedArray(e, diag_);
     } else if (!std::ranges::contains(*kHolder.members, e.rhs->text,

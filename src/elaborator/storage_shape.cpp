@@ -176,8 +176,9 @@ std::optional<OperandBits> BitsAt(const StoragePath& path,
   for (const StorageStep& step : path) {
     if (!walk.Take(step)) return std::nullopt;
   }
-  const std::optional<OperandBits>& bits = walk.Bits();
-  return bits->width == 0 ? OperandBits{} : bits;
+  return walk.Bits().transform([](const OperandBits& bits) {
+    return bits.width == 0 ? OperandBits{} : bits;
+  });
 }
 
 StoragePath PathWritten(std::string_view steps) {

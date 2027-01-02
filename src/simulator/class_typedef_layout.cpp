@@ -345,4 +345,20 @@ PropertyLayout LayoutOfTypeArgument(const DataType& type,
   return LayoutFrom({.type = &type, .scope = {}}, place, ctx);
 }
 
+std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
+                                 std::string_view param, const DataType& actual,
+                                 const ScopeMap& scope, SimContext& ctx) {
+  std::string_view key;
+  if (actual.struct_members.empty()) {
+    key = LayoutOfTypeArgument(
+              actual, {.info = spec, .cls = *spec.decl, .params = scope}, ctx)
+              .key;
+  } else {
+    key = *ctx.GetArena().Create<std::string>(std::string(spec.name) +
+                                              "::" + std::string(param));
+    RegisterTypeLayout(key, &actual, ctx, ctx.GetArena());
+  }
+  return ctx.FindStructType(key) != nullptr ? key : std::string_view{};
+}
+
 }  // namespace delta

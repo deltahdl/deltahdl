@@ -155,7 +155,7 @@ DeclaredVar SelectedProperty(const Expr& root, const DataScope& scope) {
 
 void ReportUndeclaredMember(const Expr& access, std::string_view rule,
                             const DataScope& scope, DiagEngine& diag) {
-  const ClassDecl* cls = HandleClass(*access.lhs, scope);
+  const ClassDecl* cls = ClassOfHandle(*access.lhs, scope);
   std::unordered_set<std::string_view> names;
   if (cls == nullptr || !scope.classes->SelectableNames(*cls, names) ||
       names.contains(access.rhs->text)) {
