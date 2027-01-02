@@ -523,4 +523,79 @@ TEST(TaggedUnionSimulation, APatternThatLeavesOutATaggedUnionIsReported) {
                             LineHolding(kSrc, "'{n: 3}"), "10.9.2"));
 }
 
+TEST(TaggedUnionInsideAProperty, KeepsItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  typedef struct { ut u; int k; } holder;
+  class C;
+    holder h;
+    ut w;
+    function void set();
+      h.u = tagged b 6;
+    endfunction
+    function int get();
+      if (h.u matches tagged b .v) return v;
+      return 0;
+    endfunction
+  endclass
+  class D;
+    C c;
+  endclass
+  C c;
+  D d;
+  initial begin
+    c = new;
+    c.h.u = tagged n 5;
+    if (c.h.u matches tagged n .v) $write("%0d ", v);
+    if (c.h.u matches tagged b .v) $display("%0d", v);
+    else $display("none");
+    c.set();
+    if (c.h.u matches tagged b .v) $write("%0d ", v);
+    $display("%0d", c.get());
+    d = new;
+    d.c = c;
+    d.c.w = tagged n 7;
+    if (d.c.w matches tagged n .v) $write("%0d ", v);
+    if (d.c.w matches tagged b .v) $display("%0d", v);
+    else $display("none");
+  end
+endmodule
+)",
+                       f),
+            "5 none\n"
+            "6 6\n"
+            "7 none\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TaggedUnionInsideAProperty, IsPrintedByItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  typedef struct { ut u; int k; } holder;
+  class C;
+    holder h;
+  endclass
+  C c;
+  string s, all;
+  function bit shows(string part);
+    for (int i = 0; i + part.len() <= s.len(); i++)
+      if (s.substr(i, i + part.len() - 1) == part) return 1;
+    return 0;
+  endfunction
+  initial begin
+    c = new;
+    c.h.u = tagged n 5;
+    all = $sformatf("%p", c.h.u);
+    foreach (all[i]) if (all[i] > " ") s = {s, all[i]};
+    $display("%0d %0d", shows("n:"), shows("b:"));
+  end
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

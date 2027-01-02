@@ -25,6 +25,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/tagged_storage.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface_path.h"
 

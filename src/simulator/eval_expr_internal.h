@@ -33,10 +33,6 @@ const StructTypeInfo* StructLayoutOfName(std::string_view name,
 
 std::string TagKeyOfName(std::string_view name, SimContext& ctx);
 
-const StructTypeInfo* PropertyAggregateLayout(std::string_view name,
-                                              SimContext& ctx,
-                                              std::string& key);
-
 std::string StripRootPrefix(const std::string& name);
 
 bool HeadNamesAnInstance(const Expr* expr, SimContext& ctx);

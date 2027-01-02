@@ -2,11 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
@@ -27,86 +27,19 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/struct_string_member.h"
+#include "simulator/tagged_storage.h"
 #include "simulator/variable.h"
 
 namespace delta {
-
-struct MemberPathCursor {
-  std::string key;
-  std::string name;
-  std::string_view path;
-  const StructTypeInfo* layout = nullptr;
-};
-
-static MemberPathCursor BeginMemberPath(std::string_view base_name,
-                                        const StructTypeInfo* info,
-                                        std::string_view field_name,
-                                        SimContext& ctx) {
-  return {TagKeyOfName(base_name, ctx), std::string(base_name), field_name,
-          info};
-}
-
-static bool DescendMemberPath(MemberPathCursor& c) {
-  if (c.layout == nullptr) return false;
-  size_t dot = c.path.find('.');
-  std::string_view seg = c.path.substr(0, dot);
-  const StructFieldInfo* field = FindStructField(c.layout, seg);
-  if (field == nullptr) return false;
-  c.key += '.';
-  c.key += seg;
-  c.name += '.';
-  c.name += seg;
-  c.path = dot == std::string_view::npos ? std::string_view{}
-                                         : c.path.substr(dot + 1);
-  c.layout = field->nested;
-  return true;
-}
-
-UnionTagMismatch FindUnionTagMismatch(std::string_view base_name,
-                                      const StructTypeInfo* info,
-                                      std::string_view field_name,
-                                      SimContext& ctx) {
-  MemberPathCursor c = BeginMemberPath(base_name, info, field_name, ctx);
-  UnionTagMismatch found;
-  while (c.layout != nullptr && !c.path.empty()) {
-    if (c.layout->is_union) {
-      std::string_view tag = ctx.GetVariableTag(c.key);
-      if (!tag.empty() && tag != c.path.substr(0, c.path.find('.'))) {
-        found.union_name = c.name;
-        found.member = std::string(c.path);
-        found.tag = std::string(tag);
-        found.found = true;
-        return found;
-      }
-    }
-    if (!DescendMemberPath(c)) break;
-  }
-  return found;
-}
-
-const StructTypeInfo* ResolveMemberLayout(std::string_view base_name,
-                                          const StructTypeInfo* info,
-                                          std::string_view field_name,
-                                          SimContext& ctx) {
-  MemberPathCursor c = BeginMemberPath(base_name, info, field_name, ctx);
-  while (!c.path.empty()) {
-    if (!DescendMemberPath(c)) return nullptr;
-  }
-  return c.layout;
-}
 
 static bool TaggedUnionTagMismatch(std::string_view base_name,
                                    const StructTypeInfo* info,
                                    std::string_view field_name, SimContext& ctx,
                                    SourceLoc loc) {
-  UnionTagMismatch m = FindUnionTagMismatch(base_name, info, field_name, ctx);
-  if (!m.found) return false;
-  ctx.GetDiag().Error(loc,
-                      "run-time error: assigning member '" + m.member +
-                          "' of tagged union '" + m.union_name +
-                          "' which currently has tag '" + m.tag + "'",
-                      Subclause("11.9"));
-  return true;
+  const std::optional<UnionTagMismatch> kMismatch =
+      FindUnionTagMismatch(base_name, info, field_name, ctx);
+  if (kMismatch) ReportWriteAgainstTag(*kMismatch, loc, ctx);
+  return kMismatch.has_value();
 }
 
 static const ClassTypeInfo::PropertyInfo* FindPropertyInfo(
@@ -470,7 +403,7 @@ static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
   return target;
 }
 
-FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {
+static FieldTarget FieldTargetOf(const Expr* lhs, SimContext& ctx) {
   ClassObject* self = ctx.CurrentThis();
   if (const ClassTypeInfo* level =
           AncestorLevelNamedBy(self, lhs, ctx, ctx.GetArena())) {
@@ -502,6 +435,18 @@ FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {
   return ResolveVariableField(std::string_view(name).substr(0, split),
                               std::string_view(name).substr(split + 1), ctx,
                               lhs->range.start);
+}
+
+FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx) {
+  std::string name;
+  BuildLhsName(lhs, name);
+  const std::optional<UnionTagMismatch> kMismatch =
+      FindPropertyTagMismatch(name, ctx);
+  if (!kMismatch) return FieldTargetOf(lhs, ctx);
+  ReportWriteAgainstTag(*kMismatch, lhs->range.start, ctx);
+  FieldTarget target;
+  target.kind = FieldTarget::Kind::kNoOp;
+  return target;
 }
 
 static void WriteWholeVariable(Variable* var, const Logic4Vec& val,
@@ -642,7 +587,7 @@ static uint32_t FieldTargetWidth(const FieldTarget& target) {
 }
 
 uint32_t FieldLhsWidth(const Expr* lhs, SimContext& ctx) {
-  return FieldTargetWidth(ResolveFieldTarget(lhs, ctx));
+  return FieldTargetWidth(FieldTargetOf(lhs, ctx));
 }
 
 bool WriteStructField(const Expr* lhs, const Logic4Vec& rhs_val,

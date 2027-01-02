@@ -865,4 +865,41 @@ TEST(OverriddenMemberSimulation,
       123u);
 }
 
+TEST(HiddenTaggedUnion, KeepsATagOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  class B;
+    ut u;
+  endclass
+  class D extends B;
+    ut u;
+    function void set();
+      super.u = tagged n 7;
+      u = tagged b 8;
+    endfunction
+    function int hidden(); return super.u.n; endfunction
+    function int own(); return u.b; endfunction
+  endclass
+  D d;
+  B b;
+  initial begin
+    d = new;
+    b = d;
+    b.u = tagged n 5;
+    d.u = tagged b 3;
+    $display("%0d %0d", b.u.n, d.u.b);
+    d.set();
+    $display("%0d %0d", b.u.n, d.u.b);
+    $display("%0d %0d", d.hidden(), d.own());
+  end
+endmodule
+)",
+                       f),
+            "5 3\n"
+            "7 8\n"
+            "7 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -37,6 +37,7 @@
 #include "simulator/stmt_exec_internal.h"
 #include "simulator/stmt_result.h"
 #include "simulator/synchronous_drive.h"
+#include "simulator/tagged_storage.h"
 
 namespace delta {
 
@@ -281,6 +282,7 @@ static bool TryPatternTargetNba(const Stmt* stmt, bool delayed, SimContext& ctx,
 StmtResult ExecNonblockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
   if (TrySynchronousDrive(stmt, ctx, arena)) return StmtResult::kDone;
+  if (ArrayIsReadAgainstTag(stmt->rhs, ctx, arena)) return StmtResult::kDone;
   if (TryPatternTargetNba(stmt, true, ctx, arena)) return StmtResult::kDone;
   if (TryArrayConcatNba(stmt, ctx, arena)) return StmtResult::kDone;
   if (TryHeldArrayNba(stmt, ctx, arena)) return StmtResult::kDone;

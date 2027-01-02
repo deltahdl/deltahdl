@@ -31,6 +31,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/sva_engine_sampling.h"
+#include "simulator/tagged_storage.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface.h"
 
@@ -756,8 +757,8 @@ static bool TryPropertyElementOrInstanceSelect(const Expr* expr,
          TryInterfaceInstancePathHandle(expr, ctx, arena, result);
 }
 
-Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
-  CallResultReceiverScope receiver(expr, ctx, arena);
+static Logic4Vec ValueOfSelect(const Expr* expr, SimContext& ctx,
+                               Arena& arena) {
   Logic4Vec result;
   if (TryStructArrayMemberSelect(expr, ctx, arena, result)) return result;
   if (expr->index_end == nullptr &&
@@ -784,6 +785,14 @@ Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (returned && expr->index_end == nullptr)
     return ElementOfReturnedSelect(*returned, expr, idx_val, ctx, arena);
   return SelectFromPackedValue(expr, base_val, idx_val, ctx, arena);
+}
+
+Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
+  CallResultReceiverScope receiver(expr, ctx, arena);
+  const bool kAgainstTag =
+      ArrayIsReadAgainstTag(RootOfSelects(expr->base).expr, ctx, arena);
+  Logic4Vec value = ValueOfSelect(expr, ctx, arena);
+  return kAgainstTag ? MakeAllX(arena, value.width) : value;
 }
 
 }  // namespace delta

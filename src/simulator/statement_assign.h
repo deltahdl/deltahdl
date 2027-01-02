@@ -82,21 +82,6 @@ void ReleaseNbaUpdates(const Scheduler::NbaCapture& updates, SimContext& ctx);
 
 void BuildLhsName(const Expr* expr, std::string& out);
 
-struct UnionTagMismatch {
-  std::string union_name;
-  std::string member;
-  std::string tag;
-  bool found = false;
-};
-UnionTagMismatch FindUnionTagMismatch(std::string_view base_name,
-                                      const StructTypeInfo* info,
-                                      std::string_view field_name,
-                                      SimContext& ctx);
-
-const StructTypeInfo* ResolveMemberLayout(std::string_view base_name,
-                                          const StructTypeInfo* info,
-                                          std::string_view field_name,
-                                          SimContext& ctx);
 Variable* TryResolveArrayElement(const Expr* lhs, SimContext& ctx);
 bool BuildCompoundLhsName(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::string& name);

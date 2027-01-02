@@ -398,6 +398,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_expr_cast.cpp
     simulator/eval_expr_inside.cpp
     simulator/eval_member_path.cpp
+    simulator/tagged_storage.cpp
     simulator/eval_enum.cpp
     simulator/eval_callee_declaration.cpp
     simulator/block_enums.cpp

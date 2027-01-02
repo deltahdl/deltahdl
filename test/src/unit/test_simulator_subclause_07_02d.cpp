@@ -918,4 +918,29 @@ endmodule
             "0\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
+
+TEST(StructureElementsOfAMember, GiveTheirInnerStructureToAVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { int x; int y; } pair;
+  typedef struct { pair p; int k; } item;
+  typedef struct { item v[2]; } holder;
+  class C;
+    holder h;
+  endclass
+  C c;
+  pair one;
+  initial begin
+    c = new;
+    c.h.v[1].p = '{3, 4};
+    one = c.h.v[1].p;
+    $display("%0d %0d", one.x, one.y);
+  end
+endmodule
+)",
+                       f),
+            "3 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

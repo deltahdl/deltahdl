@@ -258,4 +258,436 @@ endmodule
             "9 10\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
+
+TEST(ArrayOfATaggedUnion, GivesAMemberOfAnElementUnderItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct { int x; int y; } pair;
+  typedef union tagged { pair a[2]; int n; } ut;
+  union tagged { pair a[]; int n; } d;
+  class C;
+    ut u;
+  endclass
+  ut p;
+  C c;
+  initial begin
+    p = tagged a '{'{7, 8}, '{9, 10}};
+    p.a[1].y = 30;
+    $display("%0d %0d", p.a[0].y, p.a[1].y);
+    d = tagged a '{'{7, 8}, '{9, 10}};
+    $display("%0d", d.a[1].y);
+    c = new;
+    c.u = tagged a '{'{11, 12}, '{13, 14}};
+    c.u.a[1].y = 40;
+    $display("%0d %0d", c.u.a[0].y, c.u.a[1].y);
+  end
+endmodule
+)",
+                       f),
+            "8 30\n"
+            "10\n"
+            "12 40\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOfATaggedUnion, HasNoMemberOfAnElementUnderAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  typedef struct { int x; int y; } pair;
+  union tagged { pair a[2]; int n; } p;
+  initial begin
+    p = tagged n 5;
+    p.a[1].y = 30;
+    $display("%0d", p.a[1].y);
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'a' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            6, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'a' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            7, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ArrayOfATaggedUnion, GivesAnElementUnderItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  union tagged { int v[2]; int m[2][2]; int d[]; int q[$]; int s[string]; int n; } p;
+  initial begin
+    p = tagged v '{1, 2};
+    $write("%0d ", p.v[1]);
+    p = tagged m '{'{1, 2}, '{3, 4}};
+    $write("%0d ", p.m[1][0]);
+    p = tagged d '{5, 6};
+    $write("%0d ", p.d[1]);
+    p = tagged q '{7, 8};
+    $write("%0d ", p.q[0]);
+    p = tagged s '{"x": 9};
+    $display("%0d", p.s["x"]);
+  end
+endmodule
+)",
+                       f),
+            "2 3 6 7 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOfATaggedUnion, HasNoElementUnderAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  union tagged { int v[2]; int m[2][2]; int d[]; int q[$]; int s[string]; int n; } p;
+  int i;
+  initial begin
+    p = tagged n 5;
+    i = p.v[1];
+    i = p.m[1][0];
+    i = p.d[1];
+    i = p.q[0];
+    i = p.s["x"];
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'v' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            6, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'm' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            7, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'd' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            8, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'q' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            9, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 's' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            10, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
+}
+
+TEST(TaggedUnionInAnObject, IsReadAndWrittenUnderItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  typedef struct { ut u; int k; } holder;
+  class B;
+    ut x;
+  endclass
+  class C extends B;
+    ut u;
+    holder h;
+    function void by_name(); u.b = 3; endfunction
+    function void by_this(); this.u.b = 3; endfunction
+    function void by_super(); super.x.b = 3; endfunction
+    function int this_read(); return this.u.b; endfunction
+    function int super_read(); return super.x.b; endfunction
+  endclass
+  C c;
+  initial begin
+    c = new;
+    c.u = tagged b 1;
+    c.x = tagged b 1;
+    c.h.u = tagged b 1;
+    c.by_name();
+    c.by_super();
+    $display("%0d %0d", c.u.b, c.x.b);
+    c.u.b = 2;
+    c.by_this();
+    $display("%0d %0d", c.this_read(), c.super_read());
+    c.u.b = 4;
+    $display("%0d", c.u.b);
+    c.h.u.b = 6;
+    $display("%0d", c.h.u.b);
+  end
+endmodule
+)",
+                       f),
+            "3 3\n"
+            "3 3\n"
+            "4\n"
+            "6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(TaggedUnionInAnObject, IsNeitherUnderAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  typedef struct { ut u; int k; } holder;
+  class B;
+    ut x;
+  endclass
+  class C extends B;
+    ut u;
+    holder h;
+    function void by_name(); u.b = 3; endfunction
+    function void by_this(); this.u.b = 3; endfunction
+    function void by_super(); super.x.b = 3; endfunction
+    function int this_read(); return this.u.b; endfunction
+    function int super_read(); return super.x.b; endfunction
+  endclass
+  C c;
+  int i;
+  initial begin
+    c = new;
+    c.u = tagged n 5;
+    c.x = tagged n 5;
+    c.h.u = tagged n 5;
+    c.u.b = 3;
+    c.by_name();
+    c.by_this();
+    c.by_super();
+    i = c.this_read();
+    i = c.super_read();
+    i = c.h.u.b;
+    c.h.u.b = 3;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'u' which currently has tag 'n'",
+                            10, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'this.u' which currently has tag 'n'",
+                            11, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'super.x' which currently has tag 'n'",
+                            12, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'b' of tagged uni"
+                            "on 'this.u' which currently has tag 'n'",
+                            13, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'b' of tagged uni"
+                            "on 'super.x' which currently has tag 'n'",
+                            14, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'c.u' which currently has tag 'n'",
+                            23, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'b' of tagged uni"
+                            "on 'c.h.u' which currently has tag 'n'",
+                            29, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'c.h.u' which currently has tag 'n'",
+                            30, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 8u);
+}
+
+TEST(ArrayOfATaggedUnion, IsCopiedUnderItsTag) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  union tagged { int d[]; int q[$]; int s[string]; int n; } p;
+  int d[];
+  int q[$];
+  int s[string];
+  initial begin
+    p = tagged d '{1, 2};
+    d = p.d;
+    $display("%0d %0d", d.size(), d[1]);
+    p = tagged q '{3};
+    q = p.q;
+    $display("%0d %0d", q.size(), q[0]);
+    p = tagged s '{"x": 4};
+    s = p.s;
+    $display("%0d %0d", s.num(), s["x"]);
+  end
+endmodule
+)",
+                       f),
+            "2 2\n"
+            "1 3\n"
+            "1 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayOfATaggedUnion, IsNotCopiedUnderAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  union tagged { int d[]; int q[$]; int s[string]; int n; } p;
+  int d[];
+  int q[$];
+  int s[string];
+  initial begin
+    p = tagged n 5;
+    d = p.d;
+    q = p.q;
+    s = p.s;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'd' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            8, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'q' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            9, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 's' of tagged uni"
+                            "on 'p' which currently has tag 'n'",
+                            10, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(ArrayOfATaggedUnion,
+     DISABLED_HasNoMemberOfAnElementThatIsAUnionOfAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  ut a[2];
+  int i;
+  initial begin
+    a[1] = tagged n 5;
+    i = a[1].b;
+    a[1].b = 3;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'b' of tagged uni"
+                            "on 'a[1]' which currently has tag 'n'",
+                            7, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'a[1]' which currently has tag 'n'",
+                            8, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(TaggedUnionInAnObject,
+     DISABLED_IsNotReadUnderAnotherTagInAStaticProperty) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  class C;
+    static ut w;
+  endclass
+  int i;
+  initial begin
+    C::w = tagged n 5;
+    i = C::w.b;
+    C::w.b = 3;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'b' of tagged uni"
+                            "on 'C.w' which currently has tag 'n'",
+                            9, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'b' of tagged uni"
+                            "on 'C.w' which currently has tag 'n'",
+                            10, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ArrayOfATaggedUnion, HasNoMemberOfAnElementInAnyHolder) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  typedef struct { int x; int y; } pair;
+  typedef union tagged { pair a[2]; int n; } ut;
+  union tagged { pair a[]; int n; } d;
+  class C;
+    ut u;
+  endclass
+  C c;
+  int i;
+  initial begin
+    d = tagged n 5;
+    i = d.a[1].y;
+    c = new;
+    c.u = tagged n 5;
+    i = c.u.a[1].y;
+    c.u.a[1].y = 40;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'a' of tagged uni"
+                            "on 'd' which currently has tag 'n'",
+                            12, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'a' of tagged uni"
+                            "on 'c.u' which currently has tag 'n'",
+                            15, "11.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: accessing member 'a' of tagged uni"
+                            "on 'c.u' which currently has tag 'n'",
+                            16, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
+TEST(TaggedUnionInAnObject, TakesNoTagInsideAnotherOfAnotherTag) {
+  SimFixture f;
+  RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  typedef union tagged { ut i; int k; } outer;
+  class C;
+    outer u;
+  endclass
+  C c;
+  initial begin
+    c = new;
+    c.u = tagged k 5;
+    c.u.i = tagged n 3;
+  end
+endmodule
+)",
+             f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "run-time error: assigning member 'i' of tagged uni"
+                            "on 'c.u' which currently has tag 'k'",
+                            11, "11.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ArrayOfATaggedUnion, DISABLED_KeepsTheTagOfEachElementOfAHeldArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef union tagged { int n; int b; } ut;
+  typedef struct { ut a[2]; int k; } holder;
+  class C;
+    holder h;
+  endclass
+  C c;
+  holder s;
+  initial begin
+    c = new;
+    c.h.a[1] = tagged n 5;
+    s.a[1] = tagged n 6;
+    if (c.h.a[1] matches tagged n .v) $write("%0d ", v);
+    else $write("none ");
+    if (s.a[1] matches tagged n .v) $display("%0d", v);
+    else $display("none");
+  end
+endmodule
+)",
+                       f),
+            "5 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -43,6 +43,7 @@
 #include "simulator/statement_assign_internal.h"
 #include "simulator/stmt_result.h"
 #include "simulator/struct_string_member.h"
+#include "simulator/tagged_storage.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface_path.h"
 
@@ -723,6 +724,7 @@ StmtResult ExecBlockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena) {
   CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
   LhsIndexPin pin(stmt->lhs, ctx, arena);
+  if (ArrayIsReadAgainstTag(stmt->rhs, ctx, arena)) return StmtResult::kDone;
   if (TryDispatchSpecialBlockingAssign(stmt, ctx, arena))
     return StmtResult::kDone;
   auto rhs_val = EvalRhsCarryingReturnedTag(stmt, ctx, arena);

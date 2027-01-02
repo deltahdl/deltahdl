@@ -1,11 +1,12 @@
 #include <cstddef>
 #include <cstdint>
+#include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
@@ -36,6 +37,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/tagged_storage.h"
 #include "simulator/virtual_interface.h"
 
 namespace delta {
@@ -195,43 +197,16 @@ static bool TryThisSuperMember(std::string_view base_name,
   return false;
 }
 
-static bool TryUnionTagMismatch(const MemberAccess& ma,
-                                const StructTypeInfo* sinfo, Logic4Vec& out) {
-  UnionTagMismatch m =
-      FindUnionTagMismatch(ma.base_name, sinfo, ma.field_name, ma.ctx);
-  if (!m.found) return false;
-  ma.ctx.GetDiag().Error(ma.loc,
-                         "run-time error: accessing member '" + m.member +
-                             "' of tagged union '" +
-                             std::string(WithoutScopeMark(m.union_name)) +
-                             "' which currently has tag '" + m.tag + "'",
-                         Subclause("11.9"));
-  out = MakeAllX(ma.arena, sinfo->total_width);
-  return true;
-}
-
-static bool TryPropertyTagMismatch(const MemberAccess& ma, Logic4Vec& out) {
-  std::string name(ma.base_name);
-  std::string_view member = ma.field_name;
-  if (ma.base_var != nullptr) {
-    size_t dot = member.find('.');
-    if (dot == std::string_view::npos) return false;
-    name += '.';
-    name += member.substr(0, dot);
-    member = member.substr(dot + 1);
-  }
-  std::string key;
-  const StructTypeInfo* layout = PropertyAggregateLayout(name, ma.ctx, key);
-  if (layout == nullptr || !layout->is_union) return false;
-  std::string_view tag = ma.ctx.GetVariableTag(key);
-  if (tag.empty() || tag == member.substr(0, member.find('.'))) return false;
-  ma.ctx.GetDiag().Error(ma.loc,
-                         "run-time error: accessing member '" +
-                             std::string(member) + "' of tagged union '" +
-                             name + "' which currently has tag '" +
-                             std::string(tag) + "'",
-                         Subclause("11.9"));
-  out = MakeAllX(ma.arena, layout->total_width);
+static bool TryTagMismatch(const MemberAccess& ma, const StructTypeInfo* sinfo,
+                           Logic4Vec& out) {
+  const std::optional<UnionTagMismatch> kMismatch =
+      sinfo != nullptr
+          ? FindUnionTagMismatch(ma.base_name, sinfo, ma.field_name, ma.ctx)
+          : FindPropertyTagMismatch(
+                std::format("{}.{}", ma.base_name, ma.field_name), ma.ctx);
+  if (!kMismatch) return false;
+  ReportReadAgainstTag(*kMismatch, ma.loc, ma.ctx);
+  out = MakeAllX(ma.arena, kMismatch->holder_width);
   return true;
 }
 
@@ -305,22 +280,18 @@ static Logic4Vec ResolveMemberByType(const MemberAccess& ma) {
   SimContext& ctx = ma.ctx;
   Arena& arena = ma.arena;
   Logic4Vec out;
-  if (TryThisSuperMember(base_name, field_name, ctx, arena, out)) return out;
-
   const StructTypeInfo* sinfo =
       base_var != nullptr ? StructLayoutOfName(base_name, ctx) : nullptr;
+  if (TryTagMismatch(ma, sinfo, out)) return out;
+  if (TryThisSuperMember(base_name, field_name, ctx, arena, out)) return out;
+
   if (sinfo != nullptr) {
-    if (TryUnionTagMismatch(ma, sinfo, out)) {
-      return out;
-    }
     if (auto read = StructMemberObjectRead(base_var->value, sinfo, field_name,
                                            ctx, arena)) {
       return *read;
     }
     return ExtractStructField(base_var->value, sinfo, field_name, arena);
   }
-  if (TryPropertyTagMismatch(ma, out)) return out;
-
   if (TryEventSequenceMethod(ma, out)) {
     return out;
   }
