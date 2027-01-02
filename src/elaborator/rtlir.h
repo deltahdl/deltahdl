@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -302,6 +303,7 @@ struct RtlirParamDecl {
 
 struct RtlirPortBinding {
   std::string_view port_name;
+  std::size_t port_index = 0;
   Direction direction;
   Expr* connection = nullptr;
   uint32_t width = 1;

@@ -712,4 +712,23 @@ endmodule
   });
 }
 
+TEST(NettypeOnAPortWithoutAName, TheSecondPortOfItsDataTypeTakesItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype logic [7:0] n8;
+module mid(a[1:0], c[7:0]);
+  input [1:0] a;
+  input [7:0] c;
+  initial #1 $display("%0d %h", a, c);
+endmodule
+module t;
+  n8 p;
+  assign p = 8'ha5;
+  mid m(2'd1, p);
+endmodule
+)",
+                       f),
+            "1 a5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

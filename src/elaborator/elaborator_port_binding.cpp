@@ -576,6 +576,11 @@ const RtlirPort* FindConnectedPort(const RtlirModuleInst& inst,
   return nullptr;
 }
 
+static std::size_t IndexOfPort(const RtlirModuleInst& inst,
+                               const RtlirPort& port) {
+  return static_cast<std::size_t>(&port - inst.resolved->ports.data());
+}
+
 bool Elaborator::ResolveExplicitTarget(const PortBindScope& scope, size_t index,
                                        ExplicitPortBind& bind) {
   RtlirModuleInst& inst = scope.inst;
@@ -596,6 +601,7 @@ bool Elaborator::ResolveExplicitTarget(const PortBindScope& scope, size_t index,
   if (port == nullptr) return false;
   bind.child_port = port;
   binding.port_name = port->name;
+  binding.port_index = IndexOfPort(inst, *port);
   if (bind.is_implicit && port->is_interface_port &&
       port->interface_type_name.empty()) {
     diag_.Error(item->loc,
@@ -911,6 +917,7 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
 
   RtlirPortBinding binding;
   binding.port_name = port.name;
+  binding.port_index = IndexOfPort(inst, port);
   binding.direction = port.direction;
   binding.width = port.width;
   binding.port_expr = port.port_expr;
@@ -968,6 +975,7 @@ void Elaborator::BindTrailingInputPorts(const PortBindScope& scope) {
 
     RtlirPortBinding binding;
     binding.port_name = port.name;
+    binding.port_index = i;
     binding.direction = port.direction;
     binding.width = port.width;
     binding.port_expr = port.port_expr;

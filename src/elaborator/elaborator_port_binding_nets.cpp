@@ -61,11 +61,6 @@ static std::string_view NettypeBehind(const RtlirPort& port,
   return SignalNettypeName(inside->text, &child);
 }
 
-static const RtlirPort* FindPortByName(
-    const std::vector<RtlirPort>& child_ports, std::string_view name) {
-  return &*std::ranges::find(child_ports, name, &RtlirPort::name);
-}
-
 static std::string OneSidedInoutMessage(const RtlirPortBinding& binding,
                                         std::string_view nettype,
                                         bool nettype_is_internal) {
@@ -94,9 +89,8 @@ static void CheckOneSidedNettypePort(const PortBindCtx& ctx,
                    Subclause("23.3.3"));
     return;
   }
-  const RtlirPort* port =
-      FindPortByName(inst.resolved->ports, binding.port_name);
-  if (!PortAndSignalDiffer(*port, binding.connection->text, ctx.parent_mod)) {
+  const RtlirPort& port = inst.resolved->ports[binding.port_index];
+  if (!PortAndSignalDiffer(port, binding.connection->text, ctx.parent_mod)) {
     return;
   }
   ctx.diag.Error(ctx.item->loc,
@@ -115,11 +109,10 @@ static void CheckMatchingNettypePorts(
     const Expr* conn = binding.connection;
     if (!conn || conn->kind != ExprKind::kIdentifier) continue;
 
-    const RtlirPort* port =
-        FindPortByName(inst.resolved->ports, binding.port_name);
+    const RtlirPort& port = inst.resolved->ports[binding.port_index];
     std::string_view internal_nettype =
-        port->is_explicit_named
-            ? NettypeBehind(*port, *inst.resolved)
+        port.is_explicit_named
+            ? NettypeBehind(port, *inst.resolved)
             : InternalPortNettype(child_decl, binding.port_name,
                                   nettype_canonical);
     std::string_view external_nettype =
@@ -170,9 +163,9 @@ static void CollapseOneDissimilarNetType(
   const Expr* conn = binding.connection;
   if (!conn || conn->kind != ExprKind::kIdentifier) return;
 
-  const RtlirPort* port = FindPortByName(child_ports, binding.port_name);
+  const RtlirPort& port = child_ports[binding.port_index];
 
-  NetType internal = port->net_type;
+  NetType internal = port.net_type;
   NetType external = FindSignalNetType(conn->text, parent_mod);
   if (internal == NetType::kNone || external == NetType::kNone) return;
   if (internal == external) return;
@@ -195,10 +188,10 @@ static void CollapseOneInterconnectNetType(
   if (!conn || conn->kind != ExprKind::kIdentifier) return;
   if (interconnect_names.count(conn->text) == 0) return;
 
-  const RtlirPort* port = FindPortByName(child_ports, binding.port_name);
-  if (port->is_interconnect) return;
+  const RtlirPort& port = child_ports[binding.port_index];
+  if (port.is_interconnect) return;
 
-  NetType internal = port->net_type;
+  NetType internal = port.net_type;
   if (internal == NetType::kNone) return;
 
   for (auto& net : parent_mod->nets) {

@@ -80,40 +80,26 @@ void CoerceDrivenInputPorts(RtlirModuleInst& inst, const RtlirModule* parent) {
         !parent_nets.contains(binding.connection->text)) {
       continue;
     }
-    const auto& ports = inst.resolved->ports;
-    auto port = std::find_if(ports.begin(), ports.end(), [&](const auto& p) {
-      return p.name == binding.port_name;
-    });
-    if (port->is_var) continue;
+    if (inst.resolved->ports[binding.port_index].is_var) continue;
     binding.direction = Direction::kInout;
   }
-}
-
-static const RtlirPort& ChildPortNamed(
-    const std::vector<RtlirPort>& child_ports, std::string_view name) {
-  return *std::ranges::find(child_ports, name, &RtlirPort::name);
 }
 
 static const RtlirPort* FindBoundChildPort(
     const std::vector<RtlirPort>& child_ports,
     const RtlirPortBinding& binding) {
   if (!binding.connection) return nullptr;
-  return &ChildPortNamed(child_ports, binding.port_name);
+  return &child_ports[binding.port_index];
 }
 
-static bool PortLeftUnconnected(const std::vector<RtlirPort>& child_ports,
-                                const ModuleItem* item,
-                                std::string_view port_name) {
+static bool PortLeftUnconnected(const ModuleItem* item,
+                                const RtlirPortBinding& binding) {
   bool is_ordered =
       !item->inst_ports.empty() && item->inst_ports[0].first.empty();
-  if (is_ordered) {
-    const auto kIndex = static_cast<size_t>(
-        &ChildPortNamed(child_ports, port_name) - child_ports.data());
-    return kIndex >= item->inst_ports.size();
-  }
+  if (is_ordered) return binding.port_index >= item->inst_ports.size();
   for (const auto& [kPname, kConn] : item->inst_ports) {
     (void)kConn;
-    if (kPname == port_name) return false;
+    if (kPname == binding.port_name) return false;
   }
   return true;
 }
@@ -126,7 +112,7 @@ void Elaborator::CheckUwirePortMerge(RtlirModuleInst& inst,
   for (auto& binding : inst.port_bindings) {
     const RtlirPort* port_it = FindBoundChildPort(child_ports, binding);
     if (!port_it) continue;
-    if (PortLeftUnconnected(child_ports, item, binding.port_name)) continue;
+    if (PortLeftUnconnected(item, binding)) continue;
 
     NetType internal_net = port_it->declared_net_type;
     bool internal_is_uwire = (internal_net == NetType::kUwire);
@@ -443,7 +429,7 @@ void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
   ScopeMap scope = BuildParamScope(parent_mod);
 
   for (const auto& binding : inst.port_bindings) {
-    const RtlirPort& port = ChildPortNamed(child_ports, binding.port_name);
+    const RtlirPort& port = child_ports[binding.port_index];
     if (port.is_interface_port || !ConnectsAnArrayPort(port, binding)) continue;
     CheckUnpackedArrayPortBinding(
         diag_, item, binding, port,
@@ -457,8 +443,7 @@ void ReportInterfaceArraysOfAnotherShape(const RtlirModuleInst& inst,
                                          DiagEngine& diag) {
   if (inst.port_bindings.empty() || !inst.item->inst_dims.empty()) return;
   for (const RtlirPortBinding& binding : inst.port_bindings) {
-    const RtlirPort& port =
-        ChildPortNamed(inst.resolved->ports, binding.port_name);
+    const RtlirPort& port = inst.resolved->ports[binding.port_index];
     if (!port.is_interface_port || !ConnectsAnArrayPort(port, binding))
       continue;
     CheckUnpackedArrayPortBinding(

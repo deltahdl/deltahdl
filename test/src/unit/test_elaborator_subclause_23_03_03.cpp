@@ -486,4 +486,26 @@ endmodule
                 });
 }
 
+TEST(NettypeOnAPortWithoutAName, ASecondPortOfAnotherDataTypeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype logic [7:0] n8;
+module mid(c[7:0], a[1:0]);
+  input [7:0] c;
+  input [1:0] a;
+endmodule
+module t;
+  n8 p;
+  assign p = 8'ha5;
+  wire w;
+  mid m(8'd0, p);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port '' joins user-defined nettype 'n8' to a "
+                            "connection whose data type does not match it",
+                            10, "23.3.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace
