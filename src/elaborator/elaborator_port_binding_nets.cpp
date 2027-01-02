@@ -57,8 +57,13 @@ static std::string_view InternalPortNettype(
 static std::string_view NettypeBehind(const RtlirPort& port,
                                       const RtlirModule& child) {
   const Expr* inside = port.port_expr;
-  if (inside == nullptr || inside->kind != ExprKind::kIdentifier) return {};
+  if (inside->kind != ExprKind::kIdentifier) return {};
   return SignalNettypeName(inside->text, &child);
+}
+
+static bool ConnectsToNothingInside(const RtlirPort& port) {
+  return port.port_expr == nullptr &&
+         (port.is_explicit_named || port.name.empty());
 }
 
 static std::string OneSidedInoutMessage(const RtlirPortBinding& binding,
@@ -110,6 +115,7 @@ static void CheckMatchingNettypePorts(
     if (!conn || conn->kind != ExprKind::kIdentifier) continue;
 
     const RtlirPort& port = inst.resolved->ports[binding.port_index];
+    if (ConnectsToNothingInside(port)) continue;
     std::string_view internal_nettype =
         port.is_explicit_named
             ? NettypeBehind(port, *inst.resolved)

@@ -508,4 +508,33 @@ endmodule
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(NettypeOnAnEmptyPort, APortOfANonAnsiHeaderIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype real nr;
+module mid(.w());
+endmodule
+module t;
+  nr p;
+  assign p = 1.5;
+  mid m(.w(p));
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(NettypeOnAnEmptyPort, AnOutputIsAccepted) {
+  ElabFixture f;
+  ElaborateSrc(R"(nettype real nr;
+module mid(output .w());
+endmodule
+module t;
+  nr p;
+  mid m(.w(p));
+endmodule
+)",
+               f);
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

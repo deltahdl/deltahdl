@@ -731,4 +731,56 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NettypeOnAnEmptyPort, AnInputOfAnAnsiHeaderLeavesTheNetsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype real nr;
+module mid(input .w(), input nr v);
+  initial #1 $display("%.1f", v);
+endmodule
+module t;
+  nr p;
+  assign p = 1.5;
+  mid m(.w(p), .v(p));
+endmodule
+)",
+                       f),
+            "1.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypeOnAnEmptyPort, AnInoutLeavesTheNetsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype real nr;
+module mid(inout .w(), input nr v);
+  initial #1 $display("%.1f", v);
+endmodule
+module t;
+  nr p;
+  assign p = 1.5;
+  mid m(.w(p), .v(p));
+endmodule
+)",
+                       f),
+            "1.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NettypeOnAnEmptyPort, AnEmptyPlaceInThePortListLeavesTheNetsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(nettype real nr;
+module mid(v, );
+  input nr v;
+  initial #1 $display("%.1f", v);
+endmodule
+module t;
+  nr p;
+  assign p = 1.5;
+  mid m(p, p);
+endmodule
+)",
+                       f),
+            "1.5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
