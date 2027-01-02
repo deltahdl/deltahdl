@@ -23,6 +23,7 @@
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/disable_scope.h"
 #include "simulator/dpi_export.h"
@@ -524,6 +525,18 @@ static void CollectJoinedPaths(const Expr* conn, const std::string& prefix,
   });
 }
 
+static std::vector<std::string> PathsOfActuals(const RtlirModuleInst& inst,
+                                               const std::string& prefix,
+                                               SimContext& ctx) {
+  std::vector<std::string> paths;
+  CollectFullPathActuals(inst, ctx, paths);
+  for (const RtlirPortBinding& binding : inst.port_bindings) {
+    if (binding.direction == Direction::kInout)
+      CollectJoinedPaths(binding.connection, prefix, ctx, paths);
+  }
+  return paths;
+}
+
 static const RtlirModuleInst* UnplacedPathTarget(
     const std::vector<std::string>& paths, const std::string& prefix,
     const std::vector<RtlirModuleInst>& siblings,
@@ -549,19 +562,15 @@ void Lowerer::LowerChildModules(const RtlirModule* mod) {
   for (size_t i = 0; i < children.size(); ++i) {
     if (placed[i]) continue;
     placed[i] = true;
-    std::vector<std::string> paths;
-    CollectFullPathActuals(children[i], ctx_, paths);
-    for (const RtlirPortBinding& binding : children[i].port_bindings) {
-      if (binding.direction == Direction::kInout)
-        CollectJoinedPaths(binding.connection, inst_prefix_, ctx_, paths);
-    }
+    const std::vector<std::string> kPaths =
+        PathsOfActuals(children[i], inst_prefix_, ctx_);
     size_t index = 0;
     for (;;) {
       const RtlirModuleInst* ahead =
           UnplacedInterfaceActual(children[i], children, placed, index);
       if (ahead == nullptr) {
         ahead =
-            UnplacedPathTarget(paths, inst_prefix_, children, placed, index);
+            UnplacedPathTarget(kPaths, inst_prefix_, children, placed, index);
       }
       if (ahead == nullptr) break;
       placed[index] = true;

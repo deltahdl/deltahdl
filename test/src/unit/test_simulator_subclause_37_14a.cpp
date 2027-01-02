@@ -589,18 +589,18 @@ module top;
   sub u(.p(c), .q(d), .r(e), .s(), .v(f));
 endmodule
 )");
-  const auto low_of = [](const char* port) {
+  const auto kLowOf = [](const char* port) {
     return vpi_handle(vpiLowConn, PortOfU(port));
   };
-  EXPECT_EQ(VpiObjectOf(low_of("p")), VpiObjectOf(By("top.u.x")));
-  EXPECT_EQ(VpiObjectOf(low_of("v")), VpiObjectOf(By("top.u.w")));
+  EXPECT_EQ(VpiObjectOf(kLowOf("p")), VpiObjectOf(By("top.u.x")));
+  EXPECT_EQ(VpiObjectOf(kLowOf("v")), VpiObjectOf(By("top.u.w")));
   EXPECT_NE(By("top.u.v"), nullptr);
-  EXPECT_EQ(VpiObjectOf(low_of("q")),
+  EXPECT_EQ(VpiObjectOf(kLowOf("q")),
             VpiObjectOf(vpi_handle_by_index(By("top.u.y"), 1)));
-  ASSERT_NE(low_of("r"), nullptr);
-  EXPECT_EQ(vpi_get(vpiType, low_of("r")), vpiOperation);
-  EXPECT_EQ(vpi_get(vpiOpType, low_of("r")), vpiConcatOp);
-  EXPECT_EQ(low_of("s"), nullptr);
+  ASSERT_NE(kLowOf("r"), nullptr);
+  EXPECT_EQ(vpi_get(vpiType, kLowOf("r")), vpiOperation);
+  EXPECT_EQ(vpi_get(vpiOpType, kLowOf("r")), vpiConcatOp);
+  EXPECT_EQ(kLowOf("s"), nullptr);
   for (const char* outside : {"p", "q", "r", "s"}) {
     EXPECT_EQ(Named(vpiNet, By("top.u"), outside), nullptr) << outside;
     EXPECT_EQ(Named(vpiVariables, By("top.u"), outside), nullptr) << outside;
@@ -620,14 +620,14 @@ module top;
   sub u(.p(c), .q(d), .r(e), .s());
 endmodule
 )");
-  const auto low_of = [](const char* port) {
+  const auto kLowOf = [](const char* port) {
     return vpi_handle(vpiLowConn, PortOfU(port));
   };
-  EXPECT_EQ(VpiObjectOf(low_of("p")), VpiObjectOf(By("top.u.x")));
-  EXPECT_EQ(VpiObjectOf(low_of("q")), VpiObjectOf(By("top.u.y")));
-  ASSERT_NE(low_of("r"), nullptr);
-  EXPECT_EQ(vpi_get(vpiType, low_of("r")), vpiPartSelect);
-  EXPECT_EQ(low_of("s"), nullptr);
+  EXPECT_EQ(VpiObjectOf(kLowOf("p")), VpiObjectOf(By("top.u.x")));
+  EXPECT_EQ(VpiObjectOf(kLowOf("q")), VpiObjectOf(By("top.u.y")));
+  ASSERT_NE(kLowOf("r"), nullptr);
+  EXPECT_EQ(vpi_get(vpiType, kLowOf("r")), vpiPartSelect);
+  EXPECT_EQ(kLowOf("s"), nullptr);
   for (const char* outside : {"p", "q", "r", "s"}) {
     EXPECT_EQ(Named(vpiNet, By("top.u"), outside), nullptr) << outside;
     EXPECT_EQ(Named(vpiVariables, By("top.u"), outside), nullptr) << outside;

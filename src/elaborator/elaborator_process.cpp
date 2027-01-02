@@ -387,6 +387,20 @@ class ContinuousDrivers {
 
 }  // namespace
 
+static void CollectContinuousPrefixes(
+    const std::vector<DriverTarget>& targets, const DriverPrefixer& prefix_of,
+    std::unordered_set<std::string>& prefixes) {
+  for (const DriverTarget& target : targets) {
+    if (!AssignsVariables(target) ||
+        (target.inst != nullptr &&
+         target.expr->kind == ExprKind::kIdentifier)) {
+      continue;
+    }
+    std::string prefix = prefix_of(target.expr);
+    if (!prefix.empty()) prefixes.insert(std::move(prefix));
+  }
+}
+
 static void CollectProcessLhsInfo(const ModuleDecl* decl,
                                   const ContinuousDrivers& continuous,
                                   const ProcessDriverSets& drivers,
@@ -398,15 +412,8 @@ static void CollectProcessLhsInfo(const ModuleDecl* decl,
         item->kind == ModuleItemKind::kAlwaysFFBlock) {
       drivers.procs.push_back(MakeProcInfo(item, func_map, prefix_of));
     }
-    for (const DriverTarget& target : continuous.Of(item)) {
-      if (!AssignsVariables(target) ||
-          (target.inst != nullptr &&
-           target.expr->kind == ExprKind::kIdentifier)) {
-        continue;
-      }
-      std::string prefix = prefix_of(target.expr);
-      if (!prefix.empty()) drivers.cont_assign_lhs.insert(std::move(prefix));
-    }
+    CollectContinuousPrefixes(continuous.Of(item), prefix_of,
+                              drivers.cont_assign_lhs);
     if (item->kind == ModuleItemKind::kAlwaysBlock ||
         item->kind == ModuleItemKind::kInitialBlock ||
         item->kind == ModuleItemKind::kFinalBlock) {
