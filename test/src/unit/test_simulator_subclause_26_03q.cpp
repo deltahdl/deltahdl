@@ -203,4 +203,31 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NameBoundToALet, MeansTheLetOfTheNearestScopeThatDeclaresItAbove) {
+  ExpectOutput(R"(module t;
+  int x;
+  if (1) begin : a
+    let l = 5;
+    if (1) begin : n
+      initial x = l;
+      int l;
+    end
+  end
+  if (1) begin : b
+    let l = 6;
+  end
+  initial begin
+    let l = 7;
+    begin
+      automatic int y = l;
+      int l;
+      l = y + 1;
+      #1 $display("%0d %0d %0d", x, y, l);
+    end
+  end
+endmodule
+)",
+               "5 7 8\n");
+}
+
 }  // namespace

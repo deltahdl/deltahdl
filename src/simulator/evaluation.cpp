@@ -15,6 +15,7 @@
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "parser/parser_token_skips.h"
 #include "simulator/class_object.h"
@@ -160,8 +161,10 @@ static Logic4Vec EvalIdentifier(const Expr* expr, SimContext& ctx,
                   ? ctx.FindVariable(lookup_name)
                   : nullptr;
   if (!var) {
-    if (auto* let_decl = FindVisibleLet(ctx, WithoutScopeMark(expr->text));
-        let_decl && let_decl->func_args.empty()) {
+    const ModuleItem* let_decl = expr->outer_let != nullptr
+                                     ? expr->outer_let
+                                     : FindVisibleLet(ctx, expr->text);
+    if (let_decl != nullptr && let_decl->func_args.empty()) {
       return EvalLetExpansion(let_decl, expr, ctx, arena);
     }
     Logic4Vec instance;

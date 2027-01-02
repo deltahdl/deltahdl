@@ -76,10 +76,13 @@ struct OuterBoundRef {
   std::string_view origin;
   int enclosing_scope_depth = -1;
   bool names_a_type = false;
+  const ModuleItem* let = nullptr;
 };
 
 using OuterBoundRefs =
     std::unordered_map<std::string_view, std::vector<OuterBoundRef>>;
+
+using LetsByName = std::unordered_map<std::string_view, const ModuleItem*>;
 
 struct LateImportCheck {
   const std::vector<std::string_view>& wildcards;
@@ -100,6 +103,7 @@ struct ImportRuleCtx {
   std::unordered_set<std::string_view>& seen_decls;
   std::unordered_set<std::string_view>& type_names;
   std::unordered_set<std::string_view>& subroutines;
+  LetsByName& lets;
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
   const LateImportCheck* late = nullptr;
@@ -116,6 +120,7 @@ struct NestedImportRuleScope {
   std::unordered_set<std::string_view> seen_decls;
   std::unordered_set<std::string_view> type_names;
   std::unordered_set<std::string_view> subroutines;
+  LetsByName lets;
   OuterBoundRefs outer_bound;
   ImportRuleCtx ctx;
 
@@ -130,6 +135,7 @@ struct NestedImportRuleScope {
             seen_decls,
             type_names,
             subroutines,
+            lets,
             outer_bound,
             &outer} {
     ctx.search = outer.search;
@@ -159,6 +165,7 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
       b.ref->scope_prefix = b.origin;
     }
     b.ref->names_outer_type = b.names_a_type;
+    b.ref->outer_let = b.let;
     if (!b.names_a_type) ctx.names_bound_outward.push_back(b.ref);
   }
   ctx.outer_bound.erase(bound);
@@ -236,14 +243,17 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
 }
 
 void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
-  if (binder.is_frame || !e->scope_prefix.empty()) return;
   const std::string_view kName = DeclaredNameOf(e->text);
+  const auto kLet = binder.lets.find(kName);
+  const bool kNamesALet = kLet != binder.lets.end();
+  if ((binder.is_frame && !kNamesALet) || !e->scope_prefix.empty()) return;
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[kName].push_back(
         {.ref = e,
          .origin = {},
-         .enclosing_scope_depth = binder.generate_depth,
-         .names_a_type = binder.type_names.contains(kName)});
+         .enclosing_scope_depth = binder.is_frame ? -1 : binder.generate_depth,
+         .names_a_type = binder.type_names.contains(kName),
+         .let = kNamesALet ? kLet->second : nullptr});
   }
 }
 
@@ -565,6 +575,7 @@ void HandleCovergroupImportRules(ImportRuleCtx& outer,
 
 void HandleLetImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   TrackImportRuleDecl(ctx, item->name, item->loc);
+  ctx.lets.emplace(DeclaredNameOf(item->name), item);
   NestedImportRuleScope scope(ctx);
   scope.ctx.is_frame = true;
   for (const FunctionArg& formal : item->func_args)
@@ -729,6 +740,7 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
   std::unordered_set<std::string_view> subroutines =
       ItemSubroutineNames(decl->items);
   SeedImportRuleSeenDecls(decl, seen_decls);
+  LetsByName lets;
   OuterBoundRefs outer_bound;
 
   std::vector<std::string_view> body_wildcards;
@@ -762,6 +774,7 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
                     seen_decls,
                     type_names,
                     subroutines,
+                    lets,
                     outer_bound,
                     nullptr,
                     &kLate,

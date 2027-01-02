@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -610,8 +611,13 @@ void Lowerer::LowerTopModules(const std::vector<RtlirModule*>& tops) {
   var_inits_ran_ = true;
 }
 
+static std::string SpellingByItsScope(const Expr& name) {
+  if (name.outer_let == nullptr) return IdentifierLookupKey(&name);
+  return std::format("{}let {}", kStorageKeyMark, name.outer_let->name);
+}
+
 static bool SpellWithItsScope(Expr* name, Arena& arena) {
-  std::string bound = IdentifierLookupKey(name);
+  std::string bound = SpellingByItsScope(*name);
   if (bound == name->text) return false;
   name->written_name = name->text;
   name->text = *arena.Create<std::string>(std::move(bound));

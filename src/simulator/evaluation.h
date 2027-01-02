@@ -270,8 +270,9 @@ void RegisterBlockLet(const Stmt* stmt, SimContext& ctx);
 void RegisterInstanceLet(SimContext& ctx, std::string_view prefix,
                          ModuleItem* let);
 ModuleItem* FindVisibleLet(SimContext& ctx, std::string_view name);
-Logic4Vec EvalLetExpansion(ModuleItem* decl, const Expr* call, SimContext& ctx,
-                           Arena& arena, uint32_t context_width = 0);
+Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
+                           SimContext& ctx, Arena& arena,
+                           uint32_t context_width = 0);
 uint64_t CurrentLetInstance();
 uint32_t CallContextWidth();
 uint32_t SetCallContextWidth(uint32_t width);

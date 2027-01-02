@@ -104,8 +104,9 @@ static Logic4Vec ResizeLetActualToFormal(Logic4Vec val,
   return val;
 }
 
-static std::vector<Logic4Vec> EvalLetActuals(ModuleItem* decl, const Expr* call,
-                                             SimContext& ctx, Arena& arena) {
+static std::vector<Logic4Vec> EvalLetActuals(const ModuleItem* decl,
+                                             const Expr* call, SimContext& ctx,
+                                             Arena& arena) {
   auto& formals = decl->func_args;
   size_t positional_count = call->args.size() - call->arg_names.size();
   ActualBindingCtx binding{call, positional_count, ctx, arena};
@@ -122,8 +123,8 @@ static std::vector<Logic4Vec> EvalLetActuals(ModuleItem* decl, const Expr* call,
   return vals;
 }
 
-static void BindLetArgs(ModuleItem* decl, const std::vector<Logic4Vec>& vals,
-                        SimContext& ctx) {
+static void BindLetArgs(const ModuleItem* decl,
+                        const std::vector<Logic4Vec>& vals, SimContext& ctx) {
   auto& formals = decl->func_args;
   for (size_t i = 0; i < formals.size(); ++i) {
     auto* var = ctx.CreateLocalVariable(formals[i].name, vals[i].width);
@@ -134,8 +135,9 @@ static void BindLetArgs(ModuleItem* decl, const std::vector<Logic4Vec>& vals,
   }
 }
 
-Logic4Vec EvalLetExpansion(ModuleItem* decl, const Expr* call, SimContext& ctx,
-                           Arena& arena, uint32_t context_width) {
+Logic4Vec EvalLetExpansion(const ModuleItem* decl, const Expr* call,
+                           SimContext& ctx, Arena& arena,
+                           uint32_t context_width) {
   if (expanding_lets.count(decl->name)) {
     ctx.GetDiag().Error(call->range.start,
                         "recursive instantiation of let '" +
