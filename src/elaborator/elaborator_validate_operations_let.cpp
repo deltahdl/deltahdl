@@ -56,7 +56,7 @@ struct LetPositions {
 
 void ReportLetUsedBefore(const Expr* e, size_t at, const LetPositions& scope,
                          DiagEngine& diag) {
-  if (e->kind != ExprKind::kIdentifier) return;
+  if (e->kind != ExprKind::kIdentifier || e->bound_let != nullptr) return;
   auto it = scope.let_at.find(e->text);
   if (it == scope.let_at.end() || at >= it->second ||
       scope.other_names.contains(e->text))

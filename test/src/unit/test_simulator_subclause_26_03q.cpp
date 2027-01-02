@@ -319,4 +319,33 @@ endmodule
                "6 5\n");
 }
 
+TEST(NameBoundToALet, MeansTheLetOfTheModuleAboveALaterOne) {
+  ExpectOutput(R"(module t;
+  int x;
+  let l = 5;
+  if (1) begin : g
+    initial x = l;
+    let l = 6;
+  end
+  initial #1 $display("%0d", x);
+endmodule
+)",
+               "5\n");
+}
+
+TEST(NameBoundToALet, MeansTheLetOfTheOuterBlockAboveALaterOne) {
+  ExpectOutput(R"(module t;
+  initial begin
+    let l = 5;
+    begin
+      automatic int y = l;
+      let l = 6;
+      $display("%0d %0d", y, l);
+    end
+  end
+endmodule
+)",
+               "5 6\n");
+}
+
 }  // namespace
