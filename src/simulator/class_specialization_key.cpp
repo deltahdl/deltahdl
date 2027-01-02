@@ -217,7 +217,10 @@ std::string TypeKeySeenFrom(const DataType& type, const ClassTypeInfo* from,
                             uint32_t width, SimContext& ctx) {
   PackedDims dims;
   const DataType* builtin = BuiltinTypedefTarget(type, from, ctx, dims);
-  if (builtin == nullptr) return DeclaredTypeKey(type, from, ctx);
+  if (builtin == nullptr) {
+    return DeclaredTypeKey(type, from, ctx) +
+           PackedBoundsKey(dims, 0, ctx).value_or(std::string());
+  }
   if (const auto kForm = IntegralKindForm(builtin->kind)) {
     return IntegralTypeKey(*builtin, *kForm, dims,
                            width != 0 ? width : DeclaredTypeWidth(type, ctx),

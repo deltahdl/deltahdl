@@ -714,6 +714,39 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(SpecializationsByAPackedArray, EachArrayOfAStructureIsATypeOfItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct packed { logic a; logic b; } two;
+typedef two [1:0] pair;
+typedef two [2:0] three;
+typedef enum logic { LOW, HIGH } level;
+typedef level [1:0] levels;
+module t;
+  class C #(type T = int);
+    static int n;
+    static int w = $bits(T);
+  endclass
+  initial begin
+    C #(two)::n = 1;
+    C #(pair)::n = 9;
+    C #(three)::n = 3;
+    C #(two [1:0])::n = 2;
+    C #(level)::n = 5;
+    C #(levels)::n = 7;
+    $write("%0d %0d %0d ", C #(two)::n, C #(pair)::n, C #(three)::n);
+    $write("%0d ", C #(two [1:0])::n);
+    $display("%0d %0d", C #(level)::n, C #(levels)::n);
+    $write("%0d %0d %0d ", C #(two)::w, C #(pair)::w, C #(three)::w);
+    $write("%0d ", C #(two [1:0])::w);
+    $display("%0d %0d", C #(level)::w, C #(levels)::w);
+  end
+endmodule
+)",
+                       f),
+            "1 2 3 2 5 7\n2 4 6 4 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(TypedefOfAPackedArrayOfStructures,
      GivenToATypeParameterGivesAPropertyItsElements) {
   SimFixture f;
