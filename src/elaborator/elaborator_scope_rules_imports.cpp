@@ -109,6 +109,7 @@ struct LateImportCheck {
   std::function<bool(std::string_view)> module_declares;
   std::function<std::string_view(std::string_view)> unit_offer;
   std::function<const ModuleItem*(std::string_view)> unit_let;
+  const std::vector<ModuleItem*>& unit_items;
   std::function<bool(std::string_view)> declared;
 };
 
@@ -324,9 +325,16 @@ void SettleFoundReference(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e,
   }
 }
 
+void BindInUnitScope(const ImportRuleCtx& ctx, Expr* e) {
+  const ImportRuleCtx* module = &ctx;
+  while (module->outer != nullptr) module = module->outer;
+  e->bound_let = LetAmong(module->late->unit_items, e->text);
+}
+
 void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
   const std::string_view kName = DeclaredNameOf(e->text);
   if (kName.empty()) return;
+  if (e->scope_prefix == "$unit") BindInUnitScope(ctx, e);
   ImportRuleCtx* module = &ctx;
   for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
     module = scope;
@@ -799,6 +807,7 @@ void Elaborator::WalkImportRules(const ModuleDecl* decl, DiagEngine& diag,
         const ModuleItem* own = kOwnLet(n);
         return own != nullptr ? own : LetOfPackage(*unit_, kImported(n), n);
       },
+      .unit_items = kUnitBefore,
       .declared =
           [this](std::string_view n) { return IsDeclaredNameForRhs(n); }};
 

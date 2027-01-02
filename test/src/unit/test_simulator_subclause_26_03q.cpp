@@ -374,4 +374,14 @@ endmodule
                "5 6 4\n");
 }
 
+TEST(NameBoundToALet, MeansTheLetOfTheUnitAfterTheUnitsScope) {
+  ExpectOutput(R"(let l = 4;
+module t;
+  let l = 5;
+  initial $display("%0d %0d", $unit::l, l);
+endmodule
+)",
+               "4 5\n");
+}
+
 }  // namespace
