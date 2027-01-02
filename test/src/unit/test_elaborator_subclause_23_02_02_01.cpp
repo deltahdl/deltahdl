@@ -938,4 +938,23 @@ endmodule
       });
 }
 
+TEST(PortExpressionOfAVariableSelect, ItAloneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module mid(.w(x[i]));
+  output [1:0] x;
+  int i;
+endmodule
+module t;
+  uwire p;
+  mid m(.w(p));
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "a port expression selects with an expression that is not constant", 1,
+      "A.1.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

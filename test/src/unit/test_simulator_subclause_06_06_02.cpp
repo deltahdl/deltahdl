@@ -2,6 +2,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "fixture_simulator.h"
 #include "helpers_designs_printing.h"
 #include "simulator/net.h"
 #include "simulator/variable.h"
@@ -119,6 +120,42 @@ endmodule
 )",
        "1\n"},
   });
+}
+
+TEST(UwireBehindAPort, ItsBitsHaveADriverEach) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m(output uwire [2:0] o);
+  assign o[0] = 1;
+  assign o[2] = 0;
+endmodule
+module t;
+  uwire [2:0] p;
+  m u(p);
+  initial #1 $display("%b", p);
+endmodule
+)",
+                       f),
+            "0z1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(UwireBehindAPort, AVariableOutputDrivesOneOfAnotherInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module m(output logic o);
+  initial o = 1;
+endmodule
+module b;
+  uwire o;
+endmodule
+module t;
+  b u();
+  m v(.o(u.o));
+  initial #1 $display("%b", u.o);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

@@ -299,6 +299,15 @@ TEST_F(PortItemsOfARun, EveryInterfacePortsLowerConnectionIsARefObj) {
   }
 }
 
+TEST_F(PortItemsOfARun, AnExplicitRefPortsLowerConnectionIsItsRefObj) {
+  Run("module sub(ref .w(x)); int x; endmodule\n"
+      "module top; int v; sub u(.w(v)); endmodule\n");
+  vpiHandle low = vpi_handle(vpiLowConn, Port("top.u", "w"));
+  EXPECT_EQ(KindOf(low), vpiRefObj);
+  vpiHandle decl = Named(vpiIODecl, By("top.u"), "w");
+  EXPECT_TRUE(Same(low, vpi_handle(vpiExpr, decl)));
+}
+
 TEST_F(PortItemsOfARun, InterfaceAndProgramPortsReachBothConnections) {
   Run("interface bus(input logic clk); endinterface\n"
       "program prg(input logic clk); endprogram\n"

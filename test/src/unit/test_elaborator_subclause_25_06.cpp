@@ -515,4 +515,33 @@ TEST(SpecifyInterfaceTerminal, DirectionsComeFromTheModportThePortNames) {
       ReportedError(f.diag.Diagnostics(), "interface signal", 9, "25.6"));
 }
 
+TEST(SpecifyInterfaceTerminal, DISABLED_AVariableOfAPortWithNoModportIsNone) {
+  ElabFixture f;
+  ElaborateSrc(R"(interface Bus;
+  logic a, b;
+endinterface
+module m(input i, input clk, Bus p);
+  specify
+    (i => p.b) = 5;
+    $setup(p.a, posedge clk, 1);
+  endspecify
+endmodule
+module top;
+  logic i, clk;
+  Bus b();
+  m u(i, clk, b);
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'p.b' is reached by reference and cannot "
+                            "be a terminal in a specify block",
+                            6, "25.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "variable 'p.a' is reached by reference and cannot "
+                            "be a terminal in a specify block",
+                            7, "25.6"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

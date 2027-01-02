@@ -121,9 +121,10 @@ std::optional<OperandBits> BitsOfOperand(const Expr* operand,
   }
   const bool kIsMember = operand->kind == ExprKind::kMemberAccess;
   const Expr* outer = kIsMember ? operand->lhs : operand->base;
-  const std::optional<OperandBits> kOuter = BitsOfOperand(outer, types);
   const std::optional<UnpackedArrayType> kHolder = ValueOfOperand(outer, types);
-  if (!kOuter || !kHolder) return std::nullopt;
+  if (!kHolder) return std::nullopt;
+  const std::optional<OperandBits> kOuter = BitsOfOperand(outer, types);
+  if (!kOuter) return std::nullopt;
   std::optional<OperandBits> part;
   if (kIsMember) {
     part = MemberBits(*kHolder, operand->rhs->text, types);

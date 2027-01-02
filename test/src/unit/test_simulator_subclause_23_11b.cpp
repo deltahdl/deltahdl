@@ -600,4 +600,22 @@ bind cpu probe u[1:0](.x(v));
   });
 }
 
+TEST(BindBesideAnExplicitPort, ThePortsOutsideNameIsFreeInTheTarget) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module probe(input p);
+  initial #1 $display("%b", p);
+endmodule
+module mid(.u(x));
+  input x;
+endmodule
+module t;
+  mid m(.u(1'b1));
+endmodule
+bind mid probe u(.p(x));
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

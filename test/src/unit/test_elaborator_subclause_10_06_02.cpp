@@ -559,4 +559,30 @@ TEST(ForceReleaseElaboration,
              "endmodule\n"));
 }
 
+TEST(PropertyBehindAHandle, DISABLED_OnlyTheForceOfANonStaticOneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  class N;
+    bit x;
+    static bit s;
+  endclass
+  class C;
+    N n = new;
+  endclass
+  C h = new;
+  initial begin
+    force h.n.s = 1'b1;
+    force h.n.x = 1'b1;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "is a non-static class property, which no continuous or "
+                    "procedural continuous assignment may write",
+                    12, "6.21"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

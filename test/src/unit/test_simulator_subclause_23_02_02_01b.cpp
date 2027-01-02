@@ -409,4 +409,24 @@ endmodule
   });
 }
 
+TEST(InterconnectBehindANonAnsiPort, DISABLED_ItPassesADriverOn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf(inout wire w);
+  assign w = 1;
+endmodule
+module mid(.w(x));
+  inout interconnect x;
+  leaf u(.w(x));
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

@@ -424,4 +424,50 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(DriversBehindAPortOfAnInstance, TwoOfANetAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface bus;
+  wire o;
+endinterface
+module mid(bus b);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  assign m.b.o = 1;
+  assign m.b.o = 0;
+  initial #1 $display("%b", i.o);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(InterfaceInsideAnother, DISABLED_ItsObjectsAreReachedThroughThePort) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface inner;
+  wire o;
+  logic v;
+endinterface
+interface bus;
+  inner n();
+endinterface
+module mid(bus b);
+  assign b.n.o = 1;
+  assign b.n.o = 0;
+  initial b.n.v = 1;
+  initial #1 $display("%b %b", b.n.o, b.n.v);
+endmodule
+module t;
+  bus i();
+  mid m(i);
+  initial #2 $display("%b %b", i.n.o, i.n.v);
+endmodule
+)",
+                       f),
+            "x 1\nx 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

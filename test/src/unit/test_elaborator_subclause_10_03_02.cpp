@@ -701,6 +701,18 @@ TEST(ContAssignStatementElaboration,
   }
 }
 
+TEST(ContinuousAssignmentToANameOfNothing, DISABLED_ItIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  assign nosuch.w = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "undeclared identifier 'nosuch'", 2, "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 TEST(InitializedVariableAtAnOutput, AMemberIsReported) {
   ElabFixture f;
   ElaborateSrc(R"(module drive(output bit o);
@@ -735,6 +747,28 @@ endmodule
       f.diag.Diagnostics(),
       "variable 'v' has both an initializer and a continuous assignment", 6,
       "10.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PropertyBehindAHandle, DISABLED_OneBehindAStaticHandleIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module top;
+  class N;
+    bit x;
+  endclass
+  class C;
+    static N n = new;
+  endclass
+  C h = new;
+  assign h.n.x = 1'b1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "is a non-static class property, which no continuous or "
+                    "procedural continuous assignment may write",
+                    9, "6.21"));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 

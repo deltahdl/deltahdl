@@ -100,8 +100,7 @@ void Elaborator::DeclareInModuleNameSpace(std::string_view name,
 
 static void TakeTypeOfBody(const DataType& type, const TypedefMap& typedefs,
                            const ScopeMap& scope, RtlirPort& port) {
-  if (port.port_expr == nullptr)
-    port.width = EvalTypeWidth(type, typedefs, scope);
+  port.width = EvalTypeWidth(type, typedefs, scope);
   port.data_kind = ResolvedTypeKind(type, typedefs);
   port.is_4state = IsNetTypeKind(type.kind) || Is4stateType(type, typedefs);
 }

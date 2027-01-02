@@ -403,4 +403,65 @@ endmodule
   });
 }
 
+TEST(DissimilarNetTypesOfPorts, ANetTakesTheDominantTypeOfEachInTurn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module pull(inout wand w);
+  assign w = 1;
+endmodule
+module ground(inout supply0 g);
+endmodule
+module t;
+  wire p;
+  pull a(p);
+  ground b(p);
+  initial #1 $display("%b", p);
+endmodule
+)",
+                       f),
+            "0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(DissimilarNetTypesOfPorts, TwoTypesBehindOnePortResolveApart) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(.w({a, b}));
+  output a, b;
+  wand a;
+  wor b;
+  assign a = 0;
+  assign a = 1;
+  assign b = 0;
+  assign b = 1;
+endmodule
+module t;
+  wire [1:0] p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+                       f),
+            "01\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(InterconnectBehindAPort, ItPassesADriverOn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module leaf(inout wire w);
+  assign w = 1;
+endmodule
+module mid(inout .w(x));
+  interconnect x;
+  leaf u(.w(x));
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

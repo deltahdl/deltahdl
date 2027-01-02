@@ -272,4 +272,27 @@ TEST(Elaboration, AProductionInAnEnumFunctionReturnsItsOwnType) {
       "endmodule\n");
 }
 
+TEST(IntegerOfAnotherInstance, DISABLED_ItIsReportedForAnEnumeration) {
+  ElabFixture f;
+  ElaborateSrc(R"(module m;
+  typedef enum {A, B} e_t;
+  e_t e;
+  int i;
+endmodule
+module t;
+  m u(), v();
+  initial begin
+    u.e = v.i;
+    u.i = v.e;
+  end
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "value of non-enum variable 'v.i' assigned to enum variable without cast",
+      9, "6.19.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

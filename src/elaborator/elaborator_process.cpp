@@ -273,8 +273,7 @@ static std::unordered_set<std::string> NetsDeclaredIn(const RtlirModule& mod) {
   std::unordered_set<std::string> nets;
   for (const auto& net : mod.nets) nets.emplace(net.name);
   for (const auto& port : mod.ports) {
-    if (port.net_type != NetType::kNone && !port.is_explicit_named)
-      nets.emplace(port.name);
+    if (port.net_type != NetType::kNone) nets.emplace(port.name);
   }
   return nets;
 }

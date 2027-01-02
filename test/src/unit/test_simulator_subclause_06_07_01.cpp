@@ -265,4 +265,40 @@ TEST(NetArrayPort, AVariablePortsElementsStayOfTheirType) {
             "1000 0000\n");
 }
 
+TEST(MemberOfAStructuredNet,
+     DISABLED_AnInoutPortDrivesOneOfAnUnpackedStructure) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct {logic [3:0] hi; logic [3:0] lo;} s_t;
+module mid(inout wire [3:0] w);
+  assign w = 4'h5;
+endmodule
+module t;
+  wire s_t s;
+  mid m(.w(s.lo));
+  assign s.hi = 4'ha;
+  initial #1 $display("%h%h", s.hi, s.lo);
+endmodule
+)",
+                       f),
+            "a5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAStructuredNet, DISABLED_AnInoutPortIsJoinedToOneOfAnElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(inout .w(u[1].a));
+  wire struct packed { logic a, b; } u [2];
+  assign u[1] = 2'b10;
+endmodule
+module t;
+  wire p;
+  mid m(.w(p));
+  initial #1 $display("%b", p);
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

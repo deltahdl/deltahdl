@@ -529,4 +529,146 @@ endmodule
   });
 }
 
+TEST(ArrayBehindAnExplicitPort, DISABLED_AnOutputPassesEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module nets(output .w(u));
+  wire u [2];
+  assign u[1] = 1;
+  assign u[0] = 0;
+endmodule
+module variables(output .w(u));
+  logic [7:0] u [2];
+  initial begin
+    u[0] = 8'ha5;
+    u[1] = 8'h3c;
+  end
+endmodule
+module t;
+  wire p [2];
+  wire [7:0] q [2];
+  nets m(.w(p));
+  variables v(.w(q));
+  initial #1 $display("%b %b %h %h", p[1], p[0], q[0], q[1]);
+endmodule
+)",
+                       f),
+            "1 0 a5 3c\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayBehindAnExplicitPort, DISABLED_AnInputTakesEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(input .w(u));
+  wire [7:0] u [2];
+  initial #1 $display("%h %h", u[0], u[1]);
+endmodule
+module t;
+  logic [7:0] p [2];
+  initial begin
+    p[0] = 8'ha5;
+    p[1] = 8'h3c;
+  end
+  mid m(.w(p));
+endmodule
+)",
+                       f),
+            "a5 3c\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayBehindAnExplicitPort, DISABLED_AnInoutJoinsEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(inout .w(u));
+  wire u [2];
+  assign u[1] = 1;
+  initial #1 $display("%b %b", u[1], u[0]);
+endmodule
+module t;
+  wire p [2];
+  assign p[0] = 0;
+  mid m(.w(p));
+  initial #2 $display("%b %b", p[1], p[0]);
+endmodule
+)",
+                       f),
+            "1 0\n1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayBehindAnExplicitPort, DISABLED_ARefStandsForEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(ref .w(u));
+  int u [2];
+  initial begin
+    u[0] = 7;
+    u[1] = 9;
+  end
+endmodule
+module t;
+  int p [2];
+  mid m(.w(p));
+  initial #1 $display("%0d %0d", p[0], p[1]);
+endmodule
+)",
+                       f),
+            "7 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayBehindAnExplicitPort, DISABLED_LeftIndexMeetsLeftIndex) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(output .w(u), input .x(v));
+  wire [7:0] u [1:0];
+  wire [7:0] v [4:3];
+  assign u[1] = 8'ha5;
+  assign u[0] = 8'h3c;
+  initial #2 $display("%h %h", v[4], v[3]);
+endmodule
+module t;
+  wire [7:0] p [2];
+  mid m(.w(p), .x(p));
+  initial #1 $display("%h %h", p[0], p[1]);
+endmodule
+)",
+                       f),
+            "a5 3c\na5 3c\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayBehindAnExplicitPort,
+     DISABLED_OneDeclaredInTheBodyPassesEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(.w(u));
+  output wire u [2];
+  assign u[1] = 1;
+  assign u[0] = 0;
+endmodule
+module t;
+  wire p [2];
+  mid m(.w(p));
+  initial #1 $display("%b %b", p[1], p[0]);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SelectBehindAnExplicitPort, ABitPastTheNetStandsForNone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module mid(inout .w(x[2:1]));
+  wire [1:0] x;
+  assign x = 2'b10;
+endmodule
+module t;
+  wire [1:0] p;
+  mid m(.w(p));
+  initial #1 $display("%b %b", p[0], m.x);
+endmodule
+)",
+                       f),
+            "1 10\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

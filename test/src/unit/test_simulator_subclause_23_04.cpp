@@ -765,4 +765,41 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(OuterVariableOfANestedModule, DISABLED_OneConnectedToAPortIsAssigned) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic x;
+  module low(input logic i);
+    initial #1 $display("%b", i);
+  endmodule
+  module mid;
+    low l(x);
+    initial x = 1;
+  endmodule
+  mid m();
+endmodule
+)",
+                       f),
+            "1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(OuterVariableOfANestedModule, DISABLED_OneAtATerminalIsAssigned) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  logic x, q = 1;
+  wire y;
+  module mid;
+    not n(y, x);
+    always_comb x = q;
+  endmodule
+  mid m();
+  initial #1 $display("%b %b", x, y);
+endmodule
+)",
+                       f),
+            "1 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

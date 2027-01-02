@@ -763,4 +763,25 @@ TEST(BindDirective, BoundModuleReadingItsTargetsVariableByBareNameErrors) {
                             "23.9"));
 }
 
+TEST(BindBesideAPort, ThePortsNameIsTakenInTheTarget) {
+  ElabFixture f;
+  ElaborateSrc(R"(module probe(input p);
+  initial #1 $display("%b", p);
+endmodule
+module mid(u);
+  input u;
+endmodule
+module t;
+  mid m(.u(1'b1));
+endmodule
+bind mid probe u(.p(u));
+)",
+               f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "bind instance name 'u' clashes with existing name in target scope 'mid'",
+      10, "23.11"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

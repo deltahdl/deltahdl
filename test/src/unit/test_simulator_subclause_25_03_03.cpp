@@ -167,4 +167,31 @@ endmodule
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(NetBehindAGenericPort,
+     DISABLED_TwoDriversThroughAPortOfAnInterfaceInsideAnotherAreResolved) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(interface inner;
+  wire o;
+endinterface
+interface bus;
+  inner n();
+endinterface
+module low(interface c);
+  assign c.o = 1;
+  assign c.o = 0;
+  initial #1 $display("%b", c.o);
+endmodule
+module mid(bus b);
+  low l(.c(b.n));
+endmodule
+module t;
+  bus i();
+  mid m(i);
+endmodule
+)",
+                       f),
+            "x\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

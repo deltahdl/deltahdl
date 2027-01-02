@@ -292,4 +292,17 @@ TEST(UnknownInstance, AModuleNamedInASelectedGenerateBlockIsReported) {
                              "23.3.2"));
 }
 
+TEST(InstanceOfAnUnknownModuleInABlock, ItAloneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  initial #1 $display("ran");
+  if (1) begin : g nothere u(); end initial g.u.o = 0;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'nothere'", 3,
+                            "23.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

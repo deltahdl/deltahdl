@@ -888,4 +888,22 @@ endmodule
         "7.4.2"}});
 }
 
+TEST(UwireOfAnArrayMemberOfNoSize, TheDimensionAloneIsReported) {
+  ElabFixture f;
+  ElaborateSrc(R"(module t;
+  int n = 2;
+  typedef struct {logic a [n]; logic b;} s_t;
+  uwire s_t s;
+  assign s.a[0] = 1;
+endmodule
+)",
+               f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(),
+                    "unpacked dimension reads 'n', which is no constant, so "
+                    "the dimension is not a constant expression",
+                    3, "7.4.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

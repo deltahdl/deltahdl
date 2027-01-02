@@ -242,4 +242,166 @@ TEST(PackedStructPropertyMember,
       "4 1011 2 10 10 1111111111 6\n");
 }
 
+TEST(MemberOfAMemberOfAnElement, DISABLED_OneOfAPackagesArrayIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s;} out_t;
+  out_t arr [2];
+endpackage
+module t;
+  int i = 1;
+  initial begin
+    p::arr[i].s.f = 7;
+    $display("%0d %0d", p::arr[1].s.f, p::arr[0].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement,
+     DISABLED_OneWithAParameterAsItsIndexIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s;} out_t;
+  out_t arr [2];
+endpackage
+module t;
+  localparam int P = 1;
+  initial begin
+    p::arr[P].s.f = 7;
+    $display("%0d %0d", p::arr[1].s.f, p::arr[0].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement, DISABLED_OneOfAnArrayOfTheUnitIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(typedef struct {int f;} in_t;
+typedef struct {in_t s;} out_t;
+out_t arr [2];
+module t;
+  int i = 1;
+  initial begin
+    arr[i].s.f = 7;
+    $display("%0d %0d", arr[1].s.f, arr[0].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement, DISABLED_OneOfAModulesArrayIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(module t;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s;} out_t;
+  out_t arr [4];
+  localparam int P = 2;
+  int i = 0;
+  initial begin
+    arr[i].s.f = 7;
+    arr[i + 1].s.f = 8;
+    arr[P].s.f = 9;
+    $display("%0d %0d %0d %0d", arr[0].s.f, arr[1].s.f, arr[2].s.f,
+             arr[3].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 8 9 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement,
+     DISABLED_OneIsWrittenByANonblockingAssignment) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s;} out_t;
+  out_t arr [2];
+endpackage
+module t;
+  int i = 1;
+  initial begin
+    p::arr[i].s.f <= 7;
+    #1 $display("%0d %0d", p::arr[1].s.f, p::arr[0].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement, OneWithALiteralIndexIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s; int g;} out_t;
+  out_t arr [2];
+endpackage
+module t;
+  initial begin
+    p::arr[1].s.f = 7;
+    $display("%0d %0d", p::arr[1].s.f, p::arr[0].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement, OneIsRead) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s; int g;} out_t;
+  out_t arr [2];
+endpackage
+module t;
+  import p::*;
+  int i = 1;
+  initial begin
+    arr[1].s.f = 7;
+    $display("%0d %0d", p::arr[i].s.f, p::arr[0].s.f);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(MemberOfAMemberOfAnElement, AMemberOfTheElementItselfIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(R"(package p;
+  typedef struct {int f;} in_t;
+  typedef struct {in_t s; int g;} out_t;
+  out_t arr [2];
+endpackage
+module t;
+  int i = 1;
+  initial begin
+    p::arr[i].g = 7;
+    $display("%0d %0d", p::arr[1].g, p::arr[0].g);
+  end
+endmodule
+)",
+                       f),
+            "7 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
