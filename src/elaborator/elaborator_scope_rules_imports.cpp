@@ -253,11 +253,29 @@ std::string_view ImportedOrigin(ImportRuleCtx& ctx, std::string_view name) {
   return ExplicitImportOrigin(ctx, kByName->second.first, name);
 }
 
+void BindToLetSeenIn(ImportRuleCtx& binder, Expr* e, const ModuleItem* let) {
+  if (let == nullptr || !e->scope_prefix.empty()) return;
+  e->bound_let = let;
+  const std::string_view kName = DeclaredNameOf(e->text);
+  const ImportRuleCtx* module = &binder;
+  for (ImportRuleCtx* scope = binder.outer; scope != nullptr;
+       scope = scope->outer) {
+    module = scope;
+    if (scope->seen_decls.contains(kName)) {
+      scope->names_bound_outward.push_back(e);
+      return;
+    }
+    scope->outer_bound[kName].push_back({.ref = e, .origin = {}});
+  }
+  if (!module->late->unit_offer(kName).empty())
+    binder.names_bound_outward.push_back(e);
+}
+
 void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   const std::string_view kName = DeclaredNameOf(e->text);
   std::string_view origin = ImportedOrigin(binder, kName);
   const bool kType = PackageDeclaresType(*binder.unit, origin, kName);
-  BindToLet(e, LetOfPackage(*binder.unit, origin, kName));
+  BindToLetSeenIn(binder, e, LetOfPackage(*binder.unit, origin, kName));
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[kName].push_back(
         {.ref = e, .origin = origin, .names_a_type = kType});
@@ -267,7 +285,7 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
 void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   const std::string_view kName = DeclaredNameOf(e->text);
   const auto kLet = binder.lets.find(kName);
-  if (kLet != binder.lets.end()) BindToLet(e, kLet->second);
+  if (kLet != binder.lets.end()) BindToLetSeenIn(binder, e, kLet->second);
   if ((binder.is_frame && e->bound_let == nullptr) || !e->scope_prefix.empty())
     return;
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {

@@ -384,4 +384,38 @@ endmodule
                "4 5\n");
 }
 
+TEST(NameBoundToALet, HidesAVariableOfTheModule) {
+  ExpectOutput(R"(module t;
+  int l = 1, k = 2;
+  if (1) begin : g
+    let l = 3;
+    let m = 4;
+    initial begin
+      let k = 5;
+      $display("%0d %0d %0d", l, m, k);
+    end
+  end
+  int m = 6;
+endmodule
+)",
+               "3 4 5\n");
+}
+
+TEST(NameBoundToALet, HidesAVariableOfTheUnitAndOneBeyondAnImport) {
+  ExpectOutput(R"(int l = 1;
+package p;
+  let m = 4;
+endpackage
+module t;
+  let l = 3;
+  int m = 2;
+  if (1) begin : g
+    import p::m;
+    initial $display("%0d %0d", l, m);
+  end
+endmodule
+)",
+               "3 4\n");
+}
+
 }  // namespace
